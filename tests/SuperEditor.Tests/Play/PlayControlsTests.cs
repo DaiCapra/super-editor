@@ -1,0 +1,140 @@
+using System.Numerics;
+using Super.Testing;
+using SuperEditor.Play;
+
+namespace SuperEditor.Tests.Play;
+
+public class PlayControlsTests
+{
+    private static void Until(HeadlessRun<EditorGame> run, Func<bool> done, string what)
+    {
+        var limit = DateTime.UtcNow.AddSeconds(10);
+        while (!done())
+        {
+            Assert.True(DateTime.UtcNow < limit, $"Waited ten seconds for: {what}.");
+            run.Ticks(1);
+            Thread.Sleep(2);
+        }
+    }
+
+    [Fact]
+    public void Shows_play_stop_and_record_in_the_middle_of_the_title_bar()
+    {
+        using var run = Editor.Start();
+
+        var bar = run.FrameOf("title-bar");
+        var controls = run.FrameOf("play-controls");
+        var play = run.FrameOf(PlayControls.PlayId);
+        var stop = run.FrameOf(PlayControls.StopId);
+        var record = run.FrameOf(PlayControls.RecordId);
+
+        Assert.Equal(PlayControls.Width, controls.Width);
+        Assert.Equal(bar.X + bar.Width / 2f, controls.X + controls.Width / 2f, 1);
+        Assert.Equal(bar.Y + bar.Height / 2f, controls.Y + controls.Height / 2f, 1);
+        Assert.True(controls.X <= play.X && play.Right <= stop.X && stop.Right <= record.X && record.Right <= controls.Right,
+            $"Play {play}, Stop {stop} and Record {record} should be side by side inside {controls}.");
+    }
+
+    /// <summary>Windows is told where the controls are from fixed sizes, so that a press on one doesn't move the window.</summary>
+    [Fact]
+    public void Keeps_the_controls_out_of_the_part_of_the_title_bar_that_moves_the_window()
+    {
+        using var run = Editor.Start();
+        var controls = run.FrameOf("play-controls");
+        float width = run.ScreenSize.X;
+        float y = controls.Y + controls.Height / 2f;
+
+        Assert.Equal(TitleBarPart.Controls, TitleBar.PartAt(controls.X + 1f, y, width));
+        Assert.Equal(TitleBarPart.Controls, TitleBar.PartAt(controls.Right - 1f, y, width));
+        Assert.Equal(TitleBarPart.Controls, TitleBar.PartAt(controls.X + 1f, 1f, width));
+        Assert.Equal(TitleBarPart.Handle, TitleBar.PartAt(controls.X - 2f, y, width));
+        Assert.Equal(TitleBarPart.Handle, TitleBar.PartAt(controls.Right + 2f, y, width));
+        Assert.Equal(TitleBarPart.None, TitleBar.PartAt(controls.X + 1f, TitleBar.Height + 1f, width));
+    }
+
+    [Fact]
+    public void Turns_every_control_off_with_no_game_to_play_and_says_why_when_one_is_pointed_at()
+    {
+        using var run = Editor.Start();
+
+        Assert.True(run.Element(PlayControls.PlayId).Disabled);
+        Assert.True(run.Element(PlayControls.StopId).Disabled);
+        Assert.True(run.Element(PlayControls.RecordId).Disabled);
+
+        var play = run.FrameOf(PlayControls.PlayId);
+        run.Input.MoveMouse(new Vector2(play.X + play.Width / 2f, play.Y + play.Height / 2f));
+        run.Ticks(90);
+
+        Assert.Contains(run.ShownText, shown => shown.Text == "Open a project to play its game.");
+    }
+
+    [Fact]
+    public void Builds_and_plays_from_the_play_button_and_stops_from_the_stop_button()
+    {
+        using var game = new TempGame();
+        using var run = Editor.Start(play: game.Play);
+        Assert.False(run.Element(PlayControls.PlayId).Disabled);
+        Assert.True(run.Element(PlayControls.StopId).Disabled, "There's nothing to stop yet.");
+        Assert.True(run.Element(PlayControls.RecordId).Disabled, "There's nothing to record yet.");
+        Assert.False(run.Element(PlayControls.PlayId).Checked);
+
+        run.Input.Click(PlayControls.PlayId);
+        Until(run, () => game.Programs.Started.Count == 1, "the build to start");
+        Assert.True(run.Element(PlayControls.PlayId).Checked);
+        Assert.False(run.Element(PlayControls.StopId).Disabled);
+        Assert.Contains(run.ShownText, shown => shown.Text == "Building Demo…");
+
+        game.MakeExe();
+        game.Programs.Last.Exit(0);
+        Until(run, () => game.Play.State == PlayState.Playing, "the game to start");
+        run.Ticks(2);
+        Assert.Contains(run.ShownText, shown => shown.Text == "Playing Demo");
+        Assert.False(run.Element(PlayControls.RecordId).Disabled);
+
+        run.Input.Click(PlayControls.StopId);
+        Until(run, () => game.Play.State == PlayState.Stopped, "the game to stop");
+        run.Ticks(2);
+
+        Assert.True(game.Programs.Last.Killed);
+        Assert.False(run.Element(PlayControls.PlayId).Checked);
+        Assert.True(run.Element(PlayControls.StopId).Checked);
+        Assert.Contains(run.ShownText, shown => shown.Text == "Stopped.");
+    }
+
+    [Fact]
+    public void Records_from_the_record_button_while_the_game_plays()
+    {
+        using var game = new TempGame();
+        using var run = Editor.Start(play: game.Play);
+        game.PlayThroughBuild();
+        run.Ticks(2);
+
+        run.Input.Click(PlayControls.RecordId);
+        run.Ticks(3);
+        Assert.True(game.Play.Recording);
+        Assert.True(run.Element(PlayControls.RecordId).Checked);
+        Assert.Contains(run.ShownText, shown => shown.Text == "Recording out/recordings/2026-12-22_14-03-10.mp4");
+
+        run.Input.Click(PlayControls.RecordId);
+        run.Ticks(3);
+        Assert.False(game.Play.Recording);
+        Assert.False(run.Element(PlayControls.RecordId).Checked);
+    }
+
+    [Fact]
+    public void Lists_a_failed_builds_errors_over_the_scene_view()
+    {
+        using var game = new TempGame();
+        using var run = Editor.Start(play: game.Play);
+
+        run.Input.Click(PlayControls.PlayId);
+        Until(run, () => game.Programs.Started.Count == 1, "the build to start");
+        game.Programs.Last.Say("Program.cs(14,9): error CS1002: ; expected");
+        game.Programs.Last.Exit(1);
+        Until(run, () => game.Play.State == PlayState.Stopped, "the build to fail");
+        run.Ticks(2);
+
+        Assert.Contains(run.ShownText, shown => shown.Text == "The build failed.");
+        Assert.Contains(run.ShownText, shown => shown.Text == "Program.cs(14,9): error CS1002: ; expected");
+    }
+}

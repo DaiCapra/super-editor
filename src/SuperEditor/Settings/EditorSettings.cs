@@ -1,0 +1,49 @@
+using Super;
+
+namespace SuperEditor.Settings;
+
+/// <summary>
+/// What a person set the editor to, kept between runs by <see cref="UserData"/>. The defaults are how the editor is
+/// before anyone changes it. <see cref="SettingsCatalog"/> says what each value is called and how far it goes.
+/// </summary>
+public sealed class EditorSettings
+{
+    /// <summary>How many times bigger than usual the interface is drawn.</summary>
+    public float InterfaceScale { get; set; } = 1f;
+
+    /// <summary>How far one notch of the wheel scrolls a list, times the usual distance.</summary>
+    public float ScrollSpeed { get; set; } = 1f;
+
+    /// <summary>The angle the scene view covers from top to bottom, in degrees.</summary>
+    public float FieldOfView { get; set; } = 50f;
+
+    /// <summary>How far a pixel of mouse turns the camera, times the usual turn.</summary>
+    public float TurnSpeed { get; set; } = 1f;
+
+    /// <summary>How far one notch of the wheel zooms the camera, times the usual zoom.</summary>
+    public float ZoomSpeed { get; set; } = 1f;
+
+    /// <summary>How fast the camera flies, times the usual speed.</summary>
+    public float FlySpeed { get; set; } = 1f;
+
+    /// <summary>How many times faster the camera flies while Shift is held.</summary>
+    public float FastFlight { get; set; } = 3f;
+
+    /// <summary>Whether looking round goes up when the mouse goes down, as a plane's stick does.</summary>
+    public bool InvertLook { get; set; }
+
+    /// <summary>Whether the scene view draws its grid.</summary>
+    public bool ShowGrid { get; set; } = true;
+
+    /// <summary>Whether things in the scene view shade each other from the sun.</summary>
+    public bool SunShadows { get; set; } = true;
+
+    /// <summary>Whether the scene view draws the small shadows where things touch, which the sun's own are too coarse for.</summary>
+    public bool ContactShadows { get; set; } = true;
+
+    /// <summary>Whether the scene view darkens corners and creases, where less light gets in.</summary>
+    public bool AmbientOcclusion { get; set; } = true;
+
+    /// <summary>Whether the scene view smooths jagged edges.</summary>
+    public bool AntiAliasing { get; set; } = true;
+}

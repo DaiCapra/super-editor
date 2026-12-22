@@ -1,0 +1,32 @@
+using Super;
+
+namespace SuperEditor.SceneView;
+
+/// <summary>
+/// Everything that can make one frame of the scene view differ from the next, so two frames with the same look are the
+/// same picture. <see cref="SceneRedraw"/> stops the drawing by it, so whatever <see cref="SceneViewGame"/> draws from
+/// has to be in here: a change to something that isn't would stay unseen until something else changed.
+/// </summary>
+/// <param name="Camera">Where the scene is seen from, which way and how wide.</param>
+/// <param name="Distance">How far the camera is from its pivot, which says how far apart the grid's lines are.</param>
+/// <param name="Shadows">How far and how softly the sun's shadows reach.</param>
+/// <param name="Revision">Which reading of the scene's files the axes and the boxes round the selection come from.</param>
+/// <param name="Builds">Which build of the world the stand-ins come from. It follows the files a tick later.</param>
+/// <param name="Selected">The path of the selected entity, or null when nothing is selected.</param>
+/// <param name="Grid">Whether the grid is drawn.</param>
+/// <param name="SunShadows">Whether things shade each other from the sun.</param>
+/// <param name="ContactShadows">Whether the small shadows where things touch are drawn.</param>
+/// <param name="AmbientOcclusion">Whether corners and creases are darkened.</param>
+/// <param name="AntiAliasing">Whether edges are smoothed.</param>
+public readonly record struct SceneLook(
+    Camera Camera,
+    float Distance,
+    Shadows Shadows,
+    int Revision,
+    int Builds,
+    string? Selected,
+    bool Grid,
+    bool SunShadows,
+    bool ContactShadows,
+    bool AmbientOcclusion,
+    bool AntiAliasing);

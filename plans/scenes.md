@@ -1,0 +1,129 @@
+# Scenes
+
+Part of the [Super Editor plan](editor.md). A scene system modelled on Godot's, which is the best of the three big editors.
+
+## Where Super is today
+
+- A scene is a C# method that spawns entities, and a prefab is a method too (`docs/ecs.md`, "Scenes").
+- The editor can't edit a method, so there is nothing for it to open. Scenes as data files have to come first, and that is engine work in the `super` repo.
+
+## What to take from Godot
+
+- One idea for everything. A scene is a tree of things, and a prefab is just a small scene. There is no separate prefab system to learn.
+- A scene can be placed inside another scene, to any depth: a torch in a room, the room in a level.
+- A placed scene stores only what differs from its source. Change the torch, and every torch in every room changes, except the values a room set for itself.
+- Any scene can be run on its own, so a torch or one room can be tested without the whole game.
+- Scenes are text files that read and merge well.
+
+## What to do differently
+
+- Godot's files hold numbered ids that change on save and make noisy diffs. Ours hold none, as the plan's decisions already say. An entity is known by its name, which is unique among its siblings, and by its path, such as `door/handle`.
+- Godot attaches a script to each node. Super is an ECS, so an entity holds components, which are plain data, and the game's systems do the work.
+- A rename fixes every path that points at the entity, the same rule as for files. As with files, it lists the lines of C# code that still have the old name, such as `scenes.Go("crypt")`.
+
+## The building block: Super's entity
+
+Unity has game objects, Godot has nodes and Unreal has actors. Super keeps its own entity, an ID with data components on it, and takes only the scene structure from Godot.
+
+- Unity's game object is the closest in shape: a thing with a bag of components. Its components carry code, though, and Super's carry only data, which is easier to save, compare and undo.
+- A Godot node has one type, so features are combined by adding child nodes. In Super a feature is another component on the same entity, so trees are shallower.
+- An Unreal actor is built by class inheritance with code inside the object, the opposite of an ECS. Nothing is taken from it now.
+- The entity that is edited is the entity that runs. There is no second model converted into entities, as Unity's own ECS has with baking.
+- One file per entity, as Unreal 5 does for big levels, is left for later. Placing scenes inside scenes gives most of it.
+
+## The format
+
+One scene per JSON file in `content/scenes`, in the same JSON as the catalogs, with comments and trailing commas. Not Hjson: the schemas, VS Code and .NET all work with JSON as it is, and a project keeps one format.
+
+```json
+// content/scenes/crypt.json
+{
+  "entities": {
+    "door": {
+      "model": "models/door.glb",
+      "children": {
+        "handle": { "model": "models/handle.glb" },
+      },
+    },
+    "floor": {
+      "transform": { "position": [0, 0, 0] },
+      "model": "models/floor.glb",
+      "static": {},
+    },
+    "torch-left": {
+      "scene": "props/torch",
+      "transform": { "position": [-2, 1, 0] },
+    },
+  },
+}
+```
+
+- Entities are an object keyed by name, not a list, and so are children. Two entities side by side can't share a name, and two people who each add one don't conflict in git.
+- The order in the file means nothing. The editor puts a new entity at its place by name, with a trailing comma on every line, so adding one changes only its own lines. It never reorders the entities already in a file.
+- An entity has components and children.
+- `"scene"` places another scene there. A key beside it overrides values of that component on the placed scene's root. Only the values written are overridden: the example moves the torch and leaves its rotation and scale to the torch scene, so a later change to those still arrives. Overrides deeper inside are written by path.
+- A component points at another entity by its path in the scene, such as `"opens": "hall/door"` on a switch. A rename fixes the path, and `check` reports one that leads nowhere.
+- `scene` and `children` are the format's own words, so a component can't have either name. `check` reports a clash.
+- The editor names a new entity after what it is, with the next free number, such as `tree-201`. Names stay short and readable, with no random part. Two people who each add a tree at the same time get the same name, which shows as a small conflict in git that one of them fixes by renaming.
+- A scene can't inherit from another scene. A variant places the original and changes values.
+- Component types come from schemas, the same way record types do, so the editor still doesn't load the game's assembly.
+- A big level is split by placing smaller scenes in it, which also keeps two people out of the same file.
+
+## The scene view
+
+The scene view is the editor's 3D view of a scene, with its own free camera, as in Unity.
+
+- It is the editor's viewport from the plan's decisions: an inner game the editor draws itself, holding the scene's entities.
+- Camera: fly, orbit around the selection, zoom, and a key to frame what is selected. Top, front and side views.
+- Click to select, drag a box to select several, and the scene tree and the form follow the selection. Selecting in the tree frames nothing by itself, so the view never jumps.
+- Move, rotate and scale handles, with snapping to a grid and to an angle, and "drop to the floor".
+- A ground grid, and the icons and shapes for things with no model.
+- Every one of these is a command, so an agent can aim the camera, select and take a screenshot.
+
+### While the game plays
+
+- The scene view shows the running game, live, from its own free camera. The game's window shows what the player sees, and the scene view lets you fly around the same moment and look from anywhere.
+- The game sends its entities to the editor over the link in [game-link.md](game-link.md): which ones exist, their components and where they are. The editor mirrors them into the scene view, so selecting, the tree and the form all work on the live game.
+- The form shows the live values, changing as the game runs. Entities the game spawned in code show too, marked as not part of the scene file.
+- The game stays its own process. No game code runs in the editor, and a crash in the game leaves the editor and the scene view standing.
+- The picture is drawn by the editor's Super, so it is close but not exact, and what the game draws by hand in `Draw` doesn't show. The game's own window is the true view.
+- Pause and step one tick from the editor, so a moment can be looked at from every side.
+- A badge says "Live" or "Scene", so it is always clear whether the view shows the running game or the file.
+- Editing in the live view follows the rule under "Editor work": a value that belongs to the scene file is written to the file and kept. This holds for an entity the game has moved too: drag an enemy that has walked, and where it is dropped becomes its start position in the file. The form says so before the drop, since it is easy to save a position by accident, and one undo takes it back.
+- A change to something that exists only in the running game, such as an entity spawned in code, changes the game alone and is marked as not saved.
+
+## Engine work, in `super`
+
+- The scene format, its loader and its schema. Loading is `scenes.Go("crypt")` beside today's `scenes.Go(scene => ...)`.
+- Placing a scene from code, such as `scene.Spawn("props/torch", Transform.At(...))`, so code and data scenes mix. Scenes written in code stay: code for what is generated, such as a random dungeon, and files for what is placed by hand.
+- Schemas for the engine's own components and for the game's.
+- A running game reloads a scene when its file changes, as catalogs do today.
+- Picking and 3D gizmos, which the plan already lists as missing.
+- When a scene file changes under a running game, only the changed entities and values are updated. The rest of the game's state, such as where an enemy has walked, is left alone. How far this can go needs its own design.
+- Schema hints that say how to draw a field in the viewport, such as `x-super: radius` or `x-super: box`, in the same way as the hints in [record-form.md](record-form.md).
+- The running game sends its entities, their components and their positions to the editor as they change, for the live scene view. It has to stay cheap with thousands of entities, so it sends only what changed, and nothing when no editor is listening.
+- Pause and step one tick, asked for from outside the game.
+- A way to write a running world's entities out as a scene file, over the link in [game-link.md](game-link.md).
+- These PRs present data scenes as a game feature, which they are, and the rest as debugging tools any game can use. They don't mention the editor.
+
+## Editor work
+
+- A scene tree panel, the viewport with picking and gizmos, and the form from [record-form.md](record-form.md) for the selected entity's components.
+- The main action on an entity is "add component", not "add child". A child is only for something with its own position.
+- An entity with no `Transform`, such as a score or a level's progress, shows in the scene tree but not in the viewport.
+- Components that Super adds by itself, such as the `Transform` a `Model` requires, show in the form as added automatically. They are saved only once they are changed.
+- The tree is the `Parent` component: `children` is how the file writes it, and dragging an entity in the tree gives it a new parent.
+- Commands that name their target by scene and path: `scene add crypt door/handle`, `scene set crypt door/handle transform.position [1,0,2]`, `scene place crypt props/torch torch-right`, `scene move`, `scene rename`, `scene remove`.
+- "Make this a scene": turn a selected part of a tree into its own scene file and place it back where it was.
+- "Run this scene": start the game in the open scene.
+- Moving something in the viewport is a drag, so it is a preview and then one command, as [commands.md](commands.md) says.
+- Edits made while the game runs are kept. An edit writes the scene file at once and the game takes it in, so a level can be tuned while it is played. Nothing is thrown away when the game stops, as it is in Unity.
+- The form shows where each value of a placed scene comes from: the source scene, or an override set here. "Reset" takes the source's value back, and "apply to source" moves the override into the source scene, so every place it is used gets it. Both are commands.
+- `check` covers scenes: a placed scene that doesn't exist, a scene that places itself, directly or through others, and an override for an entity that was renamed or removed. A stale override is reported and kept in the file, never dropped silently.
+- Things with no model, such as a spawn point or a trigger zone, draw as an icon, and their hinted fields draw as a sphere or a box that can be dragged to change the value.
+- `scene capture <name>` saves the running game's entities as a new scene file, for keeping the exact state where something went wrong, or for building a level by playing it.
+- `scene describe <scene>` prints the tree with its components as text, and `--screenshot` takes a camera's name. With the scene commands, an agent can build a level and check its own work.
+
+## Where it goes
+
+- Scenes are built after the live game and the game link, since the live scene view needs both, and before packages and agents.

@@ -1,0 +1,76 @@
+# Super Editor plan
+
+An editor for Super, built as a Super game with `Super.Ui`, in `C:\Data\Super\super-editor`.
+
+## The plans
+
+Each part of the editor has its own plan. These are built in this order:
+
+1. [shell.md](shell.md): the command layer, the window layout, the command palette and `check`.
+2. [content-browser.md](content-browser.md): viewing and finding project files.
+3. [record-form.md](record-form.md): the form that edits a record, its visual field editors, and the schema hints they need.
+4. [live-game.md](live-game.md): running the game beside the editor, with [game-link.md](game-link.md) for the link between the two.
+5. [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them.
+6. [packages.md](packages.md): NuGet packages and updating Super.
+7. Agents in a running editor, the last section of [commands.md](commands.md).
+
+These apply to every part:
+
+- [commands.md](commands.md): every action as a command, undo and redo, and what agents can do.
+- [upgrades.md](upgrades.md): how a new editor opens an old project without breaking it.
+
+This one has no place in the order yet:
+
+- [faster-start.md](faster-start.md): building GPU pipelines in the background, so the first start is faster.
+
+## Decisions
+
+- The editor is private for now. `docs/roadmap.md` keeps "An editor is not planned", and the GitHub repo, if made, is private.
+- Engine PRs in the public `super` repo present new widgets as game features and don't mention the editor. What the scene work needs from the engine, such as looking inside a running game or pausing it from outside, is presented as debugging tools any game can use.
+- The editor is a Super game, so it runs wherever Super runs. Linux waits on Super itself running there.
+- It opens a game project folder and edits that project's files. It has no format of its own.
+- It never writes a binary file. Everything it saves is text that diffs and merges in git: one record per file, one value per line, no timestamps or generated ids.
+- A save changes only the lines of the value that was edited. Comments, blank lines and the order of the keys stay as the file had them. A new key goes where the schema's order puts it, and a new file is written in the schema's order.
+- Models, textures and sounds are sources it shows but doesn't change. Their settings go in the text sidecars Super already reads.
+- Its own state, such as the window layout and the last open file, is a text file in a folder the project's `.gitignore` leaves out.
+- It starts with the JSON content catalogs, and leads with the fields a text editor is bad at: curves, splines, vectors, model references.
+- It learns a project's record types from the schemas in `content/.schemas`, not by loading the game's assembly. The one piece of project code it loads is a field editor plugin, as [record-form.md](record-form.md) says.
+- It asks for Vulkan outright and stops with a clear message without it. The viewport is an inner game shown with `Image`, which Direct3D 12 can't draw.
+- General widgets go into `Super.Ui` in the `super` repo, each with a Storybook page and docs. Editor-only pieces stay in `super-editor`.
+
+## Lessons from Unity, Unreal and Godot
+
+From what people praise and complain about in those editors.
+
+- Text files stay the only state, as the decisions above say. Unreal's binary assets are its most structural complaint, and Godot's text scenes its quiet advantage.
+- A test saves a file twice and checks the bytes match, so opening and saving never makes a diff on its own. Another edits one value in a file full of comments and checks that only that value's lines changed.
+- Speed is a feature with a budget: the editor opens a project in under 3 seconds, and an edit shows in under 100 ms. A headless test measures both, so a slow change fails. The 3 seconds are for a warm start. The first start on a machine, or after a shader change, takes 5 to 34 seconds today while the driver compiles pipelines, which [faster-start.md](faster-start.md) is about.
+- The property form is the heart of the editor, as the Inspector is in Unity. It gets the most polish of any part.
+- The running game's state shows in the editor, which Godot users miss.
+- One way to do each thing. No second route is added beside an old one; the old one is replaced.
+- A file is never left half written: writes go to a temporary file and are moved into place.
+- Moving or renaming a file fixes every reference to it in the project's content. It can't change C# code, so it lists each line of code that still has the old name.
+
+## Open for extension, closed for change
+
+The open/closed principle from SOLID: a new feature is added by writing a new class, not by changing the editor's core.
+
+- The core knows each kind of thing only through a small interface: a command, a panel, a field editor, a file kind with its preview and thumbnail, a `check` rule, a shape drawn in the scene view.
+- A feature is a class that registers itself. Adding a curve editor, a new file kind or a new `check` rule changes no existing file.
+- The editor's own features register the same way a plugin does. There is no back door for built-in ones, so the interfaces are proven by daily use.
+- Menus, the command palette, `--commands` and the `AGENTS.md` section are all built from the registries, so a new feature shows up in each with no extra work.
+- The interfaces live in a small assembly of their own, with its own version. A plugin depends on that and nothing else, so the editor's insides can change freely.
+- An interface that is published is not changed. A new need gets a new interface beside it, and the old one keeps working.
+- A sample plugin built against the oldest supported version of the interfaces is kept in the repo, and a test loads it into the current editor.
+
+## Later, each its own plan
+
+- Tile level editor for `TileLevel` fields.
+- Material graph node editor on `Canvas` and `PanZoom`. Graphs only cook at build time today, so live preview needs engine work.
+- Docking, more than one window, native file dialogs.
+- Shared editing over a network: one editor hosts and owns the files, the others send it their commands, and it applies them in order and broadcasts each one. Last write wins per field. Still to design: a check that every copy starts from the same commit and stays in step, presence (who has what selected), a relay for use outside a LAN, and keeping network commands inside the project folder. It matters most for scene editing, so it comes after that.
+- Scene inheritance, where one scene is based on another, as in Godot. Placing a scene and changing values covers most of it.
+
+## Open questions
+
+- None now. The earlier ones were decided on 2026-12-22 and written into the plans they belong to.

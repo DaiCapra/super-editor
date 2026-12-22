@@ -1,0 +1,27 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Compiled ahead of time when published, which takes about a second off the start. -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <!-- Super.local.props, which git ignores, can set SuperSource to a folder with Super's source, to build that instead of the package. -->
+  <Import Project="..\..\Super.local.props" Condition="Exists('..\..\Super.local.props')" />
+  <PropertyGroup Condition="'$(SuperSource)' != ''">
+    <DefineConstants>$(DefineConstants);SUPER_SOURCE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Super" Version="4.4.0" Condition="'$(SuperSource)' == ''" />
+    <!-- These two reference every other library in the package. -->
+    <ProjectReference Include="$(SuperSource)\src\Super.Testing\Super.Testing.csproj;$(SuperSource)\src\Super.Physics\Super.Physics.csproj" Condition="'$(SuperSource)' != ''" />
+  </ItemGroup>
+
+  <Import Project="$(SuperSource)\src\Super.Build\Super.targets" Condition="'$(SuperSource)' != ''" />
+
+</Project>

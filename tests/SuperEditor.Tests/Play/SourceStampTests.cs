@@ -1,0 +1,65 @@
+using SuperEditor.Play;
+
+namespace SuperEditor.Tests.Play;
+
+public class SourceStampTests
+{
+    private static string Stamp(TempGame game) => SourceStamp.Of(game.Play.Profile!);
+
+    [Fact]
+    public void Stays_the_same_until_a_source_changes_comes_or_goes()
+    {
+        using var game = new TempGame();
+        string first = Stamp(game);
+        Assert.Equal(first, Stamp(game));
+
+        game.Write("src/Demo/Program.cs", "// the game, changed");
+        string edited = Stamp(game);
+        Assert.NotEqual(first, edited);
+
+        game.Write("src/Lib/New.cs", "// a library's new file");
+        string added = Stamp(game);
+        Assert.NotEqual(edited, added);
+
+        File.Delete(game.Path_("data/items.json"));
+        Assert.NotEqual(added, Stamp(game));
+    }
+
+    [Fact]
+    public void Changes_with_the_launcher_file_itself()
+    {
+        using var game = new TempGame();
+        string first = Stamp(game);
+
+        game.Write(GameProfile.FileName, TempGame.Launcher + "\n");
+
+        Assert.NotEqual(first, Stamp(game));
+    }
+
+    [Fact]
+    public void Leaves_out_what_a_build_writes_and_the_folders_the_project_says_no_build_reads()
+    {
+        using var game = new TempGame();
+        string first = Stamp(game);
+
+        game.Write("src/Demo/bin/Debug/net10.0/Demo.dll", "built");
+        game.Write("src/Demo/obj/project.assets.json", "{}");
+        game.Write("src/Lib/obj/Lib.dll", "built");
+        game.Write("data/downloads/pack.zip", "a pack nobody builds from");
+        game.Write("out/recordings/a.mp4", "a video");
+
+        Assert.Equal(first, Stamp(game));
+    }
+
+    [Fact]
+    public void Counts_a_file_once_when_one_folder_is_inside_another()
+    {
+        using var game = new TempGame();
+        var profile = game.Play.Profile!;
+
+        string once = SourceStamp.Of(game.Root, [profile.GameFolder], [], []);
+        string twice = SourceStamp.Of(game.Root, [profile.GameFolder, profile.GameFolder + Path.DirectorySeparatorChar, game.Path_("src/Demo/missing")], [], []);
+
+        Assert.Equal(once, twice);
+    }
+}

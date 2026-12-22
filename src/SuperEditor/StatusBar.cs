@@ -1,0 +1,82 @@
+using System.Numerics;
+using Super;
+using Super.Ui;
+using SuperEditor.Play;
+
+namespace SuperEditor;
+
+/// <summary>
+/// The thin bar along the window's bottom edge: what the game is doing on the left, what's selected on the right, and
+/// in the corner a grip that resizes the window. <see cref="WindowFrame"/> makes the grip work, as it makes the title
+/// bar move the window.
+/// </summary>
+public sealed record StatusBar(SceneSession Session, GamePlay Play, WindowFrame Window) : UiView
+{
+    public const float Height = 24f;
+
+    /// <summary>How wide the grip's place at the end of the bar is. It's as tall as the bar.</summary>
+    public const float GripWidth = 22f;
+
+    private const float GripGlyph = 10f;
+
+    /// <summary>
+    /// Whether a point, in interface units from the top left corner of a window of this size, is on the grip. Windows
+    /// asks before the interface sees the mouse, so this works from the sizes above and not from the views.
+    /// </summary>
+    public static bool IsGrip(float x, float y, float width, float height) =>
+        x >= width - GripWidth && x < width && y >= height - Height && y < height;
+
+    protected override UiView Build()
+    {
+        string status = Use(() => Play.Status);
+        string? selected = Use(() => Session.Selected);
+        int? entities = Use(() => Session.Scene?.Count);
+        bool maximized = Use(() => Window.Maximized);
+        var colors = Environment.Theme.Colors;
+
+        var row = new HStack(VerticalAlignment.Center, 12f)
+        {
+            new Text(status).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).Id("status"),
+            new Spacer(),
+        };
+
+        if ((selected ?? Counted(entities)) is { } about)
+        {
+            row.Add(new Text(about).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).Id("status-selection"));
+        }
+
+        // A maximized window can't be resized, and elsewhere the system's own frame has its own grips.
+        bool grip = WindowFrame.IsSupported && !maximized;
+        UiView corner = grip
+            ? new Canvas(draw => DrawGrip(draw, colors.MutedForeground with { A = 0.75f }))
+                .Frame(GripGlyph, GripGlyph)
+                .Frame(GripWidth, Height)
+                .Semantics(UiRole.Button, "Resize the window")
+                .Id("resize-grip")
+            : new Spacer().Frame(width: 10f);
+        row.Add(corner);
+
+        return row
+            .Padding(0f, 0f, 0f, 12f)
+            .Frame(height: Height, maxWidth: UiExtensions.Infinity)
+            .Background(colors.Surface)
+            .Id("status-bar");
+    }
+
+    private static string? Counted(int? entities) => entities switch
+    {
+        null => null,
+        1 => "1 entity",
+        _ => $"{entities} entities",
+    };
+
+    /// <summary>Three slanted lines that grow towards the corner, as a window's grip has always looked.</summary>
+    private static void DrawGrip(CanvasDrawing draw, Color ink)
+    {
+        const float edge = GripGlyph - 0.5f;
+        foreach (float start in (ReadOnlySpan<float>)[1f, 4.5f, 8f])
+        {
+            draw.Line(new Vector2(edge, start), new Vector2(start, edge), ink, 1.1f);
+        }
+    }
+}

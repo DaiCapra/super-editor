@@ -1,4 +1,3 @@
-using Super;
 using Super.Ui;
 
 namespace SuperEditor.Settings;
@@ -53,25 +52,19 @@ internal sealed record SettingsWindowTab(SettingsWindowState State, SettingsPage
 {
     private const float Height = 28f;
 
-    private static readonly Color PickedFill = Color.Hex("#2B4C7E");
-    private static readonly Color PickedHover = Color.Hex("#335A94");
-
     protected override UiView Build()
     {
         var colors = Environment.Theme.Colors;
-        return new Pressable(look =>
-        {
-            var fill = Picked ? (look.Hovered ? PickedHover : PickedFill) : look.Hovered ? colors.Hover : default;
-            var ink = Picked ? colors.Foreground : colors.Foreground.Mix(colors.MutedForeground, 0.25f);
-            return new Text(Page.Title)
+        return new Pressable(
+            look => new Text(Page.Title)
                 .FontSize(13f)
-                .Foreground(ink)
+                .Foreground(EditorLook.RowInk(Picked, colors))
                 .LineLimit(1)
                 .Opacity(Dimmed ? 0.4f : 1f)
                 .Padding(16f, 0f)
                 .Frame(height: Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
-                .Background(fill);
-        }, () => State.Pick(Page.Id))
+                .Background(EditorLook.RowFill(Picked, look.Hovered, colors)),
+            () => State.Pick(Page.Id))
         .Semantics(UiRole.Tab, Page.Title, isChecked: Picked);
     }
 }

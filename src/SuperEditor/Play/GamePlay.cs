@@ -1,6 +1,5 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text.RegularExpressions;
+using SuperEditor.Logging;
 
 namespace SuperEditor.Play;
 
@@ -23,17 +22,8 @@ public enum PlayState
 /// comes from the project's <c>launcher.json</c>. Nothing here waits: <see cref="Update"/> is called every tick and
 /// moves things on when a build or the game has got somewhere.
 /// </summary>
-public sealed partial class GamePlay : IDisposable
+public sealed class GamePlay : IDisposable
 {
-    /// <summary>The build that's played. A debug one builds fastest and says the most when it goes wrong.</summary>
-    public const string Configuration = "Debug";
-
-    /// <summary>How many problems are kept from a build or a game that failed.</summary>
-    private const int MostProblems = 50;
-
-    /// <summary>How many of a program's last lines are kept, for saying why it failed when it named no error.</summary>
-    private const int TailLines = 6;
-
     /// <summary>How long a game that was told to end its video gets to finish it before it's stopped anyway.</summary>
     private static readonly TimeSpan VideoLimit = TimeSpan.FromSeconds(15);
 
@@ -41,14 +31,13 @@ public sealed partial class GamePlay : IDisposable
     private readonly GameRecording? _recording;
     private readonly Func<DateTime> _now;
     private readonly Func<string, bool> _installed;
-    private readonly ConcurrentQueue<string> _lines = new();
-    private readonly List<string> _errors = [];
-    private readonly Queue<string> _tail = new();
+    private readonly ProgramOutput _output;
 
     private Task<string>? _stamp;
-    private string _built = "";
-    private IRunningProgram? _build;
-    private IRunningProgram? _game;
+    private string _builtStamp = "";
+
+    /// <summary>The build or the game, whichever the state says runs. The two are never there at once.</summary>
+    private IRunningProgram? _running;
     private Task? _kill;
     private long _videoWaitFrom;
     private bool _playAgain;
@@ -59,19 +48,23 @@ public sealed partial class GamePlay : IDisposable
     /// <param name="stateFolder">A folder of the editor's own, where the marker for a recording is kept.</param>
     /// <param name="now">The time, for naming a video.</param>
     /// <param name="installed">Whether a program of this name can be run from anywhere.</param>
+    /// <param name="log">Where what the build and the game print is written. Without one, it's a log of the game's own.</param>
     public GamePlay(
         GameProfile? profile,
         string? unavailable,
         IPrograms? programs = null,
         string? stateFolder = null,
         Func<DateTime>? now = null,
-        Func<string, bool>? installed = null)
+        Func<string, bool>? installed = null,
+        EditorLog? log = null)
     {
         Profile = profile;
+        Log = log ?? new EditorLog();
+        _output = new ProgramOutput(Log, profile?.Root);
         Unavailable = profile is null ? unavailable ?? "Open a project to play its game." : null;
         _programs = programs ?? new SystemPrograms();
         _now = now ?? (() => DateTime.Now);
-        _installed = installed ?? OnPath;
+        _installed = installed ?? SystemPrograms.OnPath;
         if (profile is { RecordFolder: not null })
         {
             string folder = stateFolder ?? Path.Combine(
@@ -83,12 +76,17 @@ public sealed partial class GamePlay : IDisposable
     /// <summary>The project's game, or null when there's none to play.</summary>
     public GameProfile? Profile { get; }
 
+    /// <summary>Where every line the build and the game print is written, and each <see cref="Status"/> between them.</summary>
+    public EditorLog Log { get; }
+
     /// <summary>Why there's no game to play, or null when there is one.</summary>
     public string? Unavailable { get; }
 
     public PlayState State { get; private set; }
 
-    /// <summary>What's going on, in a line for the status bar. Empty until something has been asked for.</summary>
+    /// <summary>
+    /// What's going on, in a line. Empty until something has been asked for. The status bar shows it from the log.
+    /// </summary>
     public string Status { get; private set; } = "";
 
     /// <summary>What stopped the last Play: a build's errors, or the last a game said before it failed.</summary>
@@ -118,22 +116,10 @@ public sealed partial class GamePlay : IDisposable
     /// The game of the project that something on the command line is in: a folder, or a file in one. A project is
     /// known by the <c>launcher.json</c> at its root.
     /// </summary>
-    public static GamePlay For(string? opened, IPrograms? programs = null, string? stateFolder = null)
+    public static GamePlay For(string? opened, IPrograms? programs = null, string? stateFolder = null, EditorLog? log = null)
     {
-        if (opened is null)
-        {
-            return new GamePlay(null, null, programs, stateFolder);
-        }
-
-        string full = Path.GetFullPath(opened);
-        string folder = Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full;
-        if (GameProfile.FindRoot(folder) is not { } root)
-        {
-            return new GamePlay(null, $"There's no game to play: no {GameProfile.FileName} in {folder} or above it says how one is built.", programs, stateFolder);
-        }
-
-        var (profile, problem) = GameProfile.Read(root);
-        return new GamePlay(profile, problem, programs, stateFolder);
+        var (profile, problem) = Find(opened);
+        return new GamePlay(profile, problem, programs, stateFolder, log: log);
     }
 
     /// <summary>Builds the game if it needs it and starts it. A game that's playing is stopped first.</summary>
@@ -160,21 +146,21 @@ public sealed partial class GamePlay : IDisposable
         if (State == PlayState.Building)
         {
             _stamp = null;
-            Ending(_build);
+            EndRunning();
         }
         else if (State == PlayState.Playing)
         {
             // Killed mid-video, the game would leave a file no player opens.
             bool wait = Recording;
             _recording?.End();
-            _videoWaitFrom = wait ? Stopwatch.GetTimestamp() : 0;
             if (wait)
             {
+                _videoWaitFrom = Stopwatch.GetTimestamp();
                 Set(PlayState.Stopping, "Stopping: the game is finishing its video.");
             }
             else
             {
-                Ending(_game);
+                EndRunning();
             }
         }
     }
@@ -196,7 +182,7 @@ public sealed partial class GamePlay : IDisposable
 
         if (!_installed("ffmpeg"))
         {
-            Say("Recording needs ffmpeg on the PATH. Install it with: winget install Gyan.FFmpeg");
+            Say("Recording needs ffmpeg on the PATH. Install it with: winget install Gyan.FFmpeg", problem: true);
             return;
         }
 
@@ -208,34 +194,44 @@ public sealed partial class GamePlay : IDisposable
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            Say($"Couldn't start recording: {exception.Message}");
+            Say($"Couldn't start recording: {exception.Message}", problem: true);
         }
     }
 
     /// <summary>Moves on from whatever has finished since the last call.</summary>
     public void Update()
     {
-        Drain();
+        if (Profile is not { } profile)
+        {
+            return;
+        }
+
+        _output.Drain();
         switch (State)
         {
-            case PlayState.Building when _stamp is { IsCompleted: true } stamp && Profile is { } profile:
+            case PlayState.Building when _stamp is { IsCompleted: true } stamp:
                 _stamp = null;
                 Build(profile, stamp.IsCompletedSuccessfully ? stamp.Result : "");
                 break;
-            case PlayState.Building when _build is { HasExited: true } build && Profile is { } profile:
-                _build = null;
+            case PlayState.Building when _running is { HasExited: true } build:
+                _running = null;
                 Built(profile, build.ExitCode);
                 break;
-            case PlayState.Playing when _game is { HasExited: true } game && Profile is { } profile:
-                _game = null;
+            case PlayState.Playing when _running is { HasExited: true } game:
+                _running = null;
                 Ended(profile, game.ExitCode);
                 break;
-            case PlayState.Playing when _recording is { EndedByGame: true, Video: { } video } && Profile is { } profile:
+            case PlayState.Playing when _recording is { EndedByGame: true, Video: { } video }:
                 _recording.End();
                 Say($"The game ended the recording, as it does when its window changes size: {profile.FromRoot(video)}");
                 break;
-            case PlayState.Stopping:
-                Stopping();
+            case PlayState.Stopping when _kill is null && !FinishingVideo:
+                EndRunning();
+                break;
+            case PlayState.Stopping when _kill is { IsCompleted: true }:
+                _kill = null;
+                _running = null;
+                Stopped(profile);
                 break;
         }
     }
@@ -244,15 +240,31 @@ public sealed partial class GamePlay : IDisposable
     public void Dispose()
     {
         _recording?.End();
-        _build?.Kill();
-        _game?.Kill();
+        _running?.Kill();
+    }
+
+    /// <summary>
+    /// The game of the project that something is in, or why there's none. That nothing was opened is left for the
+    /// constructor to say.
+    /// </summary>
+    private static (GameProfile? Profile, string? Problem) Find(string? opened)
+    {
+        if (opened is null)
+        {
+            return (null, null);
+        }
+
+        string full = Path.GetFullPath(opened);
+        string folder = Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full;
+        return GameProfile.FindRoot(folder) is { } root
+            ? GameProfile.Read(root)
+            : (null, $"There's no game to play: no {GameProfile.FileName} in {folder} or above it says how one is built.");
     }
 
     private void Begin(GameProfile profile)
     {
         _playAgain = false;
-        _errors.Clear();
-        _tail.Clear();
+        _output.ClearProblems();
         Problems = [];
         Set(PlayState.Building, $"Looking for what changed in {profile.Name}…");
 
@@ -263,24 +275,14 @@ public sealed partial class GamePlay : IDisposable
     /// <summary>Builds the game, or starts it as it is when nothing it's built from has changed since its last build.</summary>
     private void Build(GameProfile profile, string stamp)
     {
-        _built = stamp;
-        if (stamp.Length > 0 && stamp == SourceStamp.Read(StampFile(profile)) && File.Exists(profile.Exe(Configuration)))
+        _builtStamp = stamp;
+        if (GameBuild.IsCurrent(profile, stamp))
         {
             Start(profile);
-            return;
         }
-
-        var command = new ProgramCommand(
-            "dotnet",
-            // Super builds every shader for the browser as well where it can, which a game on the desktop never reads.
-            ["build", profile.Project, "-c", Configuration, "-p:SuperWebShaders=false", "-nologo", "-v:q"],
-            profile.Root,
-            // Keeps MSBuild running between builds, so the next one starts warm.
-            new Dictionary<string, string?> { ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "1" });
-        if (Run(command) is { } build)
+        else
         {
-            _build = build;
-            Set(PlayState.Building, $"Building {profile.Name}…");
+            Run(GameBuild.Command(profile), LogKind.Build, PlayState.Building, $"Building {profile.Name}…");
         }
     }
 
@@ -288,36 +290,24 @@ public sealed partial class GamePlay : IDisposable
     {
         if (code != 0)
         {
-            Fail("The build failed.", _errors.Count > 0 ? _errors : [.. _tail]);
+            Fail("The build failed.", _output.Problems);
             return;
         }
 
-        if (_built.Length > 0)
-        {
-            try
-            {
-                SourceStamp.Write(StampFile(profile), _built);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // Without it the next Play builds again, which is slower and no worse.
-            }
-        }
-
+        GameBuild.KeepStamp(profile, _builtStamp);
         Start(profile);
     }
 
     private void Start(GameProfile profile)
     {
-        string exe = profile.Exe(Configuration);
+        string exe = profile.Exe(GameBuild.Configuration);
         if (!File.Exists(exe))
         {
-            Fail("The build made no game.", [$"There's no {profile.FromRoot(exe)}, where {GameProfile.FileName} says the game is built."]);
+            FailSaying("The build made no game.", $"There's no {profile.FromRoot(exe)}, where {GameProfile.FileName} says the game is built.");
             return;
         }
 
-        _errors.Clear();
-        _tail.Clear();
+        _output.ClearProblems();
 
         // Starts the game about half a second sooner. Super turns it off so that a seed always draws the same picture.
         var environment = new Dictionary<string, string?> { ["DOTNET_TieredCompilation"] = "1" };
@@ -328,11 +318,7 @@ public sealed partial class GamePlay : IDisposable
             environment[GameRecording.EnvironmentVariable] = _recording.Marker;
         }
 
-        if (Run(new ProgramCommand(exe, profile.StartArguments, profile.Root, environment)) is { } game)
-        {
-            _game = game;
-            Set(PlayState.Playing, $"Playing {profile.Name}");
-        }
+        Run(new ProgramCommand(exe, profile.StartArguments, profile.Root, environment), LogKind.Game, PlayState.Playing, $"Playing {profile.Name}");
     }
 
     private void Ended(GameProfile profile, int code)
@@ -344,127 +330,73 @@ public sealed partial class GamePlay : IDisposable
         }
         else
         {
-            Fail($"{profile.Name} stopped with exit code {code}.", _errors.Count > 0 ? _errors : [.. _tail]);
+            Fail($"{profile.Name} stopped with exit code {code}.", _output.Problems);
         }
     }
 
-    /// <summary>Waits for a video to be whole, then for the game or the build to be gone.</summary>
-    private void Stopping()
+    /// <summary>Whether a game that was told to end its video is still writing it, and has time left to.</summary>
+    private bool FinishingVideo => _recording is { VideoOpen: true } && _running is { HasExited: false }
+        && Stopwatch.GetElapsedTime(_videoWaitFrom) < VideoLimit;
+
+    /// <summary>Ends the build or the game off the window's thread, as it can take a moment to go.</summary>
+    private void EndRunning()
     {
-        if (_kill is null)
-        {
-            bool videoOpen = _recording is { VideoOpen: true } && _game is { HasExited: false }
-                && Stopwatch.GetElapsedTime(_videoWaitFrom) < VideoLimit;
-            if (!videoOpen)
-            {
-                Ending(_game ?? _build);
-            }
+        _kill = _running is null ? Task.CompletedTask : Task.Run(_running.Kill);
+        Set(PlayState.Stopping, "Stopping…");
+    }
 
-            return;
-        }
-
-        if (!_kill.IsCompleted)
-        {
-            return;
-        }
-
-        _kill = null;
-        _game = null;
-        _build = null;
+    private void Stopped(GameProfile profile)
+    {
         Set(PlayState.Stopped, "Stopped.");
-        if (_playAgain && Profile is { } profile)
+        if (_playAgain)
         {
             Begin(profile);
         }
     }
 
-    /// <summary>Ends a program off the window's thread, as it can take a moment to go.</summary>
-    private void Ending(IRunningProgram? program)
-    {
-        _kill = program is null ? Task.CompletedTask : Task.Run(program.Kill);
-        Set(PlayState.Stopping, "Stopping…");
-    }
-
-    private IRunningProgram? Run(ProgramCommand command)
+    /// <summary>Starts the build or the game, and fails when it can't be started.</summary>
+    /// <param name="kind">What the lines the program prints are in the log.</param>
+    /// <param name="state">The state while it runs.</param>
+    /// <param name="status">What's said once it has started.</param>
+    private void Run(ProgramCommand command, LogKind kind, PlayState state, string status)
     {
         try
         {
-            return _programs.Start(command, _lines.Enqueue);
+            _running = _programs.Start(command, line => _output.Add(kind, line));
         }
         catch (ProgramNotStarted exception)
         {
-            Fail($"Couldn't start {Path.GetFileName(command.FileName)}.", [exception.Message]);
-            return null;
+            FailSaying($"Couldn't start {Path.GetFileName(command.FileName)}.", exception.Message);
+            return;
         }
-    }
 
-    /// <summary>Takes in what the build or the game has written since the last look.</summary>
-    private void Drain()
-    {
-        while (_lines.TryDequeue(out string? line))
-        {
-            if (string.IsNullOrWhiteSpace(line))
-            {
-                continue;
-            }
-
-            if (ErrorLine().IsMatch(line) && _errors.Count < MostProblems && Tidy(line) is var error && !_errors.Contains(error))
-            {
-                _errors.Add(error);
-            }
-
-            _tail.Enqueue(line.Trim());
-            if (_tail.Count > TailLines)
-            {
-                _tail.Dequeue();
-            }
-        }
-    }
-
-    /// <summary>An error as a build prints it, without the project it ends with and with its file counted from the root.</summary>
-    private string Tidy(string line)
-    {
-        string text = ProjectSuffix().Replace(line.Trim(), "");
-        return Profile is { } profile && text.StartsWith(profile.Root, StringComparison.OrdinalIgnoreCase)
-            ? text[profile.Root.Length..].TrimStart('\\', '/')
-            : text;
+        Set(state, status);
     }
 
     private void Fail(string status, IReadOnlyList<string> problems)
     {
-        Problems = [.. problems];
-        Set(PlayState.Stopped, status);
-    }
-
-    private void Say(string status) => Set(State, status);
-
-    private void Set(PlayState state, string status)
-    {
-        State = state;
-        Status = status;
-        Revision++;
+        Problems = problems;
+        Set(PlayState.Stopped, status, problem: true);
     }
 
     /// <summary>
-    /// Where the stamp of the last build's sources is kept: in the game's <c>obj</c> folder, which a project's
-    /// <c>.gitignore</c> leaves out and a clean takes with it.
+    /// Fails for a reason no program printed, so the log doesn't have it yet. It goes in before the status that sums it
+    /// up, so the status stays the newest line.
     /// </summary>
-    private static string StampFile(GameProfile profile) =>
-        Path.Combine(profile.GameFolder, "obj", $"super-editor.{Configuration}.sources");
-
-    private static bool OnPath(string program)
+    private void FailSaying(string status, string problem)
     {
-        string[] names = OperatingSystem.IsWindows() ? [program + ".exe", program + ".cmd", program + ".bat"] : [program];
-        return (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(folder => names.Any(name => File.Exists(Path.Combine(folder, name))));
+        Log.Add(LogKind.Editor, problem, problem: true);
+        Fail(status, [problem]);
     }
 
-    /// <summary>A compiler's or MSBuild's error: "file(line,column): error CS1002: ..." or "error MSB1009: ...".</summary>
-    [GeneratedRegex(@"(^|[:\s])error(\s+[A-Za-z]+\d+)?\s*:")]
-    private static partial Regex ErrorLine();
+    private void Say(string status, bool problem = false) => Set(State, status, problem);
 
-    /// <summary>The project a build names in brackets at the end of each message.</summary>
-    [GeneratedRegex(@"\s*\[[^\[\]]+\.\w+proj\]\s*$")]
-    private static partial Regex ProjectSuffix();
+    /// <param name="problem">Whether the status says something went wrong, which the log marks.</param>
+    private void Set(PlayState state, string status, bool problem = false)
+    {
+        State = state;
+        Status = status;
+        Log.Add(LogKind.Editor, status, problem);
+        Revision++;
+    }
 }

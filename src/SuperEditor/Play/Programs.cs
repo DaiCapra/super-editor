@@ -9,10 +9,7 @@ public sealed record ProgramCommand(
     string FileName,
     IReadOnlyList<string> Arguments,
     string WorkingDirectory,
-    IReadOnlyDictionary<string, string?> Environment)
-{
-    public override string ToString() => $"{FileName} {string.Join(' ', Arguments)}";
-}
+    IReadOnlyDictionary<string, string?> Environment);
 
 /// <summary>A program that was started.</summary>
 public interface IRunningProgram
@@ -60,11 +57,16 @@ public sealed class SystemPrograms : IPrograms
         }
 
         var process = new Process { StartInfo = start };
+        var running = new Running(process);
         void Send(object _, DataReceivedEventArgs e)
         {
             if (e.Data is { } line)
             {
                 onLine(line);
+            }
+            else
+            {
+                running.StreamEnded();
             }
         }
 
@@ -82,12 +84,56 @@ public sealed class SystemPrograms : IPrograms
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        return new Running(process);
+        return running;
+    }
+
+    /// <summary>Whether a program of this name can be run from anywhere.</summary>
+    public static bool OnPath(string program)
+    {
+        string[] names = OperatingSystem.IsWindows() ? [program + ".exe", program + ".cmd", program + ".bat"] : [program];
+        return (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(folder => names.Any(name => File.Exists(Path.Combine(folder, name))));
     }
 
     private sealed class Running(Process process) : IRunningProgram
     {
-        public bool HasExited => process.HasExited;
+        /// <summary>
+        /// How long a program that has ended is given for its last lines to be read. Something it started, such as a
+        /// build server, can keep its output open for as long as it lives, so the wait has an end.
+        /// </summary>
+        private static readonly TimeSpan LastLines = TimeSpan.FromMilliseconds(500);
+
+        /// <summary>How many of its two outputs, what it prints and its errors, haven't been read to their end.</summary>
+        private int _open = 2;
+        private long _endedAt;
+
+        /// <summary>
+        /// Whether it has ended and what it printed has been read. The lines come on other threads and can arrive a
+        /// moment after the process is gone, and whoever asks then reads the exit code and sums up what was said.
+        /// </summary>
+        public bool HasExited
+        {
+            get
+            {
+                if (!process.HasExited)
+                {
+                    return false;
+                }
+
+                if (Volatile.Read(ref _open) <= 0)
+                {
+                    return true;
+                }
+
+                long now = Stopwatch.GetTimestamp();
+                long ended = Interlocked.CompareExchange(ref _endedAt, now, 0);
+                return ended != 0 && Stopwatch.GetElapsedTime(ended, now) >= LastLines;
+            }
+        }
+
+        /// <summary>Notes that one of its outputs has been read to its end.</summary>
+        public void StreamEnded() => Interlocked.Decrement(ref _open);
 
         public int ExitCode => process.ExitCode;
 

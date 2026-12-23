@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using SuperEditor.Files;
 
 namespace SuperEditor.Scenes;
 
@@ -18,27 +19,17 @@ public sealed record SceneReading(Scene? Scene, IReadOnlyList<SceneProblem> Prob
 /// </summary>
 public static class SceneReader
 {
-    private const string EntitiesKey = "entities";
-    private const string ChildrenKey = "children";
-    private const string SceneKey = "scene";
-
-    private static readonly JsonReaderOptions Options = new()
-    {
-        CommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
+    internal const string EntitiesKey = "entities";
+    internal const string ChildrenKey = "children";
+    internal const string SceneKey = "scene";
 
     public static SceneReading Read(string text) => Read(Encoding.UTF8.GetBytes(text));
 
     public static SceneReading Read(ReadOnlySpan<byte> utf8)
     {
-        if (utf8.StartsWith(Encoding.UTF8.Preamble))
-        {
-            utf8 = utf8[Encoding.UTF8.Preamble.Length..];
-        }
-
+        utf8 = TextFiles.WithoutByteOrderMark(utf8);
         var found = new Found(utf8);
-        var reader = new Utf8JsonReader(utf8, Options);
+        var reader = new Utf8JsonReader(utf8, JsonFiles.ReaderOptions);
         try
         {
             if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
@@ -55,7 +46,14 @@ public static class SceneReader
         }
         catch (JsonException e)
         {
-            found.Problems.Add(new SceneProblem((int)(e.LineNumber ?? 0) + 1, Plain(e.Message)));
+            found.Problems.Add(new SceneProblem((int)(e.LineNumber ?? 0) + 1, JsonFiles.Problem(e)));
+            return new SceneReading(null, found.Problems);
+        }
+        catch (InvalidOperationException)
+        {
+            // The reader takes an escape for half of a letter that needs two, such as \ud800 alone, and only finds out
+            // that the other half is missing when the text is asked for.
+            found.Problem(reader, "A name or a text here has a \\u escape for half a letter, with the other half missing.");
             return new SceneReading(null, found.Problems);
         }
     }
@@ -63,8 +61,7 @@ public static class SceneReader
     /// <summary>Reads the file's own object. Keys other than the entities, such as <c>$schema</c>, are passed over.</summary>
     private static List<SceneEntity> ReadTop(ref Utf8JsonReader reader, Found found)
     {
-        var entities = new List<SceneEntity>();
-        bool seen = false;
+        List<SceneEntity>? entities = null;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             bool isEntities = reader.ValueTextEquals(EntitiesKey);
@@ -74,19 +71,18 @@ public static class SceneReader
             {
                 reader.Skip();
             }
-            else if (seen)
+            else if (entities is not null)
             {
                 found.Problems.Add(new SceneProblem(line, $"The file has \"{EntitiesKey}\" twice. Only the first is read."));
                 reader.Skip();
             }
             else
             {
-                seen = true;
                 entities = ReadEntities(ref reader, string.Empty, found);
             }
         }
 
-        return entities;
+        return entities ?? [];
     }
 
     /// <summary>Reads an object of entities by name, with the reader on its first token.</summary>
@@ -126,17 +122,15 @@ public static class SceneReader
     private static SceneEntity ReadEntity(ref Utf8JsonReader reader, string name, string path, int line, Found found)
     {
         var components = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        List<SceneEntity> children = [];
+        List<SceneEntity>? children = null;
         string? placed = null;
-        bool hasChildren = false;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             string key = reader.GetString()!;
             int keyLine = found.LineOf(reader);
             reader.Read();
-            if (key == ChildrenKey && !hasChildren)
+            if (key == ChildrenKey && children is null)
             {
-                hasChildren = true;
                 children = ReadEntities(ref reader, path, found);
             }
             else if (key == SceneKey && placed is null && reader.TokenType == JsonTokenType.String)
@@ -162,7 +156,7 @@ public static class SceneReader
             Line = line,
             Components = components,
             PlacedScene = placed,
-            Children = children,
+            Children = children ?? [],
         };
     }
 
@@ -175,13 +169,6 @@ public static class SceneReader
         }
 
         return name.Contains(ScenePath.Separator) ? $"The name \"{name}\" has a slash in it, which paths use between names." : null;
-    }
-
-    /// <summary>The reader's own message without the position it ends with, which the problem's line already says.</summary>
-    private static string Plain(string message)
-    {
-        int position = message.IndexOf(" LineNumber:", StringComparison.Ordinal);
-        return position < 0 ? message : message[..position];
     }
 
     /// <summary>The problems found so far, and which line of the file each byte is on.</summary>

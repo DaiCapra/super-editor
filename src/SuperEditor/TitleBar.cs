@@ -76,7 +76,7 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
         {
             new Text(Title).FontSize(12f).Foreground(Tone.Muted).Padding(12f, 0f),
             new Spacer(),
-            CaptionButton("open-settings", "Settings", Settings, DrawGear, size: GearSize).Tooltip(Tip("Settings (Ctrl+,)")),
+            CaptionButton("open-settings", "Settings", Settings, DrawGear, size: GearSize).Tooltip(EditorLook.Tip("Settings (Ctrl+,)", Environment.Theme.Colors)),
         };
 
         // Elsewhere the system's own frame stays, with its own buttons.
@@ -105,26 +105,13 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
             return new Canvas(draw => glyph(draw, ink))
                 .Frame(size, size)
                 .Frame(ButtonWidth, Height)
-                .Background(look.Pressed ? fill.Mix(colors.Background, 0.25f) : fill);
+                .Background(look.Pressed ? EditorLook.Pressed(fill, colors) : fill);
         }, click)
         {
             Focusable = false,
         }
         .Semantics(UiRole.Button, name)
         .Id(id);
-    }
-
-    /// <summary>A tooltip that looks like the ones of <see cref="PlayControls"/>, which are in the same bar.</summary>
-    private UiView Tip(string text)
-    {
-        var colors = Environment.Theme.Colors;
-        return new Text(text)
-            .FontSize(12f)
-            .Foreground(colors.Foreground)
-            .Padding(6f, 9f)
-            .Background(colors.Surface)
-            .Border(1f, colors.Border)
-            .CornerRadius(5f);
     }
 
     /// <summary>

@@ -4,6 +4,7 @@ using Super.Testing;
 using Super.Ui;
 using SuperEditor.Hierarchy;
 using SuperEditor.SceneView;
+using static SuperEditor.Tests.RunHelp;
 
 namespace SuperEditor.Tests;
 
@@ -27,51 +28,23 @@ public class EditorGameTests
         }
         """;
 
-    private static TempProject Project()
-    {
-        var project = new TempProject();
-        project.Write("yard", Yard);
-        return project;
-    }
-
-    private static HeadlessRun<EditorGame> Start(SceneSession session) => Editor.Start(session);
+    private static TempProject Project() => TempProject.With(("yard", Yard));
 
     /// <summary>Puts the camera level with the crates' middles, ten units in front of the near one.</summary>
-    private static void LookAtTheCrates(SceneSession session)
-    {
-        session.Camera.Pivot = new Vector3(0f, 0.5f, 0f);
-        session.Camera.Yaw = 0f;
-        session.Camera.Pitch = 0f;
-        session.Camera.Distance = 10f;
-    }
-
-    /// <summary>Where a point of the world shows in the window, in the scene view as the game has laid it out.</summary>
-    private static Vector2 OnScreen(HeadlessRun<EditorGame> run, SceneSession session, Vector3 point)
-    {
-        var pane = run.FrameOf("scene-view");
-        var pixel = session.Camera.Current.Pixel(point, new Vector2(pane.Width, pane.Height))!.Value;
-        return new Vector2(pane.X, pane.Y) + pixel;
-    }
-
-    private static void ClickAt(HeadlessRun<EditorGame> run, Vector2 position)
-    {
-        run.Input.MoveMouse(position);
-        run.Ticks(1);
-        run.Input.Press(MouseButton.Left);
-        run.Ticks(3);
-    }
+    private static void LookAtTheCrates(SceneSession session) => LookAt(session, new Vector3(0f, 0.5f, 0f), 10f);
 
     private static bool Shows(HeadlessRun<EditorGame> run, string text) => run.ShownText.Any(shown => shown.Text == text);
 
     [Fact]
-    public void Shows_the_hierarchy_on_the_left_and_the_scene_view_in_the_rest_between_the_title_bar_and_the_status_bar()
+    public void Shows_the_scene_view_between_the_hierarchy_and_the_properties_and_between_the_title_bar_and_the_status_bar()
     {
         using var project = Project();
-        using var run = Start(project.Open());
+        using var run = Editor.Start(project.Open());
 
         var bar = run.FrameOf("title-bar");
         var hierarchy = run.FrameOf("hierarchy");
         var view = run.FrameOf("scene-view");
+        var properties = run.FrameOf("properties");
         var status = run.FrameOf("status-bar");
 
         Assert.Equal(0f, hierarchy.X);
@@ -88,18 +61,52 @@ public class EditorGameTests
         // The scene view reads the mouse from the sizes in EditorLayout, so those must be where it's drawn.
         Assert.Equal(EditorLayout.SceneView(run.ScreenSize.X, run.ScreenSize.Y), view);
         Assert.Equal(view, run.Game.Viewport.Pane);
-        Assert.Equal(run.ScreenSize.X, view.Right);
         Assert.Equal(status.Y - EditorLayout.Line, view.Bottom);
         Assert.True(hierarchy.Right <= view.X);
+
+        // The properties are as tall as the hierarchy, at the window's right edge.
+        Assert.Equal(EditorLayout.PropertiesWidth, properties.Width);
+        Assert.Equal(run.ScreenSize.X, properties.Right);
+        Assert.Equal(view.Right + EditorLayout.Line, properties.X);
+        Assert.Equal((hierarchy.Y, hierarchy.Bottom), (properties.Y, properties.Bottom));
+    }
+
+    [Fact]
+    public void Gives_the_log_room_under_the_three_parts_while_it_shows_and_the_scene_view_follows()
+    {
+        using var project = Project();
+        using var run = Editor.Start(project.Open());
+        var before = run.FrameOf("scene-view");
+
+        run.Game.Panels.ShowLog(true);
+        run.Ticks(2);
+
+        var view = run.FrameOf("scene-view");
+        var log = run.FrameOf("log");
+        var status = run.FrameOf("status-bar");
+        Assert.Equal(EditorLayout.SceneView(run.ScreenSize.X, run.ScreenSize.Y, logOpen: true), view);
+        Assert.Equal(view, run.Game.Viewport.Pane);
+        Assert.Equal(before.Height - EditorLayout.LogHeight - EditorLayout.Line, view.Height);
+        Assert.Equal((0f, run.ScreenSize.X, EditorLayout.LogHeight), (log.X, log.Width, log.Height));
+        Assert.Equal(view.Bottom + EditorLayout.Line, log.Y);
+        Assert.Equal(status.Y - EditorLayout.Line, log.Bottom);
+        Assert.Equal(view.Bottom, run.FrameOf("hierarchy").Bottom);
+        Assert.Equal(view.Bottom, run.FrameOf("properties").Bottom);
+
+        run.Game.Panels.ShowLog(false);
+        run.Ticks(2);
+
+        Assert.Equal(before, run.FrameOf("scene-view"));
+        Assert.DoesNotContain(run.Elements, element => Equals(element.Id, "log"));
     }
 
     [Fact]
     public void Has_none_of_the_panes_it_started_with()
     {
         using var project = Project();
-        using var run = Start(project.Open());
+        using var run = Editor.Start(project.Open());
 
-        foreach (string title in new[] { "Project", "Document", "Log", "Properties" })
+        foreach (string title in new[] { "Project", "Document" })
         {
             Assert.False(Shows(run, title), $"The {title} pane should be gone.");
         }
@@ -137,7 +144,7 @@ public class EditorGameTests
     public void Lists_the_scenes_entities_with_each_child_under_its_parent_and_further_in()
     {
         using var project = Project();
-        using var run = Start(project.Open());
+        using var run = Editor.Start(project.Open());
 
         var rows = run.Elements.Where(element => element.Role == UiRole.Option).ToList();
         Assert.Equal(["aside", "behind", "door", "handle", "near"], rows.Select(row => row.Label));
@@ -156,17 +163,15 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
 
-        run.Input.Click(HierarchyPanel.RowId("door/handle"));
-        run.Ticks(3);
+        Click(run, HierarchyPanel.RowId("door/handle"));
 
         Assert.Equal("door/handle", session.Selected);
         Assert.True(run.Element(HierarchyPanel.RowId("door/handle")).Checked);
         Assert.False(run.Element(HierarchyPanel.RowId("door")).Checked);
 
-        run.Input.Click(HierarchyPanel.RowId("near"));
-        run.Ticks(3);
+        Click(run, HierarchyPanel.RowId("near"));
 
         Assert.Equal("near", session.Selected);
         Assert.False(run.Element(HierarchyPanel.RowId("door/handle")).Checked);
@@ -177,19 +182,17 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         Assert.True(run.Element(HierarchyPanel.ArrowId("door")).Checked);
 
-        run.Input.Click(HierarchyPanel.ArrowId("door"));
-        run.Ticks(3);
+        Click(run, HierarchyPanel.ArrowId("door"));
 
         Assert.Null(session.Selected);
         Assert.False(run.Element(HierarchyPanel.ArrowId("door")).Checked);
         Assert.DoesNotContain(run.Elements, element => Equals(element.Id, HierarchyPanel.RowId("door/handle")));
         Assert.False(Shows(run, "handle"));
 
-        run.Input.Click(HierarchyPanel.ArrowId("door"));
-        run.Ticks(3);
+        Click(run, HierarchyPanel.ArrowId("door"));
 
         Assert.True(Shows(run, "handle"));
     }
@@ -199,7 +202,7 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
 
         run.Input.Press(Key.Down);
         run.Ticks(2);
@@ -222,11 +225,10 @@ public class EditorGameTests
         using var project = Project();
         project.Write("props/torch", """{ "entities": { "flame": { "transform": {}, "model": "models/flame.glb" } } }""");
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         Assert.Equal("yard", session.Name);
 
-        run.Input.Click("scenes");
-        run.Ticks(3);
+        Click(run, "scenes");
         var items = run.Elements.Where(element => element.Role == UiRole.MenuItem).ToList();
         Assert.Equal(["props/torch", "yard"], items.Select(item => item.Label));
         Assert.Equal([false, true], items.Select(item => item.Checked));
@@ -235,10 +237,7 @@ public class EditorGameTests
         run.Ticks(3);
         Assert.Null(session.Selected);
 
-        run.Input.MoveMouse(new Vector2(items[0].Frame.X + items[0].Frame.Width / 2f, items[0].Frame.Y + items[0].Frame.Height / 2f));
-        run.Ticks(1);
-        run.Input.Press(MouseButton.Left);
-        run.Ticks(3);
+        ClickAt(run, Middle(items[0].Frame));
 
         Assert.Equal("props/torch", session.Name);
         Assert.True(Shows(run, "flame"));
@@ -252,7 +251,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
 
         ClickAt(run, OnScreen(run, session, new Vector3(3f, 0.5f, 0f)));
         Assert.Equal("aside", session.Selected);
@@ -272,7 +271,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var crate = OnScreen(run, session, new Vector3(3f, 0.5f, 0f));
 
         // A press on the crate that's let go somewhere else was a drag, not a click.
@@ -299,11 +298,8 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         session.Toggle("door");
-        session.Camera.Pivot = new Vector3(-40f, 1.5f, 0f);
-        session.Camera.Yaw = 0f;
-        session.Camera.Pitch = 0f;
-        session.Camera.Distance = 6f;
-        using var run = Start(session);
+        LookAt(session, new Vector3(-40f, 1.5f, 0f), 6f);
+        using var run = Editor.Start(session);
         Assert.False(Shows(run, "handle"));
 
         ClickAt(run, OnScreen(run, session, new Vector3(-40f, 1.5f, 0f)));
@@ -319,11 +315,8 @@ public class EditorGameTests
         var crates = Enumerable.Range(1, 120).Select(i => $"\"crate-{i}\": {{ \"transform\": {{ \"position\": [{i * 3}, 0, 0] }}, \"model\": \"models/crate.glb\" }}");
         project.Write("yard", "{ \"entities\": { " + string.Join(", ", crates) + " } }");
         var session = project.Open();
-        session.Camera.Pivot = new Vector3(300f, 0.5f, 0f);
-        session.Camera.Yaw = 0f;
-        session.Camera.Pitch = 0f;
-        session.Camera.Distance = 10f;
-        using var run = Start(session);
+        LookAt(session, new Vector3(300f, 0.5f, 0f), 10f);
+        using var run = Editor.Start(session);
         string row = HierarchyPanel.RowId("crate-100");
         var list = run.FrameOf("hierarchy");
         Assert.DoesNotContain(run.Elements, element => Equals(element.Id, row));
@@ -356,7 +349,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var middle = OnScreen(run, session, session.Camera.Pivot);
         var mouse = run.Service<Input>().Mouse;
 
@@ -384,7 +377,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var crate = OnScreen(run, session, new Vector3(3f, 0.5f, 0f));
 
         run.Input.Hold(Key.LeftAlt);
@@ -411,7 +404,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var middle = OnScreen(run, session, session.Camera.Pivot);
 
         run.Input.MoveMouse(middle);
@@ -437,7 +430,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var middle = OnScreen(run, session, session.Camera.Pivot);
         var eye = session.Camera.Position;
 
@@ -479,7 +472,7 @@ public class EditorGameTests
         using var project = Project();
         var session = project.Open();
         LookAtTheCrates(session);
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var middle = OnScreen(run, session, session.Camera.Pivot);
         var pivot = session.Camera.Pivot;
 
@@ -512,7 +505,7 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         session.Select("door/handle");
         var before = session.Camera.Pivot;
 
@@ -530,7 +523,7 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         int builds = run.Game.Viewport.Game!.Builds;
 
         project.Write("yard", Yard.Replace("\"aside\"", "\"barrel\""));
@@ -546,7 +539,7 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         Assert.DoesNotContain(run.ShownText, shown => shown.Text.StartsWith("yard.json:"));
 
         project.Write("yard", "{ \"entities\": {");
@@ -561,7 +554,7 @@ public class EditorGameTests
     {
         using var project = Project();
         var session = project.Open();
-        using var run = Start(session);
+        using var run = Editor.Start(session);
         var viewport = run.Game.Viewport;
         var first = viewport.Image!;
         Assert.Equal(1, viewport.Pictures);

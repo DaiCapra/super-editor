@@ -1,0 +1,19 @@
+namespace SuperEditor.Commands;
+
+/// <summary>Every command the editor has. What lists or runs commands gets them from here.</summary>
+public static class CommandList
+{
+    public static IReadOnlyList<IEditorCommand> All { get; } =
+    [
+        new SceneSetCommand(),
+        new SceneUnsetCommand(),
+        new SceneAddCommand(),
+        new ScenePlaceCommand(),
+        new SceneMoveCommand(),
+        new SceneRenameCommand(),
+        new SceneRemoveCommand(),
+        new SceneDescribeCommand(),
+        new UndoCommand(),
+        new RedoCommand(),
+    ];
+}

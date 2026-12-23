@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace SuperEditor.Settings;
 
 /// <summary>
@@ -44,9 +42,8 @@ public static class SettingsCatalog
                 "How far a list moves for each notch of the mouse wheel.",
                 settings => settings.ScrollSpeed,
                 (settings, value) => settings.ScrollSpeed = value,
-                Min: 0.25f, Max: 3f, Step: 0.25f)
+                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×")
             {
-                Format = Times,
                 Keywords = ["sensitivity", "distance", "lines"],
             },
         ]),
@@ -62,9 +59,8 @@ public static class SettingsCatalog
                 "How wide an angle the scene view shows, from top to bottom.",
                 settings => settings.FieldOfView,
                 (settings, value) => settings.FieldOfView = value,
-                Min: 20f, Max: 100f, Step: 5f)
+                Min: 20f, Max: 100f, Step: 5f, Unit: "°")
             {
-                Format = Degrees,
                 Keywords = ["fov", "lens", "perspective", "degrees"],
             },
         ]),
@@ -76,9 +72,8 @@ public static class SettingsCatalog
                 "How far the camera turns as the mouse moves.",
                 settings => settings.TurnSpeed,
                 (settings, value) => settings.TurnSpeed = value,
-                Min: 0.25f, Max: 3f, Step: 0.25f)
+                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×")
             {
-                Format = Times,
                 Keywords = ["sensitivity", "rotate", "orbit", "look"],
             },
             new ToggleSetting(
@@ -96,9 +91,8 @@ public static class SettingsCatalog
                 "How far the camera moves in or out for each notch of the wheel.",
                 settings => settings.ZoomSpeed,
                 (settings, value) => settings.ZoomSpeed = value,
-                Min: 0.25f, Max: 3f, Step: 0.25f)
+                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×")
             {
-                Format = Times,
                 Keywords = ["scroll", "sensitivity", "dolly", "closer"],
             },
         ]),
@@ -110,9 +104,8 @@ public static class SettingsCatalog
                 "How fast the camera flies through the scene.",
                 settings => settings.FlySpeed,
                 (settings, value) => settings.FlySpeed = value,
-                Min: 0.25f, Max: 4f, Step: 0.25f)
+                Min: 0.25f, Max: 4f, Step: 0.25f, Unit: "×")
             {
-                Format = Times,
                 Keywords = ["wasd", "move", "keyboard"],
             },
             new NumberSetting(
@@ -121,9 +114,8 @@ public static class SettingsCatalog
                 "How many times faster the camera flies while Shift is held.",
                 settings => settings.FastFlight,
                 (settings, value) => settings.FastFlight = value,
-                Min: 1.5f, Max: 10f, Step: 0.5f)
+                Min: 1.5f, Max: 10f, Step: 0.5f, Unit: "×")
             {
-                Format = Times,
                 Keywords = ["sprint", "boost", "speed", "wasd"],
             },
         ]),
@@ -183,8 +175,4 @@ public static class SettingsCatalog
             },
         ]),
     ]);
-
-    private static string Times(float value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "×";
-
-    private static string Degrees(float value) => value.ToString("0.##", CultureInfo.InvariantCulture) + "°";
 }

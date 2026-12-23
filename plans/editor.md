@@ -8,7 +8,7 @@ Each part of the editor has its own plan. These are built in this order:
 
 1. [shell.md](shell.md): the command layer, the window layout, the command palette and `check`.
 2. [content-browser.md](content-browser.md): viewing and finding project files.
-3. [record-form.md](record-form.md): the form that edits a record, its visual field editors, and the schema hints they need.
+3. [record-form.md](record-form.md): the form that edits a record, its visual field editors, and the schema hints they need. [odin-features.md](odin-features.md) builds on it, with attributes, tables and rules like those of Unity's Odin.
 4. [live-game.md](live-game.md): running the game beside the editor, with [game-link.md](game-link.md) for the link between the two.
 5. [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them.
 6. [packages.md](packages.md): NuGet packages and updating Super.

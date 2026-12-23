@@ -1,0 +1,108 @@
+# Odin-like features
+
+Part of the [Super Editor plan](editor.md). What Unity's Odin Inspector adds to the Inspector, and how the editor gets the same. It builds on [record-form.md](record-form.md), which plans the basic form.
+
+## The main idea
+
+In Odin, a programmer puts attributes on C# fields and the Inspector becomes a good form with no editor code. Here it works the same way, with one more step: the game writes the attributes into its schema, and the editor reads the schema.
+
+```csharp
+public enum ItemKind { Tool, Food }
+
+public record Item(
+    string Id,
+    [property: Group("Looks")] ModelRef Model,
+    ItemKind Kind,
+    [property: Range(0, 10), Unit("hp"), ShowIf(nameof(Kind), ItemKind.Tool)] int ChopPower = 1);
+```
+
+```json
+"chopPower": {
+  "type": "integer", "default": 1, "minimum": 0, "maximum": 10,
+  "x-super": { "unit": "hp", "showIf": { "field": "kind", "is": ["tool"] } }
+}
+```
+
+- The editor never loads the game's assembly, so everything an attribute says must be plain data. An attribute can name a field and a value, but not a C# expression or method for the editor to run.
+- Where JSON Schema has a word of its own, such as `minimum` or `description`, that is used, so VS Code and agents benefit too. The rest goes under `x-super`.
+- The attributes follow the same rule: .NET's own `Range` and `Description` are used, and Super adds its own only where .NET has none.
+- `x-super` is an object, so one field can have several hints. What a field holds is one of them, `kind`, as [record-form.md](record-form.md) says.
+- The same form draws catalog records and scene components, so each feature is built once.
+- An unknown hint is ignored and kept, as [upgrades.md](upgrades.md) says.
+
+## What to take
+
+| Odin | Here | Stage |
+| --- | --- | --- |
+| `PropertyRange`, `MinValue`, `MaxValue` | `Range`: limits on the number field, with a slider when both ends are set | 1 |
+| `Required` | Nothing new: a field with no default is already required, and the form marks it | 1 |
+| `PropertyTooltip`, `LabelText`, `SuffixLabel` | Description, label and unit | 1 |
+| `AssetSelector`, `ValueDropdown` | Pickers for models, `Ref<T>` and enums, with search | 1 |
+| `ShowIf`, `EnableIf` | `ShowIf` on another field's value | 3 |
+| `BoxGroup`, `FoldoutGroup`, `TabGroup` | `Group`: one foldable section per name | 3 |
+| `ListDrawerSettings` | Lists: add, remove, drag to reorder, fold | 3 |
+| `TableList` | A list of small records as a table, edited in its cells | 3 |
+| `InlineEditor` | A reference unfolds to edit the record it points at | 3 |
+| `OdinMenuEditorWindow` | A catalog window: records on the left, form on the right, and a table of the whole catalog | 2 |
+| `ValidateInput`, Odin Validator | Rules and fixes in `check` | 4 |
+| Polymorphic fields | A type picker for a field that can hold several record types | 5 |
+| `Button` | A button that calls a method in the running game | 5 |
+
+## Stages
+
+### 1. Fields that know what they are
+
+The three engine items are built on the branch `feat/schema-hints` in `super`, not merged. `Group` and `ShowIf` come with stage 3.
+
+- Engine: hints for `ModelRef`, `Rig`, `Ref<T>`, `Curve`, `Spline` and `Vector3`. Today the first three are written as a plain `string`.
+- Engine: read attributes when writing a schema. A record's attributes can sit on the property or on the constructor parameter, so both are read.
+- Engine: the validator enforces `Range`, so the game, `check` and the form agree.
+- Editor: a registry that picks a field editor from a field's schema, as "Open for extension, closed for change" in [editor.md](editor.md) asks. The transform's fields move onto it, so there is one form and not two.
+- Editor: number, text, toggle, enum, vector, model and reference fields. A default value shows muted, and "Reset" removes the key from the file.
+- The sample project has only scenes, so it gets a small catalog of items to edit and test with.
+- Done when that catalog can be edited with no field shown as raw JSON, except curves and splines.
+
+### 2. Whole catalogs
+
+- The catalog table: one row per record, one column per field, with sorting and filtering. This is where balancing happens, such as every item's price side by side.
+- Setting one value on many selected records is one command with one undo.
+- New, duplicate, rename and delete a record. Rename uses the `rename` command from [content-browser.md](content-browser.md), so references follow.
+
+### 3. Forms that are quick to read
+
+- `ShowIf` hides a field but never deletes its value. A hidden field with a value in the file is noted at the bottom of the form, so nothing in a file is invisible.
+- A field with `ShowIf` must have a default, or a file could miss a required field the form doesn't show. Writing the schema fails with a clear message otherwise.
+- Which groups are folded is the editor's own state, not the project's.
+- Each list action is one command with one undo. Lists are addressed by position, which breaks the rule in [commands.md](commands.md) that a command never depends on one. So a list command also carries the old value and refuses if it no longer matches.
+- An unfolded reference says which file it edits and how many records use it, since the change reaches all of them. It unfolds one level.
+
+### 4. Rules and fixes
+
+- Rules in C#, in the game: `IContentRule<Item>` gets a record and the catalogs, and reports problems. They run in the game process that `check` starts, never in the editor. Problems show beside their field and in a list of all problems.
+- A problem can carry a fix, written as an editor command. One click runs it and one undo takes it back. An agent sees the same command in `check`'s output.
+
+### 5. Later, once something needs it
+
+- Fields that hold one of several record types, using .NET's own `JsonPolymorphic` and `JsonDerivedType`. The game's validator doesn't handle them yet.
+- Buttons, over the link in [game-link.md](game-link.md): a method marked `[EditorButton]` runs in the game, such as "give me this item". Disabled when no game is running.
+
+## What not to take
+
+- Odin Serializer. It exists because Unity can't save dictionaries, interfaces and the like. Super's content is already JSON, read by .NET.
+- Expressions in attributes, such as `[ShowIf("@health > 5")]`. The editor would need a C# interpreter, and an agent or VS Code couldn't read them.
+- Odin's 100+ attributes. Start with `Range`, `Description`, `Label`, `Unit`, `Group` and `ShowIf`. Add one only when a real game's form needs it. Colours, title bars and nested layouts stay out: the form should look the same everywhere.
+- Custom drawers written inside the game. That is what field editor plugins are for, in [record-form.md](record-form.md).
+
+## Checks
+
+- Agents get all of it: the hints are in the schema, and every edit is a command.
+- Engine tests: each attribute's schema text, and that the validator refuses a value out of range.
+- Editor tests: each field editor changes only its value's lines, and a form with an unknown hint still opens.
+- A form with 200 fields and a table with 1,000 records stay within the 100 ms edit budget.
+- The engine PRs present the attributes as better autocomplete and checking for content files, and don't mention the editor.
+
+## Order
+
+- Stage 1 is part of step 3 in [editor.md](editor.md), the record form, and comes with it. Stage 2, the catalog table, follows right after, before the better forms of stage 3, so many records can be balanced early.
+- Stage 4 needs `check` from [shell.md](shell.md) and the game process that writes schemas. The buttons in stage 5 need the game link.
+- Scene components get the same forms once the engine writes schemas for them, as [scenes.md](scenes.md) plans.

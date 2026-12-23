@@ -1,0 +1,166 @@
+using SuperEditor.Files;
+using SuperEditor.Scenes;
+
+namespace SuperEditor.Commands;
+
+/// <summary>
+/// The tree of entities in a scene's file, as the scene commands read and change it. An entity is named by its path, such
+/// as <c>door/handle</c>.
+/// </summary>
+public sealed class SceneTree
+{
+    private readonly IProjectValues _values;
+
+    private SceneTree(IProjectValues values, string name, string file)
+    {
+        _values = values;
+        Name = name;
+        File = file;
+    }
+
+    /// <summary>The scene's name, such as <c>crypt</c>.</summary>
+    public string Name { get; }
+
+    /// <summary>What the project calls the scene's file, such as <c>content/scenes/crypt.json</c>.</summary>
+    public string File { get; }
+
+    /// <summary>Takes the argument that names a scene, and refuses one that isn't there.</summary>
+    public static SceneTree Next(CommandCall call) => Of(call, call.Arguments.Next());
+
+    /// <summary>The tree of the scene with this name. One that isn't there is refused.</summary>
+    public static SceneTree Of(CommandCall call, string scene)
+    {
+        var scenes = call.Scenes.Names();
+        if (!scenes.Contains(scene))
+        {
+            throw new CommandRefused($"There's no scene {scene}. {(scenes.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(scenes)}.")}");
+        }
+
+        return new SceneTree(call.Values, scene, call.Project.NameOf(call.Scenes.FileOf(scene)));
+    }
+
+    /// <summary>The scene as it reads now, with what this command has changed so far.</summary>
+    public Scene? Read() => _values.Get(File, []) is { } text ? SceneReader.Read(text).Scene : null;
+
+    /// <summary>Where the file has an entity: <c>door/handle</c> is at entities, door, children, handle. One that isn't there is refused.</summary>
+    public string[] At(string entity)
+    {
+        List<string> at = [SceneReader.EntitiesKey];
+        string parent = "";
+        foreach (string name in Names(entity))
+        {
+            if (parent.Length > 0)
+            {
+                at.Add(SceneReader.ChildrenKey);
+            }
+
+            var siblings = JsonValues.Keys(_values.Get(File, at));
+            if (!siblings.Contains(name))
+            {
+                // What shows under an entity that places a scene is that scene's, and is changed in its file.
+                if (parent.Length > 0 && JsonValues.TextOf(_values.Get(File, [.. at[..^1], SceneReader.SceneKey])) is { } placed)
+                {
+                    string inPlaced = entity[(parent.Length + 1)..];
+                    throw new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {inPlaced}.");
+                }
+
+                string there = siblings.Count == 0 ? "nothing" : Wording.Sorted(siblings);
+                throw new CommandRefused($"{Name} has no entity {entity}. {(parent.Length == 0 ? "At its top" : $"Under {parent}")} it has {there}.");
+            }
+
+            at.Add(name);
+            parent = ScenePath.Join(parent, name);
+        }
+
+        return [.. at];
+    }
+
+    /// <summary>
+    /// Adds an entity at a path, among its siblings by name. Its parent has to be there, and nothing by its name. The
+    /// entities that are there stay in the order the file has them in.
+    /// </summary>
+    /// <param name="json">The entity's object.</param>
+    /// <param name="notes">The comments that go with it.</param>
+    public void Add(string entity, string json, JsonNotes? notes = null)
+    {
+        string name = Names(entity)[^1];
+        string[] holder = Holder(ScenePath.ParentOf(entity));
+        CheckFree(holder, entity, name);
+        var after = JsonValues.Keys(_values.Get(File, holder)).Where(sibling => EntityNames.Compare(sibling, name) > 0);
+        _values.Set(File, [.. holder, name], json, [name, .. after], notes);
+    }
+
+    /// <summary>
+    /// Takes an entity out with everything under it and the comments written for it. A parent left with no children has
+    /// no place for them left either.
+    /// </summary>
+    public void Remove(string entity)
+    {
+        string[] at = At(entity);
+        bool alone = at[^2] == SceneReader.ChildrenKey && at.Length > 2 && JsonValues.Keys(_values.Get(File, at[..^1])).Count == 1;
+        _values.Remove(File, alone ? at[..^1] : at, above: true);
+    }
+
+    /// <summary>Calls an entity something else. It stays where it is in the file.</summary>
+    public void Rename(string entity, string name)
+    {
+        string[] at = At(entity);
+        string path = ScenePath.Join(ScenePath.ParentOf(entity) ?? "", name);
+        if (name.Length == 0 || name.Contains(ScenePath.Separator))
+        {
+            throw new CommandRefused(name.Length == 0
+                ? "An entity needs a name."
+                : $"{name} can't be a name, as a slash goes between the names in a path. scene move puts an entity under another one.");
+        }
+
+        CheckFree(at[..^1], path, name);
+        _values.Rename(File, at, name);
+    }
+
+    /// <summary>Takes an entity from where it is, with everything under it and its comments, to another path.</summary>
+    public void Move(string entity, string to)
+    {
+        string[] at = At(entity);
+        string json = _values.Get(File, at)!;
+        var notes = _values.Notes(File, at);
+        Remove(entity);
+        Add(to, json, notes);
+    }
+
+    /// <summary>
+    /// Every value of the scene's components with the texts in it changed, as <see cref="JsonText.ChangeTexts"/> does.
+    /// It gives the names of the ones that were, such as <c>lever opens</c>.
+    /// </summary>
+    public IReadOnlyList<string> ChangeTexts(Func<string, string?> change)
+    {
+        var changed = new List<string>();
+        foreach (var value in SceneTexts.In(Read(), text => change(text) is not null))
+        {
+            string[] at = [.. At(value.Entity), .. value.Keys];
+            _values.Set(File, at, JsonText.ChangeTexts(_values.Get(File, at)!, change));
+            changed.Add(value.Name);
+        }
+
+        return changed;
+    }
+
+    /// <summary>The names in an entity's path. One with an empty name in it is refused.</summary>
+    private static string[] Names(string entity)
+    {
+        string[] names = entity.Split(ScenePath.Separator);
+        return names.Contains("")
+            ? throw new CommandRefused($"{CommandArguments.Written(entity)} isn't an entity's path, which is names with a slash between them, such as door/handle.")
+            : names;
+    }
+
+    /// <summary>Where the file has the entities under a parent, or at the top for null. A parent that isn't there is refused.</summary>
+    private string[] Holder(string? parent) => parent is null ? [SceneReader.EntitiesKey] : [.. At(parent), SceneReader.ChildrenKey];
+
+    private void CheckFree(string[] holder, string entity, string name)
+    {
+        if (JsonValues.Keys(_values.Get(File, holder)).Contains(name))
+        {
+            throw new CommandRefused($"{Name} has an entity {entity} already. Give this one another name.");
+        }
+    }
+}

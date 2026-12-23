@@ -16,9 +16,6 @@ public sealed class Scene
         Index(entities);
     }
 
-    /// <summary>A scene with nothing in it.</summary>
-    public static Scene Empty { get; } = new([]);
-
     /// <summary>The entities at the top of the tree, in the file's order, which means nothing.</summary>
     public IReadOnlyList<SceneEntity> Entities { get; }
 
@@ -61,15 +58,35 @@ public sealed class SceneEntity
     /// <summary>Its own children, in the file's order.</summary>
     public IReadOnlyList<SceneEntity> Children { get; init; } = [];
 
+    /// <summary>Whether it has a <c>transform</c> component, without which it stands on its parent and can't be moved.</summary>
+    public bool HasTransform => Has(SceneTransform.Component);
+
     /// <summary>Whether it has a <c>model</c> component.</summary>
     public bool HasModel => Has(ModelComponent);
 
     /// <summary>What its <c>model</c> component names, such as <c>models/door.glb</c>, or null when it has none.</summary>
-    public string? Model => Components.TryGetValue(ModelComponent, out var model)
-        ? model.ValueKind == JsonValueKind.String ? model.GetString() : model.GetRawText()
-        : null;
+    public string? Model => Components.TryGetValue(ModelComponent, out var model) ? Named(model) : null;
 
     public bool Has(string component) => Components.ContainsKey(component);
+
+    /// <summary>The text a value holds, or the value as the file writes it when it isn't a text that can be read.</summary>
+    private static string Named(JsonElement value)
+    {
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            return value.GetRawText();
+        }
+
+        try
+        {
+            return value.GetString()!;
+        }
+        catch (InvalidOperationException)
+        {
+            // An escape for half of a letter that needs two, with the other half missing.
+            return value.GetRawText();
+        }
+    }
 }
 
 /// <summary>The paths that name entities in a scene.</summary>
@@ -86,4 +103,8 @@ public static class ScenePath
         int slash = path.LastIndexOf(Separator);
         return slash < 0 ? null : path[..slash];
     }
+
+    /// <summary>Whether a path is of an entity anywhere under the one at <paramref name="parent"/>, which itself isn't.</summary>
+    public static bool IsUnder(string path, string parent) =>
+        path.Length > parent.Length && path[parent.Length] == Separator && path.StartsWith(parent, StringComparison.Ordinal);
 }

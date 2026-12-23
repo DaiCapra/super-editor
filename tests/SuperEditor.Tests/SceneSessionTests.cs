@@ -22,13 +22,7 @@ public class SceneSessionTests
 
     private const string Torch = """{ "entities": { "flame": { "transform": { "position": [0, 0.5, 0] }, "model": "models/flame.glb" } } }""";
 
-    private static TempProject Project()
-    {
-        var project = new TempProject();
-        project.Write("crypt", Crypt);
-        project.Write("props/torch", Torch);
-        return project;
-    }
+    private static TempProject Project() => TempProject.With(("crypt", Crypt), ("props/torch", Torch));
 
     [Fact]
     public void Has_no_scene_when_it_is_started_with_nothing()

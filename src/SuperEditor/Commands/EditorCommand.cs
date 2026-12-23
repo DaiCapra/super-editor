@@ -1,0 +1,46 @@
+namespace SuperEditor.Commands;
+
+/// <summary>What running a command does to the project's files.</summary>
+public enum CommandEffect
+{
+    /// <summary>It changes nothing, so it stays out of the history.</summary>
+    None,
+
+    /// <summary>It changes files. That goes into the history, and undo takes it back.</summary>
+    Edit,
+
+    /// <summary>It goes back or forward through the history, as undo and redo do.</summary>
+    History,
+}
+
+/// <summary>
+/// One of the editor's commands. A new command is a new class that implements this, added to <see cref="CommandList"/>.
+/// It names what it acts on in its arguments, and never means "the selected one". The same command on the same files
+/// has to give the same bytes on every machine, so nothing from a clock, a random number or a machine's paths goes into
+/// what it writes.
+/// </summary>
+public interface IEditorCommand
+{
+    /// <summary>What it's run by: one or two words, such as <c>scene set</c>.</summary>
+    string Name { get; }
+
+    /// <summary>What comes after the name, such as <c>&lt;scene&gt; &lt;entity&gt;</c>. Empty when nothing does.</summary>
+    string Arguments { get; }
+
+    /// <summary>What it does, in one sentence.</summary>
+    string Summary { get; }
+
+    /// <summary>A whole command that can be run on the sample project <c>samples/crypt</c>. A test runs it there.</summary>
+    string Example { get; }
+
+    CommandEffect Effect { get; }
+
+    /// <summary>The name and the arguments, as someone would write them.</summary>
+    string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
+
+    /// <summary>
+    /// Does it and answers in one line, or in several when it's asked to print something. It throws <see cref="CommandRefused"/> when it can't do what it's asked, and
+    /// then nothing it changed on the way is written.
+    /// </summary>
+    CommandResult Run(CommandCall call);
+}

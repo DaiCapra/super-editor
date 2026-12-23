@@ -1,16 +1,16 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
-using SuperEditor.Play;
+using SuperEditor.Logging;
 
 namespace SuperEditor;
 
 /// <summary>
-/// The thin bar along the window's bottom edge: what the game is doing on the left, what's selected on the right, and
-/// in the corner a grip that resizes the window. <see cref="WindowFrame"/> makes the grip work, as it makes the title
-/// bar move the window.
+/// The thin bar along the window's bottom edge: on the left the toggle that shows the log and the last thing the editor
+/// or a command said, on the right what's selected, and in the corner a grip that resizes the window.
+/// <see cref="WindowFrame"/> makes the grip work, as it makes the title bar move the window.
 /// </summary>
-public sealed record StatusBar(SceneSession Session, GamePlay Play, WindowFrame Window) : UiView
+public sealed record StatusBar(SceneSession Session, WindowFrame Window, EditorLog Log, EditorPanels Panels) : UiView
 {
     public const float Height = 24f;
 
@@ -28,7 +28,7 @@ public sealed record StatusBar(SceneSession Session, GamePlay Play, WindowFrame 
 
     protected override UiView Build()
     {
-        string status = Use(() => Play.Status);
+        var said = Use(() => Log.Said);
         string? selected = Use(() => Session.Selected);
         int? entities = Use(() => Session.Scene?.Count);
         bool maximized = Use(() => Window.Maximized);
@@ -36,7 +36,12 @@ public sealed record StatusBar(SceneSession Session, GamePlay Play, WindowFrame 
 
         var row = new HStack(VerticalAlignment.Center, 12f)
         {
-            new Text(status).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).Id("status"),
+            new LogToggle(Log, Panels),
+            new Text(said?.OneLine ?? "")
+                .FontSize(12f)
+                .Foreground(said is { Problem: true } ? colors.Warning : colors.MutedForeground)
+                .LineLimit(1)
+                .Id("status"),
             new Spacer(),
         };
 
@@ -57,7 +62,6 @@ public sealed record StatusBar(SceneSession Session, GamePlay Play, WindowFrame 
         row.Add(corner);
 
         return row
-            .Padding(0f, 0f, 0f, 12f)
             .Frame(height: Height, maxWidth: UiExtensions.Infinity)
             .Background(colors.Surface)
             .Id("status-bar");

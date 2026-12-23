@@ -1,0 +1,25 @@
+namespace SuperEditor.Commands;
+
+/// <summary>What a command answered: whether it did what it was asked, and what it has to say about it, as plain text.</summary>
+public sealed record CommandResult(bool Ok, string Text);
+
+/// <summary>
+/// Runs the editor's commands. A command is one line of text that names what it acts on, such as
+/// <c>scene set crypt door/handle transform.position [1, 0, 2]</c>, so the same line does the same thing whoever sends
+/// it: a panel, a key, or an agent with no window. Nothing in the editor changes a project's files any other way. See
+/// plans/commands.md.
+/// </summary>
+public interface ICommandRunner
+{
+    /// <summary>The answer to the command that was run last, or null before any was.</summary>
+    CommandResult? Last { get; }
+
+    /// <summary>Rises each time a command has been run, whether it did anything or not.</summary>
+    int Revision { get; }
+
+    /// <summary>
+    /// Runs a command and gives its answer. A command that isn't known, or can't do what it's asked, answers with
+    /// <see cref="CommandResult.Ok"/> false and why: it doesn't throw.
+    /// </summary>
+    CommandResult Run(string command);
+}

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using SuperEditor.Commands;
 
 namespace SuperEditor.Play;
 
@@ -12,6 +13,12 @@ public static class SourceStamp
 {
     /// <summary>What a build of the engine reads in its checkout. The rest, such as its docs, needs no build.</summary>
     private static readonly string[] EngineInputs = ["src", "tools", "third_party", "Directory.Build.props", "global.json"];
+
+    /// <summary>
+    /// The folders that hold nothing a build reads, wherever they are: what a build writes, and the editor's own, whose
+    /// history grows with every command.
+    /// </summary>
+    private static readonly string[] LeftOut = ["bin", "obj", StateFolder.Name];
 
     /// <summary>The stamp of everything the profile says the game is built from.</summary>
     public static string Of(GameProfile profile)
@@ -29,8 +36,8 @@ public static class SourceStamp
 
     /// <summary>
     /// The stamp of every file under some folders, and of some single files, with paths counted from
-    /// <paramref name="root"/>. Build output (<c>bin</c> and <c>obj</c>) and the excluded folders are left out, and a
-    /// folder or file that isn't there adds nothing.
+    /// <paramref name="root"/>. The excluded folders and those in <see cref="LeftOut"/> are left out, and a folder or
+    /// file that isn't there adds nothing.
     /// </summary>
     public static string Of(string root, IEnumerable<string> folders, IEnumerable<string> excluded, IEnumerable<string> files)
     {
@@ -47,24 +54,6 @@ public static class SourceStamp
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
     }
 
-    public static string Read(string file)
-    {
-        try
-        {
-            return File.Exists(file) ? File.ReadAllText(file) : "";
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return "";
-        }
-    }
-
-    public static void Write(string file, string stamp)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, stamp);
-    }
-
     private static string Whole(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
 
     private static IEnumerable<FileInfo> Files(DirectoryInfo folder, HashSet<string> skipped)
@@ -75,10 +64,7 @@ public static class SourceStamp
         }
 
         return folder.EnumerateFiles().Concat(folder.EnumerateDirectories()
-            .Where(child => !IsBuildOutput(child.Name))
+            .Where(child => !LeftOut.Contains(child.Name, StringComparer.OrdinalIgnoreCase))
             .SelectMany(child => Files(child, skipped)));
     }
-
-    private static bool IsBuildOutput(string name) =>
-        name.Equals("bin", StringComparison.OrdinalIgnoreCase) || name.Equals("obj", StringComparison.OrdinalIgnoreCase);
 }

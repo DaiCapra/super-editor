@@ -7,7 +7,7 @@ namespace SuperEditor.SceneView;
 /// <summary>
 /// The scene view in the window: the picture of the open scene, with the scene's name over one corner and, over
 /// another, what's wrong with its files and what stopped the game from playing. None of it takes the mouse, which
-/// <see cref="SceneViewport"/> reads for the camera and for picking.
+/// <see cref="SceneControls"/> reads for the camera and for picking.
 /// </summary>
 public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play) : UiView
 {
@@ -58,7 +58,7 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
     {
         new Text("Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
             .Padding(2f, 7f)
-            .Background(Color.Hex("#2B4C7E"))
+            .Background(EditorLook.Accent)
             .CornerRadius(4f)
             .Id("scene-badge"),
         new Text(name).FontSize(13f).Foreground(colors.Foreground).Id("scene-name"),

@@ -5,15 +5,9 @@ namespace SuperEditor.Tests.Settings;
 
 public sealed class SettingsStoreTests : IDisposable
 {
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "super-editor-tests", Guid.NewGuid().ToString("N"));
+    private readonly TempFolder _folder = new();
 
-    public void Dispose()
-    {
-        if (Directory.Exists(_folder))
-        {
-            Directory.Delete(_folder, recursive: true);
-        }
-    }
+    public void Dispose() => _folder.Dispose();
 
     [Fact]
     public void Starts_with_the_defaults_and_nothing_to_save()
@@ -155,13 +149,13 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Keeps_what_was_saved_for_the_next_run_and_nothing_that_was_not()
     {
-        var store = SettingsStore.From(new UserData(_folder));
+        var store = SettingsStore.From(new UserData(_folder.Root));
         store.Change(settings => settings.FieldOfView = 70f);
         store.Change(settings => settings.AntiAliasing = false);
         store.Save();
         store.Change(settings => settings.ShowGrid = false);
 
-        var next = SettingsStore.From(new UserData(_folder));
+        var next = SettingsStore.From(new UserData(_folder.Root));
 
         Assert.True(next.Values is { FieldOfView: 70f, AntiAliasing: false, ShowGrid: true });
         Assert.Equal(0, next.Revision);
@@ -171,10 +165,10 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Puts_right_a_file_edited_by_hand()
     {
-        Directory.CreateDirectory(_folder);
-        File.WriteAllText(Path.Combine(_folder, "EditorSettings.json"), """{ "FieldOfView": 1e999, "FlySpeed": 12, "ShowGrid": false }""");
+        Directory.CreateDirectory(_folder.Root);
+        File.WriteAllText(Path.Combine(_folder.Root, "EditorSettings.json"), """{ "FieldOfView": 1e999, "FlySpeed": 12, "ShowGrid": false }""");
 
-        var store = SettingsStore.From(new UserData(_folder));
+        var store = SettingsStore.From(new UserData(_folder.Root));
 
         Assert.True(store.Values is { FieldOfView: 50f, FlySpeed: 4f, ShowGrid: false });
     }

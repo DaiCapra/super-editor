@@ -1,8 +1,11 @@
 using Super;
 using Super.Ui;
+using SuperEditor.Commands;
 using SuperEditor.Hierarchy;
+using SuperEditor.Logging;
+using SuperEditor.Palette;
 using SuperEditor.Play;
-using SuperEditor.Scenes;
+using SuperEditor.Properties;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
 
@@ -10,8 +13,10 @@ namespace SuperEditor;
 
 /// <summary>
 /// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
-/// the rest, and the status bar along the bottom. The settings window opens over the hierarchy and the scene view, and
-/// keeps the mouse and keys from both while it's open.
+/// the middle, the selected entity's properties on the right, the log under those three when it shows, and the status
+/// bar along the bottom. The settings window opens over everything between the two bars, and keeps the mouse and keys
+/// from it while it's open. The command palette opens under the title bar over all of that, the settings window
+/// included, and then the mouse and keys are the palette's.
 /// </summary>
 public sealed class EditorGame : IGame
 {
@@ -21,29 +26,25 @@ public sealed class EditorGame : IGame
     /// <summary>How many ticks pass between looks at the folder for scenes that came or went.</summary>
     private const int NamesEvery = 120;
 
-    /// <summary>How many ticks pass between saves of the settings while their window is open.</summary>
-    private const int SaveEvery = 30;
-
     private readonly GameDisplay _display;
     private readonly Input _input;
     private readonly SceneSession _session;
     private readonly GamePlay _play;
-    private readonly SettingsStore _settings;
-    private readonly SettingsWindowState _settingsWindow;
+    private readonly SettingsWindowRunner _settingsRunner;
+    private readonly CommandPaletteKeys _paletteKeys;
     private readonly WindowFrame _window;
-    private readonly SceneViewport _viewport;
     private UiView? _ui;
 
-    /// <summary>The scale the setting last had. The interface's own may be another, such as one from the command line.</summary>
-    private float _scale;
-
-    /// <summary>Whether the settings window was open when the last tick ended.</summary>
-    private bool _settingsWereOpen;
-
-    /// <summary>Whether the last save of the settings failed, so that one failing after another is said only once.</summary>
-    private bool _saveFailed;
+    /// <summary>
+    /// The scale the setting last had, starting from the usual one, which Super starts with by itself. The interface's
+    /// own may be another, such as one from the command line.
+    /// </summary>
+    private float _scale = 1f;
 
     /// <param name="settingsWindow">The settings window as it starts, such as open on a page. Without one it starts closed.</param>
+    /// <param name="commands">What runs the editor's commands. Without one, it's the commands of the session's project.</param>
+    /// <param name="panels">Which parts show as the editor starts. Without one, the log is put away.</param>
+    /// <param name="palette">The command palette as it starts, such as open with a command in it. Without one it starts closed.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -51,35 +52,55 @@ public sealed class EditorGame : IGame
         SceneSession session,
         GamePlay play,
         UserData userData,
-        SettingsWindowState? settingsWindow = null)
+        SettingsWindowState? settingsWindow = null,
+        ICommandRunner? commands = null,
+        EditorPanels? panels = null,
+        CommandPaletteState? palette = null)
     {
         _display = display;
         _input = input;
         _session = session;
         _play = play;
-        _settings = SettingsStore.From(userData);
-        _settingsWindow = settingsWindow ?? new SettingsWindowState();
+        Panels = panels ?? new EditorPanels();
+
+        // What the editor, its commands, the build and the game say goes into one log, which the log panel shows.
+        Commands = commands ?? EditorCommands.For(session, play.Log);
+        Settings = SettingsStore.From(userData);
+        SettingsWindow = settingsWindow ?? new SettingsWindowState();
+        _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
+        Palette = palette ?? new CommandPaletteState();
+        _paletteKeys = new CommandPaletteKeys(input, Palette);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
-        _viewport = new SceneViewport(inner, input, display, session, _settings.Values);
+        Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
 
-        // Set in here, it's the scale of the very first frame. The usual one is what Super starts with by itself.
-        _scale = _settings.Values.InterfaceScale;
-        if (_scale != 1f)
-        {
-            display.UiScale = _scale;
-        }
+        // Tab goes from one field of a form to the next, as anyone filling in three numbers expects.
+        input.TabMovesFocus = true;
 
-        FrameScene(_settings.Values.FieldOfView);
+        // Set in here, it's the scale of the very first frame.
+        FollowScale();
+        FrameScene();
     }
 
     /// <summary>The scene view, for a test to look at.</summary>
-    public SceneViewport Viewport => _viewport;
+    public SceneViewport Viewport { get; }
 
     /// <summary>The settings the editor runs with, for a test to look at and change.</summary>
-    public SettingsStore Settings => _settings;
+    public SettingsStore Settings { get; }
 
     /// <summary>What the settings window has open, for a test to look at.</summary>
-    public SettingsWindowState SettingsWindow => _settingsWindow;
+    public SettingsWindowState SettingsWindow { get; }
+
+    /// <summary>What the command palette has open, for a test to look at.</summary>
+    public CommandPaletteState Palette { get; }
+
+    /// <summary>
+    /// What runs the editor's commands, for a test to look at. Everything that changes the project's files is one,
+    /// whoever asks for it.
+    /// </summary>
+    public ICommandRunner Commands { get; }
+
+    /// <summary>Which parts show, for a test to look at and change.</summary>
+    public EditorPanels Panels { get; }
 
     public void Update(GameTime time)
     {
@@ -101,10 +122,18 @@ public sealed class EditorGame : IGame
 
         _play.Update();
         FollowScale();
-        bool toScene = !UpdateSettingsWindow(time);
-        _viewport.Update(time, steer: toScene);
-        if (toScene)
+
+        // The palette opens over the settings window too, so what's left of the keys after it is that window's.
+        bool toPalette = _paletteKeys.Update(time);
+        bool toSettings = _settingsRunner.Update(time, hasKeys: !toPalette);
+        bool toScene = !toPalette && !toSettings;
+        Viewport.Update(time, steer: toScene);
+
+        // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
+        // nothing else.
+        if (toScene && !Viewport.Moving)
         {
+            UndoAndRedo();
             StepThroughHierarchy();
         }
     }
@@ -114,20 +143,28 @@ public sealed class EditorGame : IGame
     /// nothing changed builds nothing. Nothing fills the window behind them, as that would take the mouse from the
     /// scene view.
     /// </summary>
-    public UiView? Ui => _ui ??= new WheelSpeed(_settings, new VStack(HorizontalAlignment.Leading, 0f)
+    public UiView? Ui => _ui ??= new WheelSpeed(Settings, new VStack(HorizontalAlignment.Leading, 0f)
     {
-        new TitleBar("Super Editor", _window, _play, _display.Quit, _settingsWindow.Toggle),
+        new TitleBar("Super Editor", _window, _play, _display.Quit, SettingsWindow.Toggle),
         new Divider(),
-        new HStack(VerticalAlignment.Top, 0f)
+        new VStack(HorizontalAlignment.Leading, 0f)
         {
-            new HierarchyPanel(_session),
-            new Divider(),
-            new SceneViewPane(_viewport, _session, _play),
+            new HStack(VerticalAlignment.Top, 0f)
+            {
+                new HierarchyPanel(_session),
+                new Divider(),
+                new SceneViewPane(Viewport, _session, _play),
+                new Divider(),
+                new PropertiesPanel(_session, Commands),
+            }
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
+            new LogPanel(_play.Log, Panels),
         }
         .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-        .Overlay(new SettingsOverlay(_settings, _settingsWindow, SettingsCatalog.Pages)),
+        .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
+        .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
         new Divider(),
-        new StatusBar(_session, _play, _window),
+        new StatusBar(_session, _window, _play.Log, Panels),
     }
     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
     .Theme(Theme.Dark));
@@ -136,26 +173,21 @@ public sealed class EditorGame : IGame
     /// Looks at the whole scene again for a field of view the session didn't know of when it opened the scene, as that
     /// was before anyone's settings were read. For the angle the camera already has, it leaves the camera alone.
     /// </summary>
-    private void FrameScene(float degrees)
+    private void FrameScene()
     {
         var camera = _session.Camera;
-        float angle = degrees * MathF.PI / 180f;
-        if (angle == camera.FieldOfView)
+        float angle = float.DegreesToRadians(Settings.Values.FieldOfView);
+        if (angle != camera.FieldOfView)
         {
-            return;
-        }
-
-        camera.FieldOfView = angle;
-        if (ScenePlacement.Bounds(_session.Placed, _ => true) is { } all)
-        {
-            camera.Frame(all.Center, all.Radius);
+            camera.FieldOfView = angle;
+            _session.FrameAll();
         }
     }
 
     /// <summary>Takes the interface scale from the settings when that changes, and leaves one set elsewhere until then.</summary>
     private void FollowScale()
     {
-        float scale = _settings.Values.InterfaceScale;
+        float scale = Settings.Values.InterfaceScale;
         if (scale != _scale)
         {
             _scale = scale;
@@ -164,54 +196,24 @@ public sealed class EditorGame : IGame
     }
 
     /// <summary>
-    /// Opens and closes the settings window with its keys, saves what was changed in it, and says whether this tick's
-    /// mouse and keys are the window's. The tick that opens or closes it is the window's too, so the Escape that closes
-    /// it does nothing else.
+    /// Ctrl+Z takes back the last command and Ctrl+Y, or Ctrl+Shift+Z, does it again. Both are commands themselves, so
+    /// a key does nothing an agent can't.
     /// </summary>
-    private bool UpdateSettingsWindow(GameTime time)
+    private void UndoAndRedo()
     {
-        // Its buttons and a click beside it work before this, so by now it may be closed already.
-        bool was = _settingsWereOpen || _settingsWindow.Open;
-        if (_input.Pressed(Key.Comma) && (_input.Down(Key.LeftControl) || _input.Down(Key.RightControl)))
+        if (!_input.Down(Key.LeftControl) && !_input.Down(Key.RightControl))
         {
-            _settingsWindow.Toggle();
-        }
-        else if (_settingsWindow.Open && _input.Pressed(Key.Escape))
-        {
-            _settingsWindow.Close();
+            return;
         }
 
-        // Saving while it's open too keeps a change when the editor is quit with the window still open.
-        bool open = _settingsWindow.Open;
-        bool closed = was && !open;
-        if (closed || (open && time.Tick % SaveEvery == 0))
+        bool shift = _input.Down(Key.LeftShift) || _input.Down(Key.RightShift);
+        if (_input.Pressed(Key.Y) || (shift && _input.Pressed(Key.Z)))
         {
-            SaveSettings();
+            Commands.Run("redo");
         }
-
-        _settingsWereOpen = open;
-        return was || open;
-    }
-
-    /// <summary>
-    /// Keeps the settings for the next run. A disk that's full or a file that's locked is no reason to lose the editor,
-    /// so that's only said, and once, as the next save tries again and may be half a second away.
-    /// </summary>
-    private void SaveSettings()
-    {
-        try
+        else if (_input.Pressed(Key.Z))
         {
-            _settings.Save();
-            _saveFailed = false;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            if (!_saveFailed)
-            {
-                Console.Error.WriteLine($"The settings couldn't be saved: {e.Message}");
-            }
-
-            _saveFailed = true;
+            Commands.Run("undo");
         }
     }
 

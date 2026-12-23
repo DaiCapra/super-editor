@@ -1,0 +1,71 @@
+using SuperEditor.Scenes;
+
+namespace SuperEditor.Commands;
+
+/// <summary>
+/// A value of an entity in a scene file, as the scene commands name one: the scene's name, the entity's path, and a
+/// component's name with a dotted path into it, such as <c>crypt door/handle transform.position</c>.
+/// </summary>
+/// <param name="entityAt">The keys that lead to the entity from the top of the file.</param>
+/// <param name="valueAt">The keys that lead to the value from there, the component's name first.</param>
+public sealed class SceneValue(IProjectValues values, string file, string[] entityAt, string[] valueAt, string name)
+{
+    /// <summary>What an answer calls it, such as <c>crypt: door/handle transform.position</c>.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>
+    /// Takes the three arguments that name a value. It refuses a scene or an entity that isn't there, and a component
+    /// that can't be one. The value itself needn't be there.
+    /// </summary>
+    public static SceneValue Next(CommandCall call)
+    {
+        var tree = SceneTree.Next(call);
+        string entity = call.Arguments.Next();
+        string value = call.Arguments.Next();
+        return new SceneValue(call.Values, tree.File, tree.At(entity), ValueAt(value), $"{tree.Name}: {entity} {value}");
+    }
+
+    /// <summary>
+    /// The command that sets a value, for the parts of the window that change one, such as a field or a drag. The value
+    /// is named as it is here, and <paramref name="json"/> is what it becomes.
+    /// </summary>
+    public static string SetCommand(string scene, string entity, string value, string json) =>
+        $"scene set {CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value} {json}";
+
+    /// <summary>Sets it, and says whether that changed anything.</summary>
+    public bool Set(string json) => values.Set(file, [.. entityAt, .. valueAt], json, Order());
+
+    /// <summary>Removes it, and says whether it was there.</summary>
+    public bool Remove() => values.Remove(file, [.. entityAt, .. valueAt]);
+
+    /// <summary>
+    /// The order that says where a new key goes: a component that isn't there yet goes before the entity's children, and
+    /// a transform's values go in the order a transform is written in.
+    /// </summary>
+    private IReadOnlyList<string>? Order()
+    {
+        string component = valueAt[0];
+        if (values.Get(file, [.. entityAt, component]) is null)
+        {
+            return [component, SceneReader.ChildrenKey];
+        }
+
+        return component == SceneTransform.Component && valueAt.Length == 2 ? SceneTransform.Order : null;
+    }
+
+    private static string[] ValueAt(string value)
+    {
+        string[] at = value.Split('.');
+        if (at.Contains(""))
+        {
+            throw new CommandRefused($"{value} doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.");
+        }
+
+        return at[0] switch
+        {
+            SceneReader.ChildrenKey => throw new CommandRefused($"{at[0]} isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle."),
+            SceneReader.SceneKey => throw new CommandRefused($"{at[0]} isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform."),
+            _ => at,
+        };
+    }
+}

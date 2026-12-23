@@ -69,16 +69,15 @@ public sealed class SettingsStore
     /// <summary>Puts every number where its setting allows it, and leaves the ones that already are.</summary>
     private static void Tidy(EditorSettings values)
     {
-        var defaults = new EditorSettings();
         foreach (var setting in SettingsCatalog.All)
         {
             switch (setting)
             {
                 case NumberSetting number:
-                    number.Set(values, Math.Clamp(FiniteOr(number.Get(values), number.Get(defaults)), number.Min, number.Max));
+                    number.Set(values, Math.Clamp(FiniteOr(number.Get(values), number.Default), number.Min, number.Max));
                     break;
                 case ChoiceSetting choice:
-                    float value = FiniteOr(choice.Get(values), choice.Get(defaults));
+                    float value = FiniteOr(choice.Get(values), choice.Default);
                     choice.Set(values, choice.Choices.MinBy(option => MathF.Abs(option.Value - value))!.Value);
                     break;
             }

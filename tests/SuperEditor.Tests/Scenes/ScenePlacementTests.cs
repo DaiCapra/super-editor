@@ -23,8 +23,7 @@ public class ScenePlacementTests
         return reading.Scene!;
     }
 
-    private static void AssertNear(Vector3 expected, Vector3 actual) =>
-        Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"Expected {expected}, and got {actual}.");
+    private static void AssertNear(Vector3 expected, Vector3 actual) => Vectors.AssertNear(expected, actual, within: 1e-4f);
 
     [Fact]
     public void Counts_a_child_from_its_parent_however_that_is_moved_turned_and_sized()

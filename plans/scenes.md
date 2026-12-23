@@ -100,7 +100,7 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 - A running game reloads a scene when its file changes, as catalogs do today.
 - Picking and 3D gizmos, which the plan already lists as missing.
 - When a scene file changes under a running game, only the changed entities and values are updated. The rest of the game's state, such as where an enemy has walked, is left alone. How far this can go needs its own design.
-- Schema hints that say how to draw a field in the viewport, such as `x-super: radius` or `x-super: box`, in the same way as the hints in [record-form.md](record-form.md).
+- Schema hints that say how to draw a field in the viewport, such as `"x-super": { "shape": "radius" }` or `"x-super": { "shape": "box" }`, in the same way as the hints in [record-form.md](record-form.md).
 - The running game sends its entities, their components and their positions to the editor as they change, for the live scene view. It has to stay cheap with thousands of entities, so it sends only what changed, and nothing when no editor is listening.
 - Pause and step one tick, asked for from outside the game.
 - A way to write a running world's entities out as a scene file, over the link in [game-link.md](game-link.md).
@@ -114,6 +114,10 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 - Components that Super adds by itself, such as the `Transform` a `Model` requires, show in the form as added automatically. They are saved only once they are changed.
 - The tree is the `Parent` component: `children` is how the file writes it, and dragging an entity in the tree gives it a new parent.
 - Commands that name their target by scene and path: `scene add crypt door/handle`, `scene set crypt door/handle transform.position [1,0,2]`, `scene place crypt props/torch torch-right`, `scene move`, `scene rename`, `scene remove`.
+  - A new entity goes among its siblings by name, and nothing that is there is reordered. The comments written for an entity go where it goes.
+  - Renaming or moving an entity also changes the components of its scene that name it by its path, and the answer lists them. Until the schemas say which values are such paths, a text that is exactly the path counts as one.
+  - Moving an entity under another keeps the numbers of its transform, which then count from the new parent.
+  - Removing an entity leaves what still names it, and the answer lists that.
 - "Make this a scene": turn a selected part of a tree into its own scene file and place it back where it was.
 - "Run this scene": start the game in the open scene.
 - Moving something in the viewport is a drag, so it is a preview and then one command, as [commands.md](commands.md) says.

@@ -1,5 +1,6 @@
 using System.Numerics;
 using SuperEditor.SceneView;
+using static SuperEditor.Tests.Vectors;
 
 namespace SuperEditor.Tests.SceneView;
 
@@ -8,9 +9,6 @@ public class SceneCameraTests
     private static SceneCamera Camera() => new() { Pivot = new Vector3(1f, 2f, 3f), Yaw = 0.4f, Pitch = 0.3f, Distance = 10f };
 
     private static Vector3 Forward(SceneCamera camera) => Vector3.Normalize(camera.Pivot - camera.Position);
-
-    private static void AssertNear(Vector3 expected, Vector3 actual) =>
-        Assert.True(Vector3.Distance(expected, actual) < 1e-3f, $"Expected {expected}, and got {actual}.");
 
     [Fact]
     public void Looks_at_its_pivot_from_its_distance()

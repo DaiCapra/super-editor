@@ -131,9 +131,7 @@ public class GamePlayTests
     {
         using var game = new TempGame();
         var play = game.Play;
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 1, "the build to start");
-        var build = game.Programs.Last;
+        var build = game.StartBuild();
         string source = game.Path_("src/Demo/Program.cs");
         string project = game.Path_("src/Demo/Demo.csproj");
 
@@ -161,12 +159,11 @@ public class GamePlayTests
     {
         using var game = new TempGame();
         var play = game.Play;
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 1, "the build to start");
+        var build = game.StartBuild();
 
-        game.Programs.Last.Say("The build stopped unexpectedly.");
-        game.Programs.Last.Say("");
-        game.Programs.Last.Exit(1);
+        build.Say("The build stopped unexpectedly.");
+        build.Say("");
+        build.Exit(1);
         Until(play, () => play.State == PlayState.Stopped, "the build to fail");
 
         Assert.Equal(["The build stopped unexpectedly."], play.Problems);
@@ -177,10 +174,7 @@ public class GamePlayTests
     {
         using var game = new TempGame();
         var play = game.Play;
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 1, "the build to start");
-
-        game.Programs.Last.Exit(0);
+        game.StartBuild().Exit(0);
         Until(play, () => play.State == PlayState.Stopped, "the start to fail");
 
         Assert.Equal("The build made no game.", play.Status);
@@ -206,8 +200,7 @@ public class GamePlayTests
     {
         using var game = new TempGame();
         var play = game.Play;
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 1, "the build to start");
+        game.StartBuild();
 
         play.Stop();
         Until(play, () => play.State == PlayState.Stopped, "the build to stop");

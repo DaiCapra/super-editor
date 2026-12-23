@@ -1,8 +1,14 @@
+using System.Numerics;
 using SuperEditor.Hierarchy;
 using SuperEditor.Scenes;
 using SuperEditor.SceneView;
 
 namespace SuperEditor;
+
+/// <summary>A position being tried on an entity of the open scene, such as while it's dragged, which no file has.</summary>
+/// <param name="Path">The entity's path in the open scene.</param>
+/// <param name="Position">The position, counted from the entity's parent as its file would have it.</param>
+public sealed record TriedPosition(string Path, Vector3 Position);
 
 /// <summary>
 /// The scene the editor has open: what its file holds, where everything in it stands, what's selected, how the
@@ -11,9 +17,14 @@ namespace SuperEditor;
 /// </summary>
 public sealed class SceneSession
 {
-    private readonly Dictionary<string, ReadScene> _read = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private IReadOnlyList<HierarchyRow>? _rows;
+
+    /// <summary>What the open scene's files last held, or null when none is open.</summary>
+    private SceneFiles? _files;
+
+    /// <summary>Where everything stands as the files have it, whatever is being tried.</summary>
+    private IReadOnlyList<PlacedEntity> LaidOut => _files?.Placed ?? [];
 
     /// <summary>
     /// Opens <paramref name="scene"/> from a folder of scenes. When it names none, it's the first scene by name at the
@@ -60,13 +71,23 @@ public sealed class SceneSession
     /// The open scene as its file last read. Null when no scene is open, and when the open one's file has never been
     /// readable.
     /// </summary>
-    public Scene? Scene { get; private set; }
+    public Scene? Scene => _files?.Scene;
 
-    /// <summary>Everything the scene view shows and where it stands, with placed scenes laid out.</summary>
+    /// <summary>
+    /// Everything the scene view shows and where it stands, with placed scenes laid out and what's <see cref="Tried"/>
+    /// where it's tried. It's a new list whenever any of that changes. Between two readings of the files it holds the
+    /// same entities in the same order, whatever is tried.
+    /// </summary>
     public IReadOnlyList<PlacedEntity> Placed { get; private set; } = [];
 
+    /// <summary>
+    /// The position being tried on an entity, or null when none is. <see cref="Placed"/> shows it, and
+    /// <see cref="Scene"/> and the files don't have it.
+    /// </summary>
+    public TriedPosition? Tried { get; private set; }
+
     /// <summary>What's wrong with the files that were read, each as <c>file:line: problem</c>.</summary>
-    public IReadOnlyList<string> Problems { get; private set; } = [];
+    public IReadOnlyList<string> Problems => _files?.Problems ?? [];
 
     /// <summary>Rises each time the files are read, so what shows the scene knows to look again.</summary>
     public int Revision { get; private set; }
@@ -97,14 +118,14 @@ public sealed class SceneSession
             throw new InvalidOperationException("A scene can only be opened from a folder of scenes.");
         }
 
+        StopTrying();
+        Select(null);
         Name = name;
-        Scene = null;
-        Selected = null;
-        Revealed = null;
+        _files = null;
         _collapsed.Clear();
-        Folds++;
+        Folded();
         Load();
-        FrameSelection();
+        FrameAll();
     }
 
     /// <summary>
@@ -113,21 +134,55 @@ public sealed class SceneSession
     /// </summary>
     public bool Refresh()
     {
-        if (Folder is null || Name is null)
+        if (_files is null || !_files.Changed())
         {
             return false;
         }
 
-        foreach (var (name, read) in _read)
+        Load();
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the files again whether they look changed or not. A command that has just written one calls this, as two
+    /// writes close together can leave a file with the time and the length it had.
+    /// </summary>
+    public void Reload()
+    {
+        if (_files is not null)
         {
-            if (FileStamp.Of(Folder.FileOf(name)) != read.Stamp)
-            {
-                Load();
-                return true;
-            }
+            Load();
+        }
+    }
+
+    /// <summary>
+    /// Shows an entity at another position, counted from its parent, with everything under it moved along, until
+    /// something else is tried or <see cref="StopTrying"/>. No file is touched, and reading the files again in between
+    /// doesn't end it. It's false, and nothing is tried, when the scene has no entity with a transform at the path.
+    /// </summary>
+    public bool Try(string path, Vector3 position)
+    {
+        if (Scene?.Find(path) is not { HasTransform: true })
+        {
+            StopTrying();
+            return false;
         }
 
-        return false;
+        var tried = new TriedPosition(path, position);
+        if (tried != Tried)
+        {
+            Tried = tried;
+            Placed = ScenePlacement.Moved(LaidOut, path, position);
+        }
+
+        return true;
+    }
+
+    /// <summary>Shows everything where the files have it again.</summary>
+    public void StopTrying()
+    {
+        Tried = null;
+        Placed = LaidOut;
     }
 
     /// <summary>
@@ -155,15 +210,14 @@ public sealed class SceneSession
     public void Select(string? path, bool reveal = false)
     {
         Selected = path is not null && Scene?.Find(path) is not null ? path : null;
-        Revealed = null;
-        if (!reveal || Selected is null)
+        Revealed = reveal ? Selected : null;
+        if (Revealed is null)
         {
             return;
         }
 
-        Revealed = Selected;
         Reveals++;
-        for (string? parent = ScenePath.ParentOf(Selected); parent is not null; parent = ScenePath.ParentOf(parent))
+        for (string? parent = ScenePath.ParentOf(Revealed); parent is not null; parent = ScenePath.ParentOf(parent))
         {
             if (_collapsed.Remove(parent))
             {
@@ -217,14 +271,10 @@ public sealed class SceneSession
         if (_collapsed.Contains(path))
         {
             Toggle(path);
-            return;
         }
-
-        var rows = Rows;
-        int at = IndexOf(rows, path);
-        if (at >= 0 && at + 1 < rows.Count)
+        else if (IndexOf(Rows, path) is >= 0 and int at)
         {
-            Select(rows[at + 1].Path, reveal: true);
+            Select(Rows[at + 1].Path, reveal: true);
         }
     }
 
@@ -255,18 +305,29 @@ public sealed class SceneSession
     /// </summary>
     public void FrameSelection()
     {
-        var bounds = Selected is { } path
-            ? ScenePlacement.Bounds(Placed, placed => placed.Owner == path || placed.Owner.StartsWith(path + ScenePath.Separator, StringComparison.Ordinal))
-            : null;
-        if ((bounds ?? ScenePlacement.Bounds(Placed, _ => true)) is { } framed)
+        if (Selected is { } path
+            && ScenePlacement.Bounds(Placed, placed => placed.Owner == path || ScenePath.IsUnder(placed.Owner, path)) is { } selected)
         {
-            Camera.Frame(framed.Center, framed.Radius);
+            Camera.Frame(selected.Center, selected.Radius);
+        }
+        else
+        {
+            FrameAll();
+        }
+    }
+
+    /// <summary>Points the camera at the whole scene, whatever is selected. One with nothing to show leaves it where it is.</summary>
+    public void FrameAll()
+    {
+        if (ScenePlacement.Bounds(Placed, _ => true) is { } all)
+        {
+            Camera.Frame(all.Center, all.Radius);
         }
     }
 
     private static int IndexOf(IReadOnlyList<HierarchyRow> rows, string? path)
     {
-        for (int i = 0; path is not null && i < rows.Count; i++)
+        for (int i = 0; i < rows.Count; i++)
         {
             if (rows[i].Path == path)
             {
@@ -283,97 +344,23 @@ public sealed class SceneSession
         _rows = null;
     }
 
-    /// <summary>Reads the open scene and every scene it places, and lays them out.</summary>
+    /// <summary>Reads the open scene and every scene it places, and shows what they hold now.</summary>
     private void Load()
     {
-        _read.Clear();
-        var problems = new List<string>();
-        var open = Reading(Name!);
-        if (open.Scene is not null)
+        _files = new SceneFiles(Folder!, Name!, Scene);
+        var tried = Tried;
+        StopTrying();
+        if (tried is not null)
         {
-            Scene = open.Scene;
+            Try(tried.Path, tried.Position);
         }
 
-        if (open.Missing)
-        {
-            problems.Add($"{FileName(Name!)}: there's no such file in {Folder!.Root}.");
-        }
-
-        Placed = Scene is null ? [] : ScenePlacement.Of(Scene, Name, name => Reading(name).Scene, unplaced => problems.Add(Describe(unplaced)));
-        foreach (var (name, read) in _read.OrderBy(pair => pair.Key != Name).ThenBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            problems.AddRange(read.Problems.Select(problem => $"{FileName(name)}:{problem.Line}: {problem.Message}"));
-        }
-
-        Problems = problems;
         if (Selected is not null && Scene?.Find(Selected) is null)
         {
-            Selected = null;
-            Revealed = null;
+            Select(null);
         }
 
         Revision++;
         _rows = null;
-    }
-
-    /// <summary>What a scene's file holds, read once for each <see cref="Load"/>.</summary>
-    private ReadScene Reading(string name)
-    {
-        if (_read.TryGetValue(name, out var known))
-        {
-            return known;
-        }
-
-        string file = Folder!.FileOf(name);
-        ReadScene read;
-        try
-        {
-            // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
-            var stamp = FileStamp.Of(file);
-            var reading = stamp == FileStamp.Missing ? new SceneReading(null, []) : SceneReader.Read(File.ReadAllBytes(file));
-            read = new ReadScene(stamp, reading.Scene, reading.Problems);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            read = new ReadScene(FileStamp.Unread, null, [new SceneProblem(1, $"The file couldn't be read: {e.Message}")]);
-        }
-
-        _read[name] = read;
-        return read;
-    }
-
-    private string Describe(Unplaced unplaced)
-    {
-        string placed = unplaced.Entity.PlacedScene!;
-        string why = unplaced.Loops
-            ? $"places {placed}, which is the scene it's in, so it would never end."
-            : Reading(placed).Missing ? $"places {placed}, which isn't among the scenes." : $"places {placed}, which couldn't be read.";
-
-        // An entity inside a placed scene is in another file, which its key says and a line of this file wouldn't.
-        return unplaced.Key == unplaced.Entity.Path
-            ? $"{FileName(Name!)}:{unplaced.Entity.Line}: \"{unplaced.Entity.Name}\" {why}"
-            : $"{FileName(Name!)}: \"{unplaced.Key}\" {why}";
-    }
-
-    private static string FileName(string scene) => scene + ".json";
-
-    private sealed record ReadScene(FileStamp Stamp, Scene? Scene, IReadOnlyList<SceneProblem> Problems)
-    {
-        public bool Missing => Stamp == FileStamp.Missing;
-    }
-
-    /// <summary>When a file was last written and how long it is, which together say whether it changed.</summary>
-    private readonly record struct FileStamp(DateTime Written, long Length)
-    {
-        public static FileStamp Missing { get; } = new(default, -1);
-
-        /// <summary>The stamp of a file that was there and couldn't be read. No file has it, so it's read again.</summary>
-        public static FileStamp Unread { get; } = new(default, -2);
-
-        public static FileStamp Of(string file)
-        {
-            var info = new FileInfo(file);
-            return info.Exists ? new FileStamp(info.LastWriteTimeUtc, info.Length) : Missing;
-        }
     }
 }

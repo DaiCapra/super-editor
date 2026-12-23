@@ -5,7 +5,7 @@ Part of the [Super Editor plan](editor.md). The form that edits a record, the vi
 ## Schema hints in the engine
 
 - `ContentSchema.cs` writes `ModelRef`, `Rig` and `Ref<T>` as a plain string, so a schema can't tell a model field from a name.
-- Add a hint key to each field, such as `x-super: modelRef` or `x-super: ref:items`.
+- Add a hint key to each field, such as `"x-super": { "kind": "modelRef" }` or `"x-super": { "kind": "ref", "to": ["items"] }`. [odin-features.md](odin-features.md) has the rest of the hints, which come from attributes.
 - Check how `Curve`, `Spline`, `TileLevel` and enums are written, and hint those too.
 
 ## Visual field editors

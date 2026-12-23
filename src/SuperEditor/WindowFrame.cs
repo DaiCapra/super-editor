@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using static SuperEditor.WindowsApi;
 
 namespace SuperEditor;
 
@@ -35,64 +36,12 @@ public readonly record struct WindowBounds(int Left, int Top, int Right, int Bot
 /// </summary>
 public sealed class WindowFrame
 {
-    /// <summary>The smallest the window's inside gets, in interface units: room for the title bar's parts and a little scene.</summary>
-    public const float SmallestWidth = 640f;
-    public const float SmallestHeight = 400f;
-
-    private const uint WmNcCalcSize = 0x0083;
-    private const uint WmNcHitTest = 0x0084;
-    private const uint WmNcPaint = 0x0085;
-    private const uint WmNcActivate = 0x0086;
-    private const uint WmNcMouseMove = 0x00A0;
-    private const uint WmNcLeftDown = 0x00A1;
-    private const uint WmNcLeftUp = 0x00A2;
-    private const uint WmNcLeftDoubleClick = 0x00A3;
-    private const uint WmNcRightDown = 0x00A4;
-    private const uint WmNcRightUp = 0x00A5;
-    private const uint WmSysCommand = 0x0112;
-    private const uint WmMouseMove = 0x0200;
-    private const uint WmLeftDown = 0x0201;
-    private const uint WmLeftUp = 0x0202;
-    private const uint WmCaptureChanged = 0x0215;
-    private const uint WmNcMouseLeave = 0x02A2;
-    private const uint WmMouseLeave = 0x02A3;
-
-    private const nint HitClient = 1;
-    private const nint HitCaption = 2;
-    private const nint HitMaximize = 9;
-    private const nint HitLeft = 10;
-    private const nint HitRight = 11;
-    private const nint HitTop = 12;
-    private const nint HitTopLeft = 13;
-    private const nint HitTopRight = 14;
-    private const nint HitBottom = 15;
-    private const nint HitBottomLeft = 16;
-    private const nint HitBottomRight = 17;
-
-    private const int GwlStyle = -16;
-    private const int GwlWindowProcedure = -4;
-    private const uint WsPopup = 0x80000000;
-    private const uint WsOverlappedWindow = 0x00CF0000;
-
-    private const uint SwpNoZOrder = 0x0004;
-    private const uint SwpNoActivate = 0x0010;
-    private const uint SwpFrameChanged = 0x0020;
-
-    private const int SwMaximize = 3;
-    private const int SwMinimize = 6;
-    private const int SwRestore = 9;
-
-    private const uint ScSize = 0xF000;
-    private const uint ScMove = 0xF010;
-    private const uint ScMinimize = 0xF020;
-    private const uint ScMaximize = 0xF030;
-    private const uint ScRestore = 0xF120;
-    private const uint MfGrayed = 0x0001;
-    private const uint TpmRightButton = 0x0002;
-    private const uint TpmReturnCommand = 0x0100;
-
-    private const uint TmeLeave = 0x0002;
-    private const uint TmeNonClient = 0x0010;
+    /// <summary>
+    /// The smallest the window's inside gets, in interface units: room for the panels at both sides and a scene between
+    /// them, and for the log under it.
+    /// </summary>
+    public const float SmallestWidth = 960f;
+    public const float SmallestHeight = 540f;
 
     /// <summary>
     /// How far down from the top edge still resizes the window, and how far in from a side the top edge is a corner,
@@ -415,127 +364,4 @@ public sealed class WindowFrame
     }
 
     private nint Forward(uint message, nint wParam, nint lParam) => CallWindowProcW(_previous, _window, message, wParam, lParam);
-
-    // Both halves are signed: a monitor left of or above the main one has negative coordinates.
-    private static Point Unpack(nint packed) => new() { X = (short)(packed & 0xFFFF), Y = (short)((packed >> 16) & 0xFFFF) };
-
-    private static nint Pack(Point point) => (nint)(((point.Y & 0xFFFF) << 16) | (point.X & 0xFFFF));
-
-    private delegate nint WindowProcedure(nint window, uint message, nint wParam, nint lParam);
-
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private delegate bool WindowVisitor(nint window, nint state);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Point
-    {
-        public int X;
-        public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Rect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct TrackMouse
-    {
-        public int Size;
-        public uint Flags;
-        public nint Window;
-        public uint HoverTime;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern nint GetWindowLongPtrW(nint window, int index);
-
-    [DllImport("user32.dll")]
-    private static extern nint SetWindowLongPtrW(nint window, int index, nint value);
-
-    [DllImport("user32.dll")]
-    private static extern nint CallWindowProcW(nint previous, nint window, uint message, nint wParam, nint lParam);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetWindowRect(nint window, out Rect bounds);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetClientRect(nint window, out Rect inside);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AdjustWindowRectExForDpi(ref Rect bounds, uint style, [MarshalAs(UnmanagedType.Bool)] bool menu, uint extendedStyle, uint dpi);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(nint window);
-
-    [DllImport("user32.dll")]
-    private static extern nint DefWindowProcW(nint window, uint message, nint wParam, nint lParam);
-
-    [DllImport("user32.dll")]
-    private static extern nint SetCapture(nint window);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ClientToScreen(nint window, ref Point point);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ScreenToClient(nint window, ref Point point);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetCursorPos(out Point point);
-
-    [DllImport("user32.dll")]
-    private static extern nint WindowFromPoint(Point point);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsZoomed(nint window);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ShowWindow(nint window, int command);
-
-    [DllImport("user32.dll")]
-    private static extern nint GetSystemMenu(nint window, [MarshalAs(UnmanagedType.Bool)] bool revert);
-
-    [DllImport("user32.dll")]
-    private static extern int EnableMenuItem(nint menu, uint item, uint state);
-
-    [DllImport("user32.dll")]
-    private static extern int TrackPopupMenu(nint menu, uint flags, int x, int y, int reserved, nint window, nint area);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool TrackMouseEvent(ref TrackMouse track);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool EnumThreadWindows(uint thread, WindowVisitor visitor, nint state);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassNameW(nint window, StringBuilder name, int capacity);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
 }

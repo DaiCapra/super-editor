@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SuperEditor.Files;
 
 namespace SuperEditor.Play;
 
@@ -9,12 +10,6 @@ namespace SuperEditor.Play;
 public sealed class GameProfile
 {
     public const string FileName = "launcher.json";
-
-    private static readonly JsonDocumentOptions Lenient = new()
-    {
-        CommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
 
     /// <summary>The project's folder, which holds the file.</summary>
     public required string Root { get; init; }
@@ -28,7 +23,7 @@ public sealed class GameProfile
     /// <summary>The program's name without an extension.</summary>
     public required string ExeName { get; init; }
 
-    public string TargetFramework { get; init; } = "net10.0";
+    public required string TargetFramework { get; init; }
 
     /// <summary>The project files of what the game is built from besides itself.</summary>
     public IReadOnlyList<string> Libraries { get; init; } = [];
@@ -51,12 +46,9 @@ public sealed class GameProfile
     /// <summary>The folder the game's project is in.</summary>
     public string GameFolder => Path.GetDirectoryName(Project)!;
 
-    /// <summary>The folder a build leaves the game in.</summary>
-    public string OutputFolder(string configuration) => Path.Combine(GameFolder, "bin", configuration, TargetFramework);
-
     /// <summary>The program a build makes.</summary>
     public string Exe(string configuration) =>
-        Path.Combine(OutputFolder(configuration), ExeName + (OperatingSystem.IsWindows() ? ".exe" : ""));
+        Path.Combine(GameFolder, "bin", configuration, TargetFramework, ExeName + (OperatingSystem.IsWindows() ? ".exe" : ""));
 
     /// <summary>A path as the project would write it: from its root, with forward slashes.</summary>
     public string FromRoot(string path) => Path.GetRelativePath(Root, path).Replace('\\', '/');
@@ -84,7 +76,7 @@ public sealed class GameProfile
         string file = Path.Combine(root, FileName);
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(file), Lenient);
+            using var document = JsonDocument.Parse(File.ReadAllText(file), JsonFiles.DocumentOptions);
             var json = document.RootElement;
             if (json.ValueKind != JsonValueKind.Object)
             {

@@ -1,0 +1,77 @@
+using SuperEditor.Commands;
+
+namespace SuperEditor.Tests.Commands;
+
+/// <summary>What has to be true of every command there is. They go through the list, so a new command is tested here too.</summary>
+public class CommandListTests
+{
+    [Fact]
+    public void Every_command_says_what_it_is_and_has_an_example_of_itself()
+    {
+        Assert.Equal(CommandList.All.Count, CommandList.All.Select(command => command.Name).Distinct().Count());
+        foreach (var command in CommandList.All)
+        {
+            Assert.InRange(command.Name.Split(' ').Length, 1, 2);
+            Assert.EndsWith(".", command.Summary);
+            Assert.StartsWith(command.Name, command.Example);
+            Assert.StartsWith(command.Name, command.Usage);
+        }
+    }
+
+    [Fact]
+    public void Undo_puts_every_byte_back_after_every_command_that_changes_something_and_redo_makes_the_change_again()
+    {
+        foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.Edit))
+        {
+            using var project = CommandProject.Sample();
+            var before = project.Files();
+            var commands = project.Commands();
+
+            commands.Does(command.Example);
+            var after = project.Files();
+            Assert.NotEqual(before, after);
+
+            commands.Does("undo");
+            Assert.Equal(before, project.Files());
+
+            commands.Does("redo");
+            Assert.Equal(after, project.Files());
+        }
+    }
+
+    [Fact]
+    public void Every_command_that_changes_nothing_leaves_the_files_and_the_history_alone()
+    {
+        foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.None))
+        {
+            using var project = CommandProject.Sample();
+            var before = project.Files();
+
+            project.Commands().Does(command.Example);
+
+            Assert.Equal(before, project.Files());
+            Assert.False(File.Exists(project.State("journal.jsonl")));
+        }
+    }
+
+    [Fact]
+    public void The_same_commands_on_two_copies_of_a_project_write_the_same_bytes_and_the_same_history()
+    {
+        using var one = CommandProject.Sample();
+        using var other = CommandProject.Sample();
+        foreach (var project in new[] { one, other })
+        {
+            foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.Edit))
+            {
+                project.Commands("daniel").Does(command.Example);
+            }
+
+            project.Commands("claude").Does("scene set crypt spawn light {\"range\": 3}");
+            project.Commands("daniel").Does("undo");
+            project.Commands("daniel").Does("redo");
+        }
+
+        Assert.Equal(one.Files(withState: true), other.Files(withState: true));
+        Assert.Contains(".super-editor/journal.jsonl", one.Files(withState: true).Keys);
+    }
+}

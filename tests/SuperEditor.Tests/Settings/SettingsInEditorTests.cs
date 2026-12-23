@@ -6,6 +6,8 @@ using Super.Ui;
 using SuperEditor.Hierarchy;
 using SuperEditor.Play;
 using SuperEditor.Settings;
+using static SuperEditor.Tests.RunHelp;
+using static SuperEditor.Tests.Settings.SettingsMouse;
 
 namespace SuperEditor.Tests.Settings;
 
@@ -13,22 +15,22 @@ namespace SuperEditor.Tests.Settings;
 public sealed class SettingsInEditorTests : IDisposable
 {
     /// <summary>
-    /// Crates in a row in front of the camera the tests set. The settings window covers the first two while it's open,
-    /// and the last shows beside it.
+    /// Crates in front of the camera the tests set. The settings window covers the first two while it's open, and the
+    /// last shows over it: the window is wider than the scene view and not as tall.
     /// </summary>
     private const string Yard = """
         {
           "entities": {
             "near": { "transform": { "position": [0, 0, 0] }, "model": "models/crate.glb" },
             "aside": { "transform": { "position": [3, 0, 0] }, "model": "models/crate.glb" },
-            "far-aside": { "transform": { "position": [4.8, 0, 0] }, "model": "models/crate.glb" },
+            "far-above": { "transform": { "position": [0, 4.4, 0] }, "model": "models/crate.glb" },
           },
         }
         """;
 
     private static readonly Vector3 Near = new(0f, 0.5f, 0f);
     private static readonly Vector3 Aside = new(3f, 0.5f, 0f);
-    private static readonly Vector3 FarAside = new(4.8f, 0.5f, 0f);
+    private static readonly Vector3 FarAbove = new(0f, 4.9f, 0f);
 
     /// <summary>More ticks than pass between two saves while the window is open.</summary>
     private const int UntilSaved = 40;
@@ -36,59 +38,37 @@ public sealed class SettingsInEditorTests : IDisposable
     private readonly TempProject _project = new();
 
     /// <summary>A person's own folder, which a test's runs share as the editor's runs do. It's there once something is saved.</summary>
-    private readonly string _folder = Path.Combine(Path.GetTempPath(), "super-editor-tests", Guid.NewGuid().ToString("N"));
+    private readonly TempFolder _folder = new();
 
     public SettingsInEditorTests() => _project.Write("yard", Yard);
 
     public void Dispose()
     {
         _project.Dispose();
-        if (Directory.Exists(_folder))
-        {
-            Directory.Delete(_folder, recursive: true);
-        }
-        else
-        {
-            // One test puts a file in its place, which is still there when that test fails.
-            File.Delete(_folder);
-        }
+        _folder.Dispose();
     }
 
     /// <summary>The project's scene, seen level with the crates' middles from ten units in front of the near one.</summary>
     private SceneSession Open()
     {
         var session = _project.Open();
-        session.Camera.Pivot = Near;
-        session.Camera.Yaw = 0f;
-        session.Camera.Pitch = 0f;
-        session.Camera.Distance = 10f;
+        LookAt(session, Near, 10f);
         return session;
     }
 
     /// <summary>The editor with the settings kept in the test's own folder, as another start of the program finds them.</summary>
-    private HeadlessRun<EditorGame> StartOnFolder(SceneSession? session = null)
+    private HeadlessRun<EditorGame> StartOnFolder(SceneSession? session = null) => StartWith(session ?? Open(), new UserData(_folder.Root));
+
+    /// <summary>The editor with something of the test's own in place of what it makes for itself.</summary>
+    private static HeadlessRun<EditorGame> StartWith<TService>(SceneSession session, TService service)
+        where TService : class
     {
         var run = HeadlessGame.Create<EditorGame>(1, services => services
-            .AddSingleton(session ?? Open())
+            .AddSingleton(session)
             .AddSingleton(new GamePlay(null, null))
-            .AddSingleton(new UserData(_folder)));
+            .AddSingleton(service));
         run.Ticks(2);
         return run;
-    }
-
-    private static void Click(HeadlessRun<EditorGame> run, object id)
-    {
-        run.Input.Click(id);
-        run.Ticks(3);
-    }
-
-    /// <summary>Clicks a place given in interface units, which the mouse has to be told in pixels.</summary>
-    private static void ClickAt(HeadlessRun<EditorGame> run, Vector2 position)
-    {
-        run.Input.MoveMouse(position * run.UiScale);
-        run.Ticks(1);
-        run.Input.Press(MouseButton.Left);
-        run.Ticks(3);
     }
 
     private static void Press(HeadlessRun<EditorGame> run, Key key)
@@ -114,32 +94,20 @@ public sealed class SettingsInEditorTests : IDisposable
         Click(run, SettingsWindow.TabId(page));
     }
 
-    /// <summary>Clicks the control of the setting with this label.</summary>
-    private static void ClickControl(HeadlessRun<EditorGame> run, string label) =>
-        ClickAt(run, Middle(run.Elements.Single(element => element.Role is UiRole.Switch or UiRole.Picker && element.Label == label).Frame));
-
-    private static Vector2 Middle(UiRect frame) => new(frame.X + frame.Width / 2f, frame.Y + frame.Height / 2f);
-
-    /// <summary>Where a point of the world shows in the window.</summary>
-    private static Vector2 OnScreen(HeadlessRun<EditorGame> run, SceneSession session, Vector3 point)
-    {
-        var pane = run.FrameOf("scene-view");
-        return new Vector2(pane.X, pane.Y) + session.Camera.Current.Pixel(point, new Vector2(pane.Width, pane.Height))!.Value;
-    }
-
     [Fact]
-    public void Opens_from_the_gear_over_the_hierarchy_and_the_scene_view_and_covers_neither_bar()
+    public void Opens_from_the_gear_over_the_panels_and_the_scene_view_and_covers_neither_bar()
     {
         using var run = Editor.Start(Open());
         var hierarchy = run.FrameOf("hierarchy");
         var view = run.FrameOf("scene-view");
+        var properties = run.FrameOf("properties");
         Assert.False(run.Game.SettingsWindow.Open);
 
         Click(run, "open-settings");
 
         Assert.True(run.Game.SettingsWindow.Open);
         var scrim = run.FrameOf("settings-scrim");
-        Assert.Equal(new UiRect(hierarchy.X, hierarchy.Y, view.Right - hierarchy.X, view.Bottom - hierarchy.Y), scrim);
+        Assert.Equal(new UiRect(hierarchy.X, hierarchy.Y, properties.Right - hierarchy.X, view.Bottom - hierarchy.Y), scrim);
         Assert.True(run.FrameOf("title-bar").Bottom <= scrim.Y, "The title bar should stay in reach.");
         Assert.True(scrim.Bottom <= run.FrameOf("status-bar").Y, "The status bar should stay in sight.");
 
@@ -177,11 +145,7 @@ public sealed class SettingsInEditorTests : IDisposable
     {
         var window = new SettingsWindowState();
         window.Show("camera");
-        using var run = HeadlessGame.Create<EditorGame>(1, services => services
-            .AddSingleton(Open())
-            .AddSingleton(new GamePlay(null, null))
-            .AddSingleton(window));
-        run.Ticks(2);
+        using var run = StartWith(Open(), window);
 
         Assert.Same(window, run.Game.SettingsWindow);
         Assert.True(run.Element(SettingsWindow.TabId("camera")).Checked);
@@ -222,7 +186,7 @@ public sealed class SettingsInEditorTests : IDisposable
         Press(run, Key.F);
         Assert.Equal(Aside, session.Camera.Pivot);
         Press(run, Key.Down);
-        Assert.Equal("far-aside", session.Selected);
+        Assert.Equal("far-above", session.Selected);
     }
 
     [Fact]
@@ -231,7 +195,7 @@ public sealed class SettingsInEditorTests : IDisposable
         var session = Open();
         using var run = Editor.Start(session);
         var covered = OnScreen(run, session, Near);
-        var beside = OnScreen(run, session, FarAside);
+        var beside = OnScreen(run, session, FarAbove);
         Click(run, "open-settings");
         var window = run.FrameOf("settings-window");
         Assert.True(window.Contains(covered.X, covered.Y) && !window.Contains(beside.X, beside.Y));
@@ -255,7 +219,7 @@ public sealed class SettingsInEditorTests : IDisposable
         Assert.Null(session.Selected);
 
         ClickAt(run, beside);
-        Assert.Equal("far-aside", session.Selected);
+        Assert.Equal("far-above", session.Selected);
         run.Input.Scroll(2f);
         run.Ticks(2);
         Assert.True(session.Camera.Distance < 10f, "The wheel should be the camera's again.");
@@ -285,7 +249,7 @@ public sealed class SettingsInEditorTests : IDisposable
         float yaw = session.Camera.Yaw;
 
         // The right button turns the camera in the scene view, which the window lies over.
-        var grid = Middle(run.Elements.Single(element => element.Role == UiRole.Switch && element.Label == "Grid").Frame);
+        var grid = Middle(Control(run, "Grid").Frame);
         run.Input.MoveMouse(grid * run.UiScale);
         run.Ticks(1);
         run.Input.Hold(MouseButton.Right);
@@ -407,7 +371,7 @@ public sealed class SettingsInEditorTests : IDisposable
 
         Assert.False(run.Game.SettingsWindow.Open);
         Assert.False(run.Game.Settings.Unsaved);
-        Assert.True(new UserData(_folder).Get<EditorSettings>().InvertLook);
+        Assert.True(new UserData(_folder.Root).Get<EditorSettings>().InvertLook);
     }
 
     [Fact]
@@ -436,14 +400,14 @@ public sealed class SettingsInEditorTests : IDisposable
             run.Ticks(UntilSaved);
         }
 
-        Assert.False(Directory.Exists(_folder));
+        Assert.False(Directory.Exists(_folder.Root));
     }
 
     [Fact]
     public void Carries_on_when_a_save_fails_says_so_once_and_saves_when_it_can_again()
     {
         // A file where the folder should be, so there's nowhere to save to.
-        File.WriteAllText(_folder, "");
+        File.WriteAllText(_folder.Root, "");
         var errors = Console.Error;
         var said = new StringWriter();
         Console.SetError(said);
@@ -457,11 +421,11 @@ public sealed class SettingsInEditorTests : IDisposable
             Assert.True(run.Game.Settings.Unsaved);
             Assert.False(run.Game.SettingsWindow.Open);
 
-            File.Delete(_folder);
+            File.Delete(_folder.Root);
             Click(run, "open-settings");
             Press(run, Key.Escape);
             Assert.False(run.Game.Settings.Unsaved);
-            Assert.False(new UserData(_folder).Get<EditorSettings>().ShowGrid);
+            Assert.False(new UserData(_folder.Root).Get<EditorSettings>().ShowGrid);
         }
         finally
         {
@@ -469,14 +433,14 @@ public sealed class SettingsInEditorTests : IDisposable
         }
 
         // Tests that run at the same time write there too, so only the lines about this folder count.
-        Assert.Single(said.ToString().Split('\n'), line => line.Contains(_folder));
+        Assert.Single(said.ToString().Split('\n'), line => line.Contains(_folder.Root));
     }
 
     [Fact]
     public void Starts_with_the_whole_scene_in_view_at_the_field_of_view_that_was_kept()
     {
-        Directory.CreateDirectory(_folder);
-        File.WriteAllText(Path.Combine(_folder, "EditorSettings.json"), """{ "FieldOfView": 90 }""");
+        Directory.CreateDirectory(_folder.Root);
+        File.WriteAllText(Path.Combine(_folder.Root, "EditorSettings.json"), """{ "FieldOfView": 90 }""");
         var framed = _project.Open();
         framed.Camera.FieldOfView = MathF.PI / 2f;
         framed.FrameSelection();

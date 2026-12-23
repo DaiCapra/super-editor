@@ -68,15 +68,10 @@ public static class ScenePlacement
     /// isn't laid out again. <paramref name="name"/> is the scene's own name, so placing it counts as that.
     /// <paramref name="unplaced"/> hears of each placed scene that couldn't be laid out.
     /// </summary>
-    public static IReadOnlyList<PlacedEntity> Of(Scene scene, string? name, Func<string, Scene?> find, Action<Unplaced>? unplaced = null)
+    public static IReadOnlyList<PlacedEntity> Of(Scene scene, string name, Func<string, Scene?> find, Action<Unplaced>? unplaced = null)
     {
         var placed = new List<PlacedEntity>(scene.Count);
-        var open = new HashSet<string>(StringComparer.Ordinal);
-        if (name is not null)
-        {
-            open.Add(name);
-        }
-
+        var open = new HashSet<string>(StringComparer.Ordinal) { name };
         new Walk(find, open, placed, unplaced).Lay(scene.Entities, null, Matrix4x4.Identity, null, string.Empty);
         return placed;
     }
@@ -91,14 +86,13 @@ public static class ScenePlacement
         {
             foreach (var entity in entities)
             {
-                var local = SceneTransform.Of(entity);
-                var world = (local ?? Transform.Identity).Matrix * parentWorld;
+                var local = SceneTransform.Of(entity) ?? Transform.Identity;
+                var world = local.Matrix * parentWorld;
                 string key = prefix + entity.Path;
                 string picks = owner ?? entity.Path;
                 bool loops = entity.PlacedScene is { } name && open.Contains(name);
                 var inner = entity.PlacedScene is null || loops ? null : find(entity.PlacedScene);
-                var look = LookOf(entity, local is not null, inner is not null);
-                placed.Add(new PlacedEntity(key, picks, parent, local ?? Transform.Identity, world, look, entity.Model));
+                placed.Add(new PlacedEntity(key, picks, parent, local, world, LookOf(entity, inner is not null), entity.Model));
                 if (inner is not null)
                 {
                     open.Add(entity.PlacedScene!);
@@ -114,7 +108,7 @@ public static class ScenePlacement
             }
         }
 
-        private static PlacedLook LookOf(SceneEntity entity, bool hasPlace, bool laidOut)
+        private static PlacedLook LookOf(SceneEntity entity, bool laidOut)
         {
             if (entity.HasModel)
             {
@@ -126,8 +120,62 @@ public static class ScenePlacement
                 return laidOut ? PlacedLook.None : PlacedLook.Missing;
             }
 
-            return hasPlace ? PlacedLook.Marker : PlacedLook.None;
+            return entity.HasTransform ? PlacedLook.Marker : PlacedLook.None;
         }
+    }
+
+    /// <summary>What's placed under a key, or null when nothing is.</summary>
+    public static PlacedEntity? Find(IReadOnlyList<PlacedEntity> placed, string key)
+    {
+        int at = IndexOf(placed, key);
+        return at < 0 ? null : placed[at];
+    }
+
+    /// <summary>
+    /// The same entities with the one under a key at another position, counted from its parent, and everything under it
+    /// moved along. Only those are worked out again, so it can be done on every tick of a drag. Without such an entity
+    /// it's <paramref name="placed"/> itself.
+    /// </summary>
+    public static IReadOnlyList<PlacedEntity> Moved(IReadOnlyList<PlacedEntity> placed, string key, Vector3 position)
+    {
+        int at = IndexOf(placed, key);
+        if (at < 0)
+        {
+            return placed;
+        }
+
+        PlacedEntity[] moved = [.. placed];
+        var from = placed[at].Parent is { } parent && Find(placed, parent) is { } above ? above.World : Matrix4x4.Identity;
+        var worlds = new Dictionary<string, Matrix4x4>(StringComparer.Ordinal);
+        Put(at, placed[at].Local with { Position = position }, from);
+
+        // What's under an entity follows straight after it, so the first that isn't ends it.
+        for (int i = at + 1; i < placed.Count && placed[i].Parent is { } over && worlds.TryGetValue(over, out var world); i++)
+        {
+            Put(i, placed[i].Local, world);
+        }
+
+        return moved;
+
+        void Put(int index, Transform local, in Matrix4x4 parentWorld)
+        {
+            var world = local.Matrix * parentWorld;
+            moved[index] = placed[index] with { Local = local, World = world };
+            worlds[placed[index].Key] = world;
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<PlacedEntity> placed, string key)
+    {
+        for (int i = 0; i < placed.Count; i++)
+        {
+            if (placed[i].Key == key)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>

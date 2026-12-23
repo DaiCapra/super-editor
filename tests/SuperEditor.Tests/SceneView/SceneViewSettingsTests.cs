@@ -1,9 +1,10 @@
 using System.Numerics;
-using Microsoft.Extensions.DependencyInjection;
 using Super;
 using Super.Testing;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
+using static SuperEditor.Tests.RunHelp;
+using static SuperEditor.Tests.SceneView.SceneViewHelp;
 
 namespace SuperEditor.Tests.SceneView;
 
@@ -26,68 +27,20 @@ public class SceneViewSettingsTests
     private static readonly Vector2 Across = new(40f, 0f);
     private static readonly Vector2 Down = new(0f, 40f);
 
-    private static TempProject Project()
-    {
-        var project = new TempProject();
-        project.Write("yard", Yard);
-        return project;
-    }
-
-    /// <summary>The project's scene, seen level with the crates' middles from ten units in front of the near one.</summary>
-    private static SceneSession Open(TempProject project)
-    {
-        var session = project.Open();
-        LookAtTheCrates(session);
-        return session;
-    }
-
-    private static void LookAtTheCrates(SceneSession session)
-    {
-        session.Camera.Pivot = new Vector3(0f, 0.5f, 0f);
-        session.Camera.Yaw = 0f;
-        session.Camera.Pitch = 0f;
-        session.Camera.Distance = 10f;
-    }
-
-    /// <summary>A scene view with nothing round it, which a test can keep from the mouse and look into.</summary>
-    private static HeadlessRun<BareView> StartBare(SceneSession session, EditorSettings? settings = null)
-    {
-        var run = HeadlessGame.Create<BareView>(1, services => services.AddSingleton(session).AddSingleton(settings ?? new EditorSettings()));
-        run.Ticks(2);
-        return run;
-    }
-
-    private static Vector2 Middle(SceneViewport viewport) =>
-        new(viewport.Pane.X + viewport.Pane.Width / 2f, viewport.Pane.Y + viewport.Pane.Height / 2f);
-
-    /// <summary>Where a point of the world shows in the window.</summary>
-    private static Vector2 OnScreen(SceneViewport viewport, SceneSession session, Vector3 point)
-    {
-        var pane = viewport.Pane;
-        return new Vector2(pane.X, pane.Y) + session.Camera.Current.Pixel(point, new Vector2(pane.Width, pane.Height))!.Value;
-    }
+    private static TempProject Project() => TempProject.With(("yard", Yard));
 
     /// <summary>Drags from the middle of the view with a button, and lets go.</summary>
     private static void Drag<TGame>(HeadlessRun<TGame> run, SceneViewport viewport, MouseButton button, Vector2 by)
         where TGame : class, IGame
     {
-        run.Input.MoveMouse(Middle(viewport));
+        run.Input.MoveMouse(Middle(viewport.Pane));
         run.Ticks(1);
         run.Input.Hold(button);
         run.Ticks(1);
-        run.Input.MoveMouse(Middle(viewport) + by);
+        run.Input.MoveMouse(Middle(viewport.Pane) + by);
         run.Ticks(1);
         run.Input.Release(button);
         run.Ticks(2);
-    }
-
-    private static void Click<TGame>(HeadlessRun<TGame> run, Vector2 at)
-        where TGame : class, IGame
-    {
-        run.Input.MoveMouse(at);
-        run.Ticks(1);
-        run.Input.Press(MouseButton.Left);
-        run.Ticks(3);
     }
 
     /// <summary>How far a drag turns the camera round its pivot, as its yaw and pitch.</summary>
@@ -130,7 +83,7 @@ public class SceneViewSettingsTests
         using var run = Editor.Start(session);
         Take(run.Game.Viewport.Settings, settings);
 
-        run.Input.MoveMouse(Middle(run.Game.Viewport));
+        run.Input.MoveMouse(Middle(run.Game.Viewport.Pane));
         run.Input.Scroll(1f);
         run.Ticks(2);
 
@@ -144,7 +97,7 @@ public class SceneViewSettingsTests
         var session = Open(project);
         using var run = Editor.Start(session);
         Take(run.Game.Viewport.Settings, settings);
-        run.Input.MoveMouse(Middle(run.Game.Viewport));
+        run.Input.MoveMouse(Middle(run.Game.Viewport.Pane));
         run.Ticks(1);
         run.Input.Hold(MouseButton.Right);
         run.Ticks(1);
@@ -210,11 +163,11 @@ public class SceneViewSettingsTests
         using var run = Editor.Start(session);
         run.Game.Viewport.Settings.TurnSpeed = 3f;
         var pivot = session.Camera.Pivot;
-        var before = OnScreen(run.Game.Viewport, session, pivot);
+        var before = OnScreen(run.Game.Viewport.Pane, session, pivot);
 
         Drag(run, run.Game.Viewport, MouseButton.Middle, Across);
 
-        var now = OnScreen(run.Game.Viewport, session, pivot);
+        var now = OnScreen(run.Game.Viewport.Pane, session, pivot);
         Assert.Equal(before.X + Across.X, now.X, 1);
         Assert.Equal(before.Y, now.Y, 1);
     }
@@ -256,7 +209,7 @@ public class SceneViewSettingsTests
     {
         using var project = Project();
         var session = Open(project);
-        using var run = StartBare(session);
+        using var run = BareView.Start(session);
         var settings = run.Game.Viewport.Settings;
         Assert.Equal(Radians(50f), session.Camera.FieldOfView);
 
@@ -316,7 +269,7 @@ public class SceneViewSettingsTests
     {
         using var project = Project();
         var session = Open(project);
-        using var run = StartBare(session);
+        using var run = BareView.Start(session);
         var viewport = run.Game.Viewport;
 
         // From ten units away the grid's lines are a unit apart, so each is as long as its reach both ways.
@@ -372,18 +325,14 @@ public class SceneViewSettingsTests
     public void Has_the_effects_right_from_the_first_frame_of_a_picture()
     {
         using var project = Project();
-        using var run = StartBare(Open(project), new EditorSettings { ContactShadows = false, AmbientOcclusion = false });
+        using var run = BareView.Start(Open(project), new EditorSettings { ContactShadows = false, AmbientOcclusion = false });
         var viewport = run.Game.Viewport;
 
-        run.UiScale = 2f;
-        for (int i = 0; i < SceneViewport.SettleTicks * 2 && viewport.Pictures == 1; i++)
-        {
-            run.Ticks(1);
-        }
+        ScaleToNewPicture(run, viewport);
 
         // The new picture was drawn on the tick it was started, before it had played one of its own.
         Assert.Equal(2, viewport.Pictures);
-        Assert.Equal(0, Assert.Single(run.Service<InnerGames>().Running).Time.Tick);
+        Assert.Equal(0, Picture(run).Time.Tick);
         Assert.Equal([true, false, false, true], EffectsOf(viewport));
     }
 
@@ -393,7 +342,7 @@ public class SceneViewSettingsTests
         using var project = Project();
         var session = Open(project);
         var settings = new EditorSettings { FieldOfView = 70f, SunShadows = false, ShowGrid = false };
-        using var run = StartBare(session, settings);
+        using var run = BareView.Start(session, settings);
 
         Assert.Same(settings, run.Game.Viewport.Settings);
         Assert.Equal(1, run.Game.Viewport.Pictures);
@@ -407,11 +356,11 @@ public class SceneViewSettingsTests
     {
         using var project = Project();
         var session = Open(project);
-        using var run = StartBare(session);
+        using var run = BareView.Start(session);
         var viewport = run.Game.Viewport;
 
         run.Game.Steers = false;
-        Click(run, OnScreen(viewport, session, new Vector3(3f, 0.5f, 0f)));
+        ClickAt(run, OnScreen(viewport.Pane, session, new Vector3(3f, 0.5f, 0f)));
         Assert.Null(session.Selected);
 
         Drag(run, viewport, MouseButton.Right, Across);
@@ -431,7 +380,7 @@ public class SceneViewSettingsTests
 
         // The same again once it steers, to know that it was the view that left them alone.
         run.Game.Steers = true;
-        Click(run, OnScreen(viewport, session, new Vector3(3f, 0.5f, 0f)));
+        ClickAt(run, OnScreen(viewport.Pane, session, new Vector3(3f, 0.5f, 0f)));
         Assert.Equal("aside", session.Selected);
 
         Drag(run, viewport, MouseButton.Right, Across);
@@ -451,8 +400,8 @@ public class SceneViewSettingsTests
     {
         using var project = Project();
         var session = Open(project);
-        using var run = StartBare(session);
-        var middle = Middle(run.Game.Viewport);
+        using var run = BareView.Start(session);
+        var middle = Middle(run.Game.Viewport.Pane);
         var mouse = run.Service<Input>().Mouse;
 
         run.Input.MoveMouse(middle);
@@ -481,9 +430,9 @@ public class SceneViewSettingsTests
     {
         using var project = Project();
         var session = Open(project);
-        using var run = StartBare(session);
+        using var run = BareView.Start(session);
 
-        run.Input.MoveMouse(OnScreen(run.Game.Viewport, session, new Vector3(3f, 0.5f, 0f)));
+        run.Input.MoveMouse(OnScreen(run.Game.Viewport.Pane, session, new Vector3(3f, 0.5f, 0f)));
         run.Ticks(1);
         run.Input.Hold(MouseButton.Left);
         run.Ticks(1);
@@ -501,7 +450,7 @@ public class SceneViewSettingsTests
     {
         using var project = Project();
         var session = Open(project);
-        using var run = StartBare(session);
+        using var run = BareView.Start(session);
         var viewport = run.Game.Viewport;
 
         run.Game.Steers = false;
@@ -516,20 +465,5 @@ public class SceneViewSettingsTests
         run.Ticks(1);
         Assert.Equal(Radians(80f), session.Camera.FieldOfView, 5);
         Assert.Equal([true, true, true, false], EffectsOf(viewport));
-    }
-
-    /// <summary>
-    /// A game that is only a scene view. It says whether the view steers, as the editor does, and draws what the game
-    /// inside the view draws, so the run shows the lines that are otherwise only in the inner game's picture.
-    /// </summary>
-    private sealed class BareView(InnerGames inner, Input input, GameDisplay display, SceneSession session, EditorSettings settings) : IGame
-    {
-        public SceneViewport Viewport { get; } = new(inner, input, display, session, settings);
-
-        public bool Steers { get; set; } = true;
-
-        public void Update(GameTime time) => Viewport.Update(time, Steers);
-
-        public void Draw(View view) => Viewport.Game?.Draw(view);
     }
 }

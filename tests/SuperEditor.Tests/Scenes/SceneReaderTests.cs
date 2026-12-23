@@ -118,4 +118,26 @@ public class SceneReaderTests
         Assert.Equal(line, problem.Line);
         Assert.DoesNotContain("LineNumber", problem.Message);
     }
+
+    [Theory]
+    [InlineData("{ \"entities\": { \"do\\ud800or\": {} } }")]
+    [InlineData("{ \"entities\": { \"door\": { \"mo\\ud800del\": 1 } } }")]
+    [InlineData("{ \"entities\": { \"door\": { \"scene\": \"props\\ud800\" } } }")]
+    public void Gives_no_scene_and_says_so_for_a_name_with_half_a_letter_written_as_an_escape(string text)
+    {
+        var reading = SceneReader.Read(text);
+
+        Assert.Null(reading.Scene);
+        var problem = Assert.Single(reading.Problems);
+        Assert.Equal(1, problem.Line);
+        Assert.Contains("\\u", problem.Message);
+    }
+
+    [Fact]
+    public void Shows_a_model_named_with_half_a_letter_as_the_file_writes_it()
+    {
+        var reading = SceneReader.Read("{ \"entities\": { \"door\": { \"model\": \"models/do\\ud800or.glb\" } } }");
+
+        Assert.Equal("\"models/do\\ud800or.glb\"", reading.Scene!.Find("door")!.Model);
+    }
 }

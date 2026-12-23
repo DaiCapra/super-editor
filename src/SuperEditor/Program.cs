@@ -2,8 +2,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Rendition;
 using Super;
 using SuperEditor;
+using SuperEditor.Commands;
+using SuperEditor.Palette;
 using SuperEditor.Play;
 using SuperEditor.Settings;
+
+// --do, --commands and --describe answer in text and end without a window. The exit code is set rather than returned, as
+// Super sets it the same way for a screenshot and a returned one would hide that.
+if (CommandLine.Run(args, Console.Out) is { } exitCode)
+{
+    Environment.ExitCode = exitCode;
+    return;
+}
 
 // The scene view is an inner game's picture, which only Vulkan draws, so the editor asks for Vulkan outright. Its own
 // world is empty behind the interface, so nothing that costs GPU time is on for it: the scene view has its own settings.
@@ -15,25 +25,44 @@ graphics.Screen.Backend = GpuBackend.Vulkan;
 graphics.Screen.Vsync = true;
 graphics.Screen.UnfocusedMaxFramesPerSecond = 10;
 
+#if SUPER_SOURCE
+// The window draws only when something it shows has changed, so the GPU rests while the editor stands still. The released
+// Super doesn't have this setting yet, so it's only here when the editor is built with Super's source.
+graphics.Screen.DrawOnDemand = true;
+#endif
+
 // What to open comes first on the command line: a project's folder, a folder of scenes or one scene file. Super's own
 // options all start with dashes, and it leaves the rest for the game to read.
 string? open = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : null;
 var session = SceneSession.Start(open);
 
+// What comes after an option on the command line, or null when the option isn't there or is the last thing on it.
+string? After(string option) => args.SkipWhile(arg => arg != option).Skip(1).FirstOrDefault();
+
 // --select door/handle starts with that entity selected, such as for a screenshot of it.
-int select = Array.IndexOf(args, "--select");
-if (select >= 0 && select + 1 < args.Length)
+if (After("--select") is { } selected)
 {
-    session.Select(args[select + 1], reveal: true);
+    session.Select(selected, reveal: true);
 }
 
 // --settings starts with the settings window open, and --settings camera on that page, such as for a screenshot of it.
 var settingsWindow = new SettingsWindowState();
-int settings = Array.IndexOf(args, "--settings");
-if (settings >= 0)
+if (args.Contains("--settings"))
 {
-    settingsWindow.Show(settings + 1 < args.Length && !args[settings + 1].StartsWith('-') ? args[settings + 1] : null);
+    settingsWindow.Show(After("--settings") is { } page && !page.StartsWith('-') ? page : null);
 }
+
+// --palette starts with the command palette open, and --palette "scene set" with that in its box, such as for a
+// screenshot of it. That needs --ticks 30 or so too, as the palette fades in.
+var palette = new CommandPaletteState();
+if (args.Contains("--palette"))
+{
+    palette.Show(After("--palette") is { } query && !query.StartsWith('-') ? query : "");
+}
+
+// --log starts with the log showing, such as for a screenshot of it.
+var panels = new EditorPanels();
+panels.ShowLog(args.Contains("--log"));
 
 // The game of the project that was opened, for Play. It ends with the editor.
 using var play = GamePlay.For(open);
@@ -51,4 +80,9 @@ Game.Run<EditorGame>(
         Borderless = WindowFrame.IsSupported,
         Graphics = graphics,
     },
-    services => services.AddSingleton(session).AddSingleton(play).AddSingleton(settingsWindow));
+    services => services
+        .AddSingleton(session)
+        .AddSingleton(play)
+        .AddSingleton(settingsWindow)
+        .AddSingleton(panels)
+        .AddSingleton(palette));

@@ -4,6 +4,8 @@ using Super.Testing;
 using SuperEditor.Hierarchy;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
+using static SuperEditor.Tests.RunHelp;
+using static SuperEditor.Tests.SceneView.SceneViewHelp;
 
 namespace SuperEditor.Tests.SceneView;
 
@@ -22,21 +24,13 @@ public class SceneViewRestTests
         }
         """;
 
-    /// <summary>More ticks than the picture takes to settle, with a frame for each, and to notice a file that changed.</summary>
-    private const int LongEnough = SceneRedraw.SettleFrames + 32;
-
     /// <summary>The settings page of what the scene view shows. The settings on the others are the camera's and the interface's.</summary>
     private const string ScenePage = "scene-view";
 
     public static TheoryData<string> SceneSettings =>
         [.. SettingsCatalog.Pages.Single(page => page.Id == ScenePage).Items.Select(setting => setting.Id)];
 
-    private static TempProject Project()
-    {
-        var project = new TempProject();
-        project.Write("yard", Yard);
-        return project;
-    }
+    private static TempProject Project() => TempProject.With(("yard", Yard));
 
     /// <summary>The editor once its scene view has settled and rests.</summary>
     private static HeadlessRun<EditorGame> StartResting(SceneSession session)
@@ -45,21 +39,6 @@ public class SceneViewRestTests
         run.Ticks(LongEnough);
         AssertRests(run);
         return run;
-    }
-
-    private static InnerGame Picture(HeadlessRun<EditorGame> run) => Assert.Single(run.Service<InnerGames>().Running);
-
-    /// <summary>Checks that the scene view isn't drawn however long nothing changes.</summary>
-    private static void AssertRests(HeadlessRun<EditorGame> run)
-    {
-        var view = run.Game.Viewport;
-        int frames = view.Game!.Frames;
-
-        Assert.False(view.WantsFrame);
-        Assert.True(Picture(run).Hidden);
-        run.Ticks(LongEnough);
-        Assert.Equal(frames, view.Game.Frames);
-        Assert.False(view.WantsFrame);
     }
 
     /// <summary>
@@ -81,9 +60,6 @@ public class SceneViewRestTests
         Assert.True(view.Game.Frames >= frames + SceneRedraw.SettleFrames, "The scene view should be drawn until the change has settled.");
         AssertRests(run);
     }
-
-    private static Vector2 Middle(SceneViewport viewport) =>
-        new(viewport.Pane.X + viewport.Pane.Width / 2f, viewport.Pane.Y + viewport.Pane.Height / 2f);
 
     [Fact]
     public void Draws_from_the_start_and_rests_once_the_picture_has_settled()
@@ -110,7 +86,7 @@ public class SceneViewRestTests
     {
         using var project = Project();
         using var run = StartResting(project.Open());
-        var middle = Middle(run.Game.Viewport);
+        var middle = Middle(run.Game.Viewport.Pane);
 
         run.Input.MoveMouse(middle);
         run.Ticks(1);
@@ -143,7 +119,7 @@ public class SceneViewRestTests
     {
         using var project = Project();
         using var run = StartResting(project.Open());
-        run.Input.MoveMouse(Middle(run.Game.Viewport));
+        run.Input.MoveMouse(Middle(run.Game.Viewport.Pane));
         run.Ticks(1);
         int frames = run.Game.Viewport.Game!.Frames;
 
@@ -225,7 +201,7 @@ public class SceneViewRestTests
         using var run = StartResting(project.Open());
 
         run.Game.Settings.Change(values => values.TurnSpeed = 2f);
-        run.Input.MoveMouse(Middle(run.Game.Viewport));
+        run.Input.MoveMouse(Middle(run.Game.Viewport.Pane));
         AssertRests(run);
     }
 
@@ -238,12 +214,7 @@ public class SceneViewRestTests
         var old = view.Game!;
         int drawn = old.Frames;
 
-        // Another interface scale gives the view other pixels to fill, which takes a new picture once it has settled.
-        run.UiScale = 2f;
-        for (int i = 0; i < SceneViewport.SettleTicks * 2 && view.Pictures == 1; i++)
-        {
-            run.Ticks(1);
-        }
+        ScaleToNewPicture(run, view);
 
         Assert.Equal(2, view.Pictures);
         Assert.NotSame(old, view.Game);

@@ -3,6 +3,8 @@ using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Settings;
+using static SuperEditor.Tests.RunHelp;
+using static SuperEditor.Tests.Settings.SettingsMouse;
 
 namespace SuperEditor.Tests.Settings;
 
@@ -25,28 +27,6 @@ public class SettingsWindowTests
 
     private static string LongRow(string page, int index) => $"{page}.{index}";
 
-    private static Vector2 Middle(UiRect frame) => new(frame.X + frame.Width / 2f, frame.Y + frame.Height / 2f);
-
-    /// <summary>Clicks a place given in interface units, which the mouse has to be told in pixels.</summary>
-    private static void ClickAt(HeadlessRun<SettingsHost> run, Vector2 position)
-    {
-        run.Input.MoveMouse(position * run.UiScale);
-        run.Ticks(1);
-        run.Input.Press(MouseButton.Left);
-        run.Ticks(3);
-    }
-
-    private static void Click(HeadlessRun<SettingsHost> run, string id) => ClickAt(run, Middle(run.FrameOf(id)));
-
-    /// <summary>Clicks a place given in interface units with the right button.</summary>
-    private static void RightClickAt(HeadlessRun<SettingsHost> run, Vector2 position)
-    {
-        run.Input.MoveMouse(position * run.UiScale);
-        run.Ticks(1);
-        run.Input.Press(MouseButton.Right);
-        run.Ticks(3);
-    }
-
     /// <summary>Turns the wheel this many notches towards the end of what's under this place.</summary>
     private static void WheelDown(HeadlessRun<SettingsHost> run, Vector2 position, float notches)
     {
@@ -63,31 +43,12 @@ public class SettingsWindowTests
         run.Ticks(3);
     }
 
-    private static bool Has(HeadlessRun<SettingsHost> run, string id)
-    {
-        try
-        {
-            run.FrameOf(id);
-            return true;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
     private static bool Inside(UiRect outer, UiRect inner) =>
         inner.X >= outer.X && inner.Y >= outer.Y && inner.Right <= outer.Right && inner.Bottom <= outer.Bottom;
-
-    /// <summary>The control for the setting with this label. There has to be exactly one.</summary>
-    private static UiElement Control(HeadlessRun<SettingsHost> run, string label) =>
-        run.Elements.Single(element => IsControl(element) && element.Label == label);
 
     /// <summary>What the controls on the right are called, from top to bottom.</summary>
     private static string[] Controls(HeadlessRun<SettingsHost> run) =>
         [.. run.Elements.Where(IsControl).OrderBy(element => element.Frame.Y).Select(element => element.Label)];
-
-    private static bool IsControl(UiElement element) => element.Role is UiRole.Switch or UiRole.Slider or UiRole.Picker;
 
     /// <summary>
     /// The text on the right, from top to bottom. The tabs on the left have the pages' titles too, and the button under
@@ -435,7 +396,7 @@ public class SettingsWindowTests
         int revision = store.Revision;
         Assert.True(Control(run, "Grid").Checked);
 
-        ClickAt(run, Middle(Control(run, "Grid").Frame));
+        ClickControl(run, "Grid");
 
         Assert.False(store.Values.ShowGrid);
         Assert.Equal(revision + 1, store.Revision);
@@ -477,7 +438,7 @@ public class SettingsWindowTests
         int revision = store.Revision;
         Assert.Equal("100%", Control(run, "Interface scale").Value);
 
-        ClickAt(run, Middle(Control(run, "Interface scale").Frame));
+        ClickControl(run, "Interface scale");
         var items = run.Elements.Where(element => element.Role == UiRole.MenuItem).ToList();
         Assert.Equal(["75%", "100%", "125%", "150%", "175%", "200%"], items.Select(item => item.Label));
         ClickAt(run, Middle(items[3].Frame));
@@ -496,7 +457,7 @@ public class SettingsWindowTests
         int revision = store.Revision;
         Type(run, "contact");
 
-        ClickAt(run, Middle(Control(run, "Contact shadows").Frame));
+        ClickControl(run, "Contact shadows");
 
         Assert.False(store.Values.ContactShadows);
         Assert.Equal(revision + 1, store.Revision);
@@ -517,14 +478,14 @@ public class SettingsWindowTests
         int revision = store.Revision;
         Assert.Equal("80", Control(run, "Field of view").Value);
 
-        RightClickAt(run, Middle(Control(run, "Field of view").Frame));
+        ClickControl(run, "Field of view", MouseButton.Right);
 
         Assert.Equal(50f, store.Values.FieldOfView);
         Assert.Equal("50", Control(run, "Field of view").Value);
         Assert.Contains(Content(run), text => text.Text == "50°");
         Assert.True(store.Values.InvertLook, "A right click on one setting should leave the others.");
 
-        RightClickAt(run, Middle(Control(run, "Invert vertical look").Frame));
+        ClickControl(run, "Invert vertical look", MouseButton.Right);
 
         Assert.False(store.Values.InvertLook);
         Assert.False(Control(run, "Invert vertical look").Checked);
@@ -540,7 +501,7 @@ public class SettingsWindowTests
         using var run = SettingsHost.StartOpen(store: store);
         Assert.Equal("150%", Control(run, "Interface scale").Value);
 
-        RightClickAt(run, Middle(Control(run, "Interface scale").Frame));
+        ClickControl(run, "Interface scale", MouseButton.Right);
 
         Assert.Equal(1f, store.Values.InterfaceScale);
         Assert.Equal("100%", Control(run, "Interface scale").Value);
@@ -562,7 +523,7 @@ public class SettingsWindowTests
             run.Ticks(2);
             Assert.False(Control(run, "Grid").Checked);
 
-            RightClickAt(run, place);
+            ClickAt(run, place, MouseButton.Right);
 
             Assert.True(store.Values.ShowGrid);
             Assert.True(Control(run, "Grid").Checked);
@@ -579,12 +540,12 @@ public class SettingsWindowTests
         int revision = store.Revision;
 
         // The grid is on, as it is to begin with.
-        RightClickAt(run, Middle(Control(run, "Grid").Frame));
+        ClickControl(run, "Grid", MouseButton.Right);
         Assert.True(store.Values.ShowGrid);
 
         // The page's title and a tab have no setting to put back.
-        RightClickAt(run, Middle(Content(run).First(text => text.Text == "Scene view").Frame));
-        RightClickAt(run, Middle(run.FrameOf(SettingsWindow.TabId("camera"))));
+        ClickAt(run, Middle(Content(run).First(text => text.Text == "Scene view").Frame), MouseButton.Right);
+        ClickAt(run, Middle(run.FrameOf(SettingsWindow.TabId("camera"))), MouseButton.Right);
 
         Assert.False(store.Values.SunShadows);
         Assert.Equal(revision, store.Revision);
@@ -605,7 +566,7 @@ public class SettingsWindowTests
         using var run = SettingsHost.StartOpen(store: store);
         Type(run, "contact");
 
-        RightClickAt(run, Middle(Control(run, "Contact shadows").Frame));
+        ClickControl(run, "Contact shadows", MouseButton.Right);
 
         Assert.True(store.Values.ContactShadows);
         Assert.True(Control(run, "Contact shadows").Checked);

@@ -20,6 +20,9 @@ public sealed record PlayControls(GamePlay Play) : UiView
     private const float Gap = 6f;
     private const float Glyph = 10f;
 
+    /// <summary>How wide a tooltip gets before its text wraps, as what stops the game from playing can take a sentence.</summary>
+    private const float TipWidth = 320f;
+
     /// <summary>
     /// How wide the whole group is. Windows is told where it is from this, before the interface sees the mouse, so
     /// that pressing it doesn't move the window.
@@ -41,12 +44,12 @@ public sealed record PlayControls(GamePlay Play) : UiView
         bool going = Play.State is PlayState.Building or PlayState.Playing;
         string name = Play.Profile?.Name ?? "the game";
 
-        var play = Segment(PlayId, "Play", going, Play.CanPlay, Play.Play,
+        var play = Control(PlayId, "Play", going, Play.CanPlay, Play.Play,
             Play.Unavailable ?? (Play.State == PlayState.Playing
                 ? $"Stop {name}, build what changed and play it again"
                 : $"Play {name}: build what changed and start it"),
             going ? Green : default, going ? Color.White : GreenInk, DrawPlay);
-        var stop = Segment(StopId, "Stop", !going, Play.CanStop, Play.Stop,
+        var stop = Control(StopId, "Stop", !going, Play.CanStop, Play.Stop,
             Play.Unavailable ?? (Play.State == PlayState.Building ? "Stop the build" : $"Stop {name}"),
             going ? default : colors.Hover, colors.Foreground, DrawStop);
 
@@ -54,7 +57,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
         bool recording = Play.Recording;
         var record = Control(RecordId, "Record", recording, cant is null, Play.ToggleRecording,
             cant ?? (recording ? "Stop recording and save the video" : $"Record {name} to a video"),
-            RecordWidth, default, recording ? Red : colors.MutedForeground, recording ? DrawRecording : DrawRecord);
+            default, recording ? Red : colors.MutedForeground, recording ? DrawRecording : DrawRecord, RecordWidth);
 
         return new HStack(VerticalAlignment.Center, Gap)
         {
@@ -68,10 +71,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
         .Id("play-controls");
     }
 
-    private UiView Segment(string id, string label, bool on, bool enabled, Action click, string tip, Color fill, Color ink, Action<CanvasDrawing, Color> glyph) =>
-        Control(id, label, on, enabled, click, tip, SegmentWidth, fill, ink, glyph);
-
-    private UiView Control(string id, string label, bool on, bool enabled, Action click, string tip, float width, Color fill, Color ink, Action<CanvasDrawing, Color> glyph)
+    private UiView Control(string id, string label, bool on, bool enabled, Action click, string tip, Color fill, Color ink, Action<CanvasDrawing, Color> glyph, float width = SegmentWidth)
     {
         var colors = Environment.Theme.Colors;
         return new Pressable(look =>
@@ -88,24 +88,15 @@ public sealed record PlayControls(GamePlay Play) : UiView
                 .Frame(width, ControlHeight - 2f * Inset)
                 .Background(back)
                 .CornerRadius(3f);
-        }, click, Disabled: !enabled)
+        }, click)
         {
             Focusable = false,
         }
         .Semantics(UiRole.Button, label, isChecked: on)
         .Disabled(!enabled)
-        .Tooltip(Tip(tip, colors))
+        .Tooltip(EditorLook.Tip(tip, colors, TipWidth))
         .Id(id);
     }
-
-    private static UiView Tip(string text, ThemeColors colors) => new Text(text)
-        .FontSize(12f)
-        .Foreground(colors.Foreground)
-        .Frame(maxWidth: 320f, alignment: Alignment.Leading)
-        .Padding(6f, 9f)
-        .Background(colors.Surface)
-        .Border(1f, colors.Border)
-        .CornerRadius(5f);
 
     /// <summary>A filled triangle pointing right. The canvas has no polygon, so it's laid in thin strips with a line round them.</summary>
     private static void DrawPlay(CanvasDrawing draw, Color ink)

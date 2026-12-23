@@ -11,12 +11,16 @@ namespace SuperEditor.Scenes;
 /// </param>
 public sealed class SceneFolder(string root, bool deep = true)
 {
-    private const string Extension = ".json";
+    internal const string Extension = ".json";
+
     private const string ContentFolder = "content";
     private const string ScenesFolder = "scenes";
 
     /// <summary>The folder's full path. It needn't be there: a project may have no scenes yet.</summary>
     public string Root { get; } = Path.GetFullPath(root);
+
+    /// <summary>The folder of the project whose <c>content/scenes</c> this is, or null when it's no project's.</summary>
+    public string? Project => ProjectOf(new DirectoryInfo(Root))?.FullName;
 
     /// <summary>
     /// The scenes folder for what the editor was started with, and the scene to open when that names one. A folder is
@@ -66,7 +70,7 @@ public sealed class SceneFolder(string root, bool deep = true)
     {
         for (var at = new DirectoryInfo(folder); at is not null; at = at.Parent)
         {
-            if (at.Name == ScenesFolder && at.Parent?.Name == ContentFolder)
+            if (ProjectOf(at) is not null)
             {
                 return at.FullName;
             }
@@ -74,4 +78,7 @@ public sealed class SceneFolder(string root, bool deep = true)
 
         return null;
     }
+
+    private static DirectoryInfo? ProjectOf(DirectoryInfo scenes) =>
+        scenes is { Name: ScenesFolder, Parent: { Name: ContentFolder, Parent: { } project } } ? project : null;
 }

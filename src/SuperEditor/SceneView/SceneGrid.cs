@@ -17,8 +17,8 @@ public static class SceneGrid
 
     private static readonly Color MinorLine = new(1f, 1f, 1f, 0.07f);
     private static readonly Color MajorLine = new(1f, 1f, 1f, 0.16f);
-    private static readonly Color AxisX = new(0.92f, 0.33f, 0.33f, 0.75f);
-    private static readonly Color AxisZ = new(0.33f, 0.52f, 0.95f, 0.75f);
+    private static readonly Color AxisX = AxisColors.X with { A = 0.75f };
+    private static readonly Color AxisZ = AxisColors.Z with { A = 0.75f };
     private static readonly DebugLook Look = new(Thickness: 1f);
 
     /// <summary>How far apart the lines are for a camera this far from its pivot: 1 from 3 units away, 10 from 30.</summary>

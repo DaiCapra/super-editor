@@ -10,8 +10,11 @@ namespace SuperEditor.SceneView;
 /// <param name="Camera">Where the scene is seen from, which way and how wide.</param>
 /// <param name="Distance">How far the camera is from its pivot, which says how far apart the grid's lines are.</param>
 /// <param name="Shadows">How far and how softly the sun's shadows reach.</param>
-/// <param name="Revision">Which reading of the scene's files the axes and the boxes round the selection come from.</param>
-/// <param name="Builds">Which build of the world the stand-ins come from. It follows the files a tick later.</param>
+/// <param name="Revision">Which reading of the scene's files the world, the axes and the boxes round the selection come from.</param>
+/// <param name="Builds">
+/// How many times the game in the view has taken over something new to draw from: a world built from the files, an entity
+/// moved in it, or another arrow of the move handle lit. It follows the files and the mouse a tick later.
+/// </param>
 /// <param name="Selected">The path of the selected entity, or null when nothing is selected.</param>
 /// <param name="Grid">Whether the grid is drawn.</param>
 /// <param name="SunShadows">Whether things shade each other from the sun.</param>

@@ -8,9 +8,10 @@ namespace SuperEditor.SceneView;
 /// <summary>
 /// The game inside the scene view: a world with a stand-in for each thing the open scene places, lit by the editor's
 /// own sun and seen from the editor's own camera. It only shows what the <see cref="SceneSession"/> holds, the way the
-/// <see cref="EditorSettings"/> say, and builds its world again when the session has read the files again.
+/// <see cref="EditorSettings"/> say, with the handle that a <see cref="MoveDrag"/> moves the selected entity by. It
+/// builds its world again when the session has read the files again, and only moves what's in it while a place is tried.
 /// </summary>
-public sealed class SceneViewGame(World world, Graphics graphics, SceneSession session, EditorSettings settings) : IGame
+public sealed class SceneViewGame(World world, Graphics graphics, SceneSession session, EditorSettings settings, MoveDrag move) : IGame
 {
     /// <summary>How far round the camera the sharpest of the sun's shadows reach, against how far away its pivot is.</summary>
     private const float ShadowReach = 0.75f;
@@ -19,14 +20,26 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     private const float SunSize = 0.03f;
 
     private static readonly Color Selection = Color.Hex("#FF9D2E");
-    private static readonly Color SelectionInside = Color.Hex("#FF9D2E", 0.45f);
+    private static readonly Color SelectionInside = Selection with { A = 0.45f };
     private static readonly Vector3 MissingColor = new(0.85f, 0.2f, 0.6f);
     private static readonly DebugLook Outline = new(Thickness: 2f, OnTop: true);
 
+    /// <summary>The world's entity for each of <see cref="_placed"/>, in the same order.</summary>
     private readonly List<Entity> _shown = [];
     private readonly SceneRedraw _redraw = new();
     private Entity _light;
     private int _revision = -1;
+
+    /// <summary>
+    /// What the world holds, as it was taken from the session. The outlines and the handle are drawn from it too, so
+    /// they never run ahead of what they're round.
+    /// </summary>
+    private IReadOnlyList<PlacedEntity> _placed = [];
+    private Scenes.Scene? _scene;
+    private HandleLook? _handle;
+
+    /// <summary>How many times anything was taken over that the picture is drawn from, for <see cref="SceneLook.Builds"/>.</summary>
+    private int _taken;
 
     /// <summary>How many times the world was built from the scene.</summary>
     public int Builds { get; private set; }
@@ -43,6 +56,9 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// <summary>How the picture is drawn, for a test to look at.</summary>
     public Graphics Graphics => graphics;
 
+    /// <summary>What the picture is of, for a test to look at.</summary>
+    public World World => world;
+
     public void Load()
     {
         // An even grey sky: it's what lights the sides the sun doesn't reach, and what shows behind the scene.
@@ -56,6 +72,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         Build();
 
         // The first frame is drawn before the first tick, so it can't wait for that.
+        TakeHandle();
         SetEffects();
     }
 
@@ -65,7 +82,12 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         {
             Build();
         }
+        else if (!ReferenceEquals(_placed, session.Placed))
+        {
+            Move();
+        }
 
+        TakeHandle();
         world.Get<Shadows>(_light) = SunShadows();
         SetEffects();
     }
@@ -96,8 +118,8 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         session.Camera.Current,
         session.Camera.Distance,
         world.Get<Shadows>(_light),
-        session.Revision,
-        Builds,
+        _revision,
+        _taken,
         session.Selected,
         settings.ShowGrid,
         graphics.Shadowing.SunShadows,
@@ -116,8 +138,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         }
 
         string? selected = session.Selected;
-        string? inside = selected is null ? null : selected + ScenePath.Separator;
-        foreach (var placed in session.Placed)
+        foreach (var placed in _placed)
         {
             if (placed.Look == PlacedLook.Marker)
             {
@@ -133,10 +154,16 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
             {
                 view.Debug.Box(box, Selection, Outline);
             }
-            else if (placed.Owner.StartsWith(inside!, StringComparison.Ordinal))
+            else if (ScenePath.IsUnder(placed.Owner, selected))
             {
                 view.Debug.Box(box, SelectionInside, Outline);
             }
+        }
+
+        // Last, so it's over the outlines.
+        if (_handle is { } look && MoveHandle.Of(_scene, _placed, selected) is { } place)
+        {
+            MoveHandle.Draw(view.Debug, camera, place, look);
         }
     }
 
@@ -156,8 +183,10 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         }
 
         _shown.Clear();
-        var byKey = new Dictionary<string, Entity>(session.Placed.Count, StringComparer.Ordinal);
-        foreach (var placed in session.Placed)
+        _placed = session.Placed;
+        _scene = session.Scene;
+        var byKey = new Dictionary<string, Entity>(_placed.Count, StringComparer.Ordinal);
+        foreach (var placed in _placed)
         {
             var entity = placed.Parent is { } parent
                 ? world.Spawn(placed.Local, new Parent(byKey[parent]))
@@ -172,6 +201,37 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
         _revision = session.Revision;
         Builds++;
+        _taken++;
+    }
+
+    /// <summary>
+    /// Puts what the session now shows elsewhere at its new place. Only what's counted from another place itself has to
+    /// move, as the world counts everything under that from it. It's there at once: a glide between ticks would leave
+    /// it behind its outline.
+    /// </summary>
+    private void Move()
+    {
+        var placed = session.Placed;
+        for (int i = 0; i < placed.Count; i++)
+        {
+            if (!ReferenceEquals(placed[i], _placed[i]) && placed[i].Local != _placed[i].Local)
+            {
+                world.Teleport(_shown[i], placed[i].Local);
+            }
+        }
+
+        _placed = placed;
+        _taken++;
+    }
+
+    /// <summary>Takes over how the handle shows, such as which arrow the mouse is on.</summary>
+    private void TakeHandle()
+    {
+        if (_handle != move.Look)
+        {
+            _handle = move.Look;
+            _taken++;
+        }
     }
 
     /// <summary>

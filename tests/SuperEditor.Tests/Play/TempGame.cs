@@ -49,22 +49,12 @@ internal sealed class TempGame : IDisposable
 
     public string Marker => Path.Combine(StateFolder, "Demo", "game-recording");
 
-    public string Exe => Play.Profile!.Exe(GamePlay.Configuration);
+    public string Exe => Play.Profile!.Exe(GameBuild.Configuration);
 
     public string Path_(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
     /// <summary>Writes a file of the project, stamped later than it was, as an edit by hand would be.</summary>
-    public void Write(string relative, string text)
-    {
-        string file = Path_(relative);
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        var before = File.Exists(file) ? File.GetLastWriteTimeUtc(file) : (DateTime?)null;
-        File.WriteAllText(file, text);
-        if (before is { } last && File.GetLastWriteTimeUtc(file) <= last)
-        {
-            File.SetLastWriteTimeUtc(file, last.AddSeconds(1));
-        }
-    }
+    public void Write(string relative, string text) => TempFolder.Write(Path_(relative), text);
 
     /// <summary>Leaves the program a build would, where the profile says it's built.</summary>
     public void MakeExe()
@@ -96,14 +86,21 @@ internal sealed class TempGame : IDisposable
         }
     }
 
-    /// <summary>Presses Play and lets a build that succeeds finish, so the game is running.</summary>
-    public FakeProgram PlayThroughBuild(GamePlay? play = null)
+    /// <summary>Presses Play and waits for the build to start.</summary>
+    public FakeProgram StartBuild(GamePlay? play = null)
     {
         var game = play ?? Play;
         int before = Programs.Started.Count;
         game.Play();
         Until(game, () => Programs.Started.Count > before, "the build to start");
-        var build = Programs.Last;
+        return Programs.Last;
+    }
+
+    /// <summary>Presses Play and lets a build that succeeds finish, so the game is running.</summary>
+    public FakeProgram PlayThroughBuild(GamePlay? play = null)
+    {
+        var game = play ?? Play;
+        var build = StartBuild(game);
         Assert.Equal("dotnet", build.Command.FileName);
         MakeExe();
         build.Exit(0);

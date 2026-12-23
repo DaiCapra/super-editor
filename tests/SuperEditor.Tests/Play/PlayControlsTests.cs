@@ -1,6 +1,6 @@
-using System.Numerics;
 using Super.Testing;
 using SuperEditor.Play;
+using static SuperEditor.Tests.RunHelp;
 
 namespace SuperEditor.Tests.Play;
 
@@ -61,8 +61,7 @@ public class PlayControlsTests
         Assert.True(run.Element(PlayControls.StopId).Disabled);
         Assert.True(run.Element(PlayControls.RecordId).Disabled);
 
-        var play = run.FrameOf(PlayControls.PlayId);
-        run.Input.MoveMouse(new Vector2(play.X + play.Width / 2f, play.Y + play.Height / 2f));
+        run.Input.MoveMouse(Middle(run.FrameOf(PlayControls.PlayId)));
         run.Ticks(90);
 
         Assert.Contains(run.ShownText, shown => shown.Text == "Open a project to play its game.");
@@ -109,14 +108,12 @@ public class PlayControlsTests
         game.PlayThroughBuild();
         run.Ticks(2);
 
-        run.Input.Click(PlayControls.RecordId);
-        run.Ticks(3);
+        Click(run, PlayControls.RecordId);
         Assert.True(game.Play.Recording);
         Assert.True(run.Element(PlayControls.RecordId).Checked);
         Assert.Contains(run.ShownText, shown => shown.Text == "Recording out/recordings/2026-12-22_14-03-10.mp4");
 
-        run.Input.Click(PlayControls.RecordId);
-        run.Ticks(3);
+        Click(run, PlayControls.RecordId);
         Assert.False(game.Play.Recording);
         Assert.False(run.Element(PlayControls.RecordId).Checked);
     }

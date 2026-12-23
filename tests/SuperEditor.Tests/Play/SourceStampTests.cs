@@ -52,6 +52,17 @@ public class SourceStampTests
     }
 
     [Fact]
+    public void Leaves_out_the_editors_own_folder_so_a_command_does_not_make_the_next_play_build()
+    {
+        using var game = new TempGame();
+        string first = Stamp(game);
+
+        game.Write("src/Demo/.super-editor/journal.jsonl", "{}");
+
+        Assert.Equal(first, Stamp(game));
+    }
+
+    [Fact]
     public void Counts_a_file_once_when_one_folder_is_inside_another()
     {
         using var game = new TempGame();

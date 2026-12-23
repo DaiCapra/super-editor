@@ -24,16 +24,25 @@ public abstract record Setting(string Id, string Label, string Description)
     public abstract void Reset(EditorSettings settings);
 }
 
-/// <summary>A setting that's on or off.</summary>
-public sealed record ToggleSetting(string Id, string Label, string Description, Func<EditorSettings, bool> Get, Action<EditorSettings, bool> Set)
+/// <summary>A setting with the kind of value it has, and how to read and write that.</summary>
+public abstract record Setting<T>(string Id, string Label, string Description, Func<EditorSettings, T> Get, Action<EditorSettings, T> Set)
     : Setting(Id, Label, Description)
+    where T : IEquatable<T>
 {
-    public override bool IsDefault(EditorSettings settings) => Get(settings) == Get(Defaults);
+    /// <summary>What it is before anyone changes it.</summary>
+    public T Default => Get(Defaults);
 
-    public override void Reset(EditorSettings settings) => Set(settings, Get(Defaults));
+    public override bool IsDefault(EditorSettings settings) => Get(settings).Equals(Default);
+
+    public override void Reset(EditorSettings settings) => Set(settings, Default);
 }
 
+/// <summary>A setting that's on or off.</summary>
+public sealed record ToggleSetting(string Id, string Label, string Description, Func<EditorSettings, bool> Get, Action<EditorSettings, bool> Set)
+    : Setting<bool>(Id, Label, Description, Get, Set);
+
 /// <summary>A setting that's a number anywhere in a range, which a slider moves through in steps.</summary>
+/// <param name="Unit">What a value has after it beside its slider, such as <c>×</c> or <c>°</c>.</param>
 public sealed record NumberSetting(
     string Id,
     string Label,
@@ -42,14 +51,11 @@ public sealed record NumberSetting(
     Action<EditorSettings, float> Set,
     float Min,
     float Max,
-    float Step) : Setting(Id, Label, Description)
+    float Step,
+    string Unit) : Setting<float>(Id, Label, Description, Get, Set)
 {
     /// <summary>How a value reads beside its slider, such as <c>1.5×</c> or <c>50°</c>.</summary>
-    public Func<float, string> Format { get; init; } = value => value.ToString("0.##", CultureInfo.InvariantCulture);
-
-    public override bool IsDefault(EditorSettings settings) => Get(settings) == Get(Defaults);
-
-    public override void Reset(EditorSettings settings) => Set(settings, Get(Defaults));
+    public string Format(float value) => value.ToString("0.##", CultureInfo.InvariantCulture) + Unit;
 }
 
 /// <summary>One of the values a <see cref="ChoiceSetting"/> can have, and what it's called.</summary>
@@ -62,12 +68,7 @@ public sealed record ChoiceSetting(
     string Description,
     Func<EditorSettings, float> Get,
     Action<EditorSettings, float> Set,
-    IReadOnlyList<SettingChoice> Choices) : Setting(Id, Label, Description)
-{
-    public override bool IsDefault(EditorSettings settings) => Get(settings) == Get(Defaults);
-
-    public override void Reset(EditorSettings settings) => Set(settings, Get(Defaults));
-}
+    IReadOnlyList<SettingChoice> Choices) : Setting<float>(Id, Label, Description, Get, Set);
 
 /// <summary>Settings that belong together, under a title of their own on their page.</summary>
 public sealed record SettingsSection(string Title, IReadOnlyList<Setting> Items);

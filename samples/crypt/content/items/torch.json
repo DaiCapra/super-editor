@@ -1,0 +1,11 @@
+{
+  "$schema": "../.schemas/items.schema.json",
+  "id": "torch",
+  "name": "Torch",
+  "kind": "tool",
+  "model": "models/torch.glb",
+  "weight": 0.8,
+  "stackable": true,
+  "heldAt": [0, -0.2, 0],
+  "tags": ["light", "wood"],
+}

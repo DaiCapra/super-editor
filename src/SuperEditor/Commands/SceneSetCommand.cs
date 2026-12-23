@@ -16,12 +16,7 @@ public sealed class SceneSetCommand : IEditorCommand
     public CommandResult Run(CommandCall call)
     {
         var value = SceneValue.Next(call);
-        string json = call.Arguments.Rest();
-        if (!JsonValues.IsValue(json))
-        {
-            throw new CommandRefused($"{json} isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].");
-        }
-
+        string json = call.Arguments.Json();
         return new CommandResult(true, value.Set(json) ? $"{value.Name} is {json}." : $"{value.Name} is already {json}.");
     }
 }

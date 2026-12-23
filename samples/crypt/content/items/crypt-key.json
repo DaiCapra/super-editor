@@ -1,0 +1,7 @@
+{
+  "$schema": "../.schemas/items.schema.json",
+  "id": "crypt-key",
+  "name": "Rusty key",
+  "kind": "key",
+  "model": "models/crypt-key.glb",
+}

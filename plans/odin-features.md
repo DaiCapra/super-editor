@@ -52,14 +52,14 @@ public record Item(
 
 ### 1. Fields that know what they are
 
-The three engine items are built on the branch `feat/schema-hints` in `super`, not merged. `Group` and `ShowIf` come with stage 3.
+The three engine items are done and merged in `super` (#530). The sample catalog and the commands `set` and `unset` are done too. Next are a plain list of records and the form. `Group` and `ShowIf` come with stage 3.
 
 - Engine: hints for `ModelRef`, `Rig`, `Ref<T>`, `Curve`, `Spline` and `Vector3`. Today the first three are written as a plain `string`.
 - Engine: read attributes when writing a schema. A record's attributes can sit on the property or on the constructor parameter, so both are read.
 - Engine: the validator enforces `Range`, so the game, `check` and the form agree.
 - Editor: a registry that picks a field editor from a field's schema, as "Open for extension, closed for change" in [editor.md](editor.md) asks. The transform's fields move onto it, so there is one form and not two.
 - Editor: number, text, toggle, enum, vector, model and reference fields. A default value shows muted, and "Reset" removes the key from the file.
-- The sample project has only scenes, so it gets a small catalog of items to edit and test with.
+- The sample project has a small catalog of items, `content/items`, to edit and test with.
 - Done when that catalog can be edited with no field shown as raw JSON, except curves and splines.
 
 ### 2. Whole catalogs

@@ -53,6 +53,15 @@ public sealed class CommandArguments(IEditorCommand command, string text)
         return rest;
     }
 
+    /// <summary>Everything that's left as the one JSON value it has to be. Anything else is refused.</summary>
+    public string Json()
+    {
+        string json = Rest();
+        return JsonValues.IsValue(json)
+            ? json
+            : throw new CommandRefused($"{json} isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].");
+    }
+
     /// <summary>Refuses a command that has more after it than it takes.</summary>
     public void End()
     {

@@ -1,0 +1,11 @@
+{
+  "$schema": "../.schemas/items.schema.json",
+  "id": "steel-axe",
+  "name": "Steel axe",
+  "kind": "weapon",
+  "model": "models/steel-axe.glb",
+  "chopPower": 7,
+  "weight": 3.2,
+  "heldAt": [0.05, -0.3, 0.1], // Lower on the shaft than the middle, since the head is heavy.
+  "tags": ["steel", "two-handed"],
+}

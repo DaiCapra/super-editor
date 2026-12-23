@@ -14,6 +14,8 @@ public static class CommandList
         new SceneRenameCommand(),
         new SceneRemoveCommand(),
         new SceneDescribeCommand(),
+        new RecordSetCommand(),
+        new RecordUnsetCommand(),
         new UndoCommand(),
         new RedoCommand(),
     ];

@@ -1,0 +1,11 @@
+{
+  "$schema": "../.schemas/items.schema.json",
+  "id": "bread",
+  "name": "Stale bread",
+  "kind": "food",
+  "model": "models/bread.glb",
+  "chopPower": 0,
+  "weight": 0.4,
+  "stackable": true,
+  "healing": { "amount": 15, "seconds": 5 }, // Slow to chew.
+}

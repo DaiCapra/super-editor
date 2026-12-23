@@ -1,0 +1,12 @@
+{
+  "$schema": "../.schemas/items.schema.json",
+  "id": "axe",
+  "name": "Woodcutter's axe",
+  "kind": "tool",
+  // The models the items name aren't in the repo, like the crypt's own.
+  "model": "models/axe.glb",
+  "chopPower": 3, // Enough to split a coffin lid in a few swings.
+  "weight": 2.5,
+  "upgradesTo": "steel-axe",
+  "tags": ["wood", "two-handed"],
+}

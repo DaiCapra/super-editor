@@ -1,0 +1,12 @@
+namespace SuperEditor.Records;
+
+/// <summary>A content record and where the project keeps it. The files are named by their paths from the project's folder.</summary>
+/// <param name="Catalog">The name of its catalog, which is the folder's path from <c>content</c>, such as <c>items</c>.</param>
+/// <param name="Id">What the record is called in its catalog, such as <c>axe</c>. Its file may be called something else.</param>
+/// <param name="File">The file it's in, such as <c>content/items/axe.json</c>.</param>
+/// <param name="SchemaFile">The file that says what its fields are, such as <c>content/.schemas/items.schema.json</c>.</param>
+public sealed record RecordFile(string Catalog, string Id, string File, string SchemaFile)
+{
+    /// <summary>What a command calls the record, such as <c>items/axe</c>.</summary>
+    public string Name => $"{Catalog}/{Id}";
+}

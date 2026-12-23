@@ -1,0 +1,128 @@
+{
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string",
+      "description": "What the player reads in the bag."
+    },
+    "kind": {
+      "enum": [
+        "tool",
+        "weapon",
+        "food",
+        "key"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "x-super": {
+        "kind": "modelRef"
+      }
+    },
+    "chopPower": {
+      "type": "integer",
+      "default": 1,
+      "title": "Chop power",
+      "description": "Health taken by one swing.",
+      "minimum": 0,
+      "maximum": 10,
+      "x-super": {
+        "unit": "hp"
+      }
+    },
+    "weight": {
+      "type": "number",
+      "default": 1,
+      "minimum": 0,
+      "x-super": {
+        "unit": "kg"
+      }
+    },
+    "stackable": {
+      "type": "boolean",
+      "default": false
+    },
+    "heldAt": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "default": null,
+      "x-super": {
+        "kind": "vector"
+      }
+    },
+    "upgradesTo": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null,
+      "x-super": {
+        "kind": "ref",
+        "to": [
+          "items"
+        ]
+      }
+    },
+    "healing": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "amount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "x-super": {
+            "unit": "hp"
+          }
+        },
+        "seconds": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "x-super": {
+            "unit": "s"
+          }
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "default": null,
+      "additionalProperties": false
+    },
+    "tags": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "default": null
+    },
+    "$schema": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "kind",
+    "model"
+  ],
+  "additionalProperties": false,
+  "allowComments": true,
+  "allowTrailingCommas": true
+}

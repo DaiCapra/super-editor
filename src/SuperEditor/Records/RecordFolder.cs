@@ -1,0 +1,194 @@
+using System.Text.Json;
+using SuperEditor.Commands;
+using SuperEditor.Files;
+
+namespace SuperEditor.Records;
+
+/// <summary>
+/// Finds the records a project keeps under its <c>content</c> folder. A catalog is a folder there that the engine wrote
+/// a schema for, and every JSON file in it, at any depth, is one record, which is called what its <c>id</c> says.
+/// </summary>
+/// <remarks>The files are read again each time, since a game, a text editor or a command can change them in between.</remarks>
+public sealed class RecordFolder(ProjectFolder project)
+{
+    private const string ContentFolder = "content";
+    private const string SchemasFolder = ContentFolder + "/.schemas";
+    private const string SchemaExtension = ".schema.json";
+    private const string ScenesFolder = "scenes";
+    private const string Naming = "A record is named by its catalog and its id, such as items/axe.";
+
+    /// <summary>The name of every folder that has a schema, in ordinal order.</summary>
+    public IReadOnlyList<string> Catalogs() => WithSchema(Folders());
+
+    /// <summary>
+    /// The record with this name, such as <c>items/axe</c>. One that isn't there is refused. The name is only compared
+    /// with the folders and ids that are there and never made into a path, so it can't lead out of the content folder.
+    /// </summary>
+    public RecordFile Find(string name)
+    {
+        var folders = Folders();
+        var catalogs = WithSchema(folders);
+        var holders = Holding(catalogs, name);
+        if (holders.Count == 0)
+        {
+            throw NoCatalog(name, folders, catalogs);
+        }
+
+        string? unread = null;
+        IReadOnlyList<string> nearest = [];
+        foreach (string catalog in holders)
+        {
+            string id = name[(catalog.Length + 1)..];
+            var (files, firstUnread) = Read(catalog);
+            var found = files.Where(file => file.Id == id).Select(file => file.File).ToList();
+            if (found.Count > 1)
+            {
+                throw new CommandRefused($"{found[0]} and {found[1]} both have the id {id}, so it isn't clear which is meant. Change one of them by hand first.");
+            }
+
+            if (found.Count == 1)
+            {
+                return new RecordFile(catalog, id, found[0], SchemaOf(catalog));
+            }
+
+            unread ??= firstUnread;
+            if (catalog == holders[0])
+            {
+                nearest = [.. files.Select(file => file.Id).Distinct()];
+            }
+        }
+
+        throw NoRecord(holders[0], name[(holders[0].Length + 1)..], nearest, unread);
+    }
+
+    private static CommandRefused NoRecord(string catalog, string id, IReadOnlyList<string> ids, string? unread)
+    {
+        string why = $"{catalog} has no {id}.";
+        if (ids.Count > 0)
+        {
+            why += $" It has {Wording.Sorted(ids)}.";
+        }
+        else if (unread is null)
+        {
+            why += " It has no records yet.";
+        }
+
+        return new CommandRefused(unread is null ? why : $"{why} {unread} couldn't be read, so its id isn't known.");
+    }
+
+    private static CommandRefused NoCatalog(string name, IReadOnlyList<string> folders, IReadOnlyList<string> catalogs)
+    {
+        if (Holding(folders, name) is [var folder, ..])
+        {
+            return new CommandRefused($"There's no schema for {folder} yet. Run the game from its source once, which writes one to {SchemasFolder}.");
+        }
+
+        string there = catalogs.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(catalogs)}.";
+        int slash = name.IndexOf('/');
+        if (slash <= 0 || slash == name.Length - 1)
+        {
+            string known = catalogs.Count == 0 ? "The project has no catalogs yet." : there;
+            return new CommandRefused($"{CommandArguments.Written(name)} doesn't name a record. {Naming} {known}");
+        }
+
+        return new CommandRefused($"There's no catalog {name[..slash]}. {there}{(catalogs.Count == 0 ? $" {Naming}" : "")}");
+    }
+
+    /// <summary>The folders a name can be in, the longest first: it starts with the folder and a slash, and has an id after that.</summary>
+    private static IReadOnlyList<string> Holding(IReadOnlyList<string> folders, string name) =>
+        [.. folders.Where(folder => name.Length > folder.Length + 1 && name.StartsWith(folder + "/", StringComparison.Ordinal)).OrderByDescending(folder => folder.Length)];
+
+    /// <summary>
+    /// The folders that have a schema. A schema's name has a dash for each slash and can't be turned back for certain,
+    /// so it's the folders' names that are turned into schemas'. The names are compared here and not by the system,
+    /// which on Windows takes <c>Items</c> for <c>items</c>.
+    /// </summary>
+    private IReadOnlyList<string> WithSchema(IReadOnlyList<string> folders)
+    {
+        string schemas = project.FileOf(SchemasFolder);
+        if (!Directory.Exists(schemas))
+        {
+            return [];
+        }
+
+        var written = Directory.EnumerateFiles(schemas).Select(project.NameOf).ToHashSet(StringComparer.Ordinal);
+        return [.. folders.Where(folder => written.Contains(SchemaOf(folder)))];
+    }
+
+    private static string SchemaOf(string catalog) => $"{SchemasFolder}/{catalog.Replace('/', '-')}{SchemaExtension}";
+
+    /// <summary>Every folder that could be a catalog, by its path from the content folder, in ordinal order.</summary>
+    private IReadOnlyList<string> Folders()
+    {
+        string content = project.FileOf(ContentFolder);
+        if (!Directory.Exists(content))
+        {
+            return [];
+        }
+
+        string scenes = Path.Combine(content, ScenesFolder);
+        return [.. FoldersIn(content)
+            .Where(folder => folder != scenes)
+            .SelectMany(folder => FoldersUnder(folder).Prepend(folder))
+            .Select(folder => project.NameOf(folder)[(ContentFolder.Length + 1)..])
+            .Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>The records in a catalog, in the order of their files' names, and the first file that isn't one, if any.</summary>
+    private (IReadOnlyList<(string Id, string File)> Files, string? Unread) Read(string catalog)
+    {
+        var files = new List<(string Id, string File)>();
+        string? unread = null;
+        string root = project.FileOf($"{ContentFolder}/{catalog}");
+        foreach (string file in FoldersUnder(root).Prepend(root).SelectMany(Directory.EnumerateFiles).Where(IsRecord).Order(StringComparer.Ordinal))
+        {
+            if (IdIn(file) is { } id)
+            {
+                files.Add((id, project.NameOf(file)));
+            }
+            else
+            {
+                unread ??= project.NameOf(file);
+            }
+        }
+
+        return (files, unread);
+    }
+
+    /// <summary>
+    /// Whether the engine takes a file for a record. It skips one whose name starts with a dot, and the settings for how
+    /// content is cooked, which are in a <c>cook.json</c> or beside a file, such as in <c>axe.glb.cook.json</c>.
+    /// </summary>
+    private static bool IsRecord(string file)
+    {
+        string name = Path.GetFileName(file);
+        return name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+            && !name.StartsWith('.')
+            && name != "cook.json"
+            && !name.EndsWith(".cook.json", StringComparison.Ordinal);
+    }
+
+    /// <summary>The id at the top of a file, or null when it can't be read or has none.</summary>
+    private static string? IdIn(string file)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(TextFiles.Read(file), JsonFiles.DocumentOptions);
+            return json.RootElement.ValueKind == JsonValueKind.Object
+                && json.RootElement.TryGetProperty("id", out var id)
+                && id.ValueKind == JsonValueKind.String
+                && id.GetString() is { Length: > 0 } text ? text : null;
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // Text with an escape in it that spells none, such as "\ud800", is an InvalidOperationException.
+            return null;
+        }
+    }
+
+    private static IEnumerable<string> FoldersUnder(string folder) => FoldersIn(folder).SelectMany(inside => FoldersUnder(inside).Prepend(inside));
+
+    /// <summary>The folders in a folder but for those whose names start with a dot, which the engine skips too.</summary>
+    private static IEnumerable<string> FoldersIn(string folder) =>
+        Directory.EnumerateDirectories(folder).Where(inside => !Path.GetFileName(inside).StartsWith('.'));
+}

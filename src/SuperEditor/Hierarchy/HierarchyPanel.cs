@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Records;
 
 namespace SuperEditor.Hierarchy;
 
@@ -7,7 +8,7 @@ namespace SuperEditor.Hierarchy;
 /// A click selects an entity and the arrow beside one with children shows or hides them. An entity dragged onto another
 /// goes under it, and one dragged onto the empty part goes to the top of the scene.
 /// </summary>
-public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits) : UiView
+public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, RecordSession Records) : UiView
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
@@ -56,7 +57,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits) 
     {
         var row = new HStack(VerticalAlignment.Center, 8f)
         {
-            EditorLook.Title("Hierarchy"),
+            new SideTabs(Records),
             new Spacer(),
         };
 

@@ -14,11 +14,16 @@ public sealed class FieldSchema
     /// <summary>The engine lets a record name its schema under this key. It's for text editors and isn't one of the record's fields.</summary>
     private const string SchemaKey = "$schema";
 
+    private const string NullType = "null";
+
     /// <summary>The whole file, which a reference points into.</summary>
     private readonly JsonElement _file;
 
     /// <summary>The schema itself, then what it refers to, then what that refers to. All of them hold for the value.</summary>
     private readonly IReadOnlyList<JsonElement> _parts;
+
+    /// <summary>The schemas of the fields that were asked for, so that each stays the same object.</summary>
+    private readonly Dictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
 
     private FieldSchema(JsonElement file, JsonElement schema)
     {
@@ -30,9 +35,60 @@ public sealed class FieldSchema
     /// <summary>The names of the fields in the file's order, without <c>$schema</c>. A dictionary has none, as its keys can be anything.</summary>
     public IReadOnlyList<string> Names { get; }
 
+    /// <summary>What a person reads for the field's name, or null when the schema gives it none of its own.</summary>
+    public string? Title => Text("title");
+
+    /// <summary>What the field is for, or null when the schema doesn't say.</summary>
+    public string? Description => Text("description");
+
+    /// <summary>What it's measured in, such as <c>kg</c>, or null when the schema doesn't say.</summary>
+    public string? Unit => JsonValues.TextOf(Member(First("x-super"), "unit")?.GetRawText());
+
+    /// <summary>What it is when a record says nothing, or null when the schema has no default for it.</summary>
+    public JsonElement? Default => First("default");
+
+    /// <summary>The least a number can be, or null for no limit.</summary>
+    public double? Minimum => Number("minimum");
+
+    /// <summary>The most a number can be, or null for no limit.</summary>
+    public double? Maximum => Number("maximum");
+
+    /// <summary>The only values it can have, or none when it isn't one of a list.</summary>
+    public IReadOnlyList<JsonElement> Choices => First("enum") is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray()] : [];
+
+    /// <summary>Whether it can be null.</summary>
+    public bool AllowsNull => Types.Contains(NullType) || Choices.Any(choice => choice.ValueKind == JsonValueKind.Null);
+
+    /// <summary>The kinds of value it can be, as JSON Schema calls them, such as <c>integer</c>. It's empty when the schema doesn't say.</summary>
+    private IReadOnlyList<string> Types => First("type") switch
+    {
+        { ValueKind: JsonValueKind.Array } list => [.. list.EnumerateArray().Select(type => JsonValues.TextOf(type.GetRawText())).OfType<string>()],
+        { } one when JsonValues.TextOf(one.GetRawText()) is { } type => [type],
+        _ => [],
+    };
+
     /// <summary>Whether it describes an object, with fields of its own or with the values of a dictionary.</summary>
     public bool HasFields => _parts.Any(part =>
         Member(part, "properties") is { ValueKind: JsonValueKind.Object } || Member(part, "additionalProperties") is { ValueKind: JsonValueKind.Object });
+
+    /// <summary>Whether it's one of these kinds of value, or null when it can be, and never anything else.</summary>
+    public bool IsOnly(params ReadOnlySpan<string> types)
+    {
+        bool any = false;
+        foreach (string type in Types)
+        {
+            if (types.Contains(type))
+            {
+                any = true;
+            }
+            else if (type != NullType)
+            {
+                return false;
+            }
+        }
+
+        return any;
+    }
 
     /// <summary>Reads a schema file's text.</summary>
     /// <exception cref="JsonException">It isn't JSON, or it isn't an object.</exception>
@@ -63,6 +119,17 @@ public sealed class FieldSchema
     /// </summary>
     public FieldSchema? Field(string name)
     {
+        if (!_fields.TryGetValue(name, out var field))
+        {
+            field = Make(name);
+            _fields[name] = field;
+        }
+
+        return field;
+    }
+
+    private FieldSchema? Make(string name)
+    {
         foreach (var field in Fields())
         {
             if (field.Name == name)
@@ -86,6 +153,24 @@ public sealed class FieldSchema
     public bool Requires(string name) => _parts.Any(part =>
         Member(part, "required") is { ValueKind: JsonValueKind.Array } required
         && required.EnumerateArray().Any(item => JsonValues.TextOf(item.GetRawText()) == name));
+
+    /// <summary>What the schema says under a word. What it says itself goes before what it refers to says.</summary>
+    private JsonElement? First(string word)
+    {
+        foreach (var part in _parts)
+        {
+            if (Member(part, word) is { } value)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private string? Text(string word) => JsonValues.TextOf(First(word)?.GetRawText());
+
+    private double? Number(string word) => First(word) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble() : null;
 
     private IEnumerable<(string Name, JsonElement Value)> Fields() => _parts.SelectMany(part => Members(Member(part, "properties")));
 

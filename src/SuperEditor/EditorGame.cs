@@ -6,6 +6,7 @@ using SuperEditor.Logging;
 using SuperEditor.Palette;
 using SuperEditor.Play;
 using SuperEditor.Properties;
+using SuperEditor.Records;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
 
@@ -13,7 +14,7 @@ namespace SuperEditor;
 
 /// <summary>
 /// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
-/// the middle, the selected entity's properties on the right, the log under those three when it shows, and the status
+/// the middle, the selected entity's properties on the right, or the project's records and the selected one's form, the log under those three when it shows, and the status
 /// bar along the bottom. The settings window opens over everything between the two bars, and keeps the mouse and keys
 /// from it while it's open. The command palette opens under the title bar over all of that, the settings window
 /// included, and then the mouse and keys are the palette's.
@@ -34,6 +35,8 @@ public sealed class EditorGame : IGame
     private readonly CommandPaletteKeys _paletteKeys;
     private readonly HierarchyEdits _hierarchyEdits;
     private readonly HierarchyKeys _hierarchyKeys;
+    private readonly RecordEdits _recordEdits;
+    private readonly RecordKeys _recordKeys;
     private readonly WindowFrame _window;
     private UiView? _ui;
 
@@ -47,6 +50,7 @@ public sealed class EditorGame : IGame
     /// <param name="commands">What runs the editor's commands. Without one, it's the commands of the session's project.</param>
     /// <param name="panels">Which parts show as the editor starts. Without one, the log is put away.</param>
     /// <param name="palette">The command palette as it starts, such as open with a command in it. Without one it starts closed.</param>
+    /// <param name="records">The project's records as they start, such as with one selected. Without one, the open scene shows.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -57,7 +61,8 @@ public sealed class EditorGame : IGame
         SettingsWindowState? settingsWindow = null,
         ICommandRunner? commands = null,
         EditorPanels? panels = null,
-        CommandPaletteState? palette = null)
+        CommandPaletteState? palette = null,
+        RecordSession? records = null)
     {
         _display = display;
         _input = input;
@@ -74,6 +79,9 @@ public sealed class EditorGame : IGame
         _paletteKeys = new CommandPaletteKeys(input, Palette);
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
+        Records = records ?? new RecordSession(session);
+        _recordEdits = new RecordEdits(Records, Commands);
+        _recordKeys = new RecordKeys(input, Records, _recordEdits);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
 
@@ -97,6 +105,9 @@ public sealed class EditorGame : IGame
     /// <summary>What the command palette has open, for a test to look at.</summary>
     public CommandPaletteState Palette { get; }
 
+    /// <summary>The project's records, for a test to look at.</summary>
+    public RecordSession Records { get; }
+
     /// <summary>
     /// What runs the editor's commands, for a test to look at. Everything that changes the project's files is one,
     /// whoever asks for it.
@@ -117,11 +128,13 @@ public sealed class EditorGame : IGame
         if (time.Tick % RefreshEvery == 0)
         {
             _session.Refresh();
+            Records.Refresh();
         }
 
         if (time.Tick % NamesEvery == 0)
         {
             _session.RefreshNames();
+            Records.RefreshNames();
         }
 
         _play.Update();
@@ -131,7 +144,8 @@ public sealed class EditorGame : IGame
         bool toPalette = _paletteKeys.Update(time);
         bool toSettings = _settingsRunner.Update(time, hasKeys: !toPalette);
         bool toName = !toPalette && !toSettings && _hierarchyKeys.Rename();
-        bool toScene = !toPalette && !toSettings && !toName;
+        bool toField = !toPalette && !toSettings && !toName && _recordKeys.Type();
+        bool toScene = !toPalette && !toSettings && !toName && !toField;
         Viewport.Update(time, steer: toScene);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
@@ -139,8 +153,17 @@ public sealed class EditorGame : IGame
         if (toScene && !Viewport.Moving)
         {
             UndoAndRedo();
-            _hierarchyKeys.Update();
+            if (Records.Showing)
+            {
+                _recordKeys.Update();
+            }
+            else
+            {
+                _hierarchyKeys.Update();
+            }
         }
+
+        FollowRecords();
     }
 
     /// <summary>
@@ -156,11 +179,11 @@ public sealed class EditorGame : IGame
         {
             new HStack(VerticalAlignment.Top, 0f)
             {
-                new HierarchyPanel(_session, _hierarchyEdits),
+                new SidePanel(Records, new RecordListPanel(Records), new HierarchyPanel(_session, _hierarchyEdits, Records)),
                 new Divider(),
                 new SceneViewPane(Viewport, _session, _play),
                 new Divider(),
-                new PropertiesPanel(_session, Commands, _hierarchyEdits),
+                new SidePanel(Records, new RecordPanel(Records, _recordEdits), new PropertiesPanel(_session, Commands, _hierarchyEdits)),
             }
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
             new LogPanel(_play.Log, Panels),
@@ -169,7 +192,7 @@ public sealed class EditorGame : IGame
         .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
         .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
         new Divider(),
-        new StatusBar(_session, _window, _play.Log, Panels),
+        new StatusBar(_session, Records, _window, _play.Log, Panels),
     }
     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
     .Theme(Theme.Dark));
@@ -187,6 +210,18 @@ public sealed class EditorGame : IGame
             camera.FieldOfView = angle;
             _session.FrameAll();
         }
+    }
+
+    /// <summary>Has the records keep up with the scene and the commands, whoever ran those.</summary>
+    private void FollowRecords()
+    {
+        Records.Follow();
+        if (Records.Showing)
+        {
+            _hierarchyEdits.Leave();
+        }
+
+        _recordEdits.Follow();
     }
 
     /// <summary>Takes the interface scale from the settings when that changes, and leaves one set elsewhere until then.</summary>
@@ -218,6 +253,7 @@ public sealed class EditorGame : IGame
         }
         else if (_input.Pressed(Key.Z))
         {
+            _recordEdits.Settle();
             Commands.Run("undo");
         }
     }

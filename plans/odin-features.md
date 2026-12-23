@@ -52,7 +52,7 @@ public record Item(
 
 ### 1. Fields that know what they are
 
-The three engine items are done and merged in `super` (#530). The sample catalog and the commands `set` and `unset` are done too. Next are a plain list of records and the form. `Group` and `ShowIf` come with stage 3.
+The three engine items are done and merged in `super` (#530). The sample catalog, the commands `set` and `unset`, the list of records and the form with its simple fields are done too: numbers, text, toggles and enums, with units, limits, descriptions and Reset. Next are vectors, lists, pickers for models and references, adding a value to a field that is null, and moving the transform onto the form. `Group` and `ShowIf` come with stage 3.
 
 - Engine: hints for `ModelRef`, `Rig`, `Ref<T>`, `Curve`, `Spline` and `Vector3`. Today the first three are written as a plain `string`.
 - Engine: read attributes when writing a schema. A record's attributes can sit on the property or on the constructor parameter, so both are read.

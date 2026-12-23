@@ -51,6 +51,12 @@ public sealed class RecordValue
         return Of(call, record, call.Arguments.Next());
     }
 
+    /// <summary>The command that sets a value, for the parts of the window that change one. The value is named as it is here.</summary>
+    public static string SetCommand(RecordFile record, string value, string json) => $"set {Named(record, value)} {json}";
+
+    /// <summary>The command that takes a value out, so that its default holds again.</summary>
+    public static string UnsetCommand(RecordFile record, string value) => $"unset {Named(record, value)}";
+
     /// <summary>The value of a record under a dotted name, which is refused when the schema has no such field.</summary>
     public static RecordValue Of(CommandCall call, RecordFile record, string value)
     {
@@ -77,6 +83,9 @@ public sealed class RecordValue
 
         return null;
     }
+
+    private static string Named(RecordFile record, string value) =>
+        $"{CommandArguments.Written(record.Name)} {CommandArguments.Written(value)}";
 
     private static string[] ValueAt(RecordFile record, string value)
     {

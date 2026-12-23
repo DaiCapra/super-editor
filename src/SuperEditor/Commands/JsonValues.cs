@@ -100,8 +100,11 @@ public static class JsonValues
         }
     }
 
-    /// <summary>Reads every text in a value, which is what finds an escape that spells none. Reading the JSON doesn't.</summary>
-    private static void ReadTexts(JsonElement value)
+    /// <summary>
+    /// Reads every text in a value and every key, which is what finds an escape that spells none. Reading the JSON doesn't.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There's such an escape in it.</exception>
+    internal static void ReadTexts(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.String)
         {
@@ -118,6 +121,7 @@ public static class JsonValues
         {
             foreach (var property in value.EnumerateObject())
             {
+                _ = property.Name;
                 ReadTexts(property.Value);
             }
         }

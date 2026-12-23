@@ -5,6 +5,7 @@ using SuperEditor;
 using SuperEditor.Commands;
 using SuperEditor.Palette;
 using SuperEditor.Play;
+using SuperEditor.Records;
 using SuperEditor.Settings;
 
 // --do, --commands and --describe answer in text and end without a window. The exit code is set rather than returned, as
@@ -43,6 +44,13 @@ string? After(string option) => args.SkipWhile(arg => arg != option).Skip(1).Fir
 if (After("--select") is { } selected)
 {
     session.Select(selected, reveal: true);
+}
+
+// --show-record items/axe starts with the records showing and that one selected, such as for a screenshot of its form.
+var records = new RecordSession(session);
+if (After("--show-record") is { } record)
+{
+    records.Reveal(record);
 }
 
 // --settings starts with the settings window open, and --settings camera on that page, such as for a screenshot of it.
@@ -85,4 +93,5 @@ Game.Run<EditorGame>(
         .AddSingleton(play)
         .AddSingleton(settingsWindow)
         .AddSingleton(panels)
-        .AddSingleton(palette));
+        .AddSingleton(palette)
+        .AddSingleton(records));

@@ -2,6 +2,7 @@ using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Logging;
+using SuperEditor.Records;
 
 namespace SuperEditor;
 
@@ -10,7 +11,7 @@ namespace SuperEditor;
 /// or a command said, on the right what's selected, and in the corner a grip that resizes the window.
 /// <see cref="WindowFrame"/> makes the grip work, as it makes the title bar move the window.
 /// </summary>
-public sealed record StatusBar(SceneSession Session, WindowFrame Window, EditorLog Log, EditorPanels Panels) : UiView
+public sealed record StatusBar(SceneSession Session, RecordSession Records, WindowFrame Window, EditorLog Log, EditorPanels Panels) : UiView
 {
     public const float Height = 24f;
 
@@ -29,7 +30,8 @@ public sealed record StatusBar(SceneSession Session, WindowFrame Window, EditorL
     protected override UiView Build()
     {
         var said = Use(() => Log.Said);
-        string? selected = Use(() => Session.Selected);
+        bool records = Use(() => Records.Showing);
+        string? selected = Use(() => Records.Showing ? Records.Open?.Record.Name : Session.Selected);
         int? entities = Use(() => Session.Scene?.Count);
         bool maximized = Use(() => Window.Maximized);
         var colors = Environment.Theme.Colors;
@@ -45,7 +47,7 @@ public sealed record StatusBar(SceneSession Session, WindowFrame Window, EditorL
             new Spacer(),
         };
 
-        if ((selected ?? Counted(entities)) is { } about)
+        if ((selected ?? (records ? null : Counted(entities))) is { } about)
         {
             row.Add(new Text(about).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).Id("status-selection"));
         }

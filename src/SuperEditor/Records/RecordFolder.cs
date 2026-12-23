@@ -8,7 +8,10 @@ namespace SuperEditor.Records;
 /// Finds the records a project keeps under its <c>content</c> folder. A catalog is a folder there that the engine wrote
 /// a schema for, and every JSON file in it, at any depth, is one record, which is called what its <c>id</c> says.
 /// </summary>
-/// <remarks>The files are read again each time, since a game, a text editor or a command can change them in between.</remarks>
+/// <remarks>
+/// The folders are looked through again each time, since a game, a text editor or a command can change them in between.
+/// Only a file that has changed since this read it is read again, so a big catalog can be listed often.
+/// </remarks>
 public sealed class RecordFolder(ProjectFolder project)
 {
     private const string ContentFolder = "content";
@@ -16,6 +19,9 @@ public sealed class RecordFolder(ProjectFolder project)
     private const string SchemaExtension = ".schema.json";
     private const string ScenesFolder = "scenes";
     private const string Naming = "A record is named by its catalog and its id, such as items/axe.";
+
+    /// <summary>The id each file had when it was last read, by the file's full path.</summary>
+    private readonly Dictionary<string, (FileStamp Stamp, string? Id)> _ids = new(StringComparer.Ordinal);
 
     /// <summary>The name of every folder that has a schema, in ordinal order.</summary>
     public IReadOnlyList<string> Catalogs() => WithSchema(Folders());
@@ -60,6 +66,14 @@ public sealed class RecordFolder(ProjectFolder project)
 
         throw NoRecord(holders[0], name[(holders[0].Length + 1)..], nearest, unread);
     }
+
+    /// <summary>
+    /// Every file in a catalog, in the order of the files' names. One that can't be read as a record is there too, called
+    /// what its file is.
+    /// </summary>
+    public IReadOnlyList<ListedRecord> Records(string catalog) =>
+        [.. Files(catalog).Select(file => new ListedRecord(
+            new RecordFile(catalog, file.Id ?? Path.GetFileName(file.File), file.File, SchemaOf(catalog)), file.Id is not null))];
 
     private static CommandRefused NoRecord(string catalog, string id, IReadOnlyList<string> ids, string? unread)
     {
@@ -139,20 +153,37 @@ public sealed class RecordFolder(ProjectFolder project)
     {
         var files = new List<(string Id, string File)>();
         string? unread = null;
-        string root = project.FileOf($"{ContentFolder}/{catalog}");
-        foreach (string file in FoldersUnder(root).Prepend(root).SelectMany(Directory.EnumerateFiles).Where(IsRecord).Order(StringComparer.Ordinal))
+        foreach (var (id, file) in Files(catalog))
         {
-            if (IdIn(file) is { } id)
+            if (id is null)
             {
-                files.Add((id, project.NameOf(file)));
+                unread ??= file;
             }
             else
             {
-                unread ??= project.NameOf(file);
+                files.Add((id, file));
             }
         }
 
         return (files, unread);
+    }
+
+    /// <summary>Each file in a catalog with its id, which is null when it can't be read or has none.</summary>
+    private IEnumerable<(string? Id, string File)> Files(string catalog)
+    {
+        string root = project.FileOf($"{ContentFolder}/{catalog}");
+        foreach (string file in FoldersUnder(root).Prepend(root).SelectMany(Directory.EnumerateFiles).Where(IsRecord).Order(StringComparer.Ordinal))
+        {
+            // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
+            var stamp = FileStamp.Of(file);
+            if (!_ids.TryGetValue(file, out var known) || known.Stamp != stamp || known.Id is null)
+            {
+                known = (stamp, IdIn(file));
+                _ids[file] = known;
+            }
+
+            yield return (known.Id, project.NameOf(file));
+        }
     }
 
     /// <summary>

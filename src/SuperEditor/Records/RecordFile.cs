@@ -10,3 +10,7 @@ public sealed record RecordFile(string Catalog, string Id, string File, string S
     /// <summary>What a command calls the record, such as <c>items/axe</c>.</summary>
     public string Name => $"{Catalog}/{Id}";
 }
+
+/// <summary>A file in a catalog, as a list of them has it.</summary>
+/// <param name="Readable">Whether it could be read as a record. One that couldn't has its file's name for an id.</param>
+public sealed record ListedRecord(RecordFile Record, bool Readable);

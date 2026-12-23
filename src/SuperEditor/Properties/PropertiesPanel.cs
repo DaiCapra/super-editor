@@ -17,7 +17,7 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
     private const float HeaderHeight = 36f;
 
     /// <summary>The room between the panel's edges and what's in it, the same as before the header's title.</summary>
-    private const float Inset = 12f;
+    internal const float Inset = 12f;
 
     protected override UiView Build()
     {
@@ -29,16 +29,19 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
         var edits = UseState(new TransformEdits(Session, Commands)).Value;
         edits.Follow(leave: naming);
 
-        return new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            EditorLook.Title("Properties").Padding(0f, 6f, 0f, Inset).Frame(height: HeaderHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
-            new Divider(),
-            Content(selected, naming, edits),
-        }
-        .Frame(width: EditorLayout.PropertiesWidth, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-        .Background(Environment.Theme.Colors.Surface)
-        .Id("properties");
+        return Framed(Content(selected, naming, edits), Environment.Theme.Colors);
     }
+
+    /// <summary>The panel with its header and this under it, whatever the properties are of.</summary>
+    internal static UiView Framed(UiView? content, ThemeColors colors) => new VStack(HorizontalAlignment.Leading, 0f)
+    {
+        EditorLook.Title("Properties").Padding(0f, 6f, 0f, Inset).Frame(height: HeaderHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+        new Divider(),
+        content,
+    }
+    .Frame(width: EditorLayout.PropertiesWidth, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+    .Background(colors.Surface)
+    .Id("properties");
 
     private UiView? Content(string? selected, bool naming, TransformEdits edits)
     {
@@ -73,7 +76,7 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
     }
 
     /// <summary>One part of the panel, as wide as the panel is and with room round it.</summary>
-    private static UiView Part(UiView part) =>
+    internal static UiView Part(UiView part) =>
         part.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading).Padding(Inset);
 
     /// <summary>What the entity is called, where it is in the scene when it's under another, and the scene it places.</summary>
@@ -136,7 +139,7 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
         EditorLook.Title(title),
     };
 
-    private static UiView Note(string text) => new Text(text).FontSize(12f).Foreground(Tone.Muted);
+    internal static UiView Note(string text) => new Text(text).FontSize(12f).Foreground(Tone.Muted);
 }
 
 /// <summary>A component the panel has no fields for: its name, and its value as the file has it, on one line.</summary>

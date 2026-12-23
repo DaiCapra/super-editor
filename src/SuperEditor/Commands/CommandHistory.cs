@@ -1,3 +1,5 @@
+using SuperEditor.Scenes;
+
 namespace SuperEditor.Commands;
 
 /// <summary>
@@ -16,8 +18,8 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
     /// <summary>The number of the command that <see cref="Redo"/> did again, or null when it hasn't.</summary>
     private int? _redone;
 
-    /// <summary>Takes back the author's last command that still stands, and gives its text.</summary>
-    public string Undo()
+    /// <summary>Takes back the author's last command that still stands, and gives what the journal has of it.</summary>
+    public JournalEntry Undo()
     {
         var command = Mine().Standing.LastOrDefault()
             ?? throw new CommandRefused($"There's no command by {author} to undo.");
@@ -27,11 +29,11 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
         }
 
         _undone = command.Number;
-        return command.Command;
+        return command;
     }
 
-    /// <summary>Does the command the author last undid again, and gives its text.</summary>
-    public string Redo()
+    /// <summary>Does the command the author last undid again, and gives what the journal has of it.</summary>
+    public JournalEntry Redo()
     {
         var command = Mine().Undone.LastOrDefault()
             ?? throw new CommandRefused($"There's no undone command by {author} to do again.");
@@ -41,18 +43,23 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
         }
 
         _redone = command.Number;
-        return command.Command;
+        return command;
     }
 
     /// <summary>What the journal is to say of the command that was just run.</summary>
     /// <param name="changes">What it changed. After an undo or a redo the entry leaves it out: the command it was of has it.</param>
-    public JournalEntry NextEntry(string command, IReadOnlyList<ValueChange> changes) =>
-        new(entries.Count == 0 ? 1 : entries[^1].Number + 1, author, command)
+    /// <param name="moved">The entity it gave another path, which an entry of those leaves out too.</param>
+    public JournalEntry NextEntry(string command, IReadOnlyList<ValueChange> changes, EntityMove? moved = null)
+    {
+        bool ran = _undone is null && _redone is null;
+        return new JournalEntry(entries.Count == 0 ? 1 : entries[^1].Number + 1, author, command)
         {
-            Changes = _undone is null && _redone is null ? changes : null,
+            Changes = ran ? changes : null,
+            Moved = ran ? moved : null,
             Undoes = _undone,
             Redoes = _redone,
         };
+    }
 
     /// <summary>
     /// The author's commands that still stand and the ones they undid, the last to be undone last. A new command ends

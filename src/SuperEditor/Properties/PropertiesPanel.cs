@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Hierarchy;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Properties;
@@ -10,7 +11,8 @@ namespace SuperEditor.Properties;
 /// type, and its other components as the file has them. It changes nothing itself. Each edit is one command, as
 /// <see cref="TransformEdits"/> says.
 /// </summary>
-public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Commands) : UiView
+/// <param name="Names">What's typed in the hierarchy, as the keyboard is that's then.</param>
+public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Commands, HierarchyEdits Names) : UiView
 {
     private const float HeaderHeight = 36f;
 
@@ -23,21 +25,22 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
         Use(() => Session.Revision);
         Use(() => Commands.Revision);
         string? selected = Use(() => Session.Selected);
+        bool naming = Use(() => Names.Renaming is not null);
         var edits = UseState(new TransformEdits(Session, Commands)).Value;
-        edits.Follow();
+        edits.Follow(leave: naming);
 
         return new VStack(HorizontalAlignment.Leading, 0f)
         {
             EditorLook.Title("Properties").Padding(0f, 6f, 0f, Inset).Frame(height: HeaderHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
             new Divider(),
-            Content(selected, edits),
+            Content(selected, naming, edits),
         }
         .Frame(width: EditorLayout.PropertiesWidth, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
         .Background(Environment.Theme.Colors.Surface)
         .Id("properties");
     }
 
-    private UiView? Content(string? selected, TransformEdits edits)
+    private UiView? Content(string? selected, bool naming, TransformEdits edits)
     {
         if (Session.Scene is not { } scene)
         {
@@ -62,10 +65,11 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
             content.Add(Part(Others(others)));
         }
 
-        // Another entity's fields are other fields, with nothing left in them of what was typed for this one.
+        // Another entity's fields are other fields, with nothing left in them of what was typed for this one. They're
+        // other ones while a name is typed in the hierarchy too, as only then the keyboard goes from them to that.
         return new ScrollView { content }
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-            .Id(entity.Path);
+            .Id((entity.Path, naming));
     }
 
     /// <summary>One part of the panel, as wide as the panel is and with room round it.</summary>

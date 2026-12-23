@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SuperEditor.Files;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
@@ -17,6 +18,9 @@ public sealed record JournalEntry(int Number, string Author, string Command)
 {
     /// <summary>What the command changed, in the order it did. Null for an undo and a redo.</summary>
     public IReadOnlyList<ValueChange>? Changes { get; init; }
+
+    /// <summary>The entity the command gave another path, for an undo to say it has its old one again. Null when it did none.</summary>
+    public EntityMove? Moved { get; init; }
 
     /// <summary>The number of the command this took back.</summary>
     public int? Undoes { get; init; }

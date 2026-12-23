@@ -147,11 +147,29 @@ public sealed class SceneSession
     /// Reads the files again whether they look changed or not. A command that has just written one calls this, as two
     /// writes close together can leave a file with the time and the length it had.
     /// </summary>
-    public void Reload()
+    /// <param name="moved">
+    /// The entity the command gave another path. It stays selected when it was, and folded in the hierarchy as it was.
+    /// </param>
+    public void Reload(EntityMove? moved = null)
     {
-        if (_files is not null)
+        if (_files is null)
         {
-            Load();
+            return;
+        }
+
+        string? selected = Selected;
+        if (moved is not null && moved.Scene == Name)
+        {
+            selected = selected is null ? null : moved.Moved(selected) ?? selected;
+            string[] collapsed = [.. _collapsed.Select(path => moved.Moved(path) ?? path)];
+            _collapsed.Clear();
+            _collapsed.UnionWith(collapsed);
+        }
+
+        Load();
+        if (selected is not null && selected != Selected)
+        {
+            Select(selected);
         }
     }
 

@@ -1,5 +1,6 @@
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
 
@@ -74,6 +75,67 @@ public class SceneTreeCommandsTests
         var lamp = project.Open().Scene!.Find("walls/lamp")!;
         Assert.Equal("props/torch", lamp.PlacedScene);
         Assert.Equal("{}", lamp.Components["transform"].GetRawText());
+    }
+
+    [Fact]
+    public void Copies_an_entity_with_what_is_under_it_and_the_copy_names_its_own_parts()
+    {
+        using var project = TempProject.With(("yard", Yard));
+        var commands = project.Commands();
+
+        Assert.Equal("yard: gate-2 is added, a copy of gate.", commands.Does("scene copy yard gate gate-2").Text);
+
+        var scene = project.Open().Scene!;
+        Assert.Equal("""["lever", "gate-2/bell"]""", scene.Find("gate-2")!.Components["opens-with"].GetRawText());
+        Assert.Equal("\"bell.ogg\"", scene.Find("gate-2/bell")!.Components["sound"].GetRawText());
+        Assert.Equal("""["lever", "gate/bell"]""", scene.Find("gate")!.Components["opens-with"].GetRawText());
+        Assert.Equal("\"gate\"", scene.Find("lever")!.Components["opens"].GetRawText());
+
+        // The comments for the first one say nothing of the copy, and everything else in the file is as it was.
+        string text = Text(project);
+        int copy = text.IndexOf("    \"gate-2\"", StringComparison.Ordinal);
+        int next = text.IndexOf("    /* Beside", StringComparison.Ordinal);
+        Assert.Equal(Yard, text[..copy] + text[next..]);
+        Assert.DoesNotContain("It sticks", text[copy..next]);
+
+        commands.Does("undo");
+        Assert.Equal(Yard, Text(project));
+    }
+
+    [Fact]
+    public void Copies_an_entity_to_another_parent_and_even_under_itself()
+    {
+        using var project = TempProject.With(("yard", Yard));
+        var commands = project.Commands();
+
+        commands.Does("scene copy yard gate zone/gate");
+        commands.Does("scene copy yard gate gate/small");
+
+        var scene = project.Open().Scene!;
+        Assert.Equal("""["lever", "zone/gate/bell"]""", scene.Find("zone/gate")!.Components["opens-with"].GetRawText());
+        Assert.Equal("""["lever", "gate/small/bell"]""", scene.Find("gate/small")!.Components["opens-with"].GetRawText());
+        Assert.NotNull(scene.Find("gate/small/bell"));
+        Assert.Null(scene.Find("gate/small/small"));
+        commands.Does("undo");
+        commands.Does("undo");
+        Assert.Equal(Yard, Text(project));
+    }
+
+    [Fact]
+    public void Says_which_entity_has_another_path_after_it_and_after_its_undo_and_redo()
+    {
+        using var project = TempProject.With(("yard", Yard));
+        var commands = project.Commands();
+        var moved = new EntityMove("yard", "gate/bell", "zone/bell");
+
+        Assert.Equal(moved, commands.Does("scene move yard gate/bell zone").Moved);
+
+        // An editor that's started later knows it too, as the journal has it.
+        Assert.Equal(moved.Back(), project.Commands().Does("undo").Moved);
+        Assert.Equal(moved, project.Commands().Does("redo").Moved);
+        Assert.Equal(new EntityMove("yard", "gate", "door"), commands.Does("scene rename yard gate door").Moved);
+        Assert.Null(commands.Does("scene remove yard lever").Moved);
+        Assert.Null(commands.Does("undo").Moved);
     }
 
     [Fact]

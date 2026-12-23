@@ -16,6 +16,7 @@ public sealed class UndoCommand : IEditorCommand
     public CommandResult Run(CommandCall call)
     {
         call.Arguments.End();
-        return new CommandResult(true, $"Took back {call.History.Undo()}.");
+        var undone = call.History.Undo();
+        return new CommandResult(true, $"Took back {undone.Command}.") { Moved = undone.Moved?.Back() };
     }
 }

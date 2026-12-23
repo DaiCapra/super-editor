@@ -4,12 +4,22 @@ namespace SuperEditor.Hierarchy;
 
 /// <summary>
 /// The hierarchy: the open scene's entities as a tree, each under its parent, with the one that's selected marked.
-/// A click selects an entity and the arrow beside one with children shows or hides them.
+/// A click selects an entity and the arrow beside one with children shows or hides them. An entity dragged onto another
+/// goes under it, and one dragged onto the empty part goes to the top of the scene.
 /// </summary>
-public sealed record HierarchyPanel(SceneSession Session) : UiView
+public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits) : UiView
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
+
+    /// <summary>The id of the menu that adds an entity or places a scene.</summary>
+    public const string AddId = "hierarchy-add";
+
+    /// <summary>The id of the field an entity's name is typed in.</summary>
+    public const string NameId = "hierarchy-name";
+
+    /// <summary>The id of the empty part under the rows.</summary>
+    public const string EmptyId = "hierarchy-empty";
 
     /// <summary>How many rows stay in sight above one the list scrolls to, so what it's under shows too.</summary>
     private const int RowsAbove = 3;
@@ -27,10 +37,13 @@ public sealed record HierarchyPanel(SceneSession Session) : UiView
         Use(() => Session.Folds);
         int reveals = Use(() => Session.Reveals);
         var names = Use(() => Session.Names);
+        bool naming = Use(() => Edits.Renaming is not null);
 
         return new VStack(HorizontalAlignment.Leading, 0f)
         {
-            Header(names),
+            // A menu picked with the keys gets the keyboard back when it closes. Another header while a name is typed
+            // doesn't have it, so it's the name's.
+            Header(names).Id(naming),
             new Divider(),
             Tree(reveals),
         }
@@ -47,6 +60,11 @@ public sealed record HierarchyPanel(SceneSession Session) : UiView
             new Spacer(),
         };
 
+        if (Session.Scene is not null)
+        {
+            row.Add(new Menu("Add", Additions(names)).ControlSize(ControlSize.Small).Id(AddId));
+        }
+
         // With no other scene there's nothing to choose between, and the scene view already says which is open.
         if (Session.Name is { } open && names.Any(name => name != open))
         {
@@ -55,6 +73,14 @@ public sealed record HierarchyPanel(SceneSession Session) : UiView
         }
 
         return row.Padding(0f, 6f, 0f, 12f).Frame(height: HeaderHeight, maxWidth: UiExtensions.Infinity);
+    }
+
+    /// <summary>What can be added at the top of the scene: an entity, or one that places another scene.</summary>
+    private MenuItem[] Additions(IReadOnlyList<string> names)
+    {
+        var scenes = names.Where(name => name != Session.Name).Select(name => new MenuItem($"Place {name}", () => Edits.Place(name))).ToArray();
+        var entity = new MenuItem("Entity", () => Edits.Add(null));
+        return scenes.Length == 0 ? [entity] : [entity, MenuItem.Divider, .. scenes];
     }
 
     private UiView Tree(int reveals)
@@ -75,12 +101,28 @@ public sealed record HierarchyPanel(SceneSession Session) : UiView
             return Note("The scene has no entities.");
         }
 
-        return new ScrollView(Offset: RevealOffset(rows, reveals))
+        return new VStack(HorizontalAlignment.Leading, 0f)
         {
-            new LazyVStack<HierarchyRow>(rows, row => new HierarchyRowView(Session, row), RowHeight),
+            new ScrollView(Offset: RevealOffset(rows, reveals))
+            {
+                new LazyVStack<HierarchyRow>(rows, row => new HierarchyRowView(Session, Edits, row), RowHeight),
+            }
+            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: rows.Count * RowHeight, alignment: Alignment.TopLeading)
+            .LayoutPriority(1f),
+            Empty(),
         }
         .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
     }
+
+    /// <summary>
+    /// The empty part under the rows. There's a row's worth of it even when the rows need all the room, so there's
+    /// always somewhere to drop an entity that's to go to the top of the scene.
+    /// </summary>
+    private UiView Empty() => new VStack()
+        .Frame(minHeight: RowHeight, maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity)
+        .Background(Environment.Theme.Colors.Surface)
+        .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, null), carried => HierarchyEdits.CanMove(carried.Path, null))
+        .Id(EmptyId);
 
     /// <summary>
     /// How far down the list is scrolled to show the entity that was selected elsewhere, or null when none was. A

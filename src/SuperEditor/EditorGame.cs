@@ -32,6 +32,8 @@ public sealed class EditorGame : IGame
     private readonly GamePlay _play;
     private readonly SettingsWindowRunner _settingsRunner;
     private readonly CommandPaletteKeys _paletteKeys;
+    private readonly HierarchyEdits _hierarchyEdits;
+    private readonly HierarchyKeys _hierarchyKeys;
     private readonly WindowFrame _window;
     private UiView? _ui;
 
@@ -70,6 +72,8 @@ public sealed class EditorGame : IGame
         _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
         Palette = palette ?? new CommandPaletteState();
         _paletteKeys = new CommandPaletteKeys(input, Palette);
+        _hierarchyEdits = new HierarchyEdits(session, Commands);
+        _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
 
@@ -126,7 +130,8 @@ public sealed class EditorGame : IGame
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool toPalette = _paletteKeys.Update(time);
         bool toSettings = _settingsRunner.Update(time, hasKeys: !toPalette);
-        bool toScene = !toPalette && !toSettings;
+        bool toName = !toPalette && !toSettings && _hierarchyKeys.Rename();
+        bool toScene = !toPalette && !toSettings && !toName;
         Viewport.Update(time, steer: toScene);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
@@ -134,7 +139,7 @@ public sealed class EditorGame : IGame
         if (toScene && !Viewport.Moving)
         {
             UndoAndRedo();
-            StepThroughHierarchy();
+            _hierarchyKeys.Update();
         }
     }
 
@@ -151,11 +156,11 @@ public sealed class EditorGame : IGame
         {
             new HStack(VerticalAlignment.Top, 0f)
             {
-                new HierarchyPanel(_session),
+                new HierarchyPanel(_session, _hierarchyEdits),
                 new Divider(),
                 new SceneViewPane(Viewport, _session, _play),
                 new Divider(),
-                new PropertiesPanel(_session, Commands),
+                new PropertiesPanel(_session, Commands, _hierarchyEdits),
             }
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
             new LogPanel(_play.Log, Panels),
@@ -214,31 +219,6 @@ public sealed class EditorGame : IGame
         else if (_input.Pressed(Key.Z))
         {
             Commands.Run("undo");
-        }
-    }
-
-    /// <summary>The arrow keys move through the hierarchy as they do through any tree.</summary>
-    private void StepThroughHierarchy()
-    {
-        if (_input.Pressed(Key.Down))
-        {
-            _session.SelectRow(1);
-        }
-        else if (_input.Pressed(Key.Up))
-        {
-            _session.SelectRow(-1);
-        }
-        else if (_input.Pressed(Key.Right))
-        {
-            _session.OpenSelected();
-        }
-        else if (_input.Pressed(Key.Left))
-        {
-            _session.CloseSelected();
-        }
-        else if (_input.Pressed(Key.Escape))
-        {
-            _session.Select(null);
         }
     }
 }

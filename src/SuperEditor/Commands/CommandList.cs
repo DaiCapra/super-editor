@@ -9,6 +9,7 @@ public static class CommandList
         new SceneUnsetCommand(),
         new SceneAddCommand(),
         new ScenePlaceCommand(),
+        new SceneCopyCommand(),
         new SceneMoveCommand(),
         new SceneRenameCommand(),
         new SceneRemoveCommand(),

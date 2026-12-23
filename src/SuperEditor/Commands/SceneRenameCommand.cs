@@ -22,7 +22,6 @@ public sealed class SceneRenameCommand : IEditorCommand
         string name = call.Arguments.Next();
         call.Arguments.End();
         tree.Rename(entity, name);
-        string path = ScenePath.Join(ScenePath.ParentOf(entity) ?? "", name);
-        return new CommandResult(true, $"{tree.Name}: {entity} is {path} now.{SceneMoveCommand.Follow(tree, entity, path)}");
+        return SceneMoveCommand.Moved(tree, entity, ScenePath.Join(ScenePath.ParentOf(entity) ?? "", name));
     }
 }

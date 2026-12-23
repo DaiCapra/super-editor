@@ -128,14 +128,30 @@ public sealed class SceneTree
     }
 
     /// <summary>
+    /// Adds an entity at a path with everything another one has and what's under that. What in it names the other one,
+    /// or something under it, names the same thing in the copy. The comments round the other one stay its own.
+    /// </summary>
+    public void Copy(string entity, string to)
+    {
+        Add(to, _values.Get(File, At(entity))!);
+        ChangeTexts(new EntityMove(Name, entity, to).Moved, to);
+    }
+
+    /// <summary>
     /// Every value of the scene's components with the texts in it changed, as <see cref="JsonText.ChangeTexts"/> does.
     /// It gives the names of the ones that were, such as <c>lever opens</c>.
     /// </summary>
-    public IReadOnlyList<string> ChangeTexts(Func<string, string?> change)
+    /// <param name="within">The entity to change them in, with what's under it. Without one, it's every entity.</param>
+    public IReadOnlyList<string> ChangeTexts(Func<string, string?> change, string? within = null)
     {
         var changed = new List<string>();
         foreach (var value in SceneTexts.In(Read(), text => change(text) is not null))
         {
+            if (within is not null && value.Entity != within && !ScenePath.IsUnder(value.Entity, within))
+            {
+                continue;
+            }
+
             string[] at = [.. At(value.Entity), .. value.Keys];
             _values.Set(File, at, JsonText.ChangeTexts(_values.Get(File, at)!, change));
             changed.Add(value.Name);

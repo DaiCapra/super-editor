@@ -1,4 +1,5 @@
 using System.Numerics;
+using SuperEditor.Commands;
 
 namespace SuperEditor.Tests;
 
@@ -332,5 +333,39 @@ public class SceneSessionTests
         session.Select("torch-left");
         session.FrameSelection();
         Assert.Equal(new Vector3(-2f, 2f, 0f), session.Camera.Pivot);
+    }
+
+    [Theory]
+    [InlineData("door", "gate")]
+    [InlineData("door/leaf", "gate/leaf")]
+    [InlineData("floor", "floor")]
+    public void Keeps_the_selection_and_the_folding_of_an_entity_that_a_command_renames(string selected, string expected)
+    {
+        using var project = Project();
+        var session = project.Open();
+        var commands = EditorCommands.For(session);
+        session.Toggle("door/leaf");
+        session.Select(selected);
+
+        Assert.True(commands.Run("scene rename crypt door gate").Ok);
+        Assert.Equal(expected, session.Selected);
+        Assert.True(session.IsCollapsed("gate/leaf"));
+
+        Assert.True(commands.Run("undo").Ok);
+        Assert.Equal(selected, session.Selected);
+        Assert.True(session.IsCollapsed("door/leaf"));
+        Assert.False(session.IsCollapsed("gate/leaf"));
+    }
+
+    [Fact]
+    public void Leaves_the_selection_alone_when_an_entity_of_another_scene_is_renamed()
+    {
+        using var project = TempProject.With(("crypt", Crypt), ("hall", Crypt), ("props/torch", Torch));
+        var session = project.Open();
+        session.Select("door");
+
+        Assert.True(EditorCommands.For(session).Run("scene rename hall door gate").Ok);
+
+        Assert.Equal("door", session.Selected);
     }
 }

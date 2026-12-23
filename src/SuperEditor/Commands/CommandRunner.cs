@@ -1,7 +1,13 @@
+using SuperEditor.Scenes;
+
 namespace SuperEditor.Commands;
 
 /// <summary>What a command answered: whether it did what it was asked, and what it has to say about it, as plain text.</summary>
-public sealed record CommandResult(bool Ok, string Text);
+public sealed record CommandResult(bool Ok, string Text)
+{
+    /// <summary>The entity that has another path now, so that whatever knew it by its path can go on knowing it. Null when none has.</summary>
+    public EntityMove? Moved { get; init; }
+}
 
 /// <summary>
 /// Runs the editor's commands. A command is one line of text that names what it acts on, such as

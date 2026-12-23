@@ -79,8 +79,8 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
                 throw new CommandRefused($"{command.Name} is listed as changing nothing, so what it changed wasn't written.");
             }
 
-            values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes)));
-            session.Reload();
+            values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes, result.Moved)));
+            session.Reload(result.Moved);
             return result;
         }
     }

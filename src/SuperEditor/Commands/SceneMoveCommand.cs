@@ -9,7 +9,7 @@ namespace SuperEditor.Commands;
 public sealed class SceneMoveCommand : IEditorCommand
 {
     /// <summary>What's written for the parent of an entity that goes to the top of the scene.</summary>
-    private const string Top = "/";
+    public const string Top = "/";
 
     public string Name => "scene move";
 
@@ -47,16 +47,18 @@ public sealed class SceneMoveCommand : IEditorCommand
 
         string path = ScenePath.Join(parent, entity[(entity.LastIndexOf(ScenePath.Separator) + 1)..]);
         tree.Move(entity, path);
-        return new CommandResult(true, $"{tree.Name}: {entity} is {path} now.{Follow(tree, entity, path)}");
+        return Moved(tree, entity, path);
     }
 
     /// <summary>
-    /// Changes what names an entity, or one under it, by the path it had, and says which values that were, for the end
-    /// of an answer.
+    /// The answer for an entity that has another path now. What names it, or one under it, by the path it had is changed
+    /// too, and the answer says which values those were.
     /// </summary>
-    internal static string Follow(SceneTree tree, string from, string to)
+    internal static CommandResult Moved(SceneTree tree, string from, string to)
     {
-        var changed = tree.ChangeTexts(text => text == from ? to : ScenePath.IsUnder(text, from) ? to + text[from.Length..] : null);
-        return changed.Count == 0 ? "" : $" {Wording.Listed(changed)} named it, and {(changed.Count == 1 ? "does" : "do")} by its new path.";
+        var move = new EntityMove(tree.Name, from, to);
+        var changed = tree.ChangeTexts(move.Moved);
+        string named = changed.Count == 0 ? "" : $" {Wording.Listed(changed)} named it, and {(changed.Count == 1 ? "does" : "do")} by its new path.";
+        return new CommandResult(true, $"{tree.Name}: {from} is {to} now.{named}") { Moved = move };
     }
 }

@@ -85,9 +85,10 @@ internal sealed class TransformEdits(SceneSession session, ICommandRunner comman
     /// Keeps up with what happened outside the panel. An edit of an entity that isn't the selected one any more is
     /// finished, and what a command refused is forgotten once a command has worked or another entity is selected.
     /// </summary>
-    public void Follow()
+    /// <param name="leave">Whether the fields have lost the keyboard to something else, which finishes an edit too.</param>
+    public void Follow(bool leave = false)
     {
-        if (_edit.Value is { } edit && (edit.Entity != session.Selected || Numbers(edit) is null))
+        if (_edit.Value is { } edit && (leave || edit.Entity != session.Selected || Numbers(edit) is null))
         {
             Finish(edit);
         }

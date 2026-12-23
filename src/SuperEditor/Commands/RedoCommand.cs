@@ -16,6 +16,7 @@ public sealed class RedoCommand : IEditorCommand
     public CommandResult Run(CommandCall call)
     {
         call.Arguments.End();
-        return new CommandResult(true, $"Did again {call.History.Redo()}.");
+        var redone = call.History.Redo();
+        return new CommandResult(true, $"Did again {redone.Command}.") { Moved = redone.Moved };
     }
 }

@@ -4,8 +4,11 @@ using Super.Ui;
 
 namespace SuperEditor.Hierarchy;
 
-/// <summary>One entity's row in the hierarchy.</summary>
-internal sealed record HierarchyRowView(SceneSession Session, HierarchyRow Row) : UiView
+/// <summary>The entity a drag in the hierarchy carries.</summary>
+internal sealed record CarriedEntity(string Path);
+
+/// <summary>One entity's row in the hierarchy, with a field in place of its name while that's being typed.</summary>
+internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edits, HierarchyRow Row) : UiView
 {
     private const float Indent = 14f;
     private const float ArrowWidth = 18f;
@@ -15,30 +18,56 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyRow Row) 
     {
         bool selected = Use(() => Session.Selected == Row.Path);
         var colors = Environment.Theme.Colors;
+        if (Use(() => Edits.Renaming == Row.Path))
+        {
+            return Line(new HierarchyNameField(Edits, Row.Name), selected, hovered: false, colors).Id(HierarchyPanel.RowId(Row.Path));
+        }
+
         return new Pressable(look =>
         {
-            var ink = selected ? colors.Foreground : colors.MutedForeground;
-            var row = new HStack(VerticalAlignment.Center, 6f)
-            {
-                Arrow(ink),
-                new Canvas(draw => DrawKind(draw, Row.Kind, ink)).Frame(GlyphSize, GlyphSize),
-                new Text(Row.Name).FontSize(13f).Foreground(EditorLook.RowInk(selected, colors)).LineLimit(1),
-            };
-            if (Row.Note is { } note)
-            {
-                row.Add(new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1));
-            }
-
-            return row
-                .Padding(0f, 8f, 0f, 6f + Row.Depth * Indent)
-                .Frame(height: HierarchyPanel.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
-                .Background(EditorLook.RowFill(selected, look.Hovered, colors));
+            var name = new Text(Row.Name).FontSize(13f).Foreground(EditorLook.RowInk(selected, colors)).LineLimit(1);
+            return Line(name, selected, look.Hovered, colors);
         }, () => Session.Select(Row.Path))
         {
             Focusable = false,
         }
         .Semantics(UiRole.Option, Row.Name, Row.Note, selected)
+        .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(Row.Name, colors))
+        .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, Row.Path), carried => HierarchyEdits.CanMove(carried.Path, Row.Path))
+        .ContextMenu(Actions())
         .Id(HierarchyPanel.RowId(Row.Path));
+    }
+
+    /// <summary>What can be done with the entity.</summary>
+    private MenuItem[] Actions() =>
+    [
+        new MenuItem("Rename", () => Edits.Rename(Row.Path)) { Shortcut = "F2" },
+        new MenuItem("Duplicate", () => Edits.Duplicate(Row.Path)) { Shortcut = "Ctrl+D" },
+        new MenuItem("Add an entity under it", () => Edits.Add(Row.Path)),
+        new MenuItem("Move to the top", () => Edits.Move(Row.Path, null)) { Disabled = !HierarchyEdits.CanMove(Row.Path, null) },
+        MenuItem.Divider,
+        new MenuItem("Delete", () => Edits.Remove(Row.Path)) { Shortcut = "Del", Destructive = true },
+    ];
+
+    /// <summary>The row: the arrow, the drawing of what the entity is, its name or the field for that, and its note.</summary>
+    private UiView Line(UiView name, bool selected, bool hovered, ThemeColors colors)
+    {
+        var ink = selected ? colors.Foreground : colors.MutedForeground;
+        var row = new HStack(VerticalAlignment.Center, 6f)
+        {
+            Arrow(ink),
+            new Canvas(draw => DrawKind(draw, Row.Kind, ink)).Frame(GlyphSize, GlyphSize),
+            name,
+        };
+        if (Row.Note is { } note)
+        {
+            row.Add(new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1));
+        }
+
+        return row
+            .Padding(0f, 8f, 0f, 6f + Row.Depth * Indent)
+            .Frame(height: HierarchyPanel.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
+            .Background(EditorLook.RowFill(selected, hovered, colors));
     }
 
     /// <summary>The arrow that shows and hides the entity's children, or the room for one when it has none.</summary>

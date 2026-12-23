@@ -113,11 +113,14 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 - An entity with no `Transform`, such as a score or a level's progress, shows in the scene tree but not in the viewport.
 - Components that Super adds by itself, such as the `Transform` a `Model` requires, show in the form as added automatically. They are saved only once they are changed.
 - The tree is the `Parent` component: `children` is how the file writes it, and dragging an entity in the tree gives it a new parent.
-- Commands that name their target by scene and path: `scene add crypt door/handle`, `scene set crypt door/handle transform.position [1,0,2]`, `scene place crypt props/torch torch-right`, `scene move`, `scene rename`, `scene remove`.
+- Commands that name their target by scene and path: `scene add crypt door/handle`, `scene set crypt door/handle transform.position [1,0,2]`, `scene place crypt props/torch torch-right`, `scene copy crypt door side-door`, `scene move`, `scene rename`, `scene remove`.
   - A new entity goes among its siblings by name, and nothing that is there is reordered. The comments written for an entity go where it goes.
   - Renaming or moving an entity also changes the components of its scene that name it by its path, and the answer lists them. Until the schemas say which values are such paths, a text that is exactly the path counts as one.
   - Moving an entity under another keeps the numbers of its transform, which then count from the new parent.
   - Removing an entity leaves what still names it, and the answer lists that.
+  - A copy is given its path, so the command does the same every time. What in the copy names the first entity, or something under it, names the same thing in the copy.
+- The hierarchy is edited by hand through those commands. F2 renames in the row, Delete removes, Ctrl+D duplicates to the next free name (`pillar-5` after `pillar-4`), and a drag onto a row or onto the empty part under the rows moves. A right click has the same as a menu, and "Add" adds an entity or places a scene.
+  - The answer of a rename or a move, and of its undo and redo, says which path became which, and the journal keeps it. So the entity stays selected, and folded as it was, whoever ran the command in this editor.
 - "Make this a scene": turn a selected part of a tree into its own scene file and place it back where it was.
 - "Run this scene": start the game in the open scene.
 - Moving something in the viewport is a drag, so it is a preview and then one command, as [commands.md](commands.md) says.

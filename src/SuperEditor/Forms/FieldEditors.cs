@@ -4,8 +4,9 @@ using Super;
 using Super.Ui;
 using SuperEditor.Commands;
 using SuperEditor.Properties;
+using SuperEditor.Records;
 
-namespace SuperEditor.Records;
+namespace SuperEditor.Forms;
 
 /// <summary>What one kind of field is edited with. The form knows them only by this.</summary>
 public interface IFieldEditor
@@ -13,14 +14,42 @@ public interface IFieldEditor
     /// <summary>Whether it can edit every value a field like this can have.</summary>
     bool Edits(FieldSchema schema);
 
-    /// <summary>The control for a field. It sends what a person does with it to <paramref name="edits"/>.</summary>
-    UiView Of(FormField field, RecordEdits edits);
+    /// <summary>The control for a field, beside its label. It sends what a person does with it to <paramref name="edits"/>.</summary>
+    UiView Of(FormField field, FieldEdits edits, FormLook look);
+
+    /// <summary>What goes under the label, as wide as the form, or null for a field that's all on one line.</summary>
+    UiView? Under(FormField field, FieldEdits edits, FormLook look) => null;
+
+    /// <summary>Whether the control shows a value, which is quieter for a default. A button that adds one isn't.</summary>
+    bool ShowsValue(FormField field) => true;
+}
+
+/// <summary>How a form is laid out.</summary>
+/// <param name="LabelWidth">The room for the labels, so the controls start at the same place.</param>
+/// <param name="VectorsBeside">Whether a vector's numbers fit beside its label. They go under it otherwise.</param>
+public sealed record FormLook(float LabelWidth, bool VectorsBeside)
+{
+    /// <summary>For fields of any name.</summary>
+    public static FormLook Wide { get; } = new(92f, VectorsBeside: false);
+
+    /// <summary>For fields whose names are short, such as a transform's.</summary>
+    public static FormLook Narrow { get; } = new(48f, VectorsBeside: true);
 }
 
 /// <summary>Every field editor there is. The first that can edit a field does.</summary>
 internal static class FieldEditors
 {
-    public static IReadOnlyList<IFieldEditor> All { get; } = [new ChoiceEditor(), new ToggleEditor(), new NumberEditor(), new TextEditor()];
+    public static IReadOnlyList<IFieldEditor> All { get; } =
+    [
+        new ChoiceEditor(),
+        new ToggleEditor(),
+        new NumberEditor(),
+        new NameEditor(),
+        new TextEditor(),
+        new VectorEditor(),
+        new ListEditor(),
+        new ObjectEditor(),
+    ];
 
     /// <summary>The editor for a field, or null when there's none and the form can only show it.</summary>
     public static IFieldEditor? For(FieldSchema schema) => All.FirstOrDefault(editor => editor.Edits(schema));
@@ -36,6 +65,9 @@ internal static class FieldLook
 
     /// <summary>The room before and after the text in a field.</summary>
     public const float Inset = 6f;
+
+    /// <summary>The id of a field's row.</summary>
+    public static string RowId(string path) => "field:" + path;
 
     /// <summary>The id of the control for a field.</summary>
     public static string Id(string path) => "edit:" + path;
@@ -55,9 +87,9 @@ internal sealed class ChoiceEditor : IFieldEditor
 {
     public bool Edits(FieldSchema schema) => schema.Choices.Count > 0 || (schema.IsOnly("boolean") && schema.AllowsNull);
 
-    public UiView Of(FormField field, RecordEdits edits) => new ChoiceControl(field, edits);
+    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new ChoiceControl(field, edits);
 
-    private sealed record ChoiceControl(FormField Field, RecordEdits Edits) : UiView
+    private sealed record ChoiceControl(FormField Field, FieldEdits Edits) : UiView
     {
         /// <summary>What stands for a value that isn't there, which no JSON is.</summary>
         private const string Missing = "";
@@ -102,7 +134,7 @@ internal sealed class ToggleEditor : IFieldEditor
 {
     public bool Edits(FieldSchema schema) => schema.IsOnly("boolean") && !schema.AllowsNull;
 
-    public UiView Of(FormField field, RecordEdits edits) =>
+    public UiView Of(FormField field, FieldEdits edits, FormLook look) =>
         new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
             .Id(FieldLook.Id(field.Path));
 }
@@ -118,7 +150,7 @@ public sealed class NumberEditor : IFieldEditor
 
     public bool Edits(FieldSchema schema) => schema.IsOnly("integer", "number");
 
-    public UiView Of(FormField field, RecordEdits edits) => new NumberControl(field, edits);
+    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NumberControl(field, edits);
 
     /// <summary>
     /// What a typed text is as this field's number, kept between its limits. Many keyboards have a comma on the number
@@ -150,7 +182,8 @@ public sealed class NumberEditor : IFieldEditor
             return new TypedValue(null, $"{text.Trim()} isn't a whole number.");
         }
 
-        double kept = Math.Min(Math.Max(number, field.Schema.Minimum ?? number), field.Schema.Maximum ?? number);
+        // Adding zero makes a zero of -0, which reads as a mistake.
+        double kept = 0.0 + Math.Min(Math.Max(number, field.Schema.Minimum ?? number), field.Schema.Maximum ?? number);
 
         // Past what a double holds exactly, a whole number's own digits are what was meant.
         bool exact = whole && kept == number && decimal.TryParse(plain, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
@@ -161,7 +194,7 @@ public sealed class NumberEditor : IFieldEditor
 
     private static bool IsWhole(FieldSchema schema) => schema.IsOnly("integer");
 
-    private sealed record NumberControl(FormField Field, RecordEdits Edits) : UiView
+    private sealed record NumberControl(FormField Field, FieldEdits Edits) : UiView
     {
         protected override UiView Build()
         {
@@ -203,17 +236,17 @@ public sealed class NumberEditor : IFieldEditor
     }
 }
 
-/// <summary>Text to type. It's also what a reference to a model or a record is typed in, until those have pickers.</summary>
+/// <summary>Text to type.</summary>
 internal sealed class TextEditor : IFieldEditor
 {
     public bool Edits(FieldSchema schema) => schema.IsOnly("string");
 
-    public UiView Of(FormField field, RecordEdits edits) => new TextControl(field, edits);
+    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new TextControl(field, edits);
 
     /// <summary>What a typed text is in JSON. An empty one is null in a field that can be that.</summary>
     internal static TypedValue Read(FormField field, string text) => new(text.Length == 0 && field.AllowsNull ? "null" : JsonValues.Text(text));
 
-    private sealed record TextControl(FormField Field, RecordEdits Edits) : UiView
+    private sealed record TextControl(FormField Field, FieldEdits Edits) : UiView
     {
         protected override UiView Build()
         {
@@ -226,19 +259,32 @@ internal sealed class TextEditor : IFieldEditor
 /// <summary>A line to type a field's value in.</summary>
 /// <param name="Shown">The value as text, which shows while nothing is typed.</param>
 /// <param name="Read">What a typed text means.</param>
-internal sealed record FieldText(FormField Field, RecordEdits Edits, string Shown, Func<FormField, string, TypedValue> Read) : UiView
+internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown, Func<FormField, string, TypedValue> Read) : UiView
 {
+    /// <summary>
+    /// Whether Up and Down go to the field above and below, as in a block of numbers. The keys are then the field's
+    /// alone, so it's emptied by Escape and shows faintly what it goes back to, which only suits one that can't be empty.
+    /// </summary>
+    public bool Moves { get; init; }
+
     protected override UiView Build()
     {
         var theme = Environment.Theme;
         var active = UseState(false);
         string text = Use(() => Edits.Typed(Field.Path)) ?? Shown;
-        var field = new TextField(Field.AllowsNull ? FieldLook.None : "", text, typed => Edits.Type(Field, typed, Read))
+
+        // A field that was just added has the keyboard from when it shows until Enter. That's asked once, as another view
+        // would lose it.
+        int entered = Use(() => Edits.Entered(Field.Path));
+        bool wanted = UseState(Edits.Wants(Field.Path) ? entered : (int?)null).Value == entered;
+        string prompt = Moves ? (text.Length > 0 ? Field.Label : Shown) : Field.AllowsNull ? FieldLook.None : "";
+        var field = new TextField(prompt, text, typed => Edits.Type(Field, typed, Read))
         {
             OnSubmit = typed => Edits.Enter(Field, typed, Read),
 
-            // So that Escape gets to RecordKeys, which gives up the edit.
-            SharesKeys = true,
+            // So that Escape gets to the editor, which gives up the edit.
+            SharesKeys = !Moves,
+            ClearsOnEscape = Moves,
         };
 
         // A text field shows the end of a text that's too long for it. While nobody types in it the start is drawn over
@@ -246,10 +292,11 @@ internal sealed record FieldText(FormField Field, RecordEdits Edits, string Show
         bool rests = !active.Value && text.Length > 0;
         var ink = theme.Colors.Foreground;
         var start = new Text(rests ? text : "").FontSize(theme.Small.FontSize).Foreground(ink).LineLimit(1).Padding(FieldLook.Inset, 0f);
-        return new LeavableField(field, active, () => Edits.Leave(Field)) { OnTake = () => Edits.Take(Field) }
-            .Id(FieldLook.Id(Field.Path))
+        var input = new LeavableField(field, active, () => Edits.Leave(Field)) { OnTake = () => Edits.Take(Field, shares: !Moves) }
+            .Id(FieldLook.Id(Field.Path));
+        return (wanted ? input.DefaultFocus() : input)
             .Foreground(rests ? default : ink)
             .Overlay(start, Alignment.Leading)
-            .Id(Use(() => Edits.Entered(Field.Path)));
+            .Id(entered);
     }
 }

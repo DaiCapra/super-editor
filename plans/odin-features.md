@@ -40,7 +40,7 @@ public record Item(
 | `AssetSelector`, `ValueDropdown` | Pickers for models, `Ref<T>` and enums, with search | 1 |
 | `ShowIf`, `EnableIf` | `ShowIf` on another field's value | 3 |
 | `BoxGroup`, `FoldoutGroup`, `TabGroup` | `Group`: one foldable section per name | 3 |
-| `ListDrawerSettings` | Lists: add, remove, drag to reorder, fold | 3 |
+| `ListDrawerSettings` | Lists: add and remove, done in stage 1; drag to reorder, fold | 3 |
 | `TableList` | A list of small records as a table, edited in its cells | 3 |
 | `InlineEditor` | A reference unfolds to edit the record it points at | 3 |
 | `OdinMenuEditorWindow` | A catalog window: records on the left, form on the right, and a table of the whole catalog | 2 |
@@ -52,7 +52,7 @@ public record Item(
 
 ### 1. Fields that know what they are
 
-The three engine items are done and merged in `super` (#530). The sample catalog, the commands `set` and `unset`, the list of records and the form with its simple fields are done too: numbers, text, toggles and enums, with units, limits, descriptions and Reset. Next are vectors, lists, pickers for models and references, adding a value to a field that is null, and moving the transform onto the form. `Group` and `ShowIf` come with stage 3.
+This stage is done, but for the preview in the model picker, which [record-form.md](record-form.md) plans. The engine's part is merged in `super` (#530). The editor has the sample catalog, the commands `set` and `unset`, the list of records, and one form for records and the transform, with fields for numbers, text, toggles, enums, vectors, models and references. Lists came early: items can be added, edited and removed, and stage 3 adds dragging, folding and tables. Dictionaries still show as raw JSON. A list is sent whole, so no command needs a position, and the items that stay keep their lines and comments. `Group` and `ShowIf` come with stage 3.
 
 - Engine: hints for `ModelRef`, `Rig`, `Ref<T>`, `Curve`, `Spline` and `Vector3`. Today the first three are written as a plain `string`.
 - Engine: read attributes when writing a schema. A record's attributes can sit on the property or on the constructor parameter, so both are read.
@@ -73,7 +73,7 @@ The three engine items are done and merged in `super` (#530). The sample catalog
 - `ShowIf` hides a field but never deletes its value. A hidden field with a value in the file is noted at the bottom of the form, so nothing in a file is invisible.
 - A field with `ShowIf` must have a default, or a file could miss a required field the form doesn't show. Writing the schema fails with a clear message otherwise.
 - Which groups are folded is the editor's own state, not the project's.
-- Each list action is one command with one undo. Lists are addressed by position, which breaks the rule in [commands.md](commands.md) that a command never depends on one. So a list command also carries the old value and refuses if it no longer matches.
+- Each list action is one command with one undo. It sets the whole list, so it keeps the rule in [commands.md](commands.md) that a command never depends on a position.
 - An unfolded reference says which file it edits and how many records use it, since the change reaches all of them. It unfolds one level.
 
 ### 4. Rules and fixes

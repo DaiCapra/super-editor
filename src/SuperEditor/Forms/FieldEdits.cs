@@ -1,0 +1,281 @@
+using System.Text.Json;
+using SuperEditor.Commands;
+using SuperEditor.Records;
+
+namespace SuperEditor.Forms;
+
+/// <summary>
+/// What's being typed into a form's fields, and the command it becomes once it's done. Nothing is changed here: a
+/// finished edit is one line of text for <see cref="ICommandRunner"/>, and the fields show what the file has after it.
+/// The form keeps this and not the fields, so an edit isn't lost when its field goes away, as it does when something
+/// else is selected.
+/// </summary>
+public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
+{
+    /// <summary>
+    /// How many ticks a slider rests before where it is becomes a command. The interface keeps the mouse's button to
+    /// itself while it drags a slider, so there's no telling when that lets go.
+    /// </summary>
+    private const int SliderRest = 24;
+
+    private Edit? _edit;
+
+    /// <summary>How many commands had run when the subject was last read after one.</summary>
+    private int _seen = commands.Revision;
+
+    /// <summary>How many ticks a slider has been where it is.</summary>
+    private int _rested;
+    private Refusal? _refused;
+
+    /// <summary>The path of the field that has the keyboard and shares its keys, or null when none has.</summary>
+    private string? _active;
+
+    /// <summary>The path of a field that's to have the keyboard as soon as it's there, or null.</summary>
+    private string? _wanted;
+
+    /// <summary>The field that was last entered or given up, and how many times any was.</summary>
+    private (string? Path, int Times) _entered;
+
+    /// <summary>
+    /// Another number each time a field is to be a new one, which lets go of the keyboard: after Enter, so that Ctrl+Z
+    /// takes the edit back and doesn't go to the field.
+    /// </summary>
+    public int Entered(string path) => _entered.Path == path ? _entered.Times : 0;
+
+    /// <summary>Whether a field that leaves its keys to the editor too has the keyboard, so the keys are no one else's.</summary>
+    public bool Typing => _active is not null;
+
+    /// <summary>What's typed into a field, or null for one that shows what the file has.</summary>
+    public string? Typed(string path) => _edit?.Field.Path == path ? _edit.Text : null;
+
+    /// <summary>Why the last edit on a field's row came to nothing, or null when there's nothing to say about it.</summary>
+    public string? Refused(string path) => _refused?.Path == path ? _refused.Text : null;
+
+    /// <summary>Whether a field is to have the keyboard when it appears, as the one for an item that was just added is.</summary>
+    public bool Wants(string path) => _wanted == path;
+
+    /// <summary>Every name a field that names something can have.</summary>
+    public IReadOnlyList<string> Names(FieldSchema schema) => subject.Names(schema);
+
+    /// <summary>A field got the keyboard.</summary>
+    /// <param name="shares">Whether its keys get to the editor too, which then has to leave them alone.</param>
+    public void Take(FormField field, bool shares)
+    {
+        _active = shares ? field.Path : null;
+        _wanted = null;
+    }
+
+    /// <summary>Takes what a field has in it now. It changes nothing before it's entered or the field is left.</summary>
+    /// <param name="read">What a text means for this field.</param>
+    public void Type(FormField field, string text, Func<FormField, string, TypedValue> read) => Begin(field, text, read, slid: false);
+
+    /// <summary>Takes the number a slider is at. It becomes a command once it rests, so one drag is one undo.</summary>
+    public void Slide(FormField field, string json)
+    {
+        _rested = 0;
+        Begin(field, json, (_, text) => new TypedValue(text), slid: true);
+    }
+
+    /// <summary>Finishes what's being typed or slid now, such as before an undo, which is to take that back first.</summary>
+    public void Settle() => Finish();
+
+    /// <summary>Enter was pressed in a field, with this text in it.</summary>
+    public void Enter(FormField field, string text, Func<FormField, string, TypedValue> read)
+    {
+        Type(field, text, read);
+        Finish();
+        LetGo(field.Path);
+    }
+
+    /// <summary>A field was left, which finishes what was typed there.</summary>
+    public void Leave(FormField field)
+    {
+        if (_active == field.Path)
+        {
+            _active = null;
+        }
+
+        if (_edit is { Slid: false } edit && edit.Field.Path == field.Path)
+        {
+            Finish();
+        }
+    }
+
+    /// <summary>Gives up what's being typed, and the field shows what the file has again.</summary>
+    public void Cancel()
+    {
+        _edit = null;
+        LetGo(_active);
+    }
+
+    /// <summary>Sets a field at once, as a toggle does.</summary>
+    public void Set(FormField field, string json)
+    {
+        Finish();
+        if (subject.Shown is { } shown)
+        {
+            Send(shown, field, json);
+        }
+    }
+
+    /// <summary>Puts an item after the last one of a list, and gives its field the keyboard.</summary>
+    public void Append(FormField list, string json)
+    {
+        Finish();
+        if (subject.Shown is { } shown)
+        {
+            int count = Now(shown, list) is { ValueKind: JsonValueKind.Array } items ? items.GetArrayLength() : 0;
+            var item = list.Item(count);
+            Send(shown, item, json);
+            _wanted = _refused is null ? item.Path : null;
+        }
+    }
+
+    /// <summary>Takes a field out of the file, so that its default holds again, or an item out of its list.</summary>
+    public void Reset(FormField field)
+    {
+        // What's typed there is given up with the value. Anywhere else it's finished.
+        if (_edit?.Field.Path == field.Path)
+        {
+            _edit = null;
+        }
+
+        Finish();
+        if (subject.Shown is not { } shown)
+        {
+            return;
+        }
+
+        if (field.Part is null)
+        {
+            Run(shown, field.Path, subject.UnsetCommand(shown, field.Path));
+        }
+        else
+        {
+            Send(shown, field, null);
+        }
+    }
+
+    /// <summary>
+    /// Keeps up with what happened outside the form, once a tick. An edit of something that no longer shows is finished,
+    /// as is a slider's once it rests, a refusal is forgotten once a command has worked, and what shows is read again
+    /// after a command from elsewhere, such as an undo.
+    /// </summary>
+    public void Follow()
+    {
+        if (_edit is { } edit && (!Shows(edit.Shown) || (edit.Slid && ++_rested > SliderRest)))
+        {
+            Finish();
+        }
+
+        if (subject.Shown is null)
+        {
+            _active = null;
+        }
+
+        if (_refused is { } refused && (!Shows(refused.Shown) || (commands.Revision != refused.Revision && commands.Last is { Ok: true })))
+        {
+            _refused = null;
+        }
+
+        if (_seen != commands.Revision)
+        {
+            Reload();
+        }
+    }
+
+    private void Reload()
+    {
+        _seen = commands.Revision;
+        subject.Reload();
+    }
+
+    private bool Shows(object shown) => shown.Equals(subject.Shown);
+
+    private void LetGo(string? path)
+    {
+        _active = null;
+        _entered = (path, _entered.Times + 1);
+    }
+
+    private void Begin(FormField field, string text, Func<FormField, string, TypedValue> read, bool slid)
+    {
+        // A click in another field and the first key there can come at once, before the first field has said it was left.
+        if (_edit is { } other && other.Field.Path != field.Path)
+        {
+            Finish();
+        }
+
+        if (subject.Shown is { } shown)
+        {
+            _edit = new Edit(shown, field, text, read, slid);
+            _refused = null;
+        }
+    }
+
+    private void Finish()
+    {
+        if (_edit is not { } edit)
+        {
+            return;
+        }
+
+        _edit = null;
+        if (!subject.Holds(edit.Shown, edit.Field.Path))
+        {
+            return;
+        }
+
+        // What's typed is compared with what the file has by now, which may be something else than when it was begun.
+        var typed = edit.Read(edit.Field with { Set = Now(edit.Shown, edit.Field) }, edit.Text);
+        if (typed.Problem is { } problem)
+        {
+            _refused = new Refusal(edit.Shown, edit.Field.Row, problem, commands.Revision);
+        }
+        else if (typed.Json is { } json)
+        {
+            Send(edit.Shown, edit.Field, json);
+        }
+    }
+
+    /// <summary>What the file has for a field now, whatever the form last showed.</summary>
+    private JsonElement? Now(object shown, FormField field) =>
+        field.Part is { } part ? part.In(Now(shown, part.Holder) ?? part.Holder.Schema.Default) : subject.Value(shown, field.Path);
+
+    /// <summary>
+    /// Sends a value the field doesn't have already, whether the file or the default gives it that. A part is sent with
+    /// the rest of its holder as the file has it now, so a change to that since the form last showed it is kept.
+    /// </summary>
+    /// <param name="json">The value, or null to take a part out.</param>
+    private void Send(object shown, FormField field, string? json)
+    {
+        var now = Now(shown, field) ?? field.Schema.Default;
+        if (json is not null && JsonValues.Same(now?.GetRawText(), json))
+        {
+            return;
+        }
+
+        if (field.Part is { } part)
+        {
+            if (part.With(Now(shown, part.Holder) ?? part.Holder.Schema.Default, json) is { } whole)
+            {
+                Send(shown, part.Holder, whole);
+            }
+        }
+        else if (json is not null)
+        {
+            Run(shown, field.Path, subject.SetCommand(shown, field.Path, json));
+        }
+    }
+
+    private void Run(object shown, string path, string command)
+    {
+        var result = commands.Run(command);
+        _refused = result.Ok ? null : new Refusal(shown, path, result.Text, commands.Revision);
+        Reload();
+    }
+
+    private sealed record Edit(object Shown, FormField Field, string Text, Func<FormField, string, TypedValue> Read, bool Slid);
+
+    private sealed record Refusal(object Shown, string Path, string Text, int Revision);
+}

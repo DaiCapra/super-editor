@@ -131,7 +131,7 @@ public class HierarchyEditingTests
     public void F2_in_a_property_takes_what_was_typed_there_and_then_the_name_has_the_keyboard()
     {
         using var host = HierarchyHost.Start("door");
-        host.Click("transform.position.x");
+        host.Click("edit:transform.position.x");
         host.Type("3");
 
         host.Press(Key.F2);
@@ -141,7 +141,7 @@ public class HierarchyEditingTests
 
         Assert.Equal("gate", host.Session.Selected);
         Assert.Contains("\"position\": [3, 0, 0]", host.Text);
-        Assert.Equal("3", host.Run.Element("transform.position.x").Value);
+        Assert.Equal("3", host.Run.Element("edit:transform.position.x").Value);
     }
 
     [Fact]

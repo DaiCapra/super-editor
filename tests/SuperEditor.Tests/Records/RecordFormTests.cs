@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Super;
 using SuperEditor.Commands;
+using SuperEditor.Forms;
 using SuperEditor.Records;
 
 namespace SuperEditor.Tests.Records;
@@ -24,8 +25,8 @@ public class RecordFormTests
         Assert.Equal("Woodcutter's axe", host.Value("name"));
         Assert.Equal("3", host.Value("chopPower"));
         Assert.Equal("models/axe.glb", host.Value("model"));
-        Assert.True(host.Shows("""["wood","two-handed"]"""));
-        Assert.False(host.Has("edit:tags"));
+        Assert.Equal("wood", host.Value("tags[0]"));
+        Assert.Equal("two-handed", host.Value("tags[1]"));
     }
 
     [Fact]
@@ -160,14 +161,14 @@ public class RecordFormTests
     {
         using var host = RecordHost.Start("items/axe");
         string before = host.Text("axe");
-        Assert.False(host.Has(RecordFieldRow.ResetId("name")));
-        Assert.False(host.Has(RecordFieldRow.ResetId("stackable")));
+        Assert.False(host.Has(FieldRow.ResetId("name")));
+        Assert.False(host.Has(FieldRow.ResetId("stackable")));
 
-        host.Click(RecordFieldRow.ResetId("weight"));
+        host.Click(FieldRow.ResetId("weight"));
 
         Assert.Equal(before.Replace("  \"weight\": 2.5,\n", "").ReplaceLineEndings("\n"), host.Text("axe").ReplaceLineEndings("\n"));
         Assert.Equal("1", host.Value("weight"));
-        Assert.False(host.Has(RecordFieldRow.ResetId("weight")));
+        Assert.False(host.Has(FieldRow.ResetId("weight")));
     }
 
     [Fact]

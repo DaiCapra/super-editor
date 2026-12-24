@@ -8,8 +8,8 @@ namespace SuperEditor.Tests.Properties;
 /// </summary>
 public class PropertiesKeysTests
 {
-    private const string X = "transform.position.x";
-    private const string Y = "transform.position.y";
+    private const string X = "edit:transform.position.x";
+    private const string Y = "edit:transform.position.y";
 
     [Fact]
     public void Typing_in_a_field_leaves_the_camera_and_the_selection_alone()
@@ -58,7 +58,7 @@ public class PropertiesKeysTests
         host.Type(X, "2");
         host.Press(Key.Down);
 
-        Assert.True(host.Run.Element("transform.rotation.x").Focused);
+        Assert.True(host.Run.Element("edit:transform.rotation.x").Focused);
         Assert.Equal(["scene set yard door/handle transform.position [2, 1.1, 0.12]"], commands.Lines);
         Assert.Equal("door/handle", host.Session.Selected);
 

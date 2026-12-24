@@ -11,7 +11,7 @@ public class PropertiesEndToEndTests
         string file = host.Project.FileOf("yard");
         string before = File.ReadAllText(file);
 
-        host.Enter("transform.position.y", "1.5");
+        host.Enter("edit:transform.position.y", "1.5");
 
         string after = File.ReadAllText(file);
         Assert.Equal(before.Replace("[0.55, 1.1, 0.12]", "[0.55, 1.5, 0.12]"), after);

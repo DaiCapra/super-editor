@@ -1,9 +1,10 @@
 using Super;
+using SuperEditor.Forms;
 
 namespace SuperEditor.Records;
 
 /// <summary>The keys while the records show: the ones that move through the list, and Escape in a field, which gives up an edit.</summary>
-internal sealed class RecordKeys(Input input, RecordSession records, RecordEdits edits)
+internal sealed class RecordKeys(Input input, RecordSession records, FieldEdits edits)
 {
     /// <summary>Whether the keys belong to a field of the form.</summary>
     public bool Type()

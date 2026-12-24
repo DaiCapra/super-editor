@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Scenes;
 
@@ -9,10 +10,10 @@ namespace SuperEditor.Properties;
 /// <summary>
 /// The properties of the selected entity, along the right of the window: what it's called, its transform as numbers to
 /// type, and its other components as the file has them. It changes nothing itself. Each edit is one command, as
-/// <see cref="TransformEdits"/> says.
+/// <see cref="FieldEdits"/> says.
 /// </summary>
 /// <param name="Names">What's typed in the hierarchy, as the keyboard is that's then.</param>
-public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Commands, HierarchyEdits Names) : UiView
+public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, HierarchyEdits Names) : UiView
 {
     private const float HeaderHeight = 36f;
 
@@ -21,15 +22,11 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
 
     protected override UiView Build()
     {
-        // The numbers are other numbers after the files are read again, and a refusal goes once a command has worked.
+        // The numbers are other numbers after the files are read again.
         Use(() => Session.Revision);
-        Use(() => Commands.Revision);
         string? selected = Use(() => Session.Selected);
         bool naming = Use(() => Names.Renaming is not null);
-        var edits = UseState(new TransformEdits(Session, Commands)).Value;
-        edits.Follow(leave: naming);
-
-        return Framed(Content(selected, naming, edits), Environment.Theme.Colors);
+        return Framed(Content(selected, naming), Environment.Theme.Colors);
     }
 
     /// <summary>The panel with its header and this under it, whatever the properties are of.</summary>
@@ -43,7 +40,7 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
     .Background(colors.Surface)
     .Id("properties");
 
-    private UiView? Content(string? selected, bool naming, TransformEdits edits)
+    private UiView? Content(string? selected, bool naming)
     {
         if (Session.Scene is not { } scene)
         {
@@ -59,7 +56,7 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
         {
             Part(Heading(entity)),
             new Divider(),
-            Part(Transform(entity, edits)),
+            Part(Transform(entity)),
         };
         var others = entity.Components.Where(component => component.Key != SceneTransform.Component).ToArray();
         if (others.Length > 0)
@@ -100,22 +97,24 @@ public sealed record PropertiesPanel(SceneSession Session, ICommandRunner Comman
     }
 
     /// <summary>The transform's rows, or a button that adds one, and under either what a command refused to do.</summary>
-    private UiView Transform(SceneEntity entity, TransformEdits edits)
+    private UiView Transform(SceneEntity entity)
     {
         var section = Section("Transform");
-        if (SceneTransform.Values(entity) is { } values)
+        var transform = TransformSubject.Field(entity);
+        if (transform.Set is { } values)
         {
-            section.Add(new TransformForm(edits, values));
+            section.Add(new FieldForm(Edits, transform.Schema, values, FormLook.Narrow, transform));
         }
         else
         {
             section.Add(Note("This entity has no transform."));
-            section.Add(new Button("Add transform", edits.AddTransform) { Style = ButtonStyle.Secondary }
+            section.Add(new Button("Add transform", () => Edits.Set(transform, "{}")) { Style = ButtonStyle.Secondary }
                 .ControlSize(ControlSize.Small)
                 .Id("add-transform"));
         }
 
-        if (edits.Refused is { } refused)
+        // The rows say what was refused in them.
+        if (Use(() => Edits.Refused(SceneTransform.Component)) is { } refused)
         {
             section.Add(new Text(refused).FontSize(12f).Foreground(Environment.Theme.Colors.Destructive).Id("properties-refused"));
         }

@@ -1,6 +1,7 @@
 using Super;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Logging;
 using SuperEditor.Palette;
@@ -35,7 +36,8 @@ public sealed class EditorGame : IGame
     private readonly CommandPaletteKeys _paletteKeys;
     private readonly HierarchyEdits _hierarchyEdits;
     private readonly HierarchyKeys _hierarchyKeys;
-    private readonly RecordEdits _recordEdits;
+    private readonly FieldEdits _transformEdits;
+    private readonly FieldEdits _recordEdits;
     private readonly RecordKeys _recordKeys;
     private readonly WindowFrame _window;
     private UiView? _ui;
@@ -80,7 +82,8 @@ public sealed class EditorGame : IGame
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
         Records = records ?? new RecordSession(session);
-        _recordEdits = new RecordEdits(Records, Commands);
+        _recordEdits = new FieldEdits(new RecordSubject(Records), Commands);
+        _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
         _recordKeys = new RecordKeys(input, Records, _recordEdits);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
@@ -183,7 +186,7 @@ public sealed class EditorGame : IGame
                 new Divider(),
                 new SceneViewPane(Viewport, _session, _play),
                 new Divider(),
-                new SidePanel(Records, new RecordPanel(Records, _recordEdits), new PropertiesPanel(_session, Commands, _hierarchyEdits)),
+                new SidePanel(Records, new RecordPanel(Records, _recordEdits), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
             }
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
             new LogPanel(_play.Log, Panels),
@@ -222,6 +225,7 @@ public sealed class EditorGame : IGame
         }
 
         _recordEdits.Follow();
+        _transformEdits.Follow();
     }
 
     /// <summary>Takes the interface scale from the settings when that changes, and leaves one set elsewhere until then.</summary>

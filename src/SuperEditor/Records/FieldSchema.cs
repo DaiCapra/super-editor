@@ -25,6 +25,8 @@ public sealed class FieldSchema
     /// <summary>The schemas of the fields that were asked for, so that each stays the same object.</summary>
     private readonly Dictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
 
+    private FieldSchema? _items;
+
     private FieldSchema(JsonElement file, JsonElement schema)
     {
         _file = file;
@@ -43,6 +45,32 @@ public sealed class FieldSchema
 
     /// <summary>What it's measured in, such as <c>kg</c>, or null when the schema doesn't say.</summary>
     public string? Unit => JsonValues.TextOf(Member(First("x-super"), "unit")?.GetRawText());
+
+    /// <summary>What it holds when its type alone doesn't say, such as <c>modelRef</c>, or null. The engine has the list, and it may grow.</summary>
+    public string? Kind => JsonValues.TextOf(Member(First("x-super"), "kind")?.GetRawText());
+
+    /// <summary>The catalogs that a reference can name a record of.</summary>
+    public IReadOnlyList<string> To => Member(First("x-super"), "to") is { ValueKind: JsonValueKind.Array } list
+        ? [.. list.EnumerateArray().Select(folder => JsonValues.TextOf(folder.GetRawText())).OfType<string>()]
+        : [];
+
+    /// <summary>Whether it's the name of a model or of a record.</summary>
+    public bool NamesSomething => IsOnly("string") && (IsModel || Kind == "ref");
+
+    /// <summary>Whether it's the name of a model, by itself or for its skeleton.</summary>
+    public bool IsModel => Kind is "modelRef" or "rig";
+
+    /// <summary>What each item of a list is, or null when it's no list or the schema doesn't say.</summary>
+    public FieldSchema? Items => _items ??= IsOnly("array") && First("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(_file, items) : null;
+
+    /// <summary>The fewest items a list can have.</summary>
+    public int MinItems => (int)Math.Clamp(Number("minItems") ?? 0, 0, int.MaxValue);
+
+    /// <summary>The most items a list can have, or null for no limit.</summary>
+    public int? MaxItems => Number("maxItems") is { } most ? (int)Math.Clamp(most, 0, int.MaxValue) : null;
+
+    /// <summary>Whether it's two to four numbers that belong together, such as a position.</summary>
+    public bool IsVector => MinItems is >= 2 and <= 4 && MaxItems == MinItems && Items?.IsOnly("integer", "number") == true;
 
     /// <summary>What it is when a record says nothing, or null when the schema has no default for it.</summary>
     public JsonElement? Default => First("default");

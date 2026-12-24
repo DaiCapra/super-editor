@@ -83,6 +83,32 @@ internal static class JsonOutline
         return texts;
     }
 
+    /// <summary>Where each item of a text that is a list stands, or none for any other text.</summary>
+    public static IReadOnlyList<(int Start, int End)> Items(string text)
+    {
+        var items = new List<(int, int)>();
+        var characters = new Characters(text);
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(text), JsonFiles.ReaderOptions);
+        try
+        {
+            if (reader.Read() && reader.TokenType == JsonTokenType.StartArray)
+            {
+                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                {
+                    int start = characters.At(reader.TokenStartIndex);
+                    reader.Skip();
+                    items.Add((start, characters.At(TokenEnd(ref reader))));
+                }
+            }
+        }
+        catch (JsonException e)
+        {
+            throw new JsonTextException($"Line {(e.LineNumber ?? 0) + 1} isn't valid JSON: {JsonFiles.Problem(e)}");
+        }
+
+        return items;
+    }
+
     /// <summary>Reads one value, with the reader on its first token.</summary>
     private static JsonPlace ReadValue(ref Utf8JsonReader reader, string text, Characters characters)
     {

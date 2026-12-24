@@ -1,0 +1,123 @@
+using System.Text.Json;
+using SuperEditor.Commands;
+using SuperEditor.Records;
+
+namespace SuperEditor.Forms;
+
+/// <summary>One field of a form, or one value inside a field that's written as a whole.</summary>
+/// <param name="Path">What a command calls it, such as <c>healing.amount</c>. A part of a field has a path of the form's own, such as <c>tags[1]</c>.</param>
+/// <param name="Label">What a person reads, such as <c>Amount</c>.</param>
+/// <param name="Set">The value the file has for it, or null when it has none and the default holds.</param>
+/// <param name="Required">Whether it has to be there, as it has no default.</param>
+/// <param name="Part">What it's a part of when no command can name it, or null when one can.</param>
+public sealed record FormField(string Path, string Label, FieldSchema Schema, JsonElement? Set, bool Required, FieldPart? Part = null)
+{
+    /// <summary>What it is: the file's value or else the default. It's null when there's neither.</summary>
+    public JsonElement? Value => Set ?? Schema.Default;
+
+    /// <summary>Whether it is null, or nothing at all.</summary>
+    public bool IsNull => Value is null or { ValueKind: JsonValueKind.Null };
+
+    /// <summary>Whether it could be null in the file, and is that when nothing is typed in it.</summary>
+    public bool AllowsNull => Schema.AllowsNull;
+
+    /// <summary>The path of the row it's on, which is where what's wrong with it is said. The numbers of a vector share one.</summary>
+    public string Row => Part is { Holder: { Schema.IsVector: true } holder } ? holder.Path : Path;
+
+    /// <summary>The value at a place in this field's list or vector, as a field of its own.</summary>
+    public FormField Item(int index, string path, string label) =>
+        new(path, label, Schema.Items!, new FieldPart(this, null, index).In(Value), Required: false, new FieldPart(this, null, index));
+
+    /// <summary>The item at a place in this field's list, or the one that would come next for as many as it has.</summary>
+    public FormField Item(int index) => Item(index, $"{Path}[{index}]", $"{Label} {index + 1}");
+
+    /// <summary>
+    /// Whether two are the same field with the same value. A file that's read again gives the same values as other
+    /// objects, and only the fields whose text changed are to be built again.
+    /// </summary>
+    public bool Equals(FormField? other) => other is not null
+        && Path == other.Path
+        && Label == other.Label
+        && ReferenceEquals(Schema, other.Schema)
+        && Required == other.Required
+        && Set?.GetRawText() == other.Set?.GetRawText();
+
+    public override int GetHashCode() => Path.GetHashCode(StringComparison.Ordinal);
+}
+
+/// <summary>
+/// Where a value is in a field that's only ever written whole: an item of a list, a number of a vector, or a field of an
+/// object in a list. Commands name nothing by its position, so an edit of a part is one of what holds it.
+/// </summary>
+/// <param name="Holder">What it's in. That can be a part of something itself.</param>
+/// <param name="Key">The name it has in an object, or null in a list.</param>
+/// <param name="Index">Which one it is in a list.</param>
+public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
+{
+    /// <summary>The part's own value in this value of its holder, or null when that has none.</summary>
+    public JsonElement? In(JsonElement? whole) => (whole, Key) switch
+    {
+        ({ ValueKind: JsonValueKind.Object } holder, { } key) => holder.TryGetProperty(key, out var value) ? value : null,
+        ({ ValueKind: JsonValueKind.Array } holder, null) => Index < holder.GetArrayLength() ? holder[Index] : null,
+        _ => null,
+    };
+
+    /// <summary>
+    /// The holder's value with this for the part, or without the part for null. It's null when the part has no place
+    /// there any more.
+    /// </summary>
+    public string? With(JsonElement? whole, string? json) => Key is null ? InList(whole, json) : InObject(whole, Key, json);
+
+    private string? InList(JsonElement? whole, string? json)
+    {
+        List<string> items = whole is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray().Select(JsonValues.Spaced)] : [];
+        if (Index > items.Count || (Index == items.Count && json is null))
+        {
+            return null;
+        }
+
+        if (Index < items.Count)
+        {
+            items.RemoveAt(Index);
+        }
+
+        if (json is not null)
+        {
+            items.Insert(Index, json);
+        }
+
+        return JsonValues.List(items);
+    }
+
+    private string? InObject(JsonElement? whole, string key, string? json)
+    {
+        if (whole is not { ValueKind: JsonValueKind.Object } holder)
+        {
+            return null;
+        }
+
+        List<(string Name, string Json)> members = [.. holder.EnumerateObject().Select(member => (member.Name, JsonValues.Spaced(member.Value)))];
+        int at = members.FindIndex(member => member.Name == key);
+        if (at >= 0)
+        {
+            members.RemoveAt(at);
+        }
+        else
+        {
+            // A new one goes where the schema has it among the others.
+            var later = Holder.Schema.Names.SkipWhile(name => name != key).ToHashSet(StringComparer.Ordinal);
+            int next = members.FindIndex(member => later.Contains(member.Name));
+            at = next < 0 ? members.Count : next;
+        }
+
+        if (json is not null)
+        {
+            members.Insert(at, (key, json));
+        }
+
+        return JsonValues.Object(members);
+    }
+}
+
+/// <summary>What a typed text means for a field: the JSON it becomes, or what's wrong with it. With neither, it's no edit.</summary>
+public readonly record struct TypedValue(string? Json, string? Problem = null);

@@ -168,7 +168,7 @@ public sealed class PaletteInEditorTests : IDisposable
     [Fact]
     public void Opens_with_f1_from_a_field_of_the_properties_which_has_the_keyboard_again_after()
     {
-        const string X = "transform.position.x";
+        const string X = "edit:transform.position.x";
         var commands = new NotingRunner();
         using var host = PropertiesHost.Start("door/handle", commands);
         host.Click(X);

@@ -64,8 +64,12 @@ public sealed class RecordValue
         return new RecordValue(call.Values, record.File, at, Holders(record, SchemaOf(call.Project, record), at), $"{record.Name}: {value}");
     }
 
-    /// <summary>Sets it, and says whether that changed anything.</summary>
-    public bool Set(string json) => _values.Set(_file, _at, json, Order());
+    /// <summary>
+    /// Sets it, and says whether that changed anything. In a list over several lines, the items that stay keep their
+    /// lines and comments.
+    /// </summary>
+    public bool Set(string json) =>
+        _values.Set(_file, _at, _values.Get(_file, _at) is { } before ? JsonListText.Change(before, json) : json, Order());
 
     /// <summary>Removes it, and says whether it was there.</summary>
     public bool Remove() => _values.Remove(_file, _at);

@@ -8,8 +8,9 @@ namespace SuperEditor.Tests.Properties;
 
 public class TransformFieldsTests
 {
-    private const string X = "transform.position.x";
-    private const string Y = "transform.position.y";
+    private const string X = "edit:transform.position.x";
+    private const string Refusal = "refused:transform.position";
+    private const string Y = "edit:transform.position.y";
 
     [Theory]
     [InlineData("position", "x", "transform.position [7.5, 1.1, 0.12]")]
@@ -26,7 +27,7 @@ public class TransformFieldsTests
         var commands = new NotingRunner();
         using var host = PropertiesHost.Start("door/handle", commands);
 
-        host.Enter($"transform.{row}.{axis}", "7.5");
+        host.Enter($"edit:transform.{row}.{axis}", "7.5");
 
         Assert.Equal([$"scene set yard door/handle {expected}"], commands.Lines);
     }
@@ -181,7 +182,7 @@ public class TransformFieldsTests
         var commands = new NotingRunner();
         using var host = PropertiesHost.Start("big door", commands);
 
-        host.Enter("transform.scale.z", "2");
+        host.Enter("edit:transform.scale.z", "2");
 
         Assert.Equal(["scene set yard \"big door\" transform.scale [1, 1, 2]"], commands.Lines);
     }
@@ -194,19 +195,19 @@ public class TransformFieldsTests
 
         host.Enter(X, "2");
         var refused = host.Run.ShownText.Single(shown => shown.Text == "yard.json can't be written to.");
-        Assert.True(refused.Frame.Y > host.Run.FrameOf("transform.scale.x").Bottom, "What was refused should show under the rows.");
+        Assert.InRange(refused.Frame.Y, host.Run.FrameOf(X).Bottom, host.Run.FrameOf("edit:transform.rotation.x").Y);
         Assert.Equal(Theme.Dark.Colors.Destructive, refused.Color);
         Assert.Equal("0.55", host.Value(X));
 
-        // Typing alone isn't a change, and neither is an edit that sends nothing.
+        // It's about what was typed before, so it goes as soon as something else is.
         host.Type(Y, "3");
-        host.Press(Key.Escape);
-        host.ClickBeside();
-        Assert.True(host.Has("properties-refused"));
+        Assert.False(host.Has(Refusal));
+        host.Press(Key.Enter);
+        Assert.True(host.Has(Refusal));
 
         commands.Answer = new CommandResult(true, "Done.");
         host.Enter(X, "2");
-        Assert.False(host.Has("properties-refused"));
+        Assert.False(host.Has(Refusal));
     }
 
     [Fact]
@@ -216,18 +217,18 @@ public class TransformFieldsTests
         using var host = PropertiesHost.Start("door/handle", commands);
 
         host.Enter(X, "2");
-        Assert.True(host.Has("properties-refused"));
+        Assert.True(host.Has(Refusal));
         host.Click(HierarchyPanel.RowId("crate"));
-        Assert.False(host.Has("properties-refused"));
+        Assert.False(host.Has(Refusal));
         host.Click(HierarchyPanel.RowId("door/handle"));
-        Assert.False(host.Has("properties-refused"));
+        Assert.False(host.Has(Refusal));
 
         host.Enter(X, "2");
-        Assert.True(host.Has("properties-refused"));
+        Assert.True(host.Has(Refusal));
         commands.Answer = new CommandResult(true, "Undone.");
         host.PressWithControl(Key.Z);
         Assert.Equal("undo", commands.Lines[^1]);
-        Assert.False(host.Has("properties-refused"));
+        Assert.False(host.Has(Refusal));
     }
 
     [Fact]
@@ -287,6 +288,35 @@ public class TransformFieldsTests
         var whole = host.Run.ShownText.Single(shown => shown.Text.StartsWith("0.33"));
         Assert.True(whole.Color.A > 0f);
         Assert.Equal("0.33333334", whole.Text);
-        Assert.Equal(host.Run.FrameOf("transform.scale.x").Width, host.Run.FrameOf(X).Width);
+        Assert.Equal(host.Run.FrameOf("edit:transform.scale.x").Width, host.Run.FrameOf(X).Width);
+    }
+
+    [Fact]
+    public void Says_why_a_text_is_no_number()
+    {
+        using var host = PropertiesHost.Start("door/handle", new NotingRunner());
+
+        host.Enter(X, "abc");
+        Assert.True(host.Shows("abc isn't a number."));
+        host.Enter(Y, "1e99");
+        Assert.True(host.Shows("1e99 is too big a number."));
+        Assert.False(host.Shows("abc isn't a number."));
+    }
+
+    [Fact]
+    public void Reset_takes_a_value_out_of_the_file_and_is_only_there_for_one_the_file_has()
+    {
+        using var host = PropertiesHost.Start("door/handle");
+        Assert.True(host.Has("reset:transform.position"));
+        string file = host.Project.FileOf("yard");
+        string before = File.ReadAllText(file);
+
+        host.Click("reset:transform.rotation");
+
+        Assert.Equal(before.Replace(" \"rotation\": [0, -30, 0],", ""), File.ReadAllText(file));
+        Assert.Equal(["0", "0", "0"], host.Row("rotation"));
+        Assert.False(host.Has("reset:transform.rotation"));
+        host.PressWithControl(Key.Z);
+        Assert.Equal(before, File.ReadAllText(file));
     }
 }

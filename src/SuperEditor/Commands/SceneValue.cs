@@ -32,6 +32,10 @@ public sealed class SceneValue(IProjectValues values, string file, string[] enti
     public static string SetCommand(string scene, string entity, string value, string json) =>
         $"scene set {CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value} {json}";
 
+    /// <summary>The command that takes a value out, so that it is what it gets by being left out.</summary>
+    public static string UnsetCommand(string scene, string entity, string value) =>
+        $"scene unset {CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value}";
+
     /// <summary>Sets it, and says whether that changed anything.</summary>
     public bool Set(string json) => values.Set(file, [.. entityAt, .. valueAt], json, Order());
 

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using SuperEditor.Commands;
 
 namespace SuperEditor.Records;
@@ -161,6 +162,34 @@ public sealed class RecordSession
         if (Open is { } open)
         {
             Read(open.Record);
+        }
+    }
+
+    /// <summary>What a record's file has now, whether it's the selected one or not, or null when it can't be read.</summary>
+    public JsonElement? Values(RecordFile record)
+    {
+        var holds = Open?.Record.File == record.File ? Open : new OpenRecord(_project!, record);
+        return holds.Problem is null ? holds.Values : null;
+    }
+
+    /// <summary>Every name a field that names something can have: the ids in the catalogs it can name, or the project's models.</summary>
+    public IReadOnlyList<string> Names(FieldSchema schema)
+    {
+        if (_folder is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return schema.IsModel
+                ? _folder.Models()
+                : [.. schema.To.SelectMany(_folder.Records).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct().Order(ById)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A folder that's gone has nothing to name.
+            return [];
         }
     }
 

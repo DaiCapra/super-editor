@@ -58,7 +58,7 @@ public class PropertiesPanelTests
         var commands = new NotingRunner();
         using var host = PropertiesHost.Start("rules", commands);
         Assert.True(host.Shows("This entity has no transform."));
-        Assert.False(host.Has("transform.position.x"));
+        Assert.False(host.Has("edit:transform.position.x"));
         Assert.Equal("Add transform", host.Run.Element("add-transform").Label);
 
         host.Click("add-transform");
@@ -112,7 +112,7 @@ public class PropertiesPanelTests
         host.Run.Ticks(40);
 
         var panel = host.Run.FrameOf("properties");
-        Assert.True(host.Run.FrameOf("transform.position.z").Right < panel.Right - 10f, "The scroll bar should have room beside the fields.");
+        Assert.True(host.Run.FrameOf("edit:transform.position.z").Right < panel.Right - 10f, "The scroll bar should have room beside the fields.");
         float before = host.Run.FrameOf("component:part-0").Y;
 
         host.Run.Input.MoveMouse(new Vector2(panel.X + 40f, panel.Bottom - 40f));

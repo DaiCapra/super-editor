@@ -1,0 +1,35 @@
+using System.Text.Json;
+using SuperEditor.Records;
+
+namespace SuperEditor.Forms;
+
+/// <summary>
+/// What a form edits, such as the selected record. The form knows it only by this, so records and an entity's transform
+/// have the same one.
+/// </summary>
+public interface IFormSubject
+{
+    /// <summary>
+    /// What the form shows now, such as a record's file, or null when it shows nothing to edit. Two that are equal are
+    /// the same thing. The other members take one of these back, which may no longer be the one that shows.
+    /// </summary>
+    object? Shown { get; }
+
+    /// <summary>Whether a field with this path can still be written, which it can't when what it's in is gone.</summary>
+    bool Holds(object shown, string path);
+
+    /// <summary>The value the file has at a path now, or null when it has none.</summary>
+    JsonElement? Value(object shown, string path);
+
+    /// <summary>The command that sets the value at a path.</summary>
+    string SetCommand(object shown, string path, string json);
+
+    /// <summary>The command that takes the value at a path out, so that its default holds again.</summary>
+    string UnsetCommand(object shown, string path);
+
+    /// <summary>Reads what shows again, as a command has just run.</summary>
+    void Reload();
+
+    /// <summary>Every name a field that names something can have, such as the project's models.</summary>
+    IReadOnlyList<string> Names(FieldSchema schema);
+}

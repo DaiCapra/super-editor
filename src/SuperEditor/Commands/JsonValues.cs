@@ -22,6 +22,25 @@ public static class JsonValues
     /// <summary>A value on one line, without the comments and line breaks a file may have in it.</summary>
     public static string OneLine(JsonElement value) => JsonSerializer.Serialize(value, Readable);
 
+    /// <summary>A value on one line with a space after each comma and inside each brace, as people write one by hand.</summary>
+    public static string Spaced(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Array => List(value.EnumerateArray().Select(Spaced)),
+        JsonValueKind.Object => Object(value.EnumerateObject().Select(member => (member.Name, Spaced(member.Value)))),
+        JsonValueKind.String => Text(value.GetString()!),
+        _ => value.GetRawText(),
+    };
+
+    /// <summary>A list of values that are JSON already, such as <c>[0, 0.5, -2]</c>.</summary>
+    public static string List(IEnumerable<string> items) => $"[{string.Join(", ", items)}]";
+
+    /// <summary>An object of values that are JSON already, such as <c>{ "amount": 15 }</c>.</summary>
+    public static string Object(IEnumerable<(string Name, string Json)> members)
+    {
+        string inside = string.Join(", ", members.Select(member => $"{Text(member.Name)}: {member.Json}"));
+        return inside.Length == 0 ? "{}" : $"{{ {inside} }}";
+    }
+
     /// <summary>Whether a text is one JSON value and nothing else.</summary>
     public static bool IsValue(string text)
     {

@@ -63,7 +63,7 @@ internal sealed class PropertiesHost : IDisposable
     public string Value(string field) => Run.Element(field).Value!;
 
     /// <summary>What the three fields of a row have in them, such as those of <c>position</c>.</summary>
-    public string[] Row(string row) => [.. "xyz".Select(axis => Value($"transform.{row}.{axis}"))];
+    public string[] Row(string row) => [.. "xyz".Select(axis => Value($"edit:transform.{row}.{axis}"))];
 
     public bool Shows(string text) => Run.ShownText.Any(shown => shown.Text == text);
 

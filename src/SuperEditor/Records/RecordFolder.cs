@@ -18,6 +18,10 @@ public sealed class RecordFolder(ProjectFolder project)
     private const string SchemasFolder = ContentFolder + "/.schemas";
     private const string SchemaExtension = ".schema.json";
     private const string ScenesFolder = "scenes";
+
+    /// <summary>The files the engine cooks a model from.</summary>
+    private static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
+
     private const string Naming = "A record is named by its catalog and its id, such as items/axe.";
 
     /// <summary>The id each file had when it was last read, by the file's full path.</summary>
@@ -74,6 +78,23 @@ public sealed class RecordFolder(ProjectFolder project)
     public IReadOnlyList<ListedRecord> Records(string catalog) =>
         [.. Files(catalog).Select(file => new ListedRecord(
             new RecordFile(catalog, file.Id ?? Path.GetFileName(file.File), file.File, SchemaOf(catalog)), file.Id is not null))];
+
+    /// <summary>
+    /// Every model in the content folder by the name the engine has for it, which is its path from there with the
+    /// extension, such as <c>props/log.glb</c>.
+    /// </summary>
+    public IReadOnlyList<string> Models()
+    {
+        string content = project.FileOf(ContentFolder);
+        return !Directory.Exists(content) ? [] :
+        [
+            .. FoldersUnder(content).Prepend(content)
+                .SelectMany(Directory.EnumerateFiles)
+                .Where(file => !Path.GetFileName(file).StartsWith('.') && ModelExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                .Select(file => project.NameOf(file)[(ContentFolder.Length + 1)..])
+                .Order(StringComparer.OrdinalIgnoreCase),
+        ];
+    }
 
     private static CommandRefused NoRecord(string catalog, string id, IReadOnlyList<string> ids, string? unread)
     {

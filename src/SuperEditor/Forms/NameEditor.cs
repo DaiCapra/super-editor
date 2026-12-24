@@ -17,7 +17,14 @@ internal sealed class NameEditor : IFieldEditor
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NameControl(field, edits);
 
+    public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
+        edits.Referred(field) is { } record ? new ReferredForm(edits, field, record, look) : null;
+
     public bool EditsMixed => true;
+
+    public bool Folds => true;
+
+    public bool StartsFolded => true;
 
     private sealed record NameControl(FormField Field, FieldEdits Edits) : UiView
     {

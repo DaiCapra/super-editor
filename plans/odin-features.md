@@ -72,7 +72,7 @@ This stage is done. While the records show, the catalog is a table in the middle
 
 ### 3. Forms that are quick to read
 
-Partly done. The form has groups, `ShowIf`, folding of groups, lists and objects, and lists whose items move by dragging or from a menu, with their comments. What's folded is kept in the person's own folder, for a whole catalog at once. The engine's `Group` and `ShowIf` are written, and the sample's schema has both by hand. Still open: a list of small records as a table, and a reference that unfolds to edit its record.
+This stage is done. The form has groups, `ShowIf`, folding of groups, lists and objects, and lists whose items move by dragging or from a menu, with their comments. What's folded is kept in the person's own folder, for a whole catalog at once. A list of objects with up to three fields that each fit on one line is a table. It shows as forms instead when the file has something in it that no column is for. A reference unfolds to a form of the record it names, and which ones are open is only remembered until the editor closes. The engine's `Group` and `ShowIf` are written, and the sample's schema has both by hand. Still open: a reference in a cell of such a table doesn't unfold.
 
 - `ShowIf` hides a field but never deletes its value. A hidden field with a value in the file is noted at the bottom of the form, so nothing in a file is invisible.
 - A field with `ShowIf` must have a default, or a file could miss a required field the form doesn't show. Writing the schema fails with a clear message otherwise.

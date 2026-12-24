@@ -34,9 +34,16 @@ public sealed partial class FormFolds(FoldedParts? kept = null, Action? save = n
         save?.Invoke();
     }
 
-    /// <summary>The items of a list are all alike, and one can move, so what's folded in one is in all of them.</summary>
-    private string Line(string scope, string part) => $"{project}|{scope}|{Places().Replace(part, "[]")}";
+    /// <summary>
+    /// The items of a list are all alike, and one can move, so what's folded in one is in all of them. So it is in every
+    /// record that opens under the field that names it.
+    /// </summary>
+    private string Line(string scope, string part) => $"{project}|{scope}|{Named().Replace(Places().Replace(part, "[]"), ">")}";
 
     [GeneratedRegex(@"\[\d+\]")]
     private static partial Regex Places();
+
+    /// <summary>The id of a record between the field that names it and the field in it, as in <see cref="ReferredForm.PrefixOf"/>.</summary>
+    [GeneratedRegex(">.*>")]
+    private static partial Regex Named();
 }

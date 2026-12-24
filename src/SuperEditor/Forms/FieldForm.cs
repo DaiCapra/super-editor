@@ -12,7 +12,8 @@ namespace SuperEditor.Forms;
 /// that were left out, so nothing in a file is invisible.
 /// </summary>
 /// <param name="Holder">The field the object is in, or null for a record itself.</param>
-internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonElement Values, FormLook Look, FormField? Holder = null) : UiView
+/// <param name="Of">What the record is when it isn't the one the form is of, but one that shows inside that.</param>
+internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonElement Values, FormLook Look, FormField? Holder = null, FieldTarget? Of = null) : UiView
 {
     /// <summary>The keys that are a record's own and no field: what it's called, which shows over the form, and its schema.</summary>
     private static readonly string[] NotFields = ["id", "$schema"];
@@ -34,11 +35,11 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
                 // No command names a field inside an item of a list, so that's a part as the item is.
                 var part = Holder is { Part: not null } ? new FieldPart(Holder, name) : null;
                 bool mixed = part is null && Edits.Mixed(PathOf(name));
-                var field = new FormField(PathOf(name), schema.Title ?? Spoken(name), schema, set, Schema.Requires(name), part) { Mixed = mixed };
+                var field = new FormField(PathOf(name), LabelOf(name, schema), schema, set, Schema.Requires(name), part) { Mixed = mixed, Of = Holder?.Target ?? Of };
 
                 // A dot goes between the names of a path, so a command can't reach a field with one in its own.
                 bool canSet = part is not null || !name.Contains('.');
-                bool applies = Applies(field);
+                bool applies = DecidedByMixed(field) || Applies(field, Schema, Values);
                 var row = new FieldRow(Edits, field, Look, canSet && applies, CanClear: canSet && !field.Required && (mixed || set is not null)).Id(FieldLook.RowId(field.Path));
                 if (!applies)
                 {
@@ -83,7 +84,7 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 
         if (unused.Count > 0)
         {
-            form.Add(new Text("Set in the file, but these don't apply now.").FontSize(12f).Foreground(Tone.Muted).Id(Holder is null ? UnusedId : $"{UnusedId}:{Holder.Path}"));
+            form.Add(new Text("Set in the file, but these don't apply now.").FontSize(12f).Foreground(Tone.Muted).Id((Holder?.Path ?? Of?.Prefix) is { } inside ? $"{UnusedId}:{inside}" : UnusedId));
             foreach (var row in unused)
             {
                 form.Add(row);
@@ -97,16 +98,25 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
     /// Whether a field means something with what the others are now. While there's no telling, it does, and one that has
     /// to be set always does.
     /// </summary>
-    private bool Applies(FormField field)
+    /// <param name="holder">The schema of the object the field is in.</param>
+    /// <param name="values">What that object has.</param>
+    internal static bool Applies(FormField field, FieldSchema holder, JsonElement values)
     {
-        if (field.Required || field.Schema.ShowIf is not { } condition || (Holder is not { Part: not null } && Edits.Mixed(PathOf(condition.Field))))
+        if (field.Required || field.Schema.ShowIf is not { } condition)
         {
             return true;
         }
 
-        var value = Values.TryGetProperty(condition.Field, out var set) ? set : Schema.Field(condition.Field)?.Default;
+        var value = values.TryGetProperty(condition.Field, out var set) ? set : holder.Field(condition.Field)?.Default;
         return value is null || condition.Holds(value.Value);
     }
+
+    /// <summary>Whether what says if a field applies differs between the things the form is of.</summary>
+    private bool DecidedByMixed(FormField field) =>
+        field.Schema.ShowIf is { } condition && Holder is not { Part: not null } && Edits.Mixed(PathOf(condition.Field));
+
+    /// <summary>What a person reads for a field.</summary>
+    internal static string LabelOf(string name, FieldSchema schema) => schema.Title ?? Spoken(name);
 
     /// <summary>A field's name as a person would write it, such as <c>Upgrades to</c> for <c>upgradesTo</c>.</summary>
     internal static string Spoken(string name)
@@ -123,7 +133,7 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 
     private bool IsShown(string name) => Holder is not null || !NotFields.Contains(name);
 
-    private string PathOf(string name) => Holder is null ? name : $"{Holder.Path}.{name}";
+    private string PathOf(string name) => Holder is null ? Of?.Prefix + name : $"{Holder.Path}.{name}";
 }
 
 /// <summary>
@@ -135,14 +145,13 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 /// <param name="CanClear">Whether it has a value that can be taken out.</param>
 public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, bool CanSet, bool CanClear) : UiView
 {
-    private const float ResetWidth = 16f;
     private const float TipWidth = 260f;
 
     /// <summary>How far what's inside a field is moved in from its label.</summary>
     private const float Indent = 10f;
 
     /// <summary>How see-through a control is while it shows a default.</summary>
-    private const float Quiet = 0.55f;
+    internal const float Quiet = 0.55f;
 
     /// <summary>Whether it's an item of a list, which is known by its place and has no name.</summary>
     private bool IsItem => Field.Part is { Key: null };
@@ -155,8 +164,12 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         string? refused = Use(() => Edits.Refused(Field.Path));
         bool typed = Use(() => Edits.Typed(Field.Path) is not null);
         string? inside = Use(() => Edits.RefusedIn([Field.Path]));
-        bool folds = Use(() => Edits.Folded(Field.Path));
         var editor = CanSet ? FieldEditors.For(Field.Schema) : null;
+        bool startsFolded = editor?.StartsFolded == true;
+        bool folds = Use(() => startsFolded ? !Edits.Unfolded(Field) : Edits.Folded(Field.Path));
+
+        // The record that the field names is made, changed and removed without the field changing.
+        Use(() => startsFolded ? Edits.References : 0);
         if (Field.Mixed && editor?.EditsMixed != true)
         {
             // Its parts can't be shown, and adding one would replace what each of them has.
@@ -168,11 +181,11 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         var under = editor?.Under(Field, Edits, Look);
 
         // What an item is shows as its fields, and folding one would fold them all.
-        bool canFold = under is not null && !IsItem && editor!.Folds;
+        bool canFold = under is not null && editor!.Folds && (!IsItem || startsFolded);
         if (canFold && folds)
         {
             // The whole of it on one line says more than how many there are, and what's wrong in it is said here too.
-            control = RawField.Value(Field.Value);
+            control = startsFolded ? control : RawField.Value(Field.Value);
             under = null;
             refused = inside;
         }
@@ -180,15 +193,15 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         var line = new HStack(VerticalAlignment.Center, 6f)
         {
             // An item with nothing under it has the whole line, as its place in the list says which it is.
-            IsItem && under is null ? null : Label(canFold, folds),
+            IsItem && canFold ? Opener(folds) : IsItem && under is null ? null : Label(canFold, folds),
             control.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
-            Reset(),
+            new ClearButton(Edits, Field, CanClear),
         };
 
         var row = new VStack(HorizontalAlignment.Leading, 4f) { line.Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity) };
         if (under is not null)
         {
-            row.Add(under.Opacity(opacity).Padding(0f, 0f, 0f, Indent));
+            row.Add(under.Opacity(startsFolded ? 1f : opacity).Padding(0f, 0f, 0f, Indent));
         }
 
         if ((refused ?? (Field.Required && Field.Set is null && !Field.Mixed ? "This has no default, so it has to be set." : null)) is { } problem)
@@ -202,57 +215,82 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
     /// <summary>The id of the label that folds a field away.</summary>
     public static string FoldId(string path) => "fold:" + path;
 
+    private void Fold()
+    {
+        if (FieldEditors.For(Field.Schema)!.StartsFolded)
+        {
+            Edits.Unfold(Field);
+        }
+        else
+        {
+            Edits.Fold(Field.Path);
+        }
+    }
+
+    /// <summary>The arrow alone, for an item of a list, which has no name to click.</summary>
+    private UiView Opener(bool folded) =>
+        new FoldButton(Field.Label, folded, Fold, look => FoldButton.Arrow(folded, look, Environment.Theme.Colors)).Id(FoldId(Field.Path));
+
     private UiView Label(bool canFold, bool folded)
     {
         var name = new Text(Field.Label).FontSize(12f).Foreground(Tone.Muted).LineLimit(1);
         var label = canFold
-            ? new FoldButton(Field.Label, folded, () => Edits.Fold(Field.Path), look => new HStack(VerticalAlignment.Center, 4f)
+            ? new FoldButton(Field.Label, folded, Fold, look => new HStack(VerticalAlignment.Center, 4f)
             {
                 name,
                 FoldButton.Arrow(folded, look, Environment.Theme.Colors),
             }
             .Frame(width: Look.LabelWidth, height: FieldLook.Height, alignment: Alignment.Leading)).Id(FoldId(Field.Path))
             : name.Frame(width: Look.LabelWidth, alignment: Alignment.Leading);
-        return About() is { } about ? label.Tooltip(EditorLook.Tip(about, Environment.Theme.Colors, TipWidth)) : label;
+        return About(Field) is { } about ? label.Tooltip(EditorLook.Tip(about, Environment.Theme.Colors, TipWidth)) : label;
     }
 
     /// <summary>What the schema says about the field in words, or null when that's nothing.</summary>
-    private string? About()
+    internal static string? About(FormField field)
     {
-        string unit = Field.Schema.Unit is { } measured ? " " + measured : "";
-        string? limits = (FieldLook.Number(Field.Schema.Minimum), FieldLook.Number(Field.Schema.Maximum)) switch
+        string unit = field.Schema.Unit is { } measured ? " " + measured : "";
+        string? limits = (FieldLook.Number(field.Schema.Minimum), FieldLook.Number(field.Schema.Maximum)) switch
         {
             ({ } least, { } most) => $"From {least} to {most}{unit}.",
             ({ } least, null) => $"At least {least}{unit}.",
             (null, { } most) => $"At most {most}{unit}.",
             _ => null,
         };
-        string? normal = Field.Schema.Default is { ValueKind: not JsonValueKind.Null } value ? $"Default: {JsonValues.OneLine(value)}" : null;
-        string about = string.Join('\n', new[] { Field.Schema.Description, limits, normal }.OfType<string>());
+        string? normal = field.Schema.Default is { ValueKind: not JsonValueKind.Null } value ? $"Default: {JsonValues.OneLine(value)}" : null;
+        string about = string.Join('\n', new[] { field.Schema.Description, limits, normal }.OfType<string>());
         return about.Length > 0 ? about : null;
     }
+}
 
-    /// <summary>The button that takes the value out, or its room when there's nothing to take, so the rows line up.</summary>
-    private UiView Reset()
+/// <summary>
+/// The button that takes a field's value out, or an item out of its list. When there's nothing to take it's only its
+/// room, so the rows line up.
+/// </summary>
+internal sealed record ClearButton(FieldEdits Edits, FormField Field, bool CanClear) : UiView
+{
+    public const float Width = 16f;
+
+    protected override UiView Build()
     {
         if (!CanClear)
         {
-            return new VStack().Frame(width: ResetWidth);
+            return new VStack().Frame(width: Width);
         }
 
+        bool isItem = Field.Part is { Key: null };
         var colors = Environment.Theme.Colors;
         return new Pressable(
             look => new Icon(IconName.Close)
                 .FontSize(10f)
                 .Foreground(look.Hovered ? colors.Foreground : colors.MutedForeground)
-                .Frame(ResetWidth, FieldLook.Height),
+                .Frame(Width, FieldLook.Height),
             () => Edits.Reset(Field))
         {
             Focusable = false,
         }
-        .Semantics(UiRole.Button, $"{(IsItem ? "Remove" : "Reset")} {Field.Label}")
-        .Tooltip(EditorLook.Tip(IsItem ? "Remove from the list" : "Reset to the default", colors))
-        .Id(ResetId(Field.Path));
+        .Semantics(UiRole.Button, $"{(isItem ? "Remove" : "Reset")} {Field.Label}")
+        .Tooltip(EditorLook.Tip(isItem ? "Remove from the list" : "Reset to the default", colors))
+        .Id(FieldRow.ResetId(Field.Path));
     }
 }
 

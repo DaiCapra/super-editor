@@ -38,4 +38,16 @@ public interface IFormSubject
 
     /// <summary>Every name a field that names something can have, such as the project's models.</summary>
     IReadOnlyList<string> Names(FieldSchema schema);
+
+    /// <summary>Another number each time <see cref="Referred"/> or <see cref="Users"/> may give something else.</summary>
+    int References => 0;
+
+    /// <summary>The record a field with this value names, or null when there's no single one that can be read.</summary>
+    ReferredRecord? Referred(FieldSchema schema, string id) => null;
+
+    /// <summary>How many records name this one.</summary>
+    int Users(ReferredRecord record) => 0;
 }
+
+/// <summary>A record that a field names, to edit where it's named.</summary>
+public sealed record ReferredRecord(RecordFile Record, FieldSchema Schema, JsonElement Values);

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.Forms;
 
 namespace SuperEditor.Records;
 
@@ -38,6 +39,12 @@ public sealed class RecordSession
 
     /// <summary>What several selected records have in common, and when that was worked out.</summary>
     private (int Revision, RecordGroup Group, CommonValues Values)? _common;
+
+    /// <summary>The files of records that were asked for by a name in the selected ones, which an edit there can change too.</summary>
+    private readonly HashSet<string> _referred = new(StringComparer.Ordinal);
+
+    /// <summary>The schemas that were read for records of catalogs other than the one that shows.</summary>
+    private readonly Dictionary<string, (FileStamp Stamp, FieldSchema? Schema)> _schemas = new(StringComparer.Ordinal);
 
     public RecordSession(SceneSession scene)
     {
@@ -198,6 +205,26 @@ public sealed class RecordSession
         return common;
     }
 
+    /// <summary>The record that a reference with this id names, or null when there's none, several, or one that can't be read.</summary>
+    public ReferredRecord? Referred(FieldSchema reference, string id)
+    {
+        var found = reference.To.SelectMany(Of).Where(listed => listed.Readable && listed.Record.Id == id).Take(2).ToList();
+        if (found is not [{ Values.ValueKind: JsonValueKind.Object, Record: var record, Values: var values }] || SchemaFor(record) is not { } schema)
+        {
+            return null;
+        }
+
+        _referred.Add(record.File);
+        return new ReferredRecord(record, schema, values);
+    }
+
+    /// <summary>How many of the project's records name this one.</summary>
+    public int Users(RecordFile record) => _catalogs
+        .SelectMany(catalog => catalog.Records)
+        .Count(user => user.Values.ValueKind == JsonValueKind.Object
+            && SchemaFor(user.Record) is { } schema
+            && RecordReferences.Names(user.Values, schema, record));
+
     /// <summary>The records of a catalog, by id.</summary>
     public IReadOnlyList<ListedRecord> Of(string catalog) => _catalogs.FirstOrDefault(known => known.Name == catalog).Records ?? [];
 
@@ -300,7 +327,7 @@ public sealed class RecordSession
     /// </summary>
     public void Reload()
     {
-        foreach (string file in _picked)
+        foreach (string file in _picked.Concat(_referred))
         {
             _folder?.Forget(file);
         }
@@ -398,6 +425,7 @@ public sealed class RecordSession
     /// <summary>Selects a record, along with these others, or nothing for null.</summary>
     private void Pick(ListedRecord? listed, IEnumerable<string> others)
     {
+        _referred.Clear();
         Selected = listed?.Record.File;
         SetPicked(listed is null ? [] : others.Append(listed.Record.File));
         if (listed is not null)
@@ -450,6 +478,24 @@ public sealed class RecordSession
             _schemaRead = read;
             ListRevision++;
         }
+    }
+
+    /// <summary>The schema of a record of any catalog, which is the same object until its file changes.</summary>
+    private FieldSchema? SchemaFor(RecordFile record)
+    {
+        if (record.Catalog == Catalog)
+        {
+            return CatalogSchema;
+        }
+
+        var stamp = FileStamp.Of(_project!.FileOf(record.SchemaFile));
+        if (!_schemas.TryGetValue(record.SchemaFile, out var known) || known.Stamp != stamp)
+        {
+            known = (stamp, ReadSchema(record.SchemaFile).Schema);
+            _schemas[record.SchemaFile] = known;
+        }
+
+        return known.Schema;
     }
 
     private (FieldSchema? Schema, string? Problem) ReadSchema(string file)

@@ -35,6 +35,18 @@ internal static class RecordReferences
         return uses;
     }
 
+    /// <summary>Whether a value has this record's name anywhere in it.</summary>
+    public static bool Names(JsonElement value, FieldSchema schema, RecordFile record)
+    {
+        bool found = false;
+        Rewritten(value, schema, record.Catalog, id =>
+        {
+            found |= id == record.Id;
+            return null;
+        });
+        return found;
+    }
+
     /// <summary>Has every record that names this one name it by another id, and gives how many did.</summary>
     public static int Rename(CommandCall call, RecordFile record, string id)
     {

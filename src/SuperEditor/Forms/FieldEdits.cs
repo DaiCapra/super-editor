@@ -20,6 +20,9 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     private readonly FormFolds _folds = folds ?? new FormFolds();
 
+    /// <summary>The records that are open where they're named: in what, in which field, and which one.</summary>
+    private readonly HashSet<(object Shown, string Path, string Id)> _unfolded = [];
+
     private Edit? _edit;
 
     /// <summary>How many commands had run when the subject was last read after one.</summary>
@@ -55,7 +58,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     /// <summary>Why the last edit came to nothing when it was on one of these fields, or on something inside one.</summary>
     public string? RefusedIn(IEnumerable<string> paths) =>
-        _refused is { } refused && paths.Any(path => refused.Path == path || refused.Path.StartsWith(path + ".", StringComparison.Ordinal) || refused.Path.StartsWith(path + "[", StringComparison.Ordinal))
+        _refused is { } refused && paths.Any(path => refused.Path == path || refused.Path.StartsWith(path + ".", StringComparison.Ordinal) || refused.Path.StartsWith(path + "[", StringComparison.Ordinal) || refused.Path.StartsWith(path + ">", StringComparison.Ordinal))
             ? refused.Text
             : null;
 
@@ -67,6 +70,29 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     {
         Finish();
         _folds.Toggle(subject.Kind, part);
+    }
+
+    /// <summary>Another number each time the record that a field names may be another than it was.</summary>
+    public int References => subject.References;
+
+    /// <summary>The record a field names, or null when it names none that can be edited here. A record that's open this way opens no others.</summary>
+    public ReferredRecord? Referred(FormField field) =>
+        field is { Target: null, Schema.Kind: "ref" } && IdIn(field) is { } id ? subject.Referred(field.Schema, id) : null;
+
+    /// <summary>How many records name this one.</summary>
+    public int Users(ReferredRecord record) => subject.Users(record);
+
+    /// <summary>Whether the record a field names is open under it. None is until a person opens it.</summary>
+    public bool Unfolded(FormField field) => Opened(field) is { } opened && _unfolded.Contains(opened);
+
+    /// <summary>Opens the record a field names under it, or closes it again.</summary>
+    public void Unfold(FormField field)
+    {
+        Finish();
+        if (Opened(field) is { } opened && !_unfolded.Remove(opened))
+        {
+            _unfolded.Add(opened);
+        }
     }
 
     /// <summary>Whether a field is to have the keyboard when it appears, as the one for an item that was just added is.</summary>
@@ -186,7 +212,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
         if (field.Part is null)
         {
-            Run(shown, field.Path, subject.UnsetCommand(shown, field.Path));
+            Run(shown, field.Path, subject.UnsetCommand(On(shown, field), field.Named));
         }
         else
         {
@@ -228,6 +254,18 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         subject.Reload();
     }
 
+    /// <summary>What a field is of, for the subject.</summary>
+    private static object On(object shown, FormField field) => field.Target?.Shown ?? shown;
+
+    private bool IsMixed(object shown, FormField field) => field.Part is null && subject.Mixed(On(shown, field), field.Named);
+
+    private static string? IdIn(FormField field) =>
+        field.Value is { ValueKind: JsonValueKind.String } value ? JsonValues.TextOf(value.GetRawText()) : null;
+
+    /// <summary>What says that a field's record is open. An item of a list can move, so it goes by the list.</summary>
+    private (object Shown, string Path, string Id)? Opened(FormField field) =>
+        subject.Shown is { } shown && IdIn(field) is { } id ? (shown, field.Part is { Key: null, Holder: var list } ? list.Path : field.Path, id) : null;
+
     private bool Shows(object shown) => shown.Equals(subject.Shown);
 
     private void LetGo(string? path)
@@ -259,13 +297,13 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
 
         _edit = null;
-        if (!subject.Holds(edit.Shown, edit.Field.Path))
+        if (!subject.Holds(On(edit.Shown, edit.Field), edit.Field.Named))
         {
             return;
         }
 
         // An empty field says that they differ, and it's no value for them all.
-        bool mixed = edit.Field.Part is null && subject.Mixed(edit.Shown, edit.Field.Path);
+        bool mixed = IsMixed(edit.Shown, edit.Field);
         if (mixed && edit.Text.Length == 0)
         {
             return;
@@ -285,7 +323,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     /// <summary>What the file has for a field now, whatever the form last showed.</summary>
     private JsonElement? Now(object shown, FormField field) =>
-        field.Part is { } part ? part.In(Now(shown, part.Holder) ?? part.Holder.Schema.Default) : subject.Value(shown, field.Path);
+        field.Part is { } part ? part.In(Now(shown, part.Holder) ?? part.Holder.Schema.Default) : subject.Value(On(shown, field), field.Named);
 
     /// <summary>
     /// Sends a value the field doesn't have already, whether the file or the default gives it that. A part is sent with
@@ -295,8 +333,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     private void Send(object shown, FormField field, string? json)
     {
         var now = Now(shown, field) ?? field.Schema.Default;
-        bool mixed = field.Part is null && subject.Mixed(shown, field.Path);
-        if (json is not null && !mixed && JsonValues.Same(now?.GetRawText(), json))
+        if (json is not null && !IsMixed(shown, field) && JsonValues.Same(now?.GetRawText(), json))
         {
             return;
         }
@@ -310,7 +347,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
         else if (json is not null)
         {
-            Run(shown, field.Path, subject.SetCommand(shown, field.Path, json));
+            Run(shown, field.Path, subject.SetCommand(On(shown, field), field.Named, json));
         }
     }
 

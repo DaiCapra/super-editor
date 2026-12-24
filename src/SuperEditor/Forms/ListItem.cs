@@ -11,16 +11,22 @@ internal sealed record CarriedItem(string List, int Index);
 /// one's place, and the ones between them move up or down by one.
 /// </summary>
 /// <param name="Count">How many items the list has.</param>
-internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item, FormLook Look, int Index, int Count) : UiView
+/// <param name="InTable">Whether it's a row of a <see cref="ListTable"/>, and not a form.</param>
+internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item, FormLook Look, int Index, int Count, bool InTable) : UiView
 {
-    private const float HandleWidth = 10f;
+    internal const float HandleWidth = 10f;
+
+    /// <summary>The room between the handle and the item.</summary>
+    internal const float HandleGap = 4f;
 
     /// <summary>The id of the handle of the item at a path.</summary>
     public static string HandleId(string path) => "move:" + path;
 
     protected override UiView Build()
     {
-        var row = new FieldRow(Edits, Item, Look, CanSet: true, CanClear: Count > List.Schema.MinItems).Id(FieldLook.RowId(Item.Path));
+        bool canClear = Count > List.Schema.MinItems;
+        UiView field = InTable ? new ListTableRow(Edits, Item, canClear) : new FieldRow(Edits, Item, Look, CanSet: true, canClear);
+        var row = field.Id(FieldLook.RowId(Item.Path));
         if (Count < 2)
         {
             return row;
@@ -28,7 +34,7 @@ internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item
 
         // It's lit while the mouse is over it, which during a drag says where the item would go.
         var colors = Environment.Theme.Colors;
-        return new Hoverable(over => new HStack(VerticalAlignment.Top, 4f)
+        return new Hoverable(over => new HStack(VerticalAlignment.Top, HandleGap)
         {
             Handle(over, colors),
             row.Frame(maxWidth: UiExtensions.Infinity),

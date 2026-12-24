@@ -15,6 +15,15 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     /// <summary>Whether it's one field of several things that have different values for it, so there's none to show.</summary>
     public bool Mixed { get; init; }
 
+    /// <summary>What it's a field of when that isn't what the form is of, such as a record that one there names. A part goes by its holder.</summary>
+    public FieldTarget? Of { get; init; }
+
+    /// <summary>The same for a part too.</summary>
+    public FieldTarget? Target => Part?.Holder.Target ?? Of;
+
+    /// <summary>The path a command knows it by, in what it's a field of.</summary>
+    public string Named => Target is { } target ? Path[target.Prefix.Length..] : Path;
+
     /// <summary>What it is: the file's value or else the default. It's null when there's neither, or no single one.</summary>
     public JsonElement? Value => Mixed ? null : Set ?? Schema.Default;
 
@@ -34,6 +43,14 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     /// <summary>The item at a place in this field's list, or the one that would come next for as many as it has.</summary>
     public FormField Item(int index) => Item(index, $"{Path}[{index}]", $"{Label} {index + 1}");
 
+    /// <summary>A field of the object this is, when that's an item of a list or in one.</summary>
+    public FormField Inside(string name)
+    {
+        var schema = Schema.Field(name)!;
+        var part = new FieldPart(this, name);
+        return new($"{Path}.{name}", FieldForm.LabelOf(name, schema), schema, part.In(Value), Schema.Requires(name), part);
+    }
+
     /// <summary>
     /// Whether two are the same field with the same value. A file that's read again gives the same values as other
     /// objects, and only the fields whose text changed are to be built again.
@@ -44,10 +61,16 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
         && ReferenceEquals(Schema, other.Schema)
         && Required == other.Required
         && Mixed == other.Mixed
+        && Target == other.Target
         && Set?.GetRawText() == other.Set?.GetRawText();
 
     public override int GetHashCode() => Path.GetHashCode(StringComparison.Ordinal);
 }
+
+/// <summary>Something other than what a form is of, whose fields show in that form too.</summary>
+/// <param name="Shown">What it is to the <see cref="IFormSubject"/>.</param>
+/// <param name="Prefix">What the paths of its fields start with, so they're no other field's.</param>
+public sealed record FieldTarget(object Shown, string Prefix);
 
 /// <summary>
 /// Where a value is in a field that's only ever written whole: an item of a list, a number of a vector, or a field of an

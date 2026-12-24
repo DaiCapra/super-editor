@@ -6,7 +6,7 @@ namespace SuperEditor.Forms;
 
 /// <summary>
 /// A list of values: one row for each, which edits it as a field of that kind and can take it out, and a button that
-/// adds one. The list is sent whole, as commands name nothing by its position.
+/// adds one. Small objects are the rows of a table, as <see cref="ListTable"/> says. The list is sent whole, as commands name nothing by its position.
 /// </summary>
 internal sealed class ListEditor : IFieldEditor
 {
@@ -37,10 +37,11 @@ internal sealed class ListEditor : IFieldEditor
             return null;
         }
 
-        var rows = new VStack(HorizontalAlignment.Leading, 4f);
+        bool inTable = ListTable.Fits(field);
+        var rows = new VStack(HorizontalAlignment.Leading, 4f) { inTable ? ListTable.Headings(field.Item(0), hasHandles: count > 1) : null };
         for (int i = 0; i < count; i++)
         {
-            rows.Add(new ListItem(edits, field, field.Item(i), look, i, count));
+            rows.Add(new ListItem(edits, field, field.Item(i), look, i, count, inTable));
         }
 
         return rows;

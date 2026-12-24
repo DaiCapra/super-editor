@@ -26,6 +26,11 @@ public interface IFieldEditor
     /// <summary>Whether what's under the label can be folded away.</summary>
     bool Folds => false;
 
+    /// <summary>
+    /// Whether what's under the label starts folded, as it's of something else. The control stays as it is either way.
+    /// </summary>
+    bool StartsFolded => false;
+
     /// <summary>Whether the control shows a value, which is quieter for a default. A button that adds one isn't.</summary>
     bool ShowsValue(FormField field) => true;
 }
@@ -35,6 +40,9 @@ public interface IFieldEditor
 /// <param name="VectorsBeside">Whether a vector's numbers fit beside its label. They go under it otherwise.</param>
 public sealed record FormLook(float LabelWidth, bool VectorsBeside)
 {
+    /// <summary>Whether it's the cell of a table, which has room for the value and nothing beside it.</summary>
+    public bool InCell { get; init; }
+
     /// <summary>For fields of any name.</summary>
     public static FormLook Wide { get; } = new(92f, VectorsBeside: false);
 
@@ -169,7 +177,7 @@ public sealed class NumberEditor : IFieldEditor
 
     public bool Edits(FieldSchema schema) => schema.IsOnly("integer", "number");
 
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NumberControl(field, edits);
+    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NumberControl(field, edits, look.InCell);
 
     public bool EditsMixed => true;
 
@@ -215,19 +223,19 @@ public sealed class NumberEditor : IFieldEditor
 
     private static bool IsWhole(FieldSchema schema) => schema.IsOnly("integer");
 
-    private sealed record NumberControl(FormField Field, FieldEdits Edits) : UiView
+    private sealed record NumberControl(FormField Field, FieldEdits Edits, bool InCell) : UiView
     {
         protected override UiView Build()
         {
             string shown = Field.IsNull ? "" : Field.Value!.Value.GetRawText();
             var input = new FieldText(Field, Edits, shown, Read);
-            bool slides = Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider;
+            bool slides = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider;
             var row = new HStack(VerticalAlignment.Center, 6f)
             {
                 slides ? Slider(Field.Schema.Minimum!.Value, Field.Schema.Maximum!.Value) : null,
                 slides ? input.Frame(width: BesideSlider) : input.Frame(maxWidth: UiExtensions.Infinity),
             };
-            if (Field.Schema.Unit is { } unit)
+            if (!InCell && Field.Schema.Unit is { } unit)
             {
                 row.Add(new Text(unit).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).LayoutPriority(1f));
             }

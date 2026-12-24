@@ -58,5 +58,11 @@ public sealed class RecordSubject(RecordSession records) : IFormSubject
 
     public IReadOnlyList<string> Names(FieldSchema schema) => records.Names(schema);
 
+    public int References => records.ListRevision;
+
+    public ReferredRecord? Referred(FieldSchema schema, string id) => records.Referred(schema, id);
+
+    public int Users(ReferredRecord record) => records.Users(record.Record);
+
     private static IReadOnlyList<RecordFile> Of(object shown) => shown is RecordGroup group ? group.Records : [(RecordFile)shown];
 }

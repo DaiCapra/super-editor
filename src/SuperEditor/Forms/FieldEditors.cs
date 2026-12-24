@@ -20,6 +20,9 @@ public interface IFieldEditor
     /// <summary>What goes under the label, as wide as the form, or null for a field that's all on one line.</summary>
     UiView? Under(FormField field, FieldEdits edits, FormLook look) => null;
 
+    /// <summary>Whether the control can show that several things differ, and set one value for them all.</summary>
+    bool EditsMixed => false;
+
     /// <summary>Whether the control shows a value, which is quieter for a default. A button that adds one isn't.</summary>
     bool ShowsValue(FormField field) => true;
 }
@@ -63,6 +66,9 @@ internal static class FieldLook
     /// <summary>What a field that's null reads.</summary>
     public const string None = "None";
 
+    /// <summary>What a field reads that's of several things with different values.</summary>
+    public const string Differs = "Mixed";
+
     /// <summary>The room before and after the text in a field.</summary>
     public const float Inset = 6f;
 
@@ -71,6 +77,9 @@ internal static class FieldLook
 
     /// <summary>The id of the control for a field.</summary>
     public static string Id(string path) => "edit:" + path;
+
+    /// <summary>What shows for a mixed field that has no control for it.</summary>
+    public static UiView Mixed() => new Text(Differs).FontSize(12f).Foreground(Tone.Muted).LineLimit(1);
 
     public static string? Number(double? number) => number?.ToString(CultureInfo.InvariantCulture);
 
@@ -89,6 +98,8 @@ internal sealed class ChoiceEditor : IFieldEditor
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new ChoiceControl(field, edits);
 
+    public bool EditsMixed => true;
+
     private sealed record ChoiceControl(FormField Field, FieldEdits Edits) : UiView
     {
         /// <summary>What stands for a value that isn't there, which no JSON is.</summary>
@@ -104,7 +115,7 @@ internal sealed class ChoiceEditor : IFieldEditor
             // A value that isn't on the list shows as the file has it, and can be changed for one that is.
             if (options.All(option => option.Value != now))
             {
-                options.Insert(0, new PickerOption<string>(now == Missing ? "Not set" : Label(Field.Value!.Value), now));
+                options.Insert(0, new PickerOption<string>(Field.Mixed ? FieldLook.Differs : now == Missing ? "Not set" : Label(Field.Value!.Value), now));
             }
 
             var picker = new Picker<string>(Field.Label, now, options, Pick) { Style = PickerStyle.Menu };
@@ -134,9 +145,14 @@ internal sealed class ToggleEditor : IFieldEditor
 {
     public bool Edits(FieldSchema schema) => schema.IsOnly("boolean") && !schema.AllowsNull;
 
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) =>
-        new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
+    public UiView Of(FormField field, FieldEdits edits, FormLook look)
+    {
+        var toggle = new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
             .Id(FieldLook.Id(field.Path));
+        return field.Mixed ? new HStack(VerticalAlignment.Center, 6f) { toggle, FieldLook.Mixed() } : toggle;
+    }
+
+    public bool EditsMixed => true;
 }
 
 /// <summary>A number to type, with its unit after it, and a slider before it when it has a least and a most.</summary>
@@ -151,6 +167,8 @@ public sealed class NumberEditor : IFieldEditor
     public bool Edits(FieldSchema schema) => schema.IsOnly("integer", "number");
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NumberControl(field, edits);
+
+    public bool EditsMixed => true;
 
     /// <summary>
     /// What a typed text is as this field's number, kept between its limits. Many keyboards have a comma on the number
@@ -243,6 +261,8 @@ internal sealed class TextEditor : IFieldEditor
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new TextControl(field, edits);
 
+    public bool EditsMixed => true;
+
     /// <summary>What a typed text is in JSON. An empty one is null in a field that can be that.</summary>
     internal static TypedValue Read(FormField field, string text) => new(text.Length == 0 && field.AllowsNull ? "null" : JsonValues.Text(text));
 
@@ -277,7 +297,7 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
         // would lose it.
         int entered = Use(() => Edits.Entered(Field.Path));
         bool wanted = UseState(Edits.Wants(Field.Path) ? entered : (int?)null).Value == entered;
-        string prompt = Moves ? (text.Length > 0 ? Field.Label : Shown) : Field.AllowsNull ? FieldLook.None : "";
+        string prompt = Moves ? (text.Length > 0 ? Field.Label : Shown) : Field.Mixed ? FieldLook.Differs : Field.AllowsNull ? FieldLook.None : "";
         var field = new TextField(prompt, text, typed => Edits.Type(Field, typed, Read))
         {
             OnSubmit = typed => Edits.Enter(Field, typed, Read),

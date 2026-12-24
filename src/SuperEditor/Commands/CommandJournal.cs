@@ -83,7 +83,7 @@ public sealed class CommandJournal(string file, int capacity = CommandJournal.Ca
         try
         {
             var entry = JsonSerializer.Deserialize<JournalEntry>(line, Options);
-            return entry?.Changes?.Any(change => change.Path.Count == 0) == true ? null : entry;
+            return entry?.Changes?.Any(change => change is { IsFile: true, Before: null, After: null }) == true ? null : entry;
         }
         catch (JsonException)
         {

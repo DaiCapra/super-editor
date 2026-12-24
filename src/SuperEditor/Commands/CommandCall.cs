@@ -1,3 +1,4 @@
+using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
@@ -13,4 +14,8 @@ public sealed record CommandCall(
     SceneFolder Scenes,
     ProjectFolder Project,
     IProjectValues Values,
-    CommandHistory History);
+    CommandHistory History)
+{
+    /// <summary>The project's records. Whoever runs many commands passes the same one, which knows the files it has read.</summary>
+    public RecordFolder Records { get; init; } = new(Project);
+}

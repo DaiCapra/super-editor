@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 namespace SuperEditor.Commands;
@@ -39,6 +40,39 @@ public sealed class CommandArguments(IEditorCommand command, string text)
         _left = _left[end..].TrimStart();
         return argument[0] == '"' ? Unquoted(argument) : argument;
     }
+
+    /// <summary>
+    /// The next argument as one name, or as several written in a JSON list, such as <c>["items/axe", "items/torch"]</c>.
+    /// </summary>
+    public IReadOnlyList<string> NextNames()
+    {
+        if (!_left.StartsWith('['))
+        {
+            return [Next()];
+        }
+
+        try
+        {
+            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(_left));
+            using var list = JsonDocument.ParseValue(ref reader);
+            string[] names = [.. list.RootElement.EnumerateArray().Select(name => name.GetString()!).Distinct()];
+            if (names.Length > 0 && !names.Contains(null))
+            {
+                _left = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(_left).AsSpan((int)reader.BytesConsumed)).TrimStart();
+                return names;
+            }
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            // What's wrong with it is said below.
+        }
+
+        throw new CommandRefused("That isn't a list of names. Several are written like [\"items/axe\", \"items/torch\"].");
+    }
+
+    /// <summary>Several names as <see cref="NextNames"/> takes them, and one as it is.</summary>
+    public static string Written(IReadOnlyList<string> names) =>
+        names.Count == 1 ? Written(names[0]) : JsonValues.List(names.Select(JsonValues.Text));
 
     /// <summary>Everything that's left, spaces and all. A command that has nothing left is refused.</summary>
     public string Rest()

@@ -101,6 +101,12 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
 
     private void TakeBack(JournalEntry command, ValueChange change)
     {
+        if (change.IsFile)
+        {
+            Replace(command, "undo", change, change.After, change.Before);
+            return;
+        }
+
         if (change.Renamed is { } renamed)
         {
             Rename(command, "undo", change with { Path = Beside(change, renamed) }, change.Path[^1]);
@@ -124,6 +130,12 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
 
     private void MakeAgain(JournalEntry command, ValueChange change)
     {
+        if (change.IsFile)
+        {
+            Replace(command, "redo", change, change.Before, change.After);
+            return;
+        }
+
         if (change.Renamed is { } renamed)
         {
             Rename(command, "redo", change, renamed);
@@ -140,6 +152,22 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
             values.Set(change.File, change.Path, change.After, change.Order, change.Notes);
         }
     }
+
+    /// <summary>Gives a whole file another text, or refuses when it doesn't have the one it should. Null is no file.</summary>
+    private void Replace(JournalEntry command, string doing, ValueChange change, string? was, string? now)
+    {
+        if (values.Text(change.File) != was)
+        {
+            throw Changed(command, doing, change);
+        }
+
+        values.SetText(change.File, now);
+    }
+
+    /// <summary>Whether what a change is of is this now. A file that's gone has no values.</summary>
+    private bool IsNow(ValueChange change, string? value) => change.IsFile
+        ? values.Text(change.File) == value
+        : JsonValues.Same(values.Text(change.File) is null ? null : values.Get(change.File, change.Path), value);
 
     /// <summary>Calls a value something else, or refuses when it's gone or when something has that name by now.</summary>
     private void Rename(JournalEntry command, string doing, ValueChange change, string key)
@@ -201,7 +229,7 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
             var touching = entry.Author == author ? [] : Results(entry).Where(result => Touch(result.Change, change)).ToList();
             if (touching.Count > 0)
             {
-                return touching.Any(result => JsonValues.Same(values.Get(result.Change.File, result.Change.Path), result.Value)) ? entry : null;
+                return touching.Any(result => IsNow(result.Change, result.Value)) ? entry : null;
             }
         }
 

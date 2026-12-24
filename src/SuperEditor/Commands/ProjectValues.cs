@@ -32,6 +32,12 @@ public interface IProjectValues
     /// <summary>The comments written for a value that's there, which go along when it's moved.</summary>
     JsonNotes Notes(string file, IReadOnlyList<string> path);
 
+    /// <summary>A whole file's text, or null when there's no such file.</summary>
+    string? Text(string file);
+
+    /// <summary>Makes a file with this text, or gives one that's there this text, or takes it away for null.</summary>
+    void SetText(string file, string? text);
+
     /// <summary>Puts a value that a change removed back where it was.</summary>
     void PutBack(ValueChange removed);
 
@@ -47,6 +53,10 @@ public interface IProjectValues
 /// <param name="Next">The key after a value that was added or removed, so it comes back in the same place. Null when it's last.</param>
 public sealed record ValueChange(string File, IReadOnlyList<string> Path, string? Before = null, string? After = null, string? Next = null)
 {
+    /// <summary>Whether it's a whole file that came, went or got another text. Its path has no keys then.</summary>
+    [JsonIgnore]
+    public bool IsFile => Path.Count == 0;
+
     /// <summary>What the last key of the path is called now, when that's all that changed. The other values are null then.</summary>
     public string? Renamed { get; init; }
 

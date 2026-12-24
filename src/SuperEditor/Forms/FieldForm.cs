@@ -27,11 +27,12 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 
                 // No command names a field inside an item of a list, so that's a part as the item is.
                 var part = Holder is { Part: not null } ? new FieldPart(Holder, name) : null;
-                var field = new FormField(PathOf(name), schema.Title ?? Spoken(name), schema, set, Schema.Requires(name), part);
+                bool mixed = part is null && Edits.Mixed(PathOf(name));
+                var field = new FormField(PathOf(name), schema.Title ?? Spoken(name), schema, set, Schema.Requires(name), part) { Mixed = mixed };
 
                 // A dot goes between the names of a path, so a command can't reach a field with one in its own.
                 bool canSet = part is not null || !name.Contains('.');
-                form.Add(new FieldRow(Edits, field, Look, canSet, CanClear: canSet && !field.Required && set is not null).Id(FieldLook.RowId(field.Path)));
+                form.Add(new FieldRow(Edits, field, Look, canSet, CanClear: canSet && !field.Required && (mixed || set is not null)).Id(FieldLook.RowId(field.Path)));
             }
         }
 
@@ -90,8 +91,14 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         string? refused = Use(() => Edits.Refused(Field.Path));
         bool typed = Use(() => Edits.Typed(Field.Path) is not null);
         var editor = CanSet ? FieldEditors.For(Field.Schema) : null;
+        if (Field.Mixed && editor?.EditsMixed != true)
+        {
+            // Its parts can't be shown, and adding one would replace what each of them has.
+            editor = null;
+        }
+
         float opacity = editor?.ShowsValue(Field) == true && Field.Set is null && !typed ? Quiet : 1f;
-        var control = editor?.Of(Field, Edits, Look).Opacity(opacity) ?? RawField.Value(Field.Value);
+        var control = editor?.Of(Field, Edits, Look).Opacity(opacity) ?? (Field.Mixed ? FieldLook.Mixed() : RawField.Value(Field.Value));
         var under = editor?.Under(Field, Edits, Look);
         var line = new HStack(VerticalAlignment.Center, 6f)
         {
@@ -107,7 +114,7 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
             row.Add(under.Opacity(opacity).Padding(0f, 0f, 0f, Indent));
         }
 
-        if ((refused ?? (Field.Required && Field.Set is null ? "This has no default, so it has to be set." : null)) is { } problem)
+        if ((refused ?? (Field.Required && Field.Set is null && !Field.Mixed ? "This has no default, so it has to be set." : null)) is { } problem)
         {
             row.Add(new Text(problem).FontSize(12f).Foreground(Environment.Theme.Colors.Destructive).Id("refused:" + Field.Path));
         }

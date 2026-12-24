@@ -1,4 +1,5 @@
 using SuperEditor.Logging;
+using SuperEditor.Records;
 
 namespace SuperEditor.Commands;
 
@@ -13,6 +14,9 @@ namespace SuperEditor.Commands;
 public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCommand> commands, EditorLog? log = null, string? author = null)
     : ICommandRunner
 {
+    /// <summary>The records of the project the last command ran on.</summary>
+    private (string Root, RecordFolder Folder)? _records;
+
     private readonly string _author = author ?? Environment.UserName;
 
     public CommandResult? Last { get; private set; }
@@ -68,7 +72,12 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
             var entries = journal.Read();
             var values = new RecordedValues(project);
             var history = new CommandHistory(entries, _author, values);
-            var result = command.Run(new CommandCall(arguments, scenes, project, values, history));
+            if (_records?.Root != project.Root)
+            {
+                _records = (project.Root, new RecordFolder(project));
+            }
+
+            var result = command.Run(new CommandCall(arguments, scenes, project, values, history) { Records = _records!.Value.Folder });
             if (!result.Ok || values.Changes.Count == 0)
             {
                 return result;
@@ -80,6 +89,11 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
             }
 
             values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes, result.Moved)));
+            foreach (var change in values.Changes)
+            {
+                _records.Value.Folder.Forget(change.File);
+            }
+
             session.Reload(result.Moved);
             return result;
         }

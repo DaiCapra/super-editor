@@ -17,6 +17,8 @@ internal sealed class NameEditor : IFieldEditor
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NameControl(field, edits);
 
+    public bool EditsMixed => true;
+
     private sealed record NameControl(FormField Field, FieldEdits Edits) : UiView
     {
         protected override UiView Build()

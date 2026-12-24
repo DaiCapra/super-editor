@@ -39,7 +39,7 @@ public sealed record SideTabs(RecordSession Records) : UiView
     }
 }
 
-/// <summary>One side of the window: what it has for the records while those show, and what it has for the open scene otherwise.</summary>
+/// <summary>One part of the window, such as its left side: what it has for the records while those show, and what it has for the open scene otherwise.</summary>
 internal sealed record SidePanel(RecordSession Records, UiView ForRecords, UiView ForScene) : UiView
 {
     protected override UiView Build()

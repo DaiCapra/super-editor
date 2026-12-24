@@ -10,7 +10,7 @@ public class RecordListTests
     private static string Row(string item) => RecordListPanel.RowId($"content/items/{item}.json");
 
     private static string[] Listed(RecordHost host) =>
-        [.. host.Run.Elements.Where(element => element.Role == UiRole.Option).OrderBy(element => element.Frame.Y).Select(element => element.Label)];
+        [.. host.Run.Elements.Where(element => element.Role == UiRole.Option && element.Frame.X < host.Run.FrameOf("records").X + 100f).OrderBy(element => element.Frame.Y).Select(element => element.Label)];
 
     [Fact]
     public void The_tabs_choose_between_the_hierarchy_and_the_records()

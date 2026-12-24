@@ -54,6 +54,9 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
     /// <summary>Whether a field is to have the keyboard when it appears, as the one for an item that was just added is.</summary>
     public bool Wants(string path) => _wanted == path;
 
+    /// <summary>Whether the field is of several things that have different values for it.</summary>
+    public bool Mixed(string path) => subject.Shown is { } shown && subject.Mixed(shown, path);
+
     /// <summary>Every name a field that names something can have.</summary>
     public IReadOnlyList<string> Names(FieldSchema schema) => subject.Names(schema);
 
@@ -226,8 +229,15 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
             return;
         }
 
+        // An empty field says that they differ, and it's no value for them all.
+        bool mixed = edit.Field.Part is null && subject.Mixed(edit.Shown, edit.Field.Path);
+        if (mixed && edit.Text.Length == 0)
+        {
+            return;
+        }
+
         // What's typed is compared with what the file has by now, which may be something else than when it was begun.
-        var typed = edit.Read(edit.Field with { Set = Now(edit.Shown, edit.Field) }, edit.Text);
+        var typed = edit.Read(edit.Field with { Set = Now(edit.Shown, edit.Field), Mixed = mixed }, edit.Text);
         if (typed.Problem is { } problem)
         {
             _refused = new Refusal(edit.Shown, edit.Field.Row, problem, commands.Revision);
@@ -250,7 +260,8 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
     private void Send(object shown, FormField field, string? json)
     {
         var now = Now(shown, field) ?? field.Schema.Default;
-        if (json is not null && JsonValues.Same(now?.GetRawText(), json))
+        bool mixed = field.Part is null && subject.Mixed(shown, field.Path);
+        if (json is not null && !mixed && JsonValues.Same(now?.GetRawText(), json))
         {
             return;
         }

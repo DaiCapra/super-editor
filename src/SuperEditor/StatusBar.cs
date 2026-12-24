@@ -31,7 +31,7 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
     {
         var said = Use(() => Log.Said);
         bool records = Use(() => Records.Showing);
-        string? selected = Use(() => Records.Showing ? Records.Open?.Record.Name : Session.Selected);
+        string? selected = Use(() => Records.Showing ? (Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name) : Session.Selected);
         int? entities = Use(() => Session.Scene?.Count);
         bool maximized = Use(() => Window.Maximized);
         var colors = Environment.Theme.Colors;

@@ -33,6 +33,9 @@ public sealed class RecordValue
     /// <summary>What an answer calls it, such as <c>items/bread: healing.amount</c>.</summary>
     public string Name { get; }
 
+    /// <summary>The field's own name, with the ones it's in, such as <c>healing.amount</c>.</summary>
+    public string Field => string.Join('.', _at);
+
     public bool IsSet => _values.Get(_file, _at) is not null;
 
     /// <summary>Whether what it's in can't do without it, as it has no default.</summary>
@@ -42,26 +45,45 @@ public sealed class RecordValue
     public bool IsEntry => !_holders[^1].Names.Contains(_at[^1]);
 
     /// <summary>
-    /// Takes the two arguments that name a value. It refuses a record that isn't there, and a field the schema doesn't
-    /// have. The value itself needn't be there.
+    /// Takes the two arguments that name a value, of one record or of each in a list. It refuses a record that isn't
+    /// there, and a field the schema doesn't have. The value itself needn't be there.
     /// </summary>
-    public static RecordValue Next(CommandCall call)
+    public static IReadOnlyList<RecordValue> Next(CommandCall call)
     {
-        var record = new RecordFolder(call.Project).Find(call.Arguments.Next());
-        return Of(call, record, call.Arguments.Next());
+        var records = call.Records.FindAll(call.Arguments.NextNames());
+        string value = call.Arguments.Next();
+        var schemas = new Dictionary<string, FieldSchema>(StringComparer.Ordinal);
+        return
+        [
+            .. records.Select(record =>
+            {
+                if (!schemas.TryGetValue(record.SchemaFile, out var schema))
+                {
+                    schema = SchemaOf(call.Project, record);
+                    schemas[record.SchemaFile] = schema;
+                }
+
+                return Of(call, record, value, schema);
+            }),
+        ];
     }
 
-    /// <summary>The command that sets a value, for the parts of the window that change one. The value is named as it is here.</summary>
-    public static string SetCommand(RecordFile record, string value, string json) => $"set {Named(record, value)} {json}";
+    /// <summary>
+    /// The command that sets a value in one record or several, for the parts of the window that change one. The value is
+    /// named as it is here.
+    /// </summary>
+    public static string SetCommand(IReadOnlyList<RecordFile> records, string value, string json) => $"set {Named(records, value)} {json}";
 
     /// <summary>The command that takes a value out, so that its default holds again.</summary>
-    public static string UnsetCommand(RecordFile record, string value) => $"unset {Named(record, value)}";
+    public static string UnsetCommand(IReadOnlyList<RecordFile> records, string value) => $"unset {Named(records, value)}";
 
     /// <summary>The value of a record under a dotted name, which is refused when the schema has no such field.</summary>
-    public static RecordValue Of(CommandCall call, RecordFile record, string value)
+    public static RecordValue Of(CommandCall call, RecordFile record, string value) => Of(call, record, value, SchemaOf(call.Project, record));
+
+    private static RecordValue Of(CommandCall call, RecordFile record, string value, FieldSchema schema)
     {
         string[] at = ValueAt(record, value);
-        return new RecordValue(call.Values, record.File, at, Holders(record, SchemaOf(call.Project, record), at), $"{record.Name}: {value}");
+        return new RecordValue(call.Values, record.File, at, Holders(record, schema, at), $"{record.Name}: {value}");
     }
 
     /// <summary>
@@ -88,8 +110,8 @@ public sealed class RecordValue
         return null;
     }
 
-    private static string Named(RecordFile record, string value) =>
-        $"{CommandArguments.Written(record.Name)} {CommandArguments.Written(value)}";
+    private static string Named(IReadOnlyList<RecordFile> records, string value) =>
+        $"{CommandArguments.Written([.. records.Select(record => record.Name)])} {CommandArguments.Written(value)}";
 
     private static string[] ValueAt(RecordFile record, string value)
     {
@@ -101,7 +123,7 @@ public sealed class RecordValue
 
         return at[0] switch
         {
-            IdKey => throw new CommandRefused($"Other records name {record.Name} by its id, so changing it here would break them. Change it by hand, along with the records that name it."),
+            IdKey => throw new CommandRefused($"Other records name {record.Name} by its id, so changing it here would break them. Use rename, which changes those too."),
             SchemaKey => throw new CommandRefused($"{SchemaKey} isn't one of the record's fields: it says which schema a text editor uses for the file. Change it by hand."),
             _ => at,
         };
@@ -132,7 +154,8 @@ public sealed class RecordValue
         });
     }
 
-    private static FieldSchema SchemaOf(ProjectFolder project, RecordFile record)
+    /// <summary>The schema of a record, which is refused when it can't be read.</summary>
+    internal static FieldSchema SchemaOf(ProjectFolder project, RecordFile record)
     {
         string unknown = $"so which fields {record.Name} has isn't known.";
         try

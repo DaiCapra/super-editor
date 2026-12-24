@@ -20,7 +20,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
         var colors = Environment.Theme.Colors;
         if (Use(() => Edits.Renaming == Row.Path))
         {
-            return Line(new HierarchyNameField(Edits, Row.Name), selected, hovered: false, colors).Id(HierarchyPanel.RowId(Row.Path));
+            return Line(new NameField(Edits, Row.Name, HierarchyPanel.NameId), selected, hovered: false, colors).Id(HierarchyPanel.RowId(Row.Path));
         }
 
         return new Pressable(look =>

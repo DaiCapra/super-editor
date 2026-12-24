@@ -18,6 +18,9 @@ public interface IFormSubject
     /// <summary>Whether a field with this path can still be written, which it can't when what it's in is gone.</summary>
     bool Holds(object shown, string path);
 
+    /// <summary>Whether what shows is several things with different values at a path. <see cref="Value"/> has none for it then.</summary>
+    bool Mixed(object shown, string path) => false;
+
     /// <summary>The value the file has at a path now, or null when it has none.</summary>
     JsonElement? Value(object shown, string path);
 

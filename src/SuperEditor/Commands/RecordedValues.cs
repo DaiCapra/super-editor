@@ -8,16 +8,28 @@ namespace SuperEditor.Commands;
 /// </summary>
 public sealed class RecordedValues(ProjectFolder project) : IProjectValues
 {
-    private readonly Dictionary<string, Text> _files = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, FileText> _files = new(StringComparer.Ordinal);
     private readonly List<ValueChange> _changes = [];
 
     /// <summary>What was changed, in the order it was.</summary>
     public IReadOnlyList<ValueChange> Changes => _changes;
 
+    public string? Text(string file) => Look(file).Now;
+
+    public void SetText(string file, string? text)
+    {
+        var known = Look(file);
+        if (known.Now != text)
+        {
+            _changes.Add(new ValueChange(file, [], known.Now, text));
+            known.Now = text;
+        }
+    }
+
     public string? Get(string file, IReadOnlyList<string> path)
     {
-        var text = Open(file);
-        return Working(file, () => JsonText.Get(text.Now, path));
+        string text = Open(file);
+        return Working(file, () => JsonText.Get(text, path));
     }
 
     public bool Set(string file, IReadOnlyList<string> path, string json, IReadOnlyList<string>? order = null, JsonNotes? notes = null)
@@ -47,13 +59,13 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
             throw new CommandRefused($"{Name(file, at[..^1])} isn't an object, so there's no {at[^1]} in it. Set it as a whole.");
         }
 
-        string was = Open(file).Now;
+        string was = Open(file);
         Change(file, path, text => JsonText.Set(text, path, json, order, notes));
 
         // With an object made on the way, the comments are inside it and so in what's noted already.
         bool noted = notes is { IsEmpty: false } && at.Length == path.Count;
         var added = new ValueChange(file, at, After: Get(file, at), Next: KeyAfter(file, at)) { Notes = noted ? notes : null };
-        _changes.Add(added with { Room = JsonText.Room(was, Open(file).Now, at, added.Above) });
+        _changes.Add(added with { Room = JsonText.Room(was, Open(file), at, added.Above) });
         return true;
     }
 
@@ -64,7 +76,7 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
             return false;
         }
 
-        string was = Open(file).Now;
+        string was = Open(file);
         string? next = KeyAfter(file, path);
         var notes = Notes(file, path);
         notes = above ? notes : notes with { Above = [] };
@@ -76,7 +88,7 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
         });
 
         var removed = new ValueChange(file, path, before, Next: next) { Notes = notes.IsEmpty ? null : notes };
-        bool plain = SetAgain(Open(file).Now, removed) == was;
+        bool plain = SetAgain(Open(file), removed) == was;
         _changes.Add(plain ? removed : removed with { Cut = cut });
         return true;
     }
@@ -89,8 +101,8 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
 
     public JsonNotes Notes(string file, IReadOnlyList<string> path)
     {
-        var text = Open(file);
-        return Working(file, () => JsonText.Notes(text.Now, path));
+        string text = Open(file);
+        return Working(file, () => JsonText.Notes(text, path));
     }
 
     /// <summary>
@@ -120,13 +132,14 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
     /// </summary>
     public void Write(Action record)
     {
-        var written = new List<(string File, string Before)>();
+        var written = new List<(string File, string? Before)>();
         try
         {
-            foreach (var (name, text) in _files.Where(file => file.Value.Now != file.Value.Before))
+            // New files come first and old ones go last, so a running game never finds something named that isn't there.
+            foreach (var (name, text) in _files.Where(file => file.Value.Now != file.Value.Before).OrderBy(file => (file.Value.Now is null, file.Value.Before is not null)))
             {
                 string file = project.FileOf(name);
-                TextFiles.Write(file, text.Now);
+                Put(file, text.Now);
                 written.Add((file, text.Before));
             }
 
@@ -134,9 +147,9 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            foreach (var (file, before) in written)
+            foreach (var (file, before) in written.AsEnumerable().Reverse())
             {
-                TextFiles.Write(file, before);
+                Put(file, before);
             }
 
             throw;
@@ -144,7 +157,19 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
     }
 
     /// <summary>What a sentence calls a value, such as <c>entities.door.model in content/scenes/crypt.json</c>.</summary>
-    public static string Name(string file, IReadOnlyList<string> path) => $"{string.Join('.', path)} in {file}";
+    public static string Name(string file, IReadOnlyList<string> path) => path.Count == 0 ? file : $"{string.Join('.', path)} in {file}";
+
+    private static void Put(string file, string? text)
+    {
+        if (text is null)
+        {
+            File.Delete(file);
+        }
+        else
+        {
+            TextFiles.Write(file, text);
+        }
+    }
 
     private void Change(string file, IReadOnlyList<string> path, Func<string, string> change)
     {
@@ -157,8 +182,8 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
             }
         }
 
-        var text = Open(file);
-        text.Now = Working(file, () => change(text.Now));
+        string text = Open(file);
+        Look(file).Now = Working(file, () => change(text));
     }
 
     private string? KeyAfter(string file, IReadOnlyList<string> path) =>
@@ -168,12 +193,15 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
     private IReadOnlyList<string> Siblings(string file, IReadOnlyList<string> path) =>
         JsonValues.Keys(Get(file, [.. path.SkipLast(1)]));
 
-    private Text Open(string file)
+    /// <summary>The text of a file that has to be there.</summary>
+    private string Open(string file) => Look(file).Now ?? throw new CommandRefused($"There's no {file} in the project.");
+
+    private FileText Look(string file)
     {
         if (!_files.TryGetValue(file, out var text))
         {
             string full = project.FileOf(file);
-            text = new Text(File.Exists(full) ? TextFiles.Read(full) : throw new CommandRefused($"There's no {file} in the project."));
+            text = new FileText(File.Exists(full) ? TextFiles.Read(full) : null);
             _files[file] = text;
         }
 
@@ -193,10 +221,11 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
         }
     }
 
-    private sealed class Text(string before)
+    /// <summary>A file's text on disk and after the command's changes. Either is null for no file.</summary>
+    private sealed class FileText(string? before)
     {
-        public string Before { get; } = before;
+        public string? Before { get; } = before;
 
-        public string Now { get; set; } = before;
+        public string? Now { get; set; } = before;
     }
 }

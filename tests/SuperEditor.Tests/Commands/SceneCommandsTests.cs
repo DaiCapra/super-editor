@@ -264,6 +264,10 @@ public class SceneCommandsTests
 
         public string? Get(string file, IReadOnlyList<string> path) => JsonText.Get(text, path);
 
+        public string? Text(string file) => text;
+
+        public void SetText(string file, string? now) => Asked.Add($"file {file} {now}");
+
         public bool Set(string file, IReadOnlyList<string> path, string json, IReadOnlyList<string>? order = null, JsonNotes? notes = null)
         {
             Asked.Add($"set {file} {string.Join('.', path)} {json} [{string.Join(", ", order ?? [])}]");

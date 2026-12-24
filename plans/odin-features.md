@@ -64,9 +64,11 @@ This stage is done, but for the preview in the model picker, which [record-form.
 
 ### 2. Whole catalogs
 
+This stage is done. While the records show, the catalog is a table in the middle of the window, where the scene view is otherwise. The table shows values and the form beside it edits them: with several records selected, the form shows what they have in common, reads "Mixed" where they differ, and sets a field in all of them. The commands are `add`, `copy`, `rename` and `remove`, and `set`, `unset` and `remove` also take a list of records, such as `set ["items/axe", "items/torch"] weight 2`. Still open: typing in the table's own cells, and choosing which columns show.
+
 - The catalog table: one row per record, one column per field, with sorting and filtering. This is where balancing happens, such as every item's price side by side.
 - Setting one value on many selected records is one command with one undo.
-- New, duplicate, rename and delete a record. Rename uses the `rename` command from [content-browser.md](content-browser.md), so references follow.
+- New, duplicate, rename and delete a record. Rename uses the `rename` command from [content-browser.md](content-browser.md), so references follow. It lists the lines of code and scenes that still say the old id, and `remove` refuses while another record names the one to delete.
 
 ### 3. Forms that are quick to read
 

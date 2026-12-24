@@ -15,8 +15,8 @@ namespace SuperEditor;
 
 /// <summary>
 /// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
-/// the middle, the selected entity's properties on the right, or the project's records and the selected one's form, the log under those three when it shows, and the status
-/// bar along the bottom. The settings window opens over everything between the two bars, and keeps the mouse and keys
+/// the middle, the selected entity's properties on the right, the log under those three when it shows, and the status bar along the bottom.
+/// While the records show, it's their list on the left, a catalog as a table in the middle and the form on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
 /// from it while it's open. The command palette opens under the title bar over all of that, the settings window
 /// included, and then the mouse and keys are the palette's.
 /// </summary>
@@ -38,6 +38,9 @@ public sealed class EditorGame : IGame
     private readonly HierarchyKeys _hierarchyKeys;
     private readonly FieldEdits _transformEdits;
     private readonly FieldEdits _recordEdits;
+    private readonly CatalogTable _table;
+    private readonly RecordNames _recordNames;
+    private readonly RecordClicks _recordClicks;
     private readonly RecordKeys _recordKeys;
     private readonly WindowFrame _window;
     private UiView? _ui;
@@ -84,7 +87,10 @@ public sealed class EditorGame : IGame
         Records = records ?? new RecordSession(session);
         _recordEdits = new FieldEdits(new RecordSubject(Records), Commands);
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
-        _recordKeys = new RecordKeys(input, Records, _recordEdits);
+        _table = new CatalogTable(Records);
+        _recordNames = new RecordNames(Records, Commands);
+        _recordClicks = new RecordClicks(input, Records, _recordNames);
+        _recordKeys = new RecordKeys(input, Records, _recordEdits, _recordNames, _table);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
 
@@ -146,10 +152,10 @@ public sealed class EditorGame : IGame
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool toPalette = _paletteKeys.Update(time);
         bool toSettings = _settingsRunner.Update(time, hasKeys: !toPalette);
-        bool toName = !toPalette && !toSettings && _hierarchyKeys.Rename();
+        bool toName = !toPalette && !toSettings && (_hierarchyKeys.Rename() || _recordKeys.Rename());
         bool toField = !toPalette && !toSettings && !toName && _recordKeys.Type();
         bool toScene = !toPalette && !toSettings && !toName && !toField;
-        Viewport.Update(time, steer: toScene);
+        Viewport.Update(time, steer: toScene && !Records.Showing);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
         // nothing else.
@@ -182,11 +188,11 @@ public sealed class EditorGame : IGame
         {
             new HStack(VerticalAlignment.Top, 0f)
             {
-                new SidePanel(Records, new RecordListPanel(Records), new HierarchyPanel(_session, _hierarchyEdits, Records)),
+                new SidePanel(Records, new RecordListPanel(Records, _recordNames, _recordClicks), new HierarchyPanel(_session, _hierarchyEdits, Records)),
                 new Divider(),
-                new SceneViewPane(Viewport, _session, _play),
+                new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play)),
                 new Divider(),
-                new SidePanel(Records, new RecordPanel(Records, _recordEdits), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
+                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
             }
             .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
             new LogPanel(_play.Log, Panels),

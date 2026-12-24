@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace SuperEditor.Records;
 
 /// <summary>A content record and where the project keeps it. The files are named by their paths from the project's folder.</summary>
@@ -13,4 +15,16 @@ public sealed record RecordFile(string Catalog, string Id, string File, string S
 
 /// <summary>A file in a catalog, as a list of them has it.</summary>
 /// <param name="Readable">Whether it could be read as a record. One that couldn't has its file's name for an id.</param>
-public sealed record ListedRecord(RecordFile Record, bool Readable);
+/// <param name="Values">What's in it, which is undefined when that can't be shown.</param>
+/// <param name="Reading">Which reading of a file this is from. It's another number each time the file is read.</param>
+public sealed record ListedRecord(RecordFile Record, bool Readable, JsonElement Values = default, int Reading = 0)
+{
+    /// <summary>Whether two are the same reading of the same record, which has the same values without looking at them.</summary>
+    public bool Equals(ListedRecord? other) =>
+        ReferenceEquals(this, other) || (other is not null && Reading == other.Reading && Readable == other.Readable && Record == other.Record);
+
+    public override int GetHashCode() => HashCode.Combine(Record.File, Reading);
+
+    /// <summary>Its name alone, as its values can be long.</summary>
+    public override string ToString() => Record.Name;
+}

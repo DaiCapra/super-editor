@@ -8,7 +8,7 @@ namespace SuperEditor.Hierarchy;
 /// the same. A command that's refused changes nothing, and the status bar says why. It also keeps the name that's being
 /// typed for an entity.
 /// </summary>
-public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands)
+public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands) : INameEdits
 {
     /// <summary>What a new entity is called until it's given a name.</summary>
     public const string NewName = "entity";

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using SuperEditor.Commands;
+using SuperEditor.Files;
 
 namespace SuperEditor.Records;
 
@@ -17,7 +18,7 @@ public sealed record RecordRow(string Catalog, ListedRecord? Listed, int Count, 
 public sealed class RecordSession
 {
     /// <summary>Ids in the order people expect, with <c>axe-2</c> before <c>axe-10</c>.</summary>
-    private static readonly StringComparer ById = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
+    internal static readonly StringComparer ById = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
 
     private readonly SceneSession _scene;
     private readonly ProjectFolder? _project;
@@ -25,6 +26,18 @@ public sealed class RecordSession
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private IReadOnlyList<(string Name, IReadOnlyList<ListedRecord> Records)> _catalogs = [];
     private int _sceneReveals;
+
+    /// <summary>The files of the selected records. The one that was clicked last is <see cref="Selected"/>.</summary>
+    private HashSet<string> _picked = new(StringComparer.Ordinal);
+
+    /// <summary>The catalog the table shows, unless it's gone or none was chosen.</summary>
+    private string? _catalog;
+
+    /// <summary>What the table's schema file had when it was last read, and which catalog's it is.</summary>
+    private (string? Catalog, FileStamp Stamp) _schemaRead;
+
+    /// <summary>What several selected records have in common, and when that was worked out.</summary>
+    private (int Revision, RecordGroup Group, CommonValues Values)? _common;
 
     public RecordSession(SceneSession scene)
     {
@@ -48,6 +61,27 @@ public sealed class RecordSession
 
     /// <summary>The file of the selected record, such as <c>content/items/axe.json</c>, or null when none is.</summary>
     public string? Selected { get; private set; }
+
+    /// <summary>The files of every selected record, all of one catalog. It's another set each time it changes.</summary>
+    public IReadOnlySet<string> Picked => _picked;
+
+    /// <summary>The selected records that can be read, in the order of their ids.</summary>
+    public IReadOnlyList<RecordFile> Group { get; private set; } = [];
+
+    /// <summary>The catalog that shows as a table: the one that was last clicked, or that the selected record is in.</summary>
+    public string? Catalog => _catalogs.Any(catalog => catalog.Name == _catalog) ? _catalog : _catalogs.FirstOrDefault().Name;
+
+    /// <summary>The records of <see cref="Catalog"/>, by id.</summary>
+    public IReadOnlyList<ListedRecord> InCatalog => Catalog is { } catalog ? Of(catalog) : [];
+
+    /// <summary>What the fields of the records in <see cref="Catalog"/> can be, or null when that can't be read.</summary>
+    public FieldSchema? CatalogSchema { get; private set; }
+
+    /// <summary>Why there's no <see cref="CatalogSchema"/>, or null when there is.</summary>
+    public string? CatalogProblem { get; private set; }
+
+    /// <summary>Rises each time a record of any catalog is another than it was, or the catalog that shows is.</summary>
+    public int ListRevision { get; private set; }
 
     /// <summary>What the selected record holds, or null when none is selected.</summary>
     public OpenRecord? Open { get; private set; }
@@ -81,14 +115,115 @@ public sealed class RecordSession
             Reveals++;
         }
 
-        if (file == Selected)
+        if (file == Selected && _picked.Count <= 1)
         {
             return;
         }
 
-        var listed = file is null ? null : Listed(file);
-        Selected = listed?.Record.File;
-        Read(listed?.Record);
+        Pick(file is null ? null : Listed(file), []);
+    }
+
+    /// <summary>
+    /// Adds a record to the selected ones, or takes it out when it's one of them. One of another catalog, or one that
+    /// can't be read, is selected alone, as they have no fields in common.
+    /// </summary>
+    public void Pick(string file)
+    {
+        if (Listed(file) is not { } listed || Selected is not { } selected || Listed(selected) is not { Readable: true } now
+            || !listed.Readable || listed.Record.Catalog != now.Record.Catalog)
+        {
+            Select(file);
+            return;
+        }
+
+        if (!_picked.Contains(file))
+        {
+            Pick(listed, _picked);
+            return;
+        }
+
+        string[] left = [.. _picked.Where(picked => picked != file)];
+        Pick(left.Length == 0 ? null : Listed(selected == file ? left[^1] : selected), left);
+    }
+
+    /// <summary>Selects every record from the selected one to this one, in the order they show.</summary>
+    /// <param name="shown">The files that show, in their order.</param>
+    public void PickTo(string file, IReadOnlyList<string> shown)
+    {
+        int from = Selected is null ? -1 : shown.ToList().IndexOf(Selected);
+        int to = shown.ToList().IndexOf(file);
+        if (from < 0 || to < 0 || Listed(shown[from]) is not { Readable: true } first)
+        {
+            Select(file);
+            return;
+        }
+
+        // The one it began at stays the one that a next click goes from.
+        PickAll(shown.Skip(Math.Min(from, to)).Take(Math.Abs(to - from) + 1), first);
+    }
+
+    /// <summary>Selects all of these records that can be read.</summary>
+    public void PickAll(IReadOnlyList<string> files)
+    {
+        var first = (Selected is not null && files.Contains(Selected) ? Listed(Selected) : null) is { Readable: true } selected
+            ? selected
+            : files.Select(Listed).FirstOrDefault(listed => listed is { Readable: true });
+        if (first is not null)
+        {
+            PickAll(files, first);
+        }
+    }
+
+    /// <summary>What several records have in common, for a form that shows them as one. Null when their fields aren't known.</summary>
+    public CommonValues? Common(RecordGroup group)
+    {
+        if (_common is { } known && known.Revision == ListRevision && known.Group.Equals(group))
+        {
+            return known.Values;
+        }
+
+        // They may be of a catalog that no longer shows, as an edit is finished after something else is selected.
+        var schema = group.Records[0].Catalog == Catalog ? CatalogSchema : ReadSchema(group.Records[0].SchemaFile).Schema;
+        var records = Of(group.Records[0].Catalog)
+            .Where(listed => listed.Values.ValueKind == JsonValueKind.Object)
+            .ToDictionary(listed => listed.Record.File, listed => listed.Values);
+        JsonElement[] values = [.. group.Records.Where(record => records.ContainsKey(record.File)).Select(record => records[record.File])];
+        if (schema is null || values.Length == 0)
+        {
+            return null;
+        }
+
+        var common = CommonValues.Of(schema, values);
+        _common = (ListRevision, group, common);
+        return common;
+    }
+
+    /// <summary>The records of a catalog, by id.</summary>
+    public IReadOnlyList<ListedRecord> Of(string catalog) => _catalogs.FirstOrDefault(known => known.Name == catalog).Records ?? [];
+
+    /// <summary>
+    /// Shows a catalog as the table. One that shows already is folded in the list, or unfolded.
+    /// </summary>
+    public void Choose(string catalog)
+    {
+        if (catalog == Catalog)
+        {
+            Toggle(catalog);
+            return;
+        }
+
+        Select(null);
+        ShowCatalog(catalog);
+        Unfold(catalog);
+    }
+
+    /// <summary>Has the list show a catalog's records.</summary>
+    public void Unfold(string catalog)
+    {
+        if (_collapsed.Remove(catalog))
+        {
+            MakeRows();
+        }
     }
 
     /// <summary>
@@ -98,9 +233,9 @@ public sealed class RecordSession
     {
         Show(true);
         var record = _catalogs.SelectMany(catalog => catalog.Records).FirstOrDefault(listed => listed.Record.Name == name)?.Record;
-        if (record is not null && _collapsed.Remove(record.Catalog))
+        if (record is not null)
         {
-            MakeRows();
+            Unfold(record.Catalog);
         }
 
         Select(record?.File, reveal: true);
@@ -123,7 +258,12 @@ public sealed class RecordSession
     /// </summary>
     public void SelectRow(int step)
     {
-        string[] files = [.. Rows.Select(row => row.Listed?.Record.File).OfType<string>()];
+        SelectRow(step, [.. Rows.Select(row => row.Listed?.Record.File).OfType<string>()]);
+    }
+
+    /// <summary>The same through these files, as the table can have them in another order than the list.</summary>
+    public void SelectRow(int step, string[] files)
+    {
         if (files.Length > 0 && step != 0)
         {
             int at = Array.IndexOf(files, Selected);
@@ -144,9 +284,10 @@ public sealed class RecordSession
         }
     }
 
-    /// <summary>Reads the selected record again when its file or its schema changed.</summary>
+    /// <summary>Reads the selected record and the schemas again when their files changed.</summary>
     public void Refresh()
     {
+        RefreshSchema();
         if (Open is { } open && open.Changed())
         {
             Reload();
@@ -159,6 +300,12 @@ public sealed class RecordSession
     /// </summary>
     public void Reload()
     {
+        foreach (string file in _picked)
+        {
+            _folder?.Forget(file);
+        }
+
+        RefreshNames();
         if (Open is { } open)
         {
             Read(open.Record);
@@ -218,17 +365,102 @@ public sealed class RecordSession
         }
 
         _catalogs = catalogs;
+        ListRevision++;
         MakeRows();
-        if (Selected is not null)
+        RefreshSchema();
+        if (Selected is null)
         {
-            if (Listed(Selected) is not { } listed)
-            {
-                Select(null);
-            }
-            else if (listed.Record != Open?.Record)
+            return;
+        }
+
+        // The ones that are gone, or can't be read any more, are no longer among several.
+        var left = _picked.Count == 1 ? _picked.Where(file => Listed(file) is not null).ToList() : [.. _picked.Where(file => Listed(file) is { Readable: true })];
+        if (Listed(Selected) is not { } listed)
+        {
+            Pick(left.Count == 0 ? null : Listed(left[0]), left);
+        }
+        else
+        {
+            SetPicked(left.Append(Selected));
+            if (listed.Record != Open?.Record)
             {
                 Read(listed.Record);
             }
+        }
+    }
+
+    private void PickAll(IEnumerable<string> files, ListedRecord first)
+    {
+        var catalog = Of(first.Record.Catalog).Where(listed => listed.Readable).Select(listed => listed.Record.File).ToHashSet(StringComparer.Ordinal);
+        Pick(first, files.Where(catalog.Contains));
+    }
+
+    /// <summary>Selects a record, along with these others, or nothing for null.</summary>
+    private void Pick(ListedRecord? listed, IEnumerable<string> others)
+    {
+        Selected = listed?.Record.File;
+        SetPicked(listed is null ? [] : others.Append(listed.Record.File));
+        if (listed is not null)
+        {
+            ShowCatalog(listed.Record.Catalog);
+        }
+
+        Read(listed?.Record);
+    }
+
+    private void SetPicked(IEnumerable<string> files)
+    {
+        // What was given may be made from the set itself.
+        _picked = files.ToHashSet(StringComparer.Ordinal);
+        Group = _picked.Count == 0 ? [] :
+        [
+            .. _catalogs.SelectMany(catalog => catalog.Records)
+                .Where(listed => listed.Readable && _picked.Contains(listed.Record.File))
+                .Select(listed => listed.Record),
+        ];
+    }
+
+    private void ShowCatalog(string catalog)
+    {
+        if (catalog != Catalog)
+        {
+            _catalog = catalog;
+            ListRevision++;
+            RefreshSchema();
+        }
+
+        _catalog = catalog;
+    }
+
+    /// <summary>Reads the schema of the catalog that shows when it's another one or its file changed.</summary>
+    private void RefreshSchema()
+    {
+        if (Catalog is not { } catalog || _project is null)
+        {
+            (CatalogSchema, CatalogProblem, _schemaRead) = (null, null, default);
+            return;
+        }
+
+        // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
+        string file = RecordFolder.SchemaOf(catalog);
+        var read = (catalog, FileStamp.Of(_project.FileOf(file)));
+        if (_schemaRead != read)
+        {
+            (CatalogSchema, CatalogProblem) = ReadSchema(file);
+            _schemaRead = read;
+            ListRevision++;
+        }
+    }
+
+    private (FieldSchema? Schema, string? Problem) ReadSchema(string file)
+    {
+        try
+        {
+            return (FieldSchema.Read(TextFiles.Read(_project!.FileOf(file))), null);
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return (null, $"{file} can't be read, so the fields of its records aren't known. {e.Message}");
         }
     }
 

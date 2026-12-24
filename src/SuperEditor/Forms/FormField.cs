@@ -12,8 +12,11 @@ namespace SuperEditor.Forms;
 /// <param name="Part">What it's a part of when no command can name it, or null when one can.</param>
 public sealed record FormField(string Path, string Label, FieldSchema Schema, JsonElement? Set, bool Required, FieldPart? Part = null)
 {
-    /// <summary>What it is: the file's value or else the default. It's null when there's neither.</summary>
-    public JsonElement? Value => Set ?? Schema.Default;
+    /// <summary>Whether it's one field of several things that have different values for it, so there's none to show.</summary>
+    public bool Mixed { get; init; }
+
+    /// <summary>What it is: the file's value or else the default. It's null when there's neither, or no single one.</summary>
+    public JsonElement? Value => Mixed ? null : Set ?? Schema.Default;
 
     /// <summary>Whether it is null, or nothing at all.</summary>
     public bool IsNull => Value is null or { ValueKind: JsonValueKind.Null };
@@ -40,6 +43,7 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
         && Label == other.Label
         && ReferenceEquals(Schema, other.Schema)
         && Required == other.Required
+        && Mixed == other.Mixed
         && Set?.GetRawText() == other.Set?.GetRawText();
 
     public override int GetHashCode() => Path.GetHashCode(StringComparison.Ordinal);

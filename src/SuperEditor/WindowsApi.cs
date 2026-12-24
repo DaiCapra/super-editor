@@ -1,9 +1,13 @@
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 
 namespace SuperEditor;
 
-/// <summary>What <see cref="WindowFrame"/> needs of Windows: its messages, its numbers and the calls themselves.</summary>
+/// <summary>
+/// What <see cref="WindowFrame"/> needs of Windows: its messages, its numbers and the calls themselves. A bool goes over
+/// as Windows' own BOOL and a struct with its fields in order, which is what .NET does unless it's told otherwise.
+/// </summary>
 internal static class WindowsApi
 {
     public const uint WmNcCalcSize = 0x0083;
@@ -62,32 +66,14 @@ internal static class WindowsApi
     public const uint TmeNonClient = 0x0010;
 
     // Both halves are signed: a monitor left of or above the main one has negative coordinates.
-    public static Point Unpack(nint packed) => new() { X = (short)(packed & 0xFFFF), Y = (short)((packed >> 16) & 0xFFFF) };
+    public static Point Unpack(nint packed) => new((short)(packed & 0xFFFF), (short)((packed >> 16) & 0xFFFF));
 
     public static nint Pack(Point point) => (nint)(((point.Y & 0xFFFF) << 16) | (point.X & 0xFFFF));
 
     public delegate nint WindowProcedure(nint window, uint message, nint wParam, nint lParam);
 
-    [return: MarshalAs(UnmanagedType.Bool)]
     public delegate bool WindowVisitor(nint window, nint state);
 
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Point
-    {
-        public int X;
-        public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Rect
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
     public struct TrackMouse
     {
         public int Size;
@@ -106,20 +92,16 @@ internal static class WindowsApi
     public static extern nint CallWindowProcW(nint previous, nint window, uint message, nint wParam, nint lParam);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetWindowRect(nint window, out Rect bounds);
+    public static extern bool GetWindowRect(nint window, out WindowBounds bounds);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool GetClientRect(nint window, out Rect inside);
+    public static extern bool GetClientRect(nint window, out WindowBounds inside);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool AdjustWindowRectExForDpi(ref Rect bounds, uint style, [MarshalAs(UnmanagedType.Bool)] bool menu, uint extendedStyle, uint dpi);
+    public static extern bool AdjustWindowRectExForDpi(ref WindowBounds bounds, uint style, bool menu, uint extendedStyle, uint dpi);
 
     [DllImport("user32.dll")]
     public static extern uint GetDpiForWindow(nint window);
@@ -131,34 +113,28 @@ internal static class WindowsApi
     public static extern nint SetCapture(nint window);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ReleaseCapture();
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ClientToScreen(nint window, ref Point point);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ScreenToClient(nint window, ref Point point);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetCursorPos(out Point point);
 
     [DllImport("user32.dll")]
     public static extern nint WindowFromPoint(Point point);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool IsZoomed(nint window);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ShowWindow(nint window, int command);
 
     [DllImport("user32.dll")]
-    public static extern nint GetSystemMenu(nint window, [MarshalAs(UnmanagedType.Bool)] bool revert);
+    public static extern nint GetSystemMenu(nint window, bool revert);
 
     [DllImport("user32.dll")]
     public static extern int EnableMenuItem(nint menu, uint item, uint state);
@@ -167,15 +143,12 @@ internal static class WindowsApi
     public static extern int TrackPopupMenu(nint menu, uint flags, int x, int y, int reserved, nint window, nint area);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool TrackMouseEvent(ref TrackMouse track);
 
     [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool EnumThreadWindows(uint thread, WindowVisitor visitor, nint state);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

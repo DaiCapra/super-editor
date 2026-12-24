@@ -23,19 +23,13 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
             return Line(new NameField(Edits, Row.Name, HierarchyPanel.NameId), selected, hovered: false, colors).Id(HierarchyPanel.RowId(Row.Path));
         }
 
-        return new Pressable(look =>
-        {
-            var name = new Text(Row.Name).FontSize(13f).Foreground(EditorLook.RowInk(selected, colors)).LineLimit(1);
-            return Line(name, selected, look.Hovered, colors);
-        }, () => Session.Select(Row.Path))
-        {
-            Focusable = false,
-        }
-        .Semantics(UiRole.Option, Row.Name, Row.Note, selected)
-        .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(Row.Name, colors))
-        .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, Row.Path), carried => HierarchyEdits.CanMove(carried.Path, Row.Path))
-        .ContextMenu(Actions())
-        .Id(HierarchyPanel.RowId(Row.Path));
+        var name = new Text(Row.Name).FontSize(13f).Foreground(EditorLook.RowInk(selected, colors)).LineLimit(1);
+        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Session.Select(Row.Path))
+            .Semantics(UiRole.Option, Row.Name, Row.Note, selected)
+            .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(Row.Name, colors))
+            .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, Row.Path), carried => HierarchyEdits.CanMove(carried.Path, Row.Path))
+            .ContextMenu(Actions())
+            .Id(HierarchyPanel.RowId(Row.Path));
     }
 
     /// <summary>What can be done with the entity.</summary>
@@ -66,8 +60,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
 
         return row
             .Padding(0f, 8f, 0f, 6f + Row.Depth * Indent)
-            .Frame(height: HierarchyPanel.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
-            .Background(EditorLook.RowFill(selected, hovered, colors));
+            .AsRow(HierarchyPanel.RowHeight, selected, hovered, colors);
     }
 
     /// <summary>The arrow that shows and hides the entity's children, or the room for one when it has none.</summary>
@@ -79,23 +72,21 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
         }
 
         var colors = Environment.Theme.Colors;
-        return new Pressable(
+        return EditorLook.Clickable(
             look => new Icon(Row.Open ? IconName.ChevronDown : IconName.ChevronRight)
                 .FontSize(12f)
                 .Foreground(look.Hovered ? colors.Foreground : ink)
                 .Frame(ArrowWidth, HierarchyPanel.RowHeight),
             () => Session.Toggle(Row.Path))
-        {
-            Focusable = false,
-        }
-        .Semantics(UiRole.Disclosure, Row.Name, isChecked: Row.Open)
-        .Id(HierarchyPanel.ArrowId(Row.Path));
+            .Semantics(UiRole.Disclosure, Row.Name, isChecked: Row.Open)
+            .Id(HierarchyPanel.ArrowId(Row.Path));
     }
 
     /// <summary>A small drawing that says what kind of thing the entity is.</summary>
     private static void DrawKind(CanvasDrawing draw, EntityKind kind, Color ink)
     {
         const float size = GlyphSize;
+        var middle = new Vector2(size * 0.5f, size * 0.5f);
         switch (kind)
         {
             case EntityKind.Model:
@@ -106,9 +97,9 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
                     new(size * 0.5f, size - 0.5f), new(1f, size * 0.75f), new(1f, size * 0.25f), new(size * 0.5f, 0.5f),
                 ];
                 draw.Polyline(outline, ink, 1.2f);
-                draw.Line(new Vector2(size * 0.5f, size * 0.5f), new Vector2(size * 0.5f, size - 0.5f), ink, 1.2f);
-                draw.Line(new Vector2(size * 0.5f, size * 0.5f), new Vector2(1f, size * 0.25f), ink, 1.2f);
-                draw.Line(new Vector2(size * 0.5f, size * 0.5f), new Vector2(size - 1f, size * 0.25f), ink, 1.2f);
+                draw.Line(middle, new Vector2(size * 0.5f, size - 0.5f), ink, 1.2f);
+                draw.Line(middle, new Vector2(1f, size * 0.25f), ink, 1.2f);
+                draw.Line(middle, new Vector2(size - 1f, size * 0.25f), ink, 1.2f);
                 break;
             case EntityKind.Place:
                 // Three axes from one corner, as the scene view draws a place with nothing to show at it.
@@ -126,7 +117,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
                 draw.Rectangle(new UiRect(size * 0.5f - 1.5f, size * 0.5f - 1.5f, 3f, 3f), ink);
                 break;
             default:
-                draw.Circle(new Vector2(size * 0.5f, size * 0.5f), 2f, ink);
+                draw.Circle(middle, 2f, ink);
                 break;
         }
     }

@@ -10,13 +10,13 @@ namespace SuperEditor.Records;
 public sealed class RecordClicks(Input input, RecordSession records, RecordNames names)
 {
     /// <param name="shown">The files that show round it, in their order, which Shift goes through.</param>
-    public void Click(RecordFile record, IEnumerable<string> shown)
+    public void Click(RecordFile record, string[] shown)
     {
-        if (input.Down(Key.LeftShift) || input.Down(Key.RightShift))
+        if (input.Shift())
         {
-            records.PickTo(record.File, [.. shown]);
+            records.PickTo(record.File, shown);
         }
-        else if (input.Down(Key.LeftControl) || input.Down(Key.RightControl))
+        else if (input.Ctrl())
         {
             records.Pick(record.File);
         }

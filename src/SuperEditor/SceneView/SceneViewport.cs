@@ -13,7 +13,16 @@ namespace SuperEditor.SceneView;
 /// until then. An inner game gets no input of its own either, so <see cref="SceneControls"/> reads the mouse and keys
 /// out here and moves the camera the inner game draws from.
 /// </summary>
-public sealed class SceneViewport
+/// <param name="commands">What changes the scene's files when something in the view is moved. Without one nothing can be.</param>
+/// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
+public sealed class SceneViewport(
+    InnerGames inner,
+    Input input,
+    GameDisplay display,
+    SceneSession session,
+    EditorSettings? settings = null,
+    ICommandRunner? commands = null,
+    EditorPanels? panels = null)
 {
     /// <summary>How many ticks the view keeps a new size before the picture is made again at it.</summary>
     public const int SettleTicks = 12;
@@ -22,40 +31,13 @@ public sealed class SceneViewport
     private const float NarrowestView = 10f;
     private const float WidestView = 120f;
 
-    private readonly InnerGames _inner;
-    private readonly Input _input;
-    private readonly GameDisplay _display;
-    private readonly SceneSession _session;
-    private readonly EditorPanels? _panels;
-    private readonly MoveDrag _move;
-    private readonly SceneControls _controls;
+    private readonly SceneControls _controls = new(input, session, settings ?? new EditorSettings(), commands);
     private InnerGame<SceneViewGame>? _game;
     private (int Width, int Height) _wanted;
     private int _settled;
 
-    /// <param name="commands">What changes the scene's files when something in the view is moved. Without one nothing can be.</param>
-    /// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
-    public SceneViewport(
-        InnerGames inner,
-        Input input,
-        GameDisplay display,
-        SceneSession session,
-        EditorSettings? settings = null,
-        ICommandRunner? commands = null,
-        EditorPanels? panels = null)
-    {
-        _inner = inner;
-        _input = input;
-        _display = display;
-        _session = session;
-        _panels = panels;
-        Settings = settings ?? new EditorSettings();
-        _move = new MoveDrag(session, commands);
-        _controls = new SceneControls(input, session, Settings, _move);
-    }
-
     /// <summary>What the view does and shows as someone set it, which may change at any time.</summary>
-    public EditorSettings Settings { get; }
+    public EditorSettings Settings => _controls.Settings;
 
     /// <summary>Where the view is in the window, in interface units.</summary>
     public UiRect Pane { get; private set; }
@@ -88,13 +70,13 @@ public sealed class SceneViewport
     /// </summary>
     public void Update(GameTime time, bool steer = true)
     {
-        float scale = _display.UiScale * _display.PixelsPerPoint;
-        var screen = _input.ScreenSize / scale;
-        Pane = EditorLayout.SceneView(screen.X, screen.Y, _panels is { LogOpen: true });
-        _session.Camera.FieldOfView = Angle(Settings.FieldOfView, _session.Camera.FieldOfView);
+        float scale = display.UiScale * display.PixelsPerPoint;
+        var screen = input.ScreenSize / scale;
+        Pane = EditorLayout.SceneView(screen.X, screen.Y, panels is { LogOpen: true });
+        session.Camera.FieldOfView = Angle(Settings.FieldOfView, session.Camera.FieldOfView);
         Fit(scale);
 
-        Moving = _move.Holds;
+        Moving = _controls.Handle.Holds;
         if (steer)
         {
             _controls.Steer(time, Pane, scale);
@@ -104,7 +86,7 @@ public sealed class SceneViewport
             _controls.LetGo();
         }
 
-        Moving |= _move.Holds;
+        Moving |= _controls.Handle.Holds;
 
         // Last, so what the mouse and keys just did shows in this tick's frame.
         if (_game is { } game)
@@ -140,10 +122,10 @@ public sealed class SceneViewport
         }
 
         var old = _game;
-        _move.Screen = new Vector2(Pane.Width, Pane.Height);
-        _game = _inner.Start<SceneViewGame>(
+        _controls.Handle.Screen = new Vector2(Pane.Width, Pane.Height);
+        _game = inner.Start<SceneViewGame>(
             new InnerGameOptions(size.Width, size.Height) { Graphics = ViewGraphics() },
-            services => services.AddSingleton(_session).AddSingleton(Settings).AddSingleton(_move));
+            services => services.AddSingleton(session).AddSingleton(Settings).AddSingleton(_controls.Handle));
         Pictures++;
         _settled = 0;
         old?.Dispose();

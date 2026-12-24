@@ -45,12 +45,7 @@ public class CommandListTests
         foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.None))
         {
             using var project = CommandProject.Sample();
-            var before = project.Files();
-
-            project.Commands().Does(command.Example);
-
-            Assert.Equal(before, project.Files());
-            Assert.False(File.Exists(project.State("journal.jsonl")));
+            project.ChangesNothing(commands => commands.Does(command.Example));
         }
     }
 

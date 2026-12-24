@@ -44,6 +44,5 @@ public sealed record LogPanel(EditorLog Log, EditorPanels Panels) : UiView
         new LogButton(ClearId, "Clear", "Empty the log", Log.Clear, new Text("Clear").FontSize(12f).Padding(8f, 0f), ButtonHeight),
         new LogButton(CloseId, "Close", "Put the log away", () => Panels.ShowLog(false), new Icon(IconName.Close).FontSize(12f).Frame(width: 24f), ButtonHeight),
     }
-    .Padding(0f, 6f, 0f, 12f)
-    .Frame(height: HeaderHeight, maxWidth: UiExtensions.Infinity);
+    .AsHeader(HeaderHeight);
 }

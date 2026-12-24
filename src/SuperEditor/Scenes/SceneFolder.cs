@@ -33,11 +33,11 @@ public sealed class SceneFolder(string root, bool deep = true)
         string full = Path.GetFullPath(path);
         if (Directory.Exists(full))
         {
-            return (new SceneFolder(ProjectScenesAbove(full) ?? Path.Combine(full, ContentFolder, ScenesFolder)), null);
+            return (new SceneFolder(ProjectScenesAbove(new DirectoryInfo(full))?.FullName ?? Path.Combine(full, ContentFolder, ScenesFolder)), null);
         }
 
         string beside = Path.GetDirectoryName(full) ?? full;
-        var folder = ProjectScenesAbove(beside) is { } scenes ? new SceneFolder(scenes) : new SceneFolder(beside, deep: false);
+        var folder = ProjectScenesAbove(new DirectoryInfo(beside)) is { } scenes ? new SceneFolder(scenes.FullName) : new SceneFolder(beside, deep: false);
         return (folder, folder.NameOf(full));
     }
 
@@ -50,9 +50,7 @@ public sealed class SceneFolder(string root, bool deep = true)
         }
 
         var search = deep ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-        var names = Directory.EnumerateFiles(Root, "*" + Extension, search).Select(NameOf).ToList();
-        names.Sort(StringComparer.Ordinal);
-        return names;
+        return [.. Directory.EnumerateFiles(Root, "*" + Extension, search).Select(NameOf).Order(StringComparer.Ordinal)];
     }
 
     /// <summary>The file a scene of this name is kept in.</summary>
@@ -66,18 +64,8 @@ public sealed class SceneFolder(string root, bool deep = true)
     }
 
     /// <summary>The nearest <c>content/scenes</c> at or above a folder, or null when it's in none.</summary>
-    private static string? ProjectScenesAbove(string folder)
-    {
-        for (var at = new DirectoryInfo(folder); at is not null; at = at.Parent)
-        {
-            if (ProjectOf(at) is not null)
-            {
-                return at.FullName;
-            }
-        }
-
-        return null;
-    }
+    private static DirectoryInfo? ProjectScenesAbove(DirectoryInfo? folder) =>
+        folder is null || ProjectOf(folder) is not null ? folder : ProjectScenesAbove(folder.Parent);
 
     private static DirectoryInfo? ProjectOf(DirectoryInfo scenes) =>
         scenes is { Name: ScenesFolder, Parent: { Name: ContentFolder, Parent: { } project } } ? project : null;

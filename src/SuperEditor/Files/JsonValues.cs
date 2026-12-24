@@ -1,8 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using SuperEditor.Files;
 
-namespace SuperEditor.Commands;
+namespace SuperEditor.Files;
 
 /// <summary>
 /// Looks at values that are kept as their JSON text. Text from a file may have comments and trailing commas in it, as
@@ -46,8 +45,7 @@ public static class JsonValues
     {
         try
         {
-            using var value = JsonDocument.Parse(text, Strict);
-            ReadTexts(value.RootElement);
+            ReadTexts(JsonElement.Parse(text, Strict));
             return true;
         }
         catch (Exception exception) when (exception is JsonException or InvalidOperationException)
@@ -64,11 +62,9 @@ public static class JsonValues
             return one == other;
         }
 
-        using var first = JsonDocument.Parse(one, JsonFiles.DocumentOptions);
-        using var second = JsonDocument.Parse(other, JsonFiles.DocumentOptions);
         try
         {
-            return JsonElement.DeepEquals(first.RootElement, second.RootElement);
+            return JsonElement.DeepEquals(JsonFiles.Parse(one), JsonFiles.Parse(other));
         }
         catch (InvalidOperationException)
         {
@@ -77,41 +73,20 @@ public static class JsonValues
         }
     }
 
-    public static bool IsObject(string? value)
-    {
-        if (value is null)
-        {
-            return false;
-        }
-
-        using var read = JsonDocument.Parse(value, JsonFiles.DocumentOptions);
-        return read.RootElement.ValueKind == JsonValueKind.Object;
-    }
+    public static bool IsObject(string? value) => Read(value) is { ValueKind: JsonValueKind.Object };
 
     /// <summary>An object's keys in the order it has them, or none for anything else.</summary>
-    public static IReadOnlyList<string> Keys(string? value)
-    {
-        if (value is null)
-        {
-            return [];
-        }
-
-        using var read = JsonDocument.Parse(value, JsonFiles.DocumentOptions);
-        return read.RootElement.ValueKind == JsonValueKind.Object ? [.. read.RootElement.EnumerateObject().Select(key => key.Name)] : [];
-    }
+    public static IReadOnlyList<string> Keys(string? value) =>
+        Read(value) is { ValueKind: JsonValueKind.Object } holder ? [.. holder.EnumerateObject().Select(key => key.Name)] : [];
 
     /// <summary>The text a value is, or null when it's something else or has escapes in it that spell no text.</summary>
-    public static string? TextOf(string? value)
-    {
-        if (value is null)
-        {
-            return null;
-        }
+    public static string? TextOf(string? value) => TextOf(Read(value));
 
-        using var read = JsonDocument.Parse(value, JsonFiles.DocumentOptions);
+    public static string? TextOf(JsonElement? value)
+    {
         try
         {
-            return read.RootElement.ValueKind == JsonValueKind.String ? read.RootElement.GetString() : null;
+            return value is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;
         }
         catch (InvalidOperationException)
         {
@@ -123,26 +98,7 @@ public static class JsonValues
     /// Reads every text in a value and every key, which is what finds an escape that spells none. Reading the JSON doesn't.
     /// </summary>
     /// <exception cref="InvalidOperationException">There's such an escape in it.</exception>
-    internal static void ReadTexts(JsonElement value)
-    {
-        if (value.ValueKind == JsonValueKind.String)
-        {
-            value.GetString();
-        }
-        else if (value.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in value.EnumerateArray())
-            {
-                ReadTexts(item);
-            }
-        }
-        else if (value.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var property in value.EnumerateObject())
-            {
-                _ = property.Name;
-                ReadTexts(property.Value);
-            }
-        }
-    }
+    internal static void ReadTexts(JsonElement value) => Spaced(value);
+
+    private static JsonElement? Read(string? value) => value is null ? null : JsonFiles.Parse(value);
 }

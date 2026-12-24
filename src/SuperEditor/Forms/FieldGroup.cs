@@ -4,17 +4,16 @@ namespace SuperEditor.Forms;
 
 /// <summary>The fields that the schema puts under one heading. A click on that folds them away and opens them again.</summary>
 /// <param name="Part">What the group is to <see cref="FormFolds"/>.</param>
-/// <param name="Paths">The paths of its fields, for what's wrong with one that's folded away.</param>
-/// <param name="Missing">Whether one of them has to be set and isn't.</param>
-internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IReadOnlyList<UiView> Rows, IReadOnlyList<string> Paths, bool Missing) : UiView
+/// <param name="Fields">Its fields, each with its row in the form.</param>
+internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IReadOnlyList<(FormField Field, UiView Row)> Fields) : UiView
 {
-    /// <summary>The id of the heading of a group.</summary>
-    public static string IdOf(string part) => "group:" + part;
-
     protected override UiView Build()
     {
         bool folded = Use(() => Edits.Folded(Part));
-        string? refused = Use(() => Edits.RefusedIn(Paths));
+
+        // What's wrong with a field that's folded away is said here.
+        string? refused = Use(() => Fields.Select(field => Edits.RefusedIn(field.Field.Path)).FirstOrDefault(problem => problem is not null));
+        string? missing = Fields.Any(field => field.Field.IsMissing) ? "Something in here has to be set." : null;
         var colors = Environment.Theme.Colors;
         var form = new VStack(HorizontalAlignment.Leading, 6f)
         {
@@ -22,20 +21,17 @@ internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IR
             {
                 FoldButton.Arrow(folded, look, colors),
                 new Text(Name).FontSize(12f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground).LineLimit(1),
-                folded ? new Text($"{Rows.Count}").FontSize(12f).Foreground(Tone.Muted) : null,
+                folded ? FieldLook.Line($"{Fields.Count}") : null,
             }
-            .Frame(height: FieldLook.Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)).Id(IdOf(Part)),
+            .Frame(height: FieldLook.Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)).Id("group:" + Part),
         };
-        if (!folded)
+        if (folded)
         {
-            foreach (var row in Rows)
-            {
-                form.Add(row);
-            }
+            form.Add(FieldLook.Refused(refused ?? missing, Part, colors));
         }
-        else if ((refused ?? (Missing ? "Something in here has to be set." : null)) is { } problem)
+        else
         {
-            form.Add(new Text(problem).FontSize(12f).Foreground(colors.Destructive).Id("refused:" + Part));
+            form.Add(Fields.Select(field => field.Row));
         }
 
         return form;
@@ -48,10 +44,8 @@ internal sealed record FoldButton(string Label, bool Folded, Action OnFold, Func
     private const float ArrowSize = 12f;
 
     /// <summary>The arrow that says whether it's open.</summary>
-    public static UiView Arrow(bool folded, PressState look, ThemeColors colors) => new Icon(folded ? IconName.ChevronRight : IconName.ChevronDown)
-        .FontSize(ArrowSize)
-        .Foreground(look.Hovered ? colors.Foreground : colors.MutedForeground)
-        .Frame(ArrowSize, ArrowSize);
+    public static UiView Arrow(bool folded, PressState look, ThemeColors colors) =>
+        EditorLook.Icon(folded ? IconName.ChevronRight : IconName.ChevronDown, ArrowSize, look, colors).Frame(ArrowSize, ArrowSize);
 
-    protected override UiView Build() => new Pressable(Look, OnFold) { Focusable = false }.Semantics(UiRole.Disclosure, Label, isChecked: !Folded);
+    protected override UiView Build() => EditorLook.Clickable(Look, OnFold).Semantics(UiRole.Disclosure, Label, isChecked: !Folded);
 }

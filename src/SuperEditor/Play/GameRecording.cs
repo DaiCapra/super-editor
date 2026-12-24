@@ -1,3 +1,5 @@
+using SuperEditor.Files;
+
 namespace SuperEditor.Play;
 
 /// <summary>
@@ -51,15 +53,10 @@ public sealed class GameRecording(string marker)
     public void End()
     {
         Video = null;
-        try
-        {
-            File.Delete(Marker);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // The game may be reading it this instant. It reads again a moment later and finds it gone or not; either
-            // way no new video starts, as nothing names one.
-        }
+
+        // The game may be reading it this instant, and then it stays. The game reads again a moment later and finds it
+        // gone or not; either way no new video starts, as nothing names one.
+        TextFiles.Try(() => File.Delete(Marker));
     }
 
     /// <summary>

@@ -69,14 +69,15 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
             Ground = new Vector3(0.13f, 0.13f, 0.14f),
         }));
         _light = world.Spawn(new Sun(new Vector3(-0.5f, 1.3f, 0.8f), new Vector3(2.6f)), SunShadows());
-        Build();
 
         // The first frame is drawn before the first tick, so it can't wait for that.
-        TakeHandle();
-        SetEffects();
+        TakeOver();
     }
 
-    public void Update(GameTime time)
+    public void Update(GameTime time) => TakeOver();
+
+    /// <summary>Takes over what the picture is drawn from as the session, the drag and the settings have it now.</summary>
+    private void TakeOver()
     {
         if (_revision != session.Revision)
         {
@@ -87,7 +88,12 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
             Move();
         }
 
-        TakeHandle();
+        if (_handle != move.Look)
+        {
+            _handle = move.Look;
+            _taken++;
+        }
+
         world.Get<Shadows>(_light) = SunShadows();
         SetEffects();
     }
@@ -145,18 +151,9 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
                 view.Debug.Axes(placed.World, PlacedEntity.MarkerSize);
             }
 
-            if (selected is null || placed.Box is not { } box)
+            if (selected is not null && placed.Box is { } box && ScenePath.IsWithin(placed.Owner, selected))
             {
-                continue;
-            }
-
-            if (placed.Owner == selected)
-            {
-                view.Debug.Box(box, Selection, Outline);
-            }
-            else if (ScenePath.IsUnder(placed.Owner, selected))
-            {
-                view.Debug.Box(box, SelectionInside, Outline);
+                view.Debug.Box(box, placed.Owner == selected ? Selection : SelectionInside, Outline);
             }
         }
 
@@ -214,7 +211,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         var placed = session.Placed;
         for (int i = 0; i < placed.Count; i++)
         {
-            if (!ReferenceEquals(placed[i], _placed[i]) && placed[i].Local != _placed[i].Local)
+            if (placed[i].Local != _placed[i].Local)
             {
                 world.Teleport(_shown[i], placed[i].Local);
             }
@@ -222,16 +219,6 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
         _placed = placed;
         _taken++;
-    }
-
-    /// <summary>Takes over how the handle shows, such as which arrow the mouse is on.</summary>
-    private void TakeHandle()
-    {
-        if (_handle != move.Look)
-        {
-            _handle = move.Look;
-            _taken++;
-        }
     }
 
     /// <summary>

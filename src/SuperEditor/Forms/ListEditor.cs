@@ -18,40 +18,34 @@ internal sealed class ListEditor : IFieldEditor
     {
         if (!field.IsNull && field.Value is not { ValueKind: JsonValueKind.Array })
         {
-            return RawField.Value(field.Value);
+            return FieldLook.Value(field.Value);
         }
 
-        int count = Count(field);
         return new HStack(VerticalAlignment.Center, 6f)
         {
-            count > 0 ? null : new Text(field.IsNull ? FieldLook.None : "Empty").FontSize(12f).Foreground(Tone.Muted),
-            count >= field.Schema.MaxItems ? null : new AddButton(field, field.Schema.Items!, edits, json => edits.Append(field, json)),
+            field.Count > 0 ? null : EditorLook.Note(field.IsNull ? FieldLook.None : "Empty"),
+            field.Count >= field.Schema.MaxItems ? null : new AddButton(field, edits, ToList: true),
         };
     }
 
     public UiView? Under(FormField field, FieldEdits edits, FormLook look)
     {
-        int count = Count(field);
-        if (count == 0)
+        if (field.Count == 0)
         {
             return null;
         }
 
         bool inTable = ListTable.Fits(field);
-        var rows = new VStack(HorizontalAlignment.Leading, 4f) { inTable ? ListTable.Headings(field.Item(0), hasHandles: count > 1) : null };
-        for (int i = 0; i < count; i++)
+        return new VStack(HorizontalAlignment.Leading, 4f)
         {
-            rows.Add(new ListItem(edits, field, field.Item(i), look, i, count, inTable));
-        }
-
-        return rows;
+            inTable ? new ListTableHeadings(field.Item(0), HasHandles: field.Count > 1) : null,
+            Enumerable.Range(0, field.Count).Select(i => new ListItem(edits, field, look, i, inTable)),
+        };
     }
 
-    public bool Folds => true;
+    public bool IsOneValue => false;
 
-    public bool ShowsValue(FormField field) => Count(field) > 0;
-
-    private static int Count(FormField field) => field.Value is { ValueKind: JsonValueKind.Array } list ? list.GetArrayLength() : 0;
+    public bool ShowsValue(FormField field) => field.Count > 0;
 }
 
 /// <summary>An object with fields of its own, which are a form inside the form. One that isn't there can be added.</summary>
@@ -62,14 +56,12 @@ internal sealed class ObjectEditor : IFieldEditor
     public UiView Of(FormField field, FieldEdits edits, FormLook look) =>
         field.IsNull ? AddButton.For(field, edits)
         : field.Value is { ValueKind: JsonValueKind.Object } ? new Spacer()
-        : RawField.Value(field.Value);
+        : FieldLook.Value(field.Value);
 
     public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
         field.Value is { ValueKind: JsonValueKind.Object } values ? new FieldForm(edits, field.Schema, values, look, field) : null;
 
-    public bool Folds => true;
-
-    public bool ShowsValue(FormField field) => !field.IsNull;
+    public bool IsOneValue => false;
 }
 
 /// <summary>
@@ -77,52 +69,29 @@ internal sealed class ObjectEditor : IFieldEditor
 /// name of something.
 /// </summary>
 /// <param name="Field">The field that gets the value, or the list that gets an item.</param>
-/// <param name="Schema">What's added.</param>
-internal sealed record AddButton(FormField Field, FieldSchema Schema, FieldEdits Edits, Action<string> OnAdd) : UiView
+internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList = false) : UiView
 {
-    /// <summary>The id of the button for a field.</summary>
-    public static string IdOf(string path) => "add:" + path;
-
     /// <summary>What a field that's null shows: that it is, and the button.</summary>
     public static UiView For(FormField field, FieldEdits edits) => new HStack(VerticalAlignment.Center, 6f)
     {
-        new Text(FieldLook.None).FontSize(12f).Foreground(Tone.Muted),
-        new AddButton(field, field.Schema, edits, json => edits.Set(field, json)),
+        EditorLook.Note(FieldLook.None),
+        new AddButton(field, edits),
     };
 
     protected override UiView Build()
     {
         var picking = UseState(false);
-        string? start = FieldStart.Of(Schema);
-        if (start is null && !Schema.NamesSomething)
+        var schema = ToList ? Field.Schema.Items! : Field.Schema;
+        Action<FormField, string> add = ToList ? Edits.Append : Edits.Set;
+        string? start = FieldStart.Of(schema);
+        if (start is null && !schema.NamesSomething)
         {
             return new Spacer();
         }
 
-        var button = new Button("Add", () =>
-        {
-            if (start is null)
-            {
-                picking.Value = true;
-            }
-            else
-            {
-                OnAdd(start);
-            }
-        })
-        {
-            Style = ButtonStyle.Secondary,
-        };
-        return FieldLook.Small(button.Id(IdOf(Field.Path)), Environment.Theme)
-            .Popover(picking.Value, () => picking.Value = false, new NamePicker(Edits, Schema, json =>
-            {
-                picking.Value = false;
-                OnAdd(json);
-            }));
+        Action press = start is null ? () => picking.Value = true : () => add(Field, start);
+        var button = new Button("Add", press) { Style = ButtonStyle.Secondary };
+        return FieldLook.Small(button.Id("add:" + Field.Path), Environment.Theme)
+            .Popover(picking.Value, () => picking.Value = false, new NamePicker(Edits, schema, picking, json => add(Field, json)));
     }
-
-    /// <summary>The action is made anew each time, and does the same for the same field.</summary>
-    public bool Equals(AddButton? other) => other is not null && Field == other.Field && ReferenceEquals(Schema, other.Schema) && ReferenceEquals(Edits, other.Edits);
-
-    public override int GetHashCode() => Field.GetHashCode();
 }

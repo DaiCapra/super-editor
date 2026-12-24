@@ -38,20 +38,17 @@ public class MoveHandleTests
 
     private static Vector2 Pixel(Vector3 point) => Camera.Pixel(point, Screen)!.Value;
 
-    private static SceneSession Open(TempProject project)
-    {
-        project.Write("yard", Yard);
-        project.Write("props/torch", """{ "entities": { "flame": { "transform": { "position": [0, 1, 0] }, "model": "models/flame.glb" } } }""");
-        return project.Open();
-    }
+    private static TempProject Project() => TempProject.With(
+        ("yard", Yard),
+        ("props/torch", """{ "entities": { "flame": { "transform": { "position": [0, 1, 0] }, "model": "models/flame.glb" } } }"""));
 
     private static HandlePlace? PlaceOf(SceneSession session, string? path) => MoveHandle.Of(session.Scene, session.Placed, path);
 
     [Fact]
     public void Stands_on_an_entity_along_its_parents_axes()
     {
-        using var project = new TempProject();
-        var session = Open(project);
+        using var project = Project();
+        var session = project.Open();
 
         var crate = PlaceOf(session, "crate")!.Value;
         AssertNear(new Vector3(1f, 2f, 3f), crate.Origin);
@@ -75,8 +72,8 @@ public class MoveHandleTests
     [InlineData("flat/on")]
     public void Stands_nowhere_for_what_has_no_position_of_its_own_in_the_open_scene(string? path)
     {
-        using var project = new TempProject();
-        var session = Open(project);
+        using var project = Project();
+        var session = project.Open();
 
         Assert.Null(PlaceOf(session, path));
         Assert.NotNull(PlaceOf(session, "torch"));

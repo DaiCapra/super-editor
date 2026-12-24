@@ -14,28 +14,14 @@ public static class SettingsSearch
     public static IReadOnlyList<SettingsMatch> Find(IReadOnlyList<SettingsPage> pages, string query)
     {
         string[] words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return [];
-        }
-
         return
         [
             .. from page in pages
                from section in page.Sections
                from setting in section.Items
-               let match = new SettingsMatch(page, section, setting)
-               where words.All(word => Has(match, word))
-               select match,
+               let texts = (string[])[setting.Label, setting.Description, .. setting.Keywords, section.Title, page.Title]
+               where words.Length > 0 && words.All(word => texts.Any(text => text.Contains(word, StringComparison.OrdinalIgnoreCase)))
+               select new SettingsMatch(page, section, setting),
         ];
     }
-
-    private static bool Has(SettingsMatch match, string word) =>
-        Holds(match.Setting.Label, word)
-        || Holds(match.Setting.Description, word)
-        || match.Setting.Keywords.Any(keyword => Holds(keyword, word))
-        || Holds(match.Section.Title, word)
-        || Holds(match.Page.Title, word);
-
-    private static bool Holds(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
 }

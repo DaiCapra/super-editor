@@ -72,17 +72,12 @@ public static class ScenePlacement
     {
         var placed = new List<PlacedEntity>(scene.Count);
         var open = new HashSet<string>(StringComparer.Ordinal) { name };
-        new Walk(find, open, placed, unplaced).Lay(scene.Entities, null, Matrix4x4.Identity, null, string.Empty);
+        Lay(scene.Entities, null, Matrix4x4.Identity, null, string.Empty);
         return placed;
-    }
 
-    private sealed class Walk(Func<string, Scene?> find, HashSet<string> open, List<PlacedEntity> placed, Action<Unplaced>? unplaced)
-    {
-        /// <summary>
-        /// Lays out entities under a parent. Inside a placed scene, <paramref name="owner"/> is the entity that placed
-        /// it and <paramref name="prefix"/> starts every key.
-        /// </summary>
-        public void Lay(IReadOnlyList<SceneEntity> entities, string? parent, Matrix4x4 parentWorld, string? owner, string prefix)
+        // Lays out entities under a parent. Inside a placed scene, owner is the entity that placed it and prefix starts
+        // every key.
+        void Lay(IReadOnlyList<SceneEntity> entities, string? parent, Matrix4x4 parentWorld, string? owner, string prefix)
         {
             foreach (var entity in entities)
             {
@@ -90,7 +85,7 @@ public static class ScenePlacement
                 var world = local.Matrix * parentWorld;
                 string key = prefix + entity.Path;
                 string picks = owner ?? entity.Path;
-                bool loops = entity.PlacedScene is { } name && open.Contains(name);
+                bool loops = entity.PlacedScene is not null && open.Contains(entity.PlacedScene);
                 var inner = entity.PlacedScene is null || loops ? null : find(entity.PlacedScene);
                 placed.Add(new PlacedEntity(key, picks, parent, local, world, LookOf(entity, inner is not null), entity.Model));
                 if (inner is not null)
@@ -107,29 +102,18 @@ public static class ScenePlacement
                 Lay(entity.Children, key, world, owner, prefix);
             }
         }
-
-        private static PlacedLook LookOf(SceneEntity entity, bool laidOut)
-        {
-            if (entity.HasModel)
-            {
-                return PlacedLook.Model;
-            }
-
-            if (entity.PlacedScene is not null)
-            {
-                return laidOut ? PlacedLook.None : PlacedLook.Missing;
-            }
-
-            return entity.HasTransform ? PlacedLook.Marker : PlacedLook.None;
-        }
     }
+
+    private static PlacedLook LookOf(SceneEntity entity, bool laidOut) => entity switch
+    {
+        { HasModel: true } => PlacedLook.Model,
+        { PlacedScene: not null } => laidOut ? PlacedLook.None : PlacedLook.Missing,
+        { HasTransform: true } => PlacedLook.Marker,
+        _ => PlacedLook.None,
+    };
 
     /// <summary>What's placed under a key, or null when nothing is.</summary>
-    public static PlacedEntity? Find(IReadOnlyList<PlacedEntity> placed, string key)
-    {
-        int at = IndexOf(placed, key);
-        return at < 0 ? null : placed[at];
-    }
+    public static PlacedEntity? Find(IReadOnlyList<PlacedEntity> placed, string key) => placed.FirstOrDefault(entity => entity.Key == key);
 
     /// <summary>
     /// The same entities with the one under a key at another position, counted from its parent, and everything under it
@@ -138,44 +122,25 @@ public static class ScenePlacement
     /// </summary>
     public static IReadOnlyList<PlacedEntity> Moved(IReadOnlyList<PlacedEntity> placed, string key, Vector3 position)
     {
-        int at = IndexOf(placed, key);
-        if (at < 0)
+        if (Find(placed, key) is not { } entity)
         {
             return placed;
         }
 
-        PlacedEntity[] moved = [.. placed];
-        var from = placed[at].Parent is { } parent && Find(placed, parent) is { } above ? above.World : Matrix4x4.Identity;
+        var from = entity.Parent is { } parent && Find(placed, parent) is { } above ? above.World : Matrix4x4.Identity;
+        var moved = entity with { Local = entity.Local with { Position = position } };
         var worlds = new Dictionary<string, Matrix4x4>(StringComparer.Ordinal);
-        Put(at, placed[at].Local with { Position = position }, from);
 
-        // What's under an entity follows straight after it, so the first that isn't ends it.
-        for (int i = at + 1; i < placed.Count && placed[i].Parent is { } over && worlds.TryGetValue(over, out var world); i++)
-        {
-            Put(i, placed[i].Local, world);
-        }
+        // Parents come before their children, so where one that moved stands is known when its children's turn comes.
+        return
+        [
+            .. placed.Select(one =>
+                one.Key == key ? Put(moved, from)
+                : one.Parent is { } over && worlds.TryGetValue(over, out var world) ? Put(one, world)
+                : one),
+        ];
 
-        return moved;
-
-        void Put(int index, Transform local, in Matrix4x4 parentWorld)
-        {
-            var world = local.Matrix * parentWorld;
-            moved[index] = placed[index] with { Local = local, World = world };
-            worlds[placed[index].Key] = world;
-        }
-    }
-
-    private static int IndexOf(IReadOnlyList<PlacedEntity> placed, string key)
-    {
-        for (int i = 0; i < placed.Count; i++)
-        {
-            if (placed[i].Key == key)
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        PlacedEntity Put(PlacedEntity one, Matrix4x4 parentWorld) => one with { World = worlds[one.Key] = one.Local.Matrix * parentWorld };
     }
 
     /// <summary>
@@ -186,13 +151,8 @@ public static class ScenePlacement
     {
         var min = new Vector3(float.PositiveInfinity);
         var max = new Vector3(float.NegativeInfinity);
-        foreach (var entity in placed)
+        foreach (var box in placed.Where(belongs).Select(entity => entity.Box).OfType<Matrix4x4>())
         {
-            if (entity.Box is not { } box || !belongs(entity))
-            {
-                continue;
-            }
-
             for (int corner = 0; corner < 8; corner++)
             {
                 var unit = new Vector3((corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f, ((corner >> 2) & 1) - 0.5f);
@@ -209,21 +169,11 @@ public static class ScenePlacement
     /// The owner of the nearest box a ray goes through, or null when it goes through none. The ray's direction needn't
     /// be one unit long.
     /// </summary>
-    public static string? Pick(IReadOnlyList<PlacedEntity> placed, Ray ray)
-    {
-        string? picked = null;
-        float nearest = float.PositiveInfinity;
-        foreach (var entity in placed)
-        {
-            if (entity.Box is { } box && Hit(box, ray) is { } distance && distance < nearest)
-            {
-                nearest = distance;
-                picked = entity.Owner;
-            }
-        }
-
-        return picked;
-    }
+    public static string? Pick(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
+        .Select(entity => (entity.Owner, Distance: entity.Box is { } box ? Hit(box, ray) : null))
+        .Where(hit => hit.Distance < float.PositiveInfinity)
+        .OrderBy(hit => hit.Distance)
+        .FirstOrDefault().Owner;
 
     /// <summary>
     /// How far along a ray it enters the unit cube moved by <paramref name="box"/>, in lengths of the ray's direction, or

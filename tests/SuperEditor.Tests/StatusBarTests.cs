@@ -27,8 +27,7 @@ public class StatusBarTests
     [Fact]
     public void Counts_the_scenes_entities_until_one_is_selected_and_then_names_it()
     {
-        using var project = new TempProject();
-        project.Write("yard", Yard);
+        using var project = TempProject.With(("yard", Yard));
         var session = project.Open();
         using var run = Editor.Start(session);
 
@@ -102,14 +101,7 @@ public class StatusBarTests
 }
 
 /// <summary>A fact about the editor's own window frame, which only Windows has.</summary>
-[AttributeUsage(AttributeTargets.Method)]
 public sealed class WindowsFactAttribute : FactAttribute
 {
-    public WindowsFactAttribute()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            Skip = "Only Windows has the editor's own window frame.";
-        }
-    }
+    public WindowsFactAttribute() => Skip = OperatingSystem.IsWindows() ? null : "Only Windows has the editor's own window frame.";
 }

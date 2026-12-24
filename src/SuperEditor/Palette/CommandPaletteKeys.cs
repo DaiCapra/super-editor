@@ -50,51 +50,32 @@ internal sealed class CommandPaletteKeys(Input input, CommandPaletteState palett
     /// editor but not a function key, so F1 opens the palette from there too.
     /// </summary>
     private bool Toggles() =>
-        input.Pressed(Key.F1) || (input.Pressed(Key.P) && (input.Down(Key.LeftControl) || input.Down(Key.RightControl)));
+        input.Pressed(Key.F1) || (input.Pressed(Key.P) && input.Ctrl());
 
     private void StepOrClose(GameTime time)
     {
-        if (input.Pressed(Key.Down))
+        Key? pressed = input.Pressed(Key.Down) ? Key.Down : input.Pressed(Key.Up) ? Key.Up : null;
+        _held = pressed ?? (_held is { } held && input.Down(held) ? held : null);
+        if (pressed is not null)
         {
-            Press(Key.Down);
-        }
-        else if (input.Pressed(Key.Up))
-        {
-            Press(Key.Up);
+            Step();
+            _untilRepeat = RepeatAfter;
         }
         else if (input.Pressed(Key.Escape))
         {
             palette.Close();
         }
-        else if (_held is { } key)
+        else if (_held is not null)
         {
-            Hold(key, time);
+            // The engine tells a game of a key going down, but not that it repeats.
+            _untilRepeat -= time.TickSeconds;
+            if (_untilRepeat <= 0f)
+            {
+                Step();
+                _untilRepeat += RepeatEvery;
+            }
         }
     }
 
-    private void Press(Key key)
-    {
-        Step(key);
-        _held = key;
-        _untilRepeat = RepeatAfter;
-    }
-
-    /// <summary>Moves on through the list while an arrow is held. The engine tells a game of a key going down, but not that it repeats.</summary>
-    private void Hold(Key key, GameTime time)
-    {
-        if (!input.Down(key))
-        {
-            _held = null;
-            return;
-        }
-
-        _untilRepeat -= time.TickSeconds;
-        if (_untilRepeat <= 0f)
-        {
-            Step(key);
-            _untilRepeat += RepeatEvery;
-        }
-    }
-
-    private void Step(Key key) => palette.Step(key == Key.Down ? 1 : -1);
+    private void Step() => palette.Step(_held == Key.Down ? 1 : -1);
 }

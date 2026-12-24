@@ -16,9 +16,10 @@ namespace SuperEditor.Files;
 /// </param>
 internal sealed record JsonStyle(string Colon, string Padding, string Gap, string Indent, string Step, string Break, bool Trailing)
 {
-    private const string DefaultStep = "  ";
-
-    /// <summary>The style around the last of <paramref name="way"/>, which holds an object and the ones it's in, outermost first.</summary>
+    /// <summary>
+    /// The style around the last of <paramref name="way"/>, which holds an object and the ones it's in, outermost first,
+    /// or a list alone.
+    /// </summary>
     public static JsonStyle Of(string text, IReadOnlyList<JsonPlace> way)
     {
         var inside = way[^1];
@@ -28,37 +29,31 @@ internal sealed record JsonStyle(string Colon, string Padding, string Gap, strin
         string gap = inside.Members.Count > 1
             ? SpaceAt(text, inside.Members[0].End)
             : padding.Length == 0 && colon == ":" ? string.Empty : " ";
+        string step = nearest.Select(place => StepOf(text, place)).FirstOrDefault(found => found is not null) ?? "  ";
+
+        // An object with no member on a line of its own goes one step deeper than its own line.
+        string indent = MemberIndents(text, inside).LastOrDefault() ?? JsonSpace.Indent(text, inside.Start) + step;
+        string lineBreak = JsonSpace.BreakAt(text, JsonSpace.LineEnd(text, 0)) ?? "\n";
         bool trailing = nearest.Where(place => !OnOneLine(text, place)).Select(place => place.Members[^1].Comma >= 0).FirstOrDefault();
-        string step = nearest.Select(place => StepOf(text, place)).FirstOrDefault(found => found is not null) ?? DefaultStep;
-        string lineBreak = JsonSpace.BreakAt(text, JsonSpace.LineEnd(text, 0));
-        return new JsonStyle(colon, padding, gap, IndentOf(text, inside, step), step, lineBreak.Length == 0 ? "\n" : lineBreak, trailing);
+        return new JsonStyle(colon, padding, gap, indent, step, lineBreak, trailing);
     }
 
     /// <summary>
     /// Whether an object is written on one line. It's still so when one of its values goes over several, as nothing
     /// between its own members does.
     /// </summary>
-    public static bool OnOneLine(string text, JsonPlace place)
-    {
-        int last = place.Members.Count > 0 ? place.Members[^1].Value.End : place.Start + 1;
-        return !MemberIndents(text, place).Any() && JsonSpace.Breaks(text, last, place.End - 1) == 0;
-    }
+    public static bool OnOneLine(string text, JsonPlace place) =>
+        Enumerable.Range(0, place.Members.Count + 1).All(i => JsonSpace.Breaks(text, place.GapStart(i), place.GapEnd(i)) == 0);
 
+    /// <summary>What stands between a key and its value. An item of a list has neither a key nor any space there.</summary>
     private static string ColonOf(string text, JsonMember member) => text[member.KeyEnd..member.Value.Start] switch
     {
-        ":" => ":",
+        "" or ":" => ":",
         " : " => " : ",
         _ => ": ",
     };
 
     private static string SpaceAt(string text, int at) => char.IsWhiteSpace(text[at]) ? " " : string.Empty;
-
-    /// <summary>
-    /// What the object's last member on a line of its own is indented by. An object with none goes one step deeper than
-    /// its own line.
-    /// </summary>
-    private static string IndentOf(string text, JsonPlace inside, string step) =>
-        MemberIndents(text, inside).LastOrDefault() ?? JsonSpace.Indent(text, inside.Start) + step;
 
     /// <summary>How much a step is where an object shows it, or null when it doesn't.</summary>
     private static string? StepOf(string text, JsonPlace place)
@@ -69,19 +64,13 @@ internal sealed record JsonStyle(string Colon, string Padding, string Gap, strin
     }
 
     /// <summary>What each member that starts a line is indented by.</summary>
-    private static IEnumerable<string> MemberIndents(string text, JsonPlace place)
-    {
-        int from = place.Start + 1;
-        foreach (var member in place.Members)
-        {
-            if (JsonSpace.Breaks(text, from, member.Start) > 0)
-            {
-                yield return JsonSpace.Indent(text, member.Start);
-            }
+    private static IEnumerable<string> MemberIndents(string text, JsonPlace place) => place.Members
+        .Where((member, i) => JsonSpace.Breaks(text, place.GapStart(i), member.Start) > 0)
+        .Select(member => JsonSpace.Indent(text, member.Start));
 
-            from = member.Value.End;
-        }
-    }
-
-    private static IEnumerable<JsonPlace> AllIn(JsonPlace place) => place.Members.SelectMany(member => AllIn(member.Value)).Prepend(place);
+    /// <summary>A value and every object in it that isn't in a list, as lists are often written in a style of their own.</summary>
+    private static IEnumerable<JsonPlace> AllIn(JsonPlace place) => place.Members
+        .Where(member => member.Value.Members is not [{ Key: null }, ..])
+        .SelectMany(member => AllIn(member.Value))
+        .Prepend(place);
 }

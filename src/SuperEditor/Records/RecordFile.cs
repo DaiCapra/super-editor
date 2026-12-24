@@ -19,6 +19,9 @@ public sealed record RecordFile(string Catalog, string Id, string File, string S
 /// <param name="Reading">Which reading of a file this is from. It's another number each time the file is read.</param>
 public sealed record ListedRecord(RecordFile Record, bool Readable, JsonElement Values = default, int Reading = 0)
 {
+    /// <summary>Whether its values can be shown.</summary>
+    public bool HasValues => Values.ValueKind == JsonValueKind.Object;
+
     /// <summary>Whether two are the same reading of the same record, which has the same values without looking at them.</summary>
     public bool Equals(ListedRecord? other) =>
         ReferenceEquals(this, other) || (other is not null && Reading == other.Reading && Readable == other.Readable && Record == other.Record);

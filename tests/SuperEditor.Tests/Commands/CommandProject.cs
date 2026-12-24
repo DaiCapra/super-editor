@@ -65,4 +65,19 @@ internal static class CommandProject
         Assert.False(result.Ok, result.Text);
         return result.Text;
     }
+
+    /// <summary>Runs a command that's refused with this answer, and that leaves the files and the history alone.</summary>
+    public static void RefusesAndChangesNothing(this TempProject project, string command, string why) =>
+        project.ChangesNothing(commands => Assert.Equal(why, commands.Refuses(command)));
+
+    /// <summary>Checks that the files are as they were after this, and that nothing is in the history.</summary>
+    public static void ChangesNothing(this TempProject project, Action<EditorCommands> run)
+    {
+        var before = project.Files();
+
+        run(project.Commands());
+
+        Assert.Equal(before, project.Files());
+        Assert.False(File.Exists(project.State("journal.jsonl")));
+    }
 }

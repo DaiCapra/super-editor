@@ -3,10 +3,12 @@ using SuperEditor.Files;
 namespace SuperEditor.Commands;
 
 /// <summary>
-/// Changes values in a project's files and notes each change. The files are changed in memory until
-/// <see cref="Write"/>, so a command that stops half way leaves them as they were.
+/// The values in a project's files, as a command reads and changes them, with a note of each change. The files are
+/// changed in memory until <see cref="Write"/>, so a command that stops half way leaves them as they were. A file is
+/// named by its path from the project's folder with forward slashes, and a value by the keys that lead to it from the
+/// top of the file.
 /// </summary>
-public sealed class RecordedValues(ProjectFolder project) : IProjectValues
+public sealed class RecordedValues(ProjectFolder project)
 {
     private readonly Dictionary<string, FileText> _files = new(StringComparer.Ordinal);
     private readonly List<ValueChange> _changes = [];
@@ -14,8 +16,10 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
     /// <summary>What was changed, in the order it was.</summary>
     public IReadOnlyList<ValueChange> Changes => _changes;
 
+    /// <summary>A whole file's text, or null when there's no such file.</summary>
     public string? Text(string file) => Look(file).Now;
 
+    /// <summary>Makes a file with this text, or gives one that's there this text, or takes it away for null.</summary>
     public void SetText(string file, string? text)
     {
         var known = Look(file);
@@ -26,12 +30,15 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
         }
     }
 
-    public string? Get(string file, IReadOnlyList<string> path)
-    {
-        string text = Open(file);
-        return Working(file, () => JsonText.Get(text, path));
-    }
+    /// <summary>The value as its file writes it, or null when there's none.</summary>
+    public string? Get(string file, IReadOnlyList<string> path) => Working(file, text => JsonText.Get(text, path));
 
+    /// <summary>
+    /// Sets a value, and says whether that changed anything: it doesn't when the value is the same already, compared as
+    /// JSON. Objects that are missing on the way are made.
+    /// </summary>
+    /// <param name="order">The order of the keys of the object that gets a new key, which says where among them it goes.</param>
+    /// <param name="notes">The comments that go with a new key.</param>
     public bool Set(string file, IReadOnlyList<string> path, string json, IReadOnlyList<string>? order = null, JsonNotes? notes = null)
     {
         if (Get(file, path) is { } before)
@@ -69,6 +76,10 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
         return true;
     }
 
+    /// <summary>
+    /// Removes a value and its key, and says whether it was there. With <paramref name="above"/> the comments on the
+    /// lines right above it go too, as they're about something that's gone.
+    /// </summary>
     public bool Remove(string file, IReadOnlyList<string> path, bool above = false)
     {
         if (Get(file, path) is not { } before)
@@ -93,17 +104,15 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
         return true;
     }
 
+    /// <summary>Calls the key of a value that's there something else. The value stays as and where it is.</summary>
     public void Rename(string file, IReadOnlyList<string> path, string key)
     {
         Change(file, path, text => JsonText.Rename(text, path, key));
         _changes.Add(new ValueChange(file, path) { Renamed = key });
     }
 
-    public JsonNotes Notes(string file, IReadOnlyList<string> path)
-    {
-        string text = Open(file);
-        return Working(file, () => JsonText.Notes(text, path));
-    }
+    /// <summary>The comments written for a value that's there, which go along when it's moved.</summary>
+    public JsonNotes Notes(string file, IReadOnlyList<string> path) => Working(file, text => JsonText.Notes(text, path));
 
     /// <summary>
     /// Puts a removed value back to the character. Where what stood around it has changed since, it's set again in the
@@ -145,7 +154,7 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
 
             record();
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (TextFiles.IsFailure(exception))
         {
             foreach (var (file, before) in written.AsEnumerable().Reverse())
             {
@@ -182,8 +191,7 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
             }
         }
 
-        string text = Open(file);
-        Look(file).Now = Working(file, () => change(text));
+        Look(file).Now = Working(file, change);
     }
 
     private string? KeyAfter(string file, IReadOnlyList<string> path) =>
@@ -209,11 +217,11 @@ public sealed class RecordedValues(ProjectFolder project) : IProjectValues
     }
 
     /// <summary>Does something with a file's JSON, and refuses the command when it isn't JSON that can be worked with.</summary>
-    private static T Working<T>(string file, Func<T> work)
+    private T Working<T>(string file, Func<string, T> work)
     {
         try
         {
-            return work();
+            return work(Open(file));
         }
         catch (JsonTextException exception)
         {

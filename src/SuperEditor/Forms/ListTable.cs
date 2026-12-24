@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Super.Ui;
-using SuperEditor.Records;
 
 namespace SuperEditor.Forms;
 
@@ -22,50 +21,34 @@ internal static class ListTable
     public static bool Fits(FormField list) =>
         list.Schema.Items is { Names: { Count: > 0 and <= MostColumns } names } items
         && items.IsOnly("object")
-        && names.All(name => items.Field(name) is { } field && IsSmall(field))
+        && names.All(name => FieldEditors.For(items.Field(name)!)?.IsOneValue == true)
         && list.Value is { ValueKind: JsonValueKind.Array } values
         && values.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object && item.EnumerateObject().All(member => names.Contains(member.Name)));
 
-    /// <summary>The names of the columns, over the cells of the rows.</summary>
-    /// <param name="hasHandles">Whether the rows have handles to move them by, which take room before the first column.</param>
-    public static UiView Headings(FormField item, bool hasHandles) => new TableHeadings(item, hasHandles);
-
-    /// <summary>A row's cells, each as wide as the others.</summary>
-    public static UiView Line(IEnumerable<UiView> cells, int count)
+    /// <summary>A row's cells, one for each field of an item and each as wide as the others.</summary>
+    public static UiView Line(FormField item, Func<FormField, UiView> cell) => new Grid(item.Schema.Names.Count, ColumnGap)
     {
-        var line = new Grid(count, ColumnGap);
-        foreach (var cell in cells)
-        {
-            line.Add(cell);
-        }
-
-        return line.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading);
+        item.Schema.Names.Select(name => cell(item.Inside(name))),
     }
+    .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading);
+}
 
-    private static bool IsSmall(FieldSchema field) => FieldEditors.For(field) is ChoiceEditor or ToggleEditor or NumberEditor or NameEditor or TextEditor;
-
-    private sealed record TableHeadings(FormField Item, bool HasHandles) : UiView
+/// <summary>The names of the columns of a <see cref="ListTable"/>, over the cells of the rows.</summary>
+/// <param name="HasHandles">Whether the rows have handles to move them by, which take room before the first column.</param>
+internal sealed record ListTableHeadings(FormField Item, bool HasHandles) : UiView
+{
+    protected override UiView Build() => new HStack(VerticalAlignment.Center, 6f)
     {
-        private const float TipWidth = 260f;
+        ListTable.Line(Item, Heading),
+        new VStack().Frame(width: ClearButton.Width),
+    }
+    .Frame(maxWidth: UiExtensions.Infinity)
+    .Padding(0f, 0f, 0f, HasHandles ? ListItem.HandleWidth + ListItem.HandleGap : 0f);
 
-        protected override UiView Build()
-        {
-            var names = Item.Schema.Names;
-            return new HStack(VerticalAlignment.Center, 6f)
-            {
-                Line(names.Select(name => Heading(Item.Inside(name))), names.Count),
-                new VStack().Frame(width: ClearButton.Width),
-            }
-            .Frame(maxWidth: UiExtensions.Infinity)
-            .Padding(0f, 0f, 0f, HasHandles ? ListItem.HandleWidth + ListItem.HandleGap : 0f);
-        }
-
-        private UiView Heading(FormField field)
-        {
-            string unit = field.Schema.Unit is { } measured ? $" ({measured})" : "";
-            var name = new Text(field.Label + unit).FontSize(12f).Foreground(Tone.Muted).LineLimit(1);
-            return FieldRow.About(field) is { } about ? name.Tooltip(EditorLook.Tip(about, Environment.Theme.Colors, TipWidth)) : name;
-        }
+    private static UiView Heading(FormField field)
+    {
+        string unit = field.Schema.Unit is { } measured ? $" ({measured})" : "";
+        return FieldLook.Explained(FieldLook.Line(field.Label + unit), field, Environment.Theme.Colors);
     }
 }
 
@@ -74,24 +57,18 @@ internal sealed record ListTableRow(FieldEdits Edits, FormField Item, bool CanCl
 {
     protected override UiView Build()
     {
-        string? refused = Use(() => Edits.RefusedIn([Item.Path]));
-        FormField[] fields = [.. Item.Schema.Names.Select(Item.Inside)];
-        var row = new VStack(HorizontalAlignment.Leading, 4f)
+        string? refused = Use(() => Edits.RefusedIn(Item.Path));
+        string? missing = Item.Schema.Names.Select(Item.Inside).FirstOrDefault(field => field.IsMissing)?.Label;
+        return new VStack(HorizontalAlignment.Leading, 4f)
         {
             new HStack(VerticalAlignment.Center, 6f)
             {
-                ListTable.Line(fields.Select(field => new TableCell(Edits, field, FieldForm.Applies(field, Item.Schema, Item.Value!.Value))), fields.Length),
+                ListTable.Line(Item, field => new TableCell(Edits, field, FieldForm.Applies(field, Item.Schema, Item.Value!.Value))),
                 new ClearButton(Edits, Item, CanClear),
             }
             .Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity),
+            FieldLook.Refused(refused ?? (missing is null ? null : $"{missing} has no default, so it has to be set."), Item.Path, Environment.Theme.Colors),
         };
-        string? missing = fields.FirstOrDefault(field => field.Required && field.Set is null)?.Label;
-        if ((refused ?? (missing is null ? null : $"{missing} has no default, so it has to be set.")) is { } problem)
-        {
-            row.Add(new Text(problem).FontSize(12f).Foreground(Environment.Theme.Colors.Destructive).Id("refused:" + Item.Path));
-        }
-
-        return row;
     }
 }
 
@@ -103,10 +80,10 @@ internal sealed record TableCell(FieldEdits Edits, FormField Field, bool Applies
 {
     protected override UiView Build()
     {
-        bool typed = Use(() => Edits.Typed(Field.Path) is not null);
+        bool isDefault = Use(() => Edits.IsDefault(Field));
         var cell = !Applies
-            ? Field.Set is null ? new Spacer() : RawField.Value(Field.Set).Tooltip(EditorLook.Tip("Set in the file, but it doesn't apply now", Environment.Theme.Colors))
-            : FieldEditors.For(Field.Schema)!.Of(Field, Edits, ListTable.Look).Opacity(Field.Set is null && !typed ? FieldRow.Quiet : 1f);
+            ? Field.Set is null ? new Spacer() : FieldLook.Value(Field.Set).Tooltip(EditorLook.Tip("Set in the file, but it doesn't apply now", Environment.Theme.Colors))
+            : FieldEditors.For(Field.Schema)!.Of(Field, Edits, ListTable.Look).Opacity(isDefault ? FieldRow.Quiet : 1f);
         cell = cell.Frame(maxWidth: UiExtensions.Infinity, minHeight: FieldLook.Height, alignment: Alignment.Leading);
         return (Field.Required || Field.Set is null ? cell : cell.ContextMenu([new MenuItem("Reset to the default", () => Edits.Reset(Field))]))
             .Id(FieldLook.RowId(Field.Path));

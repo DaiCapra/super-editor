@@ -1,10 +1,10 @@
 using SuperEditor.Commands;
-using SuperEditor.Files;
+using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
 
-public class SceneCommandsTests
+public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
 {
     /// <summary>A scene with a comment in every place one can be.</summary>
     private const string Commented = """
@@ -35,12 +35,11 @@ public class SceneCommandsTests
     [Fact]
     public void Changes_only_the_lines_of_the_value_in_a_file_full_of_comments()
     {
-        using var project = new TempProject();
-        project.Write("yard", Commented);
+        using var project = TempProject.With(("yard", Commented));
 
         project.Commands().Does("scene set yard gate transform.position [1, 0, 2]");
 
-        Assert.Equal(Commented.Replace("[0, 0.1, 4]", "[1, 0, 2]"), File.ReadAllText(project.FileOf("yard")));
+        Assert.Equal(Commented.Replace("[0, 0.1, 4]", "[1, 0, 2]"), project.Read("yard"));
     }
 
     [Theory]
@@ -52,9 +51,7 @@ public class SceneCommandsTests
     [InlineData("scene unset crypt lever opens", "crypt: lever opens is no longer set.")]
     public void Answers_in_one_line_that_says_what_the_value_is_now(string command, string answer)
     {
-        using var project = CommandProject.Sample();
-
-        Assert.Equal(answer, project.Commands().Does(command).Text);
+        Assert.Equal(answer, Project.Commands().Does(command).Text);
     }
 
     [Theory]
@@ -63,14 +60,7 @@ public class SceneCommandsTests
     [InlineData("scene set crypt door/handle transform {\"scale\": 0.12, \"position\": [0.55, 1.1, 0.12]}")]
     public void Says_so_and_records_nothing_when_the_value_is_already_that(string command)
     {
-        using var project = CommandProject.Sample();
-        var before = project.Files();
-
-        var result = project.Commands().Does(command);
-
-        Assert.Contains(" is already ", result.Text);
-        Assert.Equal(before, project.Files());
-        Assert.False(File.Exists(project.State("journal.jsonl")));
+        Project.ChangesNothing(commands => Assert.Contains(" is already ", commands.Does(command).Text));
     }
 
     [Theory]
@@ -92,13 +82,7 @@ public class SceneCommandsTests
     [InlineData("scene unset crypt door/handle transform.rotation", "crypt: door/handle transform.rotation isn't set, so there's nothing to remove.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
-        using var project = CommandProject.Sample();
-        var before = project.Files();
-
-        Assert.Equal(why, project.Commands().Refuses(command));
-
-        Assert.Equal(before, project.Files());
-        Assert.False(File.Exists(project.State("journal.jsonl")));
+        Project.RefusesAndChangesNothing(command, why);
     }
 
     [Fact]
@@ -117,19 +101,17 @@ public class SceneCommandsTests
     [Fact]
     public void Replaces_a_text_with_a_broken_escape_in_it()
     {
-        using var project = new TempProject();
-        project.Write("yard", """{ "entities": { "gate": { "sign": "\ud800" } } }""");
+        using var project = TempProject.With(("yard", """{ "entities": { "gate": { "sign": "\ud800" } } }"""));
 
         project.Commands().Does("scene set yard gate sign \"\\u0041\"");
 
-        Assert.Equal("""{ "entities": { "gate": { "sign": "\u0041" } } }""", File.ReadAllText(project.FileOf("yard")));
+        Assert.Equal("""{ "entities": { "gate": { "sign": "\u0041" } } }""", project.Read("yard"));
     }
 
     [Fact]
     public void Refuses_an_entity_that_is_in_the_file_twice()
     {
-        using var project = new TempProject();
-        project.Write("yard", """{ "entities": { "gate": { "open": true }, "gate": {} } }""");
+        using var project = TempProject.With(("yard", """{ "entities": { "gate": { "open": true }, "gate": {} } }"""));
 
         Assert.Equal(
             "entities.gate in content/scenes/yard.json is there twice, so it isn't clear which is meant. Take one of them out by hand first.",
@@ -139,8 +121,7 @@ public class SceneCommandsTests
     [Fact]
     public void Puts_a_new_value_of_a_transform_in_its_place_and_a_new_component_before_the_children()
     {
-        using var project = new TempProject();
-        project.Write("yard", """
+        using var project = TempProject.With(("yard", """
             {
               "entities": {
                 "gate": {
@@ -154,7 +135,7 @@ public class SceneCommandsTests
                 },
               },
             }
-            """);
+            """));
         var commands = project.Commands();
 
         commands.Does("scene set yard gate transform.rotation [0, 90, 0]");
@@ -176,39 +157,37 @@ public class SceneCommandsTests
                 },
               },
             }
-            """, File.ReadAllText(project.FileOf("yard")));
+            """, project.Read("yard"));
     }
 
     [Fact]
     public void Undoing_a_value_whose_component_was_new_takes_the_component_away_again()
     {
-        using var project = CommandProject.Sample();
-        var before = project.Files();
-        var commands = project.Commands();
+        var before = Project.Files();
+        var commands = Project.Commands();
 
         commands.Does("scene set crypt rules transform.position [1, 0, 2]");
-        Assert.True(project.Open().Scene!.Find("rules")!.Has(SceneTransform.Component));
+        Assert.True(Project.Open().Scene!.Find("rules")!.Has(SceneTransform.Component));
         commands.Does("undo");
 
-        Assert.Equal(before, project.Files());
+        Assert.Equal(before, Project.Files());
     }
 
     [Fact]
     public void Undo_puts_every_byte_back_after_any_component_of_the_sample_is_removed()
     {
-        using var project = CommandProject.Sample();
-        var before = project.Files();
-        var commands = project.Commands();
+        var before = Project.Files();
+        var commands = Project.Commands();
         foreach (string scene in new[] { "crypt", "props/torch" })
         {
-            var open = SceneSession.Start(project.FileOf(scene));
+            var open = SceneSession.Start(Project.FileOf(scene));
             foreach (var row in open.Rows)
             {
                 foreach (string component in open.Scene!.Find(row.Path)!.Components.Keys)
                 {
                     commands.Does($"scene unset {scene} {row.Path} {component}");
                     commands.Does("undo");
-                    Assert.True(before[$"content/scenes/{scene}.json"] == project.Files()[$"content/scenes/{scene}.json"], $"{scene} {row.Path} {component}");
+                    Assert.True(before[$"content/scenes/{scene}.json"] == Project.Files()[$"content/scenes/{scene}.json"], $"{scene} {row.Path} {component}");
                 }
             }
         }
@@ -217,8 +196,7 @@ public class SceneCommandsTests
     [Fact]
     public void Names_with_spaces_are_written_in_quotes()
     {
-        using var project = new TempProject();
-        project.Write("back yard", """{ "entities": { "big gate": { "children": { "bell": {} } } } }""");
+        using var project = TempProject.With(("back yard", """{ "entities": { "big gate": { "children": { "bell": {} } } } }"""));
         string scene = CommandArguments.Written("back yard");
         string entity = CommandArguments.Written("big gate/bell");
 
@@ -246,47 +224,17 @@ public class SceneCommandsTests
     [Fact]
     public void Asks_for_one_change_and_leaves_the_rest_to_what_records_it()
     {
-        using var project = CommandProject.Sample();
-        var values = new NotedValues("""{ "entities": { "door": { "transform": {} } } }""");
+        var before = Project.Files();
+        var scenes = new SceneFolder(Project.Scenes);
+        var folder = ProjectFolder.Of(scenes);
+        var values = new RecordedValues(folder);
         var command = new SceneSetCommand();
-        var scenes = new SceneFolder(project.Scenes);
+        var arguments = new CommandArguments(command, "crypt door transform.scale 3");
 
-        command.Run(new CommandCall(
-            new CommandArguments(command, "crypt door transform.scale 3"), scenes, ProjectFolder.Of(scenes), values, new CommandHistory([], "daniel", values)));
+        command.Run(new CommandCall(arguments, scenes, folder, new RecordFolder(folder), values, new CommandHistory([], "daniel", values)));
 
-        Assert.Equal("set content/scenes/crypt.json entities.door.transform.scale 3 [position, rotation, scale]", Assert.Single(values.Asked));
-    }
-
-    /// <summary>Stands in for the files: gives values out of one text and only notes what it's asked to change.</summary>
-    private sealed class NotedValues(string text) : IProjectValues
-    {
-        public List<string> Asked { get; } = [];
-
-        public string? Get(string file, IReadOnlyList<string> path) => JsonText.Get(text, path);
-
-        public string? Text(string file) => text;
-
-        public void SetText(string file, string? now) => Asked.Add($"file {file} {now}");
-
-        public bool Set(string file, IReadOnlyList<string> path, string json, IReadOnlyList<string>? order = null, JsonNotes? notes = null)
-        {
-            Asked.Add($"set {file} {string.Join('.', path)} {json} [{string.Join(", ", order ?? [])}]");
-            return true;
-        }
-
-        public bool Remove(string file, IReadOnlyList<string> path, bool above = false)
-        {
-            Asked.Add($"remove {file} {string.Join('.', path)}");
-            return true;
-        }
-
-        public void Rename(string file, IReadOnlyList<string> path, string key) =>
-            Asked.Add($"rename {file} {string.Join('.', path)} {key}");
-
-        public JsonNotes Notes(string file, IReadOnlyList<string> path) => JsonNotes.None;
-
-        public void TakeOut(ValueChange added) => Asked.Add($"take out {added.File} {string.Join('.', added.Path)}");
-
-        public void PutBack(ValueChange removed) => Asked.Add($"put back {removed.File} {string.Join('.', removed.Path)}");
+        var change = Assert.Single(values.Changes);
+        Assert.Equal(("content/scenes/crypt.json", "entities.door.transform.scale", "3"), (change.File, string.Join('.', change.Path), change.After));
+        Assert.Equal(before, Project.Files());
     }
 }

@@ -2,66 +2,52 @@ using Super.Ui;
 
 namespace SuperEditor.Settings;
 
-/// <summary>One page's settings under its title, each section on a panel of its own.</summary>
-internal sealed record SettingsWindowPage(SettingsStore Store, SettingsPage Page) : UiView
+/// <summary>The right side of the settings window: a heading over groups of settings, each on a panel of its own.</summary>
+internal sealed record SettingsWindowColumn(SettingsStore Store, UiView Heading, IEnumerable<SettingsSection> Groups) : UiView
 {
-    protected override UiView Build()
+    /// <summary>One page's settings under its title.</summary>
+    public static SettingsWindowColumn Of(SettingsStore store, SettingsPage page) =>
+        new(store, new Text(page.Title).TextStyle(TextStyle.Title3), page.Sections);
+
+    /// <summary>What a search found on every page, under the title of the page each setting is on, or that it found nothing.</summary>
+    public static SettingsWindowColumn Found(SettingsStore store, string query, IReadOnlyList<SettingsMatch> matches)
     {
-        var page = new VStack(HorizontalAlignment.Leading, 18f)
+        string said = matches.Count switch
         {
-            new Text(Page.Title).TextStyle(TextStyle.Title3),
+            0 => $"No settings match “{query}”.",
+            1 => $"1 setting matches “{query}”",
+            int count => $"{count} settings match “{query}”",
         };
-        foreach (var section in Page.Sections)
-        {
-            page.Add(new SettingsWindowGroup(Store, section.Title, section.Items));
-        }
 
-        return page;
-    }
-}
-
-/// <summary>What a search found on every page, under the title of the page each setting is on, or that it found nothing.</summary>
-internal sealed record SettingsWindowResults(SettingsStore Store, string Query, IReadOnlyList<SettingsMatch> Matches) : UiView
-{
-    protected override UiView Build()
-    {
-        if (Matches.Count == 0)
-        {
-            return Note($"No settings match “{Query}”.").Id("settings-empty");
-        }
-
-        var results = new VStack(HorizontalAlignment.Leading, 18f)
-        {
-            Note(Matches.Count == 1 ? $"1 setting matches “{Query}”" : $"{Matches.Count} settings match “{Query}”").Id("settings-found"),
-        };
-        foreach (var page in Matches.GroupBy(match => match.Page))
-        {
-            results.Add(new SettingsWindowGroup(Store, page.Key.Title, [.. page.Select(match => match.Setting)]));
-        }
-
-        return results;
+        // A search can be any length, so it's cut before it pushes the settings away.
+        var note = EditorLook.Note(said, 13f).LineLimit(2).Id(matches.Count == 0 ? "settings-empty" : "settings-found");
+        return new(store, note, matches.GroupBy(match => match.Page, (page, found) => new SettingsSection(page.Title, [.. found.Select(match => match.Setting)])));
     }
 
-    /// <summary>A quiet line of text. A search can be any length, so it's cut before it pushes the settings away.</summary>
-    private static UiView Note(string text) => new Text(text).FontSize(13f).Foreground(Tone.Muted).LineLimit(2);
+    protected override UiView Build() => new VStack(HorizontalAlignment.Leading, 18f)
+    {
+        Heading,
+        Groups.Select(group => new SettingsWindowGroup(Store, group)),
+    };
 }
 
 /// <summary>Settings that belong together, as rows on a panel with a line between them, under a title.</summary>
-internal sealed record SettingsWindowGroup(SettingsStore Store, string Title, IReadOnlyList<Setting> Items) : UiView
+internal sealed record SettingsWindowGroup(SettingsStore Store, SettingsSection Section) : UiView
 {
     protected override UiView Build()
     {
         var theme = Environment.Theme;
         var rows = new VStack(HorizontalAlignment.Leading, 0f);
-        for (int i = 0; i < Items.Count; i++)
+        for (int i = 0; i < Section.Items.Count; i++)
         {
+            var setting = Section.Items[i];
             rows.Add(i > 0 ? new Divider() : null);
-            rows.Add(new SettingsWindowRow(Store, Items[i]).Id(SettingsWindow.RowId(Items[i].Id)));
+            rows.Add(new SettingsWindowRow(Store, setting).Id(SettingsWindow.RowId(setting.Id)));
         }
 
         return new VStack(HorizontalAlignment.Leading, 6f)
         {
-            new Text(Title).FontSize(12f).Weight(FontWeight.SemiBold).Foreground(Tone.Muted),
+            EditorLook.Title(Section.Title),
             rows
                 .Background(theme.Colors.Surface)
                 .Border(1f, theme.Colors.Border)
@@ -89,7 +75,7 @@ internal sealed record SettingsWindowRow(SettingsStore Store, Setting Setting) :
         return new VStack(HorizontalAlignment.Leading, 2f)
         {
             Line().Frame(maxWidth: UiExtensions.Infinity, minHeight: Environment.Metrics.Height),
-            new Text(Setting.Description).FontSize(12f).Foreground(Tone.Muted),
+            EditorLook.Note(Setting.Description),
         }
         .Padding(6f, 14f, 9f, 14f)
         .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
@@ -134,7 +120,7 @@ internal sealed record SettingsWindowRow(SettingsStore Store, Setting Setting) :
 
     private UiView Choice(ChoiceSetting choice)
     {
-        var options = choice.Choices.Select(option => new PickerOption<float>(option.Label, option.Value)).ToArray();
+        var options = choice.Choices.Select(value => new PickerOption<float>(ChoiceSetting.Format(value), value)).ToArray();
         return new Picker<float>(choice.Label, choice.Get(Store.Values), options, next => Store.Change(values => choice.Set(values, next)))
         {
             Style = PickerStyle.Menu,

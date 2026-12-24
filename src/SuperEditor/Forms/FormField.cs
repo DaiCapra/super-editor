@@ -1,5 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
-using SuperEditor.Commands;
+using SuperEditor.Files;
 using SuperEditor.Records;
 
 namespace SuperEditor.Forms;
@@ -30,8 +31,35 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     /// <summary>Whether it is null, or nothing at all.</summary>
     public bool IsNull => Value is null or { ValueKind: JsonValueKind.Null };
 
-    /// <summary>Whether it could be null in the file, and is that when nothing is typed in it.</summary>
-    public bool AllowsNull => Schema.AllowsNull;
+    /// <summary>How many items it has as a list.</summary>
+    public int Count => Value is { ValueKind: JsonValueKind.Array } list ? list.GetArrayLength() : 0;
+
+    /// <summary>Whether it's an item of a list, which is known by its place and has no name.</summary>
+    public bool IsItem => Part is { Key: null };
+
+    /// <summary>Whether it has to be set and isn't.</summary>
+    public bool IsMissing => Required && Set is null && !Mixed;
+
+    /// <summary>What the schema says about it in words, or null when that's nothing.</summary>
+    public string? About
+    {
+        get
+        {
+            string unit = Schema.Unit is { } measured ? " " + measured : "";
+            string? limits = (Number(Schema.Minimum), Number(Schema.Maximum)) switch
+            {
+                ({ } least, { } most) => $"From {least} to {most}{unit}.",
+                ({ } least, null) => $"At least {least}{unit}.",
+                (null, { } most) => $"At most {most}{unit}.",
+                _ => null,
+            };
+            string? normal = Schema.Default is { ValueKind: not JsonValueKind.Null } value ? $"Default: {JsonValues.OneLine(value)}" : null;
+            string about = string.Join('\n', new[] { Schema.Description, limits, normal }.OfType<string>());
+            return about.Length > 0 ? about : null;
+
+            static string? Number(double? number) => number?.ToString(CultureInfo.InvariantCulture);
+        }
+    }
 
     /// <summary>The path of the row it's on, which is where what's wrong with it is said. The numbers of a vector share one.</summary>
     public string Row => Part is { Holder: { Schema.IsVector: true } holder } ? holder.Path : Path;
@@ -97,23 +125,9 @@ public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
 
     private string? InList(JsonElement? whole, string? json)
     {
-        List<string> items = whole is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray().Select(JsonValues.Spaced)] : [];
-        if (Index > items.Count || (Index == items.Count && json is null))
-        {
-            return null;
-        }
-
-        if (Index < items.Count)
-        {
-            items.RemoveAt(Index);
-        }
-
-        if (json is not null)
-        {
-            items.Insert(Index, json);
-        }
-
-        return JsonValues.List(items);
+        string[] items = whole is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray().Select(JsonValues.Spaced)] : [];
+        string[] put = json is null ? [] : [json];
+        return Index < items.Length + put.Length ? JsonValues.List([.. items.Take(Index), .. put, .. items.Skip(Index + 1)]) : null;
     }
 
     private string? InObject(JsonElement? whole, string key, string? json)

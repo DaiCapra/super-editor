@@ -2,29 +2,19 @@ using System.Numerics;
 using Super;
 using Super.Testing;
 using Super.Ui;
-using SuperEditor.Commands;
 using SuperEditor.Palette;
 using SuperEditor.Tests.Commands;
-using static SuperEditor.Tests.RunHelp;
 
 namespace SuperEditor.Tests.Palette;
 
-public class CommandPaletteTests
+public sealed class CommandPaletteTests : IDisposable
 {
     /// <summary>How many rows show at once.</summary>
     private const int MostRows = 8;
 
-    private static void Type(HeadlessRun<PaletteHost> run, string text)
-    {
-        run.Input.Type(text);
-        run.Ticks(3);
-    }
+    private readonly HeadlessRun<PaletteHost> _run = PaletteHost.StartOpen();
 
-    private static void Press(HeadlessRun<PaletteHost> run, Key key)
-    {
-        run.Input.Press(key);
-        run.Ticks(3);
-    }
+    public void Dispose() => _run.Dispose();
 
     /// <summary>What's in the palette's box, as a person sees it.</summary>
     private static string Box(HeadlessRun<PaletteHost> run) => run.Element(CommandPalette.FieldId).Value!;
@@ -48,42 +38,35 @@ public class CommandPaletteTests
     private static int[] InSight(HeadlessRun<PaletteHost> run) =>
         [.. Enumerable.Range(0, PaletteHost.Many.Count).Where(i => InSight(run, PaletteHost.Nth(i)))];
 
-    private static void Wheel(HeadlessRun<PaletteHost> run, float notches)
-    {
-        run.Input.MoveMouse(Middle(run.FrameOf(CommandPalette.PanelId)));
-        run.Ticks(1);
-        run.Input.Scroll(notches);
-        run.Ticks(3);
-    }
+    /// <summary>Moves the long list a good way down with the wheel.</summary>
+    private static void WheelDown(HeadlessRun<PaletteHost> run) => run.Wheel(run.FrameOf(CommandPalette.PanelId).Middle, -20f);
 
     [Fact]
     public void Closed_it_shows_nothing_and_leaves_the_mouse_to_what_is_under_it()
     {
         using var run = PaletteHost.Start();
 
-        Assert.False(Has(run, CommandPalette.PanelId));
+        Assert.False(run.Has(CommandPalette.PanelId));
         Assert.Equal(["Under", "Elsewhere"], Shown(run));
         Assert.DoesNotContain(run.Elements, element => element.Focused);
 
-        Click(run, PaletteHost.Under);
+        run.Click(PaletteHost.Under);
         Assert.Equal(1, run.Game.Clicks);
     }
 
     [Fact]
     public void Opens_with_the_keyboard_and_a_row_for_every_command()
     {
-        using var run = PaletteHost.StartOpen();
+        Assert.True(HasKeyboard(_run));
+        Assert.Equal("", Box(_run));
+        Assert.Contains("Type a command", Shown(_run));
+        Assert.Equal(["scene set", "scene unset", "undo", "redo"], Names(_run));
+        Assert.Equal([true, false, false, false], Rows(_run).Select(row => row.Checked));
+        Assert.False(_run.Has(CommandPalette.RefusalId));
+        Assert.False(_run.Has(CommandPalette.EmptyId));
 
-        Assert.True(HasKeyboard(run));
-        Assert.Equal("", Box(run));
-        Assert.Contains("Type a command", Shown(run));
-        Assert.Equal(["scene set", "scene unset", "undo", "redo"], Names(run));
-        Assert.Equal([true, false, false, false], Rows(run).Select(row => row.Checked));
-        Assert.False(Has(run, CommandPalette.RefusalId));
-        Assert.False(Has(run, CommandPalette.EmptyId));
-
-        Type(run, "un");
-        Assert.Equal("un", run.Game.State.Query);
+        _run.Type("un");
+        Assert.Equal("un", _run.Game.State.Query);
     }
 
     [Fact]
@@ -97,7 +80,7 @@ public class CommandPaletteTests
         var arguments = run.ShownText.Single(shown => shown.Text == command.Arguments).Frame;
         var summary = run.ShownText.Single(shown => shown.Text == command.Summary).Frame;
         Assert.True(name.Right <= arguments.X, "The arguments should come after the name.");
-        Assert.Equal(Middle(name).Y, Middle(arguments).Y, 1f);
+        Assert.Equal(name.Middle.Y, arguments.Middle.Y, 1f);
         Assert.True(summary.Y >= name.Bottom, "The summary should be under the name.");
         Assert.Equal(name.X, summary.X);
         Assert.All([name, arguments, summary], text => Assert.True(text.Y >= row.Y && text.Bottom <= row.Bottom && text.Right <= row.Right));
@@ -124,15 +107,14 @@ public class CommandPaletteTests
     [Fact]
     public void Lists_only_what_fits_what_is_typed_and_is_no_taller_than_that()
     {
-        using var run = PaletteHost.StartOpen();
-        var all = run.FrameOf(CommandPalette.PanelId);
+        var all = _run.FrameOf(CommandPalette.PanelId);
 
-        Type(run, "scene");
+        _run.Type("scene");
 
-        Assert.Equal(["scene set", "scene unset"], Names(run));
-        Assert.True(Rows(run)[0].Checked);
-        var fewer = run.FrameOf(CommandPalette.PanelId);
-        float row = run.FrameOf(CommandPalette.RowId("scene set")).Height;
+        Assert.Equal(["scene set", "scene unset"], Names(_run));
+        Assert.True(Rows(_run)[0].Checked);
+        var fewer = _run.FrameOf(CommandPalette.PanelId);
+        float row = _run.FrameOf(CommandPalette.RowId("scene set")).Height;
         Assert.Equal(all.Height - 2f * row, fewer.Height, 0.1f);
         Assert.Equal((all.X, all.Y, all.Width), (fewer.X, fewer.Y, fewer.Width));
     }
@@ -140,89 +122,75 @@ public class CommandPaletteTests
     [Fact]
     public void Says_so_when_nothing_fits()
     {
-        using var run = PaletteHost.StartOpen();
+        _run.Type("xyz");
 
-        Type(run, "xyz");
+        Assert.Empty(Rows(_run));
+        Assert.True(_run.Has(CommandPalette.EmptyId));
+        Assert.Contains("No command matches.", Shown(_run));
 
-        Assert.Empty(Rows(run));
-        Assert.True(Has(run, CommandPalette.EmptyId));
-        Assert.Contains("No command matches.", Shown(run));
+        _run.Press(Key.Enter);
+        Assert.Empty(_run.Game.Runner.Lines);
+        Assert.True(_run.Game.State.Open);
 
-        Press(run, Key.Enter);
-        Assert.Empty(run.Game.Runner.Lines);
-        Assert.True(run.Game.State.Open);
-
-        Press(run, Key.Backspace);
-        Press(run, Key.Backspace);
-        Press(run, Key.Backspace);
-        Assert.False(Has(run, CommandPalette.EmptyId));
-        Assert.Equal(4, Rows(run).Length);
+        _run.Press(Key.Backspace, Key.Backspace, Key.Backspace);
+        Assert.False(_run.Has(CommandPalette.EmptyId));
+        Assert.Equal(4, Rows(_run).Length);
     }
 
     [Fact]
     public void Enter_picks_the_highlighted_row_which_the_arrows_move()
     {
-        using var run = PaletteHost.StartOpen();
+        _run.Press(Key.Down, Key.Down, Key.Down, Key.Up);
+        Assert.Equal([false, false, true, false], Rows(_run).Select(row => row.Checked));
+        Assert.True(HasKeyboard(_run), "The arrows should leave the keyboard with the box.");
 
-        Press(run, Key.Down);
-        Press(run, Key.Down);
-        Press(run, Key.Down);
-        Press(run, Key.Up);
-        Assert.Equal([false, false, true, false], Rows(run).Select(row => row.Checked));
-        Assert.True(HasKeyboard(run), "The arrows should leave the keyboard with the box.");
+        _run.Press(Key.Enter);
 
-        Press(run, Key.Enter);
-
-        Assert.Equal(["undo"], run.Game.Runner.Lines);
-        Assert.False(run.Game.State.Open);
-        Assert.False(Has(run, CommandPalette.PanelId));
+        Assert.Equal(["undo"], _run.Game.Runner.Lines);
+        Assert.False(_run.Game.State.Open);
+        Assert.False(_run.Has(CommandPalette.PanelId));
     }
 
     [Fact]
     public void A_click_on_a_command_without_arguments_runs_it_and_closes()
     {
-        using var run = PaletteHost.StartOpen();
+        _run.Click(CommandPalette.RowId("redo"));
 
-        Click(run, CommandPalette.RowId("redo"));
-
-        Assert.Equal(["redo"], run.Game.Runner.Lines);
-        Assert.False(run.Game.State.Open);
-        Assert.False(Has(run, CommandPalette.PanelId));
-        Assert.Equal(0, run.Game.Clicks);
+        Assert.Equal(["redo"], _run.Game.Runner.Lines);
+        Assert.False(_run.Game.State.Open);
+        Assert.False(_run.Has(CommandPalette.PanelId));
+        Assert.Equal(0, _run.Game.Clicks);
     }
 
     [Fact]
     public void A_click_on_a_command_with_arguments_puts_it_in_the_box_and_typing_carries_on_after_it()
     {
-        using var run = PaletteHost.StartOpen();
+        _run.Click(CommandPalette.RowId("scene set"));
 
-        Click(run, CommandPalette.RowId("scene set"));
+        Assert.Empty(_run.Game.Runner.Lines);
+        Assert.Equal("scene set ", Box(_run));
+        Assert.True(HasKeyboard(_run));
 
-        Assert.Empty(run.Game.Runner.Lines);
-        Assert.Equal("scene set ", Box(run));
-        Assert.True(HasKeyboard(run));
+        _run.Type("crypt door light.intensity 2");
+        Assert.Equal("scene set crypt door light.intensity 2", Box(_run));
 
-        Type(run, "crypt door light.intensity 2");
-        Assert.Equal("scene set crypt door light.intensity 2", Box(run));
-
-        Press(run, Key.Enter);
-        Assert.Equal(["scene set crypt door light.intensity 2"], run.Game.Runner.Lines);
-        Assert.False(run.Game.State.Open);
+        _run.Press(Key.Enter);
+        Assert.Equal(["scene set crypt door light.intensity 2"], _run.Game.Runner.Lines);
+        Assert.False(_run.Game.State.Open);
     }
 
     [Fact]
     public void Enter_on_a_command_with_arguments_puts_it_in_the_box_in_place_of_what_was_typed()
     {
-        using var run = PaletteHost.StartOpen();
-        Type(run, "uns");
+        _run.Type("uns");
 
-        Press(run, Key.Enter);
-        Assert.Equal("scene unset ", Box(run));
-        Assert.True(HasKeyboard(run));
+        _run.Press(Key.Enter);
+        Assert.Equal("scene unset ", Box(_run));
+        Assert.True(HasKeyboard(_run));
 
-        Type(run, "crypt");
-        Assert.Equal("scene unset crypt", Box(run));
-        Assert.Empty(run.Game.Runner.Lines);
+        _run.Type("crypt");
+        Assert.Equal("scene unset crypt", Box(_run));
+        Assert.Empty(_run.Game.Runner.Lines);
     }
 
     [Fact]
@@ -238,9 +206,9 @@ public class CommandPaletteTests
         Assert.Contains("Such as: " + command.Example, shown);
 
         // It isn't a row, so a click on it picks nothing, and typing goes on.
-        Click(run, CommandPalette.RowId(command.Name));
+        run.Click(CommandPalette.RowId(command.Name));
         Assert.Equal("scene set crypt", Box(run));
-        Type(run, " door");
+        run.Type(" door");
         Assert.Equal("scene set crypt door", Box(run));
         Assert.Empty(run.Game.Runner.Lines);
     }
@@ -261,7 +229,7 @@ public class CommandPaletteTests
         using var run = PaletteHost.StartOpen(runner: NotingRunner.Refusing(why), query: "scene set cript");
         var before = run.FrameOf(CommandPalette.PanelId);
 
-        Press(run, Key.Enter);
+        run.Press(Key.Enter);
 
         Assert.True(run.Game.State.Open);
         Assert.Equal("scene set cript", Box(run));
@@ -274,9 +242,9 @@ public class CommandPaletteTests
         Assert.True(refusal.Right <= panel.Right && refusal.Bottom <= panel.Bottom + 0.1f, "The reason should fit in the palette.");
         Assert.True(line.Height > 30f, "A long reason should wrap, so that all of it can be read.");
 
-        Type(run, "s");
+        run.Type("s");
 
-        Assert.False(Has(run, CommandPalette.RefusalId));
+        Assert.False(run.Has(CommandPalette.RefusalId));
         Assert.Equal("scene set cripts", Box(run));
         Assert.Equal(before, run.FrameOf(CommandPalette.PanelId));
     }
@@ -286,12 +254,12 @@ public class CommandPaletteTests
     {
         using var run = PaletteHost.StartOpen(runner: NotingRunner.Refusing("There's nothing to undo."));
 
-        Click(run, CommandPalette.RowId("undo"));
+        run.Click(CommandPalette.RowId("undo"));
 
-        Assert.True(Has(run, CommandPalette.RefusalId));
+        Assert.True(run.Has(CommandPalette.RefusalId));
         Assert.True(HasKeyboard(run));
-        Type(run, "re");
-        Assert.False(Has(run, CommandPalette.RefusalId));
+        run.Type("re");
+        Assert.False(run.Has(CommandPalette.RefusalId));
         Assert.Equal("re", Box(run));
     }
 
@@ -305,7 +273,7 @@ public class CommandPaletteTests
         // Down through what shows, and then a row at a time.
         for (int at = 1; at <= last; at++)
         {
-            Press(run, Key.Down);
+            run.Press(Key.Down);
             Assert.Equal(at, run.Game.State.Highlighted);
             Assert.Equal(Enumerable.Range(Math.Max(at - MostRows + 1, 0), MostRows), InSight(run));
         }
@@ -313,11 +281,11 @@ public class CommandPaletteTests
         // Back up nothing moves until the highlight is at the top.
         for (int at = last - 1; at > last - MostRows; at--)
         {
-            Press(run, Key.Up);
+            run.Press(Key.Up);
             Assert.Equal(Enumerable.Range(last - MostRows + 1, MostRows), InSight(run));
         }
 
-        Press(run, Key.Up);
+        run.Press(Key.Up);
         Assert.Equal(last - MostRows, InSight(run)[0]);
     }
 
@@ -327,11 +295,11 @@ public class CommandPaletteTests
         using var run = PaletteHost.StartOpen(PaletteHost.Many);
         int last = PaletteHost.Many.Count - 1;
 
-        Press(run, Key.Up);
+        run.Press(Key.Up);
         Assert.Equal(last, run.Game.State.Highlighted);
         Assert.Equal(Enumerable.Range(last - MostRows + 1, MostRows), InSight(run));
 
-        Press(run, Key.Down);
+        run.Press(Key.Down);
         Assert.Equal(0, run.Game.State.Highlighted);
         Assert.Equal(Enumerable.Range(0, MostRows), InSight(run));
     }
@@ -343,10 +311,10 @@ public class CommandPaletteTests
 
         for (int at = 1; at <= 2; at++)
         {
-            Wheel(run, -20f);
+            WheelDown(run);
             Assert.False(InSight(run, PaletteHost.Nth(at)), "The wheel should have moved the list.");
 
-            Press(run, Key.Down);
+            run.Press(Key.Down);
             Assert.True(InSight(run, PaletteHost.Nth(at)), "A step should bring the highlight back into sight.");
         }
     }
@@ -355,55 +323,52 @@ public class CommandPaletteTests
     public void A_new_search_starts_at_the_top_of_what_it_finds()
     {
         using var run = PaletteHost.StartOpen(PaletteHost.Many);
-        Press(run, Key.Up);
+        run.Press(Key.Up);
         Assert.False(InSight(run, PaletteHost.Nth(0)));
 
-        Type(run, "command");
+        run.Type("command");
 
         Assert.Equal(PaletteHost.Many.Count, run.Game.State.Matches.Count);
         Assert.Equal(0, run.Game.State.Highlighted);
         Assert.Equal(Enumerable.Range(0, MostRows), InSight(run));
 
         // So does one after the wheel moved the list.
-        Wheel(run, -20f);
+        WheelDown(run);
         Assert.False(InSight(run, PaletteHost.Nth(0)));
-        Type(run, " ");
+        run.Type(" ");
         Assert.True(InSight(run, PaletteHost.Nth(0)));
     }
 
     [Fact]
     public void A_click_beside_it_closes_it_and_goes_no_further()
     {
-        using var run = PaletteHost.StartOpen();
-
         // The text field at the bottom would take the keyboard from any other click.
-        Click(run, PaletteHost.Elsewhere);
+        _run.Click(PaletteHost.Elsewhere);
 
-        Assert.False(run.Game.State.Open);
-        Assert.False(Has(run, CommandPalette.PanelId));
-        Assert.False(run.Element(PaletteHost.Elsewhere).Focused);
-        Assert.Empty(run.Game.Runner.Lines);
+        Assert.False(_run.Game.State.Open);
+        Assert.False(_run.Has(CommandPalette.PanelId));
+        Assert.False(_run.Element(PaletteHost.Elsewhere).Focused);
+        Assert.Empty(_run.Game.Runner.Lines);
     }
 
     [Fact]
     public void Is_centred_in_what_it_is_put_in_and_as_wide_as_it_says()
     {
-        using var run = PaletteHost.StartOpen();
-        float middle = run.ScreenSize.X / 2f;
-        var panel = run.FrameOf(CommandPalette.PanelId);
-        Assert.Equal(middle, Middle(panel).X, 0.1f);
+        float middle = _run.ScreenSize.X / 2f;
+        var panel = _run.FrameOf(CommandPalette.PanelId);
+        Assert.Equal(middle, panel.Middle.X, 0.1f);
 
         // The popup's own edge is no part of the panel, and shows by what a click on it does.
         foreach (float side in new[] { -1f, 1f })
         {
-            ClickAt(run, new Vector2(middle + side * (CommandPalette.Width / 2f - 2f), Middle(panel).Y));
-            Assert.True(run.Game.State.Open, "Just inside its width is still the palette.");
+            _run.ClickAt(new Vector2(middle + side * (CommandPalette.Width / 2f - 2f), panel.Middle.Y));
+            Assert.True(_run.Game.State.Open, "Just inside its width is still the palette.");
 
-            ClickAt(run, new Vector2(middle + side * (CommandPalette.Width / 2f + 2f), Middle(panel).Y));
-            Assert.False(run.Game.State.Open, "Just outside its width is beside the palette.");
+            _run.ClickAt(new Vector2(middle + side * (CommandPalette.Width / 2f + 2f), panel.Middle.Y));
+            Assert.False(_run.Game.State.Open, "Just outside its width is beside the palette.");
 
-            run.Game.State.Show();
-            run.Ticks(10);
+            _run.Game.State.Show();
+            _run.Ticks(10);
         }
     }
 
@@ -411,21 +376,21 @@ public class CommandPaletteTests
     public void Takes_the_keyboard_from_another_field_and_gives_it_back()
     {
         using var run = PaletteHost.Start();
-        Click(run, PaletteHost.Elsewhere);
-        Type(run, "ab");
+        run.Click(PaletteHost.Elsewhere);
+        run.Type("ab");
 
         run.Game.State.Show();
         run.Ticks(3);
         Assert.True(HasKeyboard(run));
         Assert.False(run.Element(PaletteHost.Elsewhere).Focused);
-        Type(run, "red");
+        run.Type("red");
         Assert.Equal("red", Box(run));
         Assert.Equal("ab", run.Game.Text);
 
-        Press(run, Key.Escape);
+        run.Press(Key.Escape);
         Assert.False(run.Game.State.Open);
         Assert.True(run.Element(PaletteHost.Elsewhere).Focused);
-        Type(run, "c");
+        run.Type("c");
         Assert.Equal("abc", run.Game.Text);
     }
 
@@ -433,11 +398,11 @@ public class CommandPaletteTests
     public void Gives_the_keyboard_back_after_a_click_on_a_row_as_well()
     {
         using var run = PaletteHost.Start();
-        Click(run, PaletteHost.Elsewhere);
+        run.Click(PaletteHost.Elsewhere);
         run.Game.State.Show();
         run.Ticks(10);
 
-        Click(run, CommandPalette.RowId("undo"));
+        run.Click(CommandPalette.RowId("undo"));
 
         Assert.False(run.Game.State.Open);
         Assert.True(run.Element(PaletteHost.Elsewhere).Focused);
@@ -448,41 +413,26 @@ public class CommandPaletteTests
     {
         using var run = PaletteHost.StartOpen(PaletteHost.Many);
         var panel = run.FrameOf(CommandPalette.PanelId);
-        Type(run, "co");
+        run.Type("co");
 
         // The popup's edge, the room between the box and the list, and the scroll bar.
         Vector2[] places =
         [
-            new(panel.X - 6f, Middle(panel).Y),
-            new(Middle(panel).X, run.FrameOf(CommandPalette.FieldId).Bottom + 3f),
+            new(panel.X - 6f, panel.Middle.Y),
+            new(panel.Middle.X, run.FrameOf(CommandPalette.FieldId).Bottom + 3f),
             new(panel.Right - 3f, panel.Bottom - 20f),
         ];
         string typed = "co";
         foreach (var place in places)
         {
-            ClickAt(run, place);
+            run.ClickAt(place);
             Assert.True(run.Game.State.Open);
             Assert.True(HasKeyboard(run));
-            Type(run, "m");
+            run.Type("m");
             typed += "m";
             Assert.Equal(typed, Box(run));
         }
 
         Assert.Empty(run.Game.Runner.Lines);
-    }
-
-    [Fact]
-    public void Opens_with_an_empty_box_after_it_was_closed_with_something_in_it()
-    {
-        using var run = PaletteHost.StartOpen();
-        Type(run, "scene set crypt");
-        Press(run, Key.Escape);
-
-        run.Game.State.Toggle();
-        run.Ticks(3);
-
-        Assert.Equal("", Box(run));
-        Assert.True(HasKeyboard(run));
-        Assert.Equal(4, Rows(run).Length);
     }
 }

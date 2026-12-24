@@ -18,54 +18,50 @@ public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, Record
     {
         Use(() => Records.Revision);
         Use(() => Records.Group.Count > 1 ? Records.ListRevision : 0);
-        var group = Use(() => Records.Group);
+        var records = Use(() => Records.Group);
         bool naming = Use(() => Names.Renaming is not null);
-        return PropertiesPanel.Framed(group.Count > 1 ? Several(new RecordGroup(group)) : Content(naming), Environment.Theme.Colors);
+        return PropertiesPanel.Framed(records.Count > 1 ? Several(new RecordGroup(records)) : One(naming), Environment.Theme.Colors);
     }
 
     /// <summary>Several records as one form, which shows what they have in common and sets a field in them all.</summary>
     private UiView Several(RecordGroup group)
     {
-        var content = new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            PropertiesPanel.Part(new VStack(HorizontalAlignment.Leading, 3f)
-            {
-                new Text($"{group.Records.Count} records").FontSize(15f).Weight(FontWeight.SemiBold).Id("record-id"),
-                PropertiesPanel.Note(string.Join(", ", group.Records.Take(MostNamed).Select(record => record.Id)) + (group.Records.Count > MostNamed ? ", …" : "")).LineLimit(3).Id("record-file"),
-            }),
-            new Divider(),
-        };
-        content.Add(PropertiesPanel.Part(Records.Common(group) is { } common && Records.CatalogSchema is { } schema
+        int count = group.Records.Count;
+        string named = string.Join(", ", group.Records.Take(MostNamed).Select(record => record.Id)) + (count > MostNamed ? ", …" : "");
+        return Content($"{count} records", named, 3, Records.Common(group) is { } common && Records.CatalogSchema is { } schema
             ? new FieldForm(Edits, schema, common.Values, FormLook.Wide)
-            : new Text(Records.CatalogProblem ?? "These records can't be read.").FontSize(12f).Foreground(Environment.Theme.Colors.Warning).Id("record-problem")));
-        return new ScrollView { content }
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-            .Id(group);
+            : Problem(Records.CatalogProblem ?? "These records can't be read.")).Id(group);
     }
 
-    private UiView Content(bool naming)
+    private UiView One(bool naming)
     {
         if (Records.Open is not { } open)
         {
-            return PropertiesPanel.Note("Nothing is selected.").Padding(PropertiesPanel.Inset).Id("record-note");
+            return PropertiesPanel.Nothing().Id("record-note");
         }
 
-        var content = new VStack(HorizontalAlignment.Leading, 0f)
+        // Another record's fields are other fields, with nothing left in them of what was typed for this one.
+        return Content(open.Record.Id, open.Record.File, 2, open is { Problem: null, Schema: { } schema }
+            ? new FieldForm(Edits, schema, open.Values, FormLook.Wide)
+            : Problem(open.Problem ?? "")).Id((open.Record.File, naming));
+    }
+
+    private UiView Problem(string text) => new Text(text).FontSize(12f).Foreground(Environment.Theme.Colors.Warning).Id("record-problem");
+
+    /// <summary>The form with what it's of over it.</summary>
+    /// <param name="lines">How many lines the note can have.</param>
+    private static UiView Content(string title, string note, int lines, UiView form) => new ScrollView
+    {
+        new VStack(HorizontalAlignment.Leading, 0f)
         {
             PropertiesPanel.Part(new VStack(HorizontalAlignment.Leading, 3f)
             {
-                new Text(open.Record.Id).FontSize(15f).Weight(FontWeight.SemiBold).LineLimit(2).Id("record-id"),
-                PropertiesPanel.Note(open.Record.File).LineLimit(2).Id("record-file"),
+                new Text(title).FontSize(15f).Weight(FontWeight.SemiBold).LineLimit(2).Id("record-id"),
+                EditorLook.Note(note).LineLimit(lines).Id("record-file"),
             }),
             new Divider(),
-        };
-        content.Add(PropertiesPanel.Part(open is { Problem: null, Schema: { } schema }
-            ? new FieldForm(Edits, schema, open.Values, FormLook.Wide)
-            : new Text(open.Problem ?? "").FontSize(12f).Foreground(Environment.Theme.Colors.Warning).Id("record-problem")));
-
-        // Another record's fields are other fields, with nothing left in them of what was typed for this one.
-        return new ScrollView { content }
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-            .Id((open.Record.File, naming));
+            PropertiesPanel.Part(form),
+        },
     }
+    .Stretched();
 }

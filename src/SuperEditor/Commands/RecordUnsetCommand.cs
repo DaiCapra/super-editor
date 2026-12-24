@@ -1,19 +1,13 @@
 namespace SuperEditor.Commands;
 
 /// <summary>Takes a field out of a content record's file, or one inside another, so that its default holds again.</summary>
-public sealed class RecordUnsetCommand : IEditorCommand
+public sealed class RecordUnsetCommand() : EditorCommand(
+    "unset",
+    "<record> <field>",
+    "Removes a field from a content record, or one inside another field, so that it has its default again. Several records are written as a list, as for set.",
+    "unset items/axe chopPower")
 {
-    public string Name => "unset";
-
-    public string Arguments => "<record> <field>";
-
-    public string Summary => "Removes a field from a content record, or one inside another field, so that it has its default again. Several records are written as a list, as for set.";
-
-    public string Example => "unset items/axe chopPower";
-
-    public CommandEffect Effect => CommandEffect.Edit;
-
-    public CommandResult Run(CommandCall call)
+    public override CommandResult Run(CommandCall call)
     {
         var values = RecordValue.Next(call);
         call.Arguments.End();

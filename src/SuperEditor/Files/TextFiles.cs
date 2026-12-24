@@ -13,6 +13,23 @@ public static class TextFiles
     private static readonly TimeSpan BetweenTries = TimeSpan.FromMilliseconds(25);
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    /// <summary>Whether this is what the system throws when it can't read or write a file.</summary>
+    public static bool IsFailure(Exception e) => e is IOException or UnauthorizedAccessException;
+
+    /// <summary>Does something with files, and says whether the system could.</summary>
+    public static bool Try(Action act)
+    {
+        try
+        {
+            act();
+            return true;
+        }
+        catch (Exception e) when (IsFailure(e))
+        {
+            return false;
+        }
+    }
+
     /// <summary>The file's text, without the byte order mark some editors put first.</summary>
     /// <exception cref="IOException">
     /// The file can't be read, or isn't UTF-8. Reading it anyway would lose the letters that aren't, and the next write
@@ -69,7 +86,8 @@ public static class TextFiles
         }
         catch
         {
-            DeleteIfThere(temporary);
+            // Why the write failed says more than why this would.
+            Try(() => File.Delete(temporary));
             throw;
         }
     }
@@ -95,22 +113,10 @@ public static class TextFiles
                 File.Move(temporary, file, overwrite: true);
                 return;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException && tries < Tries)
+            catch (Exception e) when (IsFailure(e) && tries < Tries)
             {
                 Thread.Sleep(BetweenTries);
             }
-        }
-    }
-
-    private static void DeleteIfThere(string temporary)
-    {
-        try
-        {
-            File.Delete(temporary);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Why the write failed says more than why this did.
         }
     }
 }

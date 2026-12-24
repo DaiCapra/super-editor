@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Text;
 using static SuperEditor.WindowsApi;
@@ -15,7 +16,7 @@ public enum WindowEdges
     Bottom = 8,
 }
 
-/// <summary>Where a window is on the screen, in pixels.</summary>
+/// <summary>Where a window is on the screen, in pixels. Its fields are those of Windows' own RECT, which fills it in.</summary>
 public readonly record struct WindowBounds(int Left, int Top, int Right, int Bottom)
 {
     public int Width => Right - Left;
@@ -96,10 +97,7 @@ public sealed class WindowFrame
     /// </summary>
     public static WindowBounds Resized(WindowBounds from, WindowEdges edges, int right, int down, int smallestWidth, int smallestHeight)
     {
-        int left = from.Left;
-        int top = from.Top;
-        int farRight = from.Right;
-        int bottom = from.Bottom;
+        var (left, top, farRight, bottom) = from;
         if (edges.HasFlag(WindowEdges.Left))
         {
             left = Math.Min(left + right, farRight - smallestWidth);
@@ -147,7 +145,7 @@ public sealed class WindowFrame
         var outer = bounds;
         AdjustWindowRectExForDpi(ref outer, style, false, 0, GetDpiForWindow(window));
         SetWindowLongPtrW(window, GwlStyle, (nint)style);
-        SetWindowPos(window, 0, outer.Left, bounds.Top, outer.Right - outer.Left, outer.Bottom - bounds.Top, SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+        SetWindowPos(window, 0, outer.Left, bounds.Top, outer.Width, outer.Bottom - bounds.Top, SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
     }
 
     public void Minimize()
@@ -259,20 +257,18 @@ public sealed class WindowFrame
     private nint RemoveTitleBar(nint window, uint message, nint wParam, nint lParam)
     {
         // The parameters start with the window's bounds, which the answer replaces with those of its inside.
-        var bounds = Marshal.PtrToStructure<Rect>(lParam);
+        var bounds = Marshal.PtrToStructure<WindowBounds>(lParam);
         nint result = Forward(message, wParam, lParam);
-        var inside = Marshal.PtrToStructure<Rect>(lParam);
-        int grip = inside.Left - bounds.Left;
-        inside.Top = IsZoomed(window) ? bounds.Top + grip : bounds.Top;
-        Marshal.StructureToPtr(inside, lParam, false);
+        var inside = Marshal.PtrToStructure<WindowBounds>(lParam);
+        int grip = IsZoomed(window) ? inside.Left - bounds.Left : 0;
+        Marshal.StructureToPtr(inside with { Top = bounds.Top + grip }, lParam, false);
         return result;
     }
 
     /// <summary>What Windows should take a point inside the window for, given in screen coordinates.</summary>
     private nint HitAt(nint screenPoint)
     {
-        var point = Unpack(screenPoint);
-        ScreenToClient(_window, ref point);
+        var point = Unpack(ToClient(screenPoint));
         GetClientRect(_window, out var inside);
         bool resizes = !Maximized;
         float zoom = GetDpiForWindow(_window) / UnscaledDpi;
@@ -299,10 +295,9 @@ public sealed class WindowFrame
     /// <summary>Takes hold of some of the window's edges, which follow the mouse until its button is let go.</summary>
     private void StartDrag(WindowEdges edges, Point from)
     {
-        GetWindowRect(_window, out var bounds);
         _dragged = edges;
         _draggedFrom = from;
-        _draggedBounds = new WindowBounds(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom);
+        GetWindowRect(_window, out _draggedBounds);
 
         // The mouse is this window's until the button is let go, wherever it goes.
         SetCapture(_window);
@@ -314,11 +309,11 @@ public sealed class WindowFrame
         GetWindowRect(_window, out var outside);
         GetClientRect(_window, out var inside);
         float scale = _scale();
-        int smallestWidth = (int)MathF.Ceiling(SmallestWidth * scale) + (outside.Right - outside.Left) - inside.Right;
-        int smallestHeight = (int)MathF.Ceiling(SmallestHeight * scale) + (outside.Bottom - outside.Top) - inside.Bottom;
+        int smallestWidth = (int)MathF.Ceiling(SmallestWidth * scale) + outside.Width - inside.Width;
+        int smallestHeight = (int)MathF.Ceiling(SmallestHeight * scale) + outside.Height - inside.Height;
 
         var next = Resized(_draggedBounds, _dragged, to.X - _draggedFrom.X, to.Y - _draggedFrom.Y, smallestWidth, smallestHeight);
-        if (next != new WindowBounds(outside.Left, outside.Top, outside.Right, outside.Bottom))
+        if (next != outside)
         {
             SetWindowPos(_window, 0, next.Left, next.Top, next.Width, next.Height, SwpNoZOrder | SwpNoActivate);
         }

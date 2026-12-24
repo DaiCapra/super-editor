@@ -19,7 +19,7 @@ public class SettingsSearchTests
     ];
 
     private static ToggleSetting Toggle(string id, string label, string description, params string[] keywords) =>
-        new(id, label, description, _ => false, (_, _) => { }) { Keywords = keywords };
+        new(id, label, description, keywords, _ => false, (_, _) => { });
 
     private static IEnumerable<string> Found(string query) => SettingsSearch.Find(Pages, query).Select(match => match.Setting.Id);
 
@@ -29,16 +29,12 @@ public class SettingsSearchTests
     [InlineData("subtitles", "captions")]
     [InlineData("voices", "captions")]
     [InlineData("brightness", "night")]
-    public void Finds_a_setting_by_its_label_description_keywords_and_section(string query, string expected)
-    {
+    public void Finds_a_setting_by_its_label_description_keywords_and_section(string query, string expected) =>
         Assert.Equal([expected], Found(query));
-    }
 
     [Fact]
-    public void Finds_everything_on_a_page_by_the_pages_title()
-    {
+    public void Finds_everything_on_a_page_by_the_pages_title() =>
         Assert.Equal(["mute", "bass", "captions"], Found("sound"));
-    }
 
     [Fact]
     public void Says_which_page_and_section_a_setting_is_in()
@@ -54,16 +50,12 @@ public class SettingsSearchTests
     [InlineData("CAPTIONS")]
     [InlineData("captions")]
     [InlineData("SubTitles")]
-    public void Takes_capitals_and_small_letters_as_the_same(string query)
-    {
+    public void Takes_capitals_and_small_letters_as_the_same(string query) =>
         Assert.Equal(["captions"], Found(query));
-    }
 
     [Fact]
-    public void Finds_by_the_start_of_a_word_as_it_is_typed()
-    {
+    public void Finds_by_the_start_of_a_word_as_it_is_typed() =>
         Assert.Equal(["captions"], Found("subt"));
-    }
 
     [Fact]
     public void Needs_every_word_and_takes_them_in_any_order_and_from_any_of_a_settings_texts()
@@ -87,10 +79,8 @@ public class SettingsSearchTests
     [InlineData("")]
     [InlineData("   \t ")]
     [InlineData("aubergine")]
-    public void Finds_nothing_for_no_words_or_words_that_are_nowhere(string query)
-    {
+    public void Finds_nothing_for_no_words_or_words_that_are_nowhere(string query) =>
         Assert.Empty(Found(query));
-    }
 
     [Theory]
     [InlineData("dpi", "interface.scale")]
@@ -102,8 +92,6 @@ public class SettingsSearchTests
     [InlineData("ao", "scene-view.ambient-occlusion")]
     [InlineData("aa", "scene-view.anti-aliasing")]
     [InlineData("smooth", "scene-view.anti-aliasing")]
-    public void Finds_the_editors_own_settings_by_the_words_people_use_for_them(string query, string expected)
-    {
+    public void Finds_the_editors_own_settings_by_the_words_people_use_for_them(string query, string expected) =>
         Assert.Contains(expected, SettingsSearch.Find(SettingsCatalog.Pages, query).Select(match => match.Setting.Id));
-    }
 }

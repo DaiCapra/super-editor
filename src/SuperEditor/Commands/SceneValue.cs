@@ -8,7 +8,7 @@ namespace SuperEditor.Commands;
 /// </summary>
 /// <param name="entityAt">The keys that lead to the entity from the top of the file.</param>
 /// <param name="valueAt">The keys that lead to the value from there, the component's name first.</param>
-public sealed class SceneValue(IProjectValues values, string file, string[] entityAt, string[] valueAt, string name)
+public sealed class SceneValue(RecordedValues values, string file, string[] entityAt, string[] valueAt, string name)
 {
     /// <summary>What an answer calls it, such as <c>crypt: door/handle transform.position</c>.</summary>
     public string Name { get; } = name;

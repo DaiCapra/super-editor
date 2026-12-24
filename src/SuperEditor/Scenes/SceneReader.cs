@@ -32,30 +32,29 @@ public static class SceneReader
         var reader = new Utf8JsonReader(utf8, JsonFiles.ReaderOptions);
         try
         {
-            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+            if (reader.Read() && reader.TokenType == JsonTokenType.StartObject)
             {
-                found.Problem(reader, $"A scene file is an object with its entities under \"{EntitiesKey}\".");
-                return new SceneReading(null, found.Problems);
+                var scene = new Scene(ReadTop(ref reader, found));
+
+                // Anything after the object is a mistake, and reading on is what finds it.
+                reader.Read();
+                return new SceneReading(scene, found.Problems);
             }
 
-            var scene = new Scene(ReadTop(ref reader, found));
-
-            // Anything after the object is a mistake, and reading on is what finds it.
-            reader.Read();
-            return new SceneReading(scene, found.Problems);
+            found.Problem(reader, $"A scene file is an object with its entities under \"{EntitiesKey}\".");
         }
         catch (JsonException e)
         {
             found.Problems.Add(new SceneProblem((int)(e.LineNumber ?? 0) + 1, JsonFiles.Problem(e)));
-            return new SceneReading(null, found.Problems);
         }
         catch (InvalidOperationException)
         {
             // The reader takes an escape for half of a letter that needs two, such as \ud800 alone, and only finds out
             // that the other half is missing when the text is asked for.
             found.Problem(reader, "A name or a text here has a \\u escape for half a letter, with the other half missing.");
-            return new SceneReading(null, found.Problems);
         }
+
+        return new SceneReading(null, found.Problems);
     }
 
     /// <summary>Reads the file's own object. Keys other than the entities, such as <c>$schema</c>, are passed over.</summary>
@@ -102,9 +101,14 @@ public static class SceneReader
             string name = reader.GetString()!;
             int line = found.LineOf(reader);
             reader.Read();
-            string? wrong = NameProblem(name)
-                ?? (reader.TokenType != JsonTokenType.StartObject ? $"The entity \"{name}\" must be an object of components." : null)
-                ?? (names.Add(name) ? null : $"Two entities here are named \"{name}\". Only the first is read.");
+            string? wrong = name switch
+            {
+                "" => "An entity needs a name.",
+                _ when name.Contains(ScenePath.Separator) => $"The name \"{name}\" has a slash in it, which paths use between names.",
+                _ when reader.TokenType != JsonTokenType.StartObject => $"The entity \"{name}\" must be an object of components.",
+                _ when !names.Add(name) => $"Two entities here are named \"{name}\". Only the first is read.",
+                _ => null,
+            };
             if (wrong is not null)
             {
                 found.Problems.Add(new SceneProblem(line, wrong));
@@ -158,17 +162,6 @@ public static class SceneReader
             PlacedScene = placed,
             Children = children ?? [],
         };
-    }
-
-    /// <summary>What's wrong with a name, or null for one an entity can have. A slash would make its path mean another entity.</summary>
-    private static string? NameProblem(string name)
-    {
-        if (name.Length == 0)
-        {
-            return "An entity needs a name.";
-        }
-
-        return name.Contains(ScenePath.Separator) ? $"The name \"{name}\" has a slash in it, which paths use between names." : null;
     }
 
     /// <summary>The problems found so far, and which line of the file each byte is on.</summary>

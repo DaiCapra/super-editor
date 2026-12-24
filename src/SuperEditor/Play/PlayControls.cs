@@ -74,7 +74,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
     private UiView Control(string id, string label, bool on, bool enabled, Action click, string tip, Color fill, Color ink, Action<CanvasDrawing, Color> glyph, float width = SegmentWidth)
     {
         var colors = Environment.Theme.Colors;
-        return new Pressable(look =>
+        return EditorLook.Clickable(look =>
         {
             var back = fill;
             if (look.Hovered && enabled)
@@ -89,9 +89,6 @@ public sealed record PlayControls(GamePlay Play) : UiView
                 .Background(back)
                 .CornerRadius(3f);
         }, click)
-        {
-            Focusable = false,
-        }
         .Semantics(UiRole.Button, label, isChecked: on)
         .Disabled(!enabled)
         .Tooltip(EditorLook.Tip(tip, colors, TipWidth))
@@ -121,17 +118,8 @@ public sealed record PlayControls(GamePlay Play) : UiView
     /// <summary>A ring with a dot in it.</summary>
     private static void DrawRecord(CanvasDrawing draw, Color ink)
     {
-        const int sides = 24;
-        const float radius = 4.4f;
         var middle = new Vector2(Glyph / 2f);
-        Span<Vector2> ring = stackalloc Vector2[sides + 1];
-        for (int i = 0; i <= sides; i++)
-        {
-            float turn = i * MathF.Tau / sides;
-            ring[i] = middle + radius * new Vector2(MathF.Cos(turn), MathF.Sin(turn));
-        }
-
-        draw.Polyline(ring, ink, 1.2f);
+        EditorLook.DrawRing(draw, middle, 4.4f, ink, 1.2f);
         draw.Circle(middle, 2.1f, ink);
     }
 

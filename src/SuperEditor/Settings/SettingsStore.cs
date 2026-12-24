@@ -78,7 +78,7 @@ public sealed class SettingsStore
                     break;
                 case ChoiceSetting choice:
                     float value = FiniteOr(choice.Get(values), choice.Default);
-                    choice.Set(values, choice.Choices.MinBy(option => MathF.Abs(option.Value - value))!.Value);
+                    choice.Set(values, choice.Choices.MinBy(option => MathF.Abs(option - value)));
                     break;
             }
         }

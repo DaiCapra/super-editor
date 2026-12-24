@@ -30,9 +30,7 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
     protected override UiView Build()
     {
         var said = Use(() => Log.Said);
-        bool records = Use(() => Records.Showing);
-        string? selected = Use(() => Records.Showing ? (Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name) : Session.Selected);
-        int? entities = Use(() => Session.Scene?.Count);
+        string? about = Use(About);
         bool maximized = Use(() => Window.Maximized);
         var colors = Environment.Theme.Colors;
 
@@ -47,21 +45,19 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
             new Spacer(),
         };
 
-        if ((selected ?? (records ? null : Counted(entities))) is { } about)
+        if (about is not null)
         {
-            row.Add(new Text(about).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).Id("status-selection"));
+            row.Add(EditorLook.Note(about).LineLimit(1).Id("status-selection"));
         }
 
         // A maximized window can't be resized, and elsewhere the system's own frame has its own grips.
-        bool grip = WindowFrame.IsSupported && !maximized;
-        UiView corner = grip
+        row.Add(WindowFrame.IsSupported && !maximized
             ? new Canvas(draw => DrawGrip(draw, colors.MutedForeground with { A = 0.75f }))
                 .Frame(GripGlyph, GripGlyph)
                 .Frame(GripWidth, Height)
                 .Semantics(UiRole.Button, "Resize the window")
                 .Id("resize-grip")
-            : new Spacer().Frame(width: 10f);
-        row.Add(corner);
+            : new Spacer().Frame(width: 10f));
 
         return row
             .Frame(height: Height, maxWidth: UiExtensions.Infinity)
@@ -69,12 +65,10 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
             .Id("status-bar");
     }
 
-    private static string? Counted(int? entities) => entities switch
-    {
-        null => null,
-        1 => "1 entity",
-        _ => $"{entities} entities",
-    };
+    /// <summary>What's selected, or how many entities the open scene has while none of them is.</summary>
+    private string? About() => Records.Showing
+        ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
+        : Session.Selected ?? Session.Scene?.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
 
     /// <summary>Three slanted lines that grow towards the corner, as a window's grip has always looked.</summary>
     private static void DrawGrip(CanvasDrawing draw, Color ink)

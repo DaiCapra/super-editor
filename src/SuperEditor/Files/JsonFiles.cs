@@ -15,12 +15,15 @@ internal static class JsonFiles
         AllowTrailingCommas = true,
     };
 
-    /// <summary>The same for reading a text whole.</summary>
-    public static JsonDocumentOptions DocumentOptions { get; } = new()
+    private static readonly JsonDocumentOptions DocumentOptions = new()
     {
         CommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
     };
+
+    /// <summary>The value a text holds.</summary>
+    /// <exception cref="JsonException">The text isn't one JSON value.</exception>
+    public static JsonElement Parse(string text) => JsonElement.Parse(text, DocumentOptions);
 
     /// <summary>What's wrong with a text, without the position the reader's message ends with. The editor's own say the line.</summary>
     public static string Problem(JsonException e)

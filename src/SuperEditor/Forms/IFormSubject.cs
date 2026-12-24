@@ -37,7 +37,7 @@ public interface IFormSubject
     void Reload();
 
     /// <summary>Every name a field that names something can have, such as the project's models.</summary>
-    IReadOnlyList<string> Names(FieldSchema schema);
+    IReadOnlyList<string> Names(FieldSchema schema) => [];
 
     /// <summary>Another number each time <see cref="Referred"/> or <see cref="Users"/> may give something else.</summary>
     int References => 0;

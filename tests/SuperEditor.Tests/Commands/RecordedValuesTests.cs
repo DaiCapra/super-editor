@@ -4,7 +4,7 @@ using SuperEditor.Tests.Files;
 
 namespace SuperEditor.Tests.Commands;
 
-public class RecordedValuesTests
+public class RecordedValuesTests() : ProjectTests(TempProject.With(("yard", Yard)))
 {
     private const string Yard = """{ "entities": { "gate": { "open": true } } }""";
     private const string YardFile = "content/scenes/yard.json";
@@ -12,38 +12,32 @@ public class RecordedValuesTests
     [Fact]
     public void Writes_no_file_before_it_is_told_to()
     {
-        using var project = new TempProject();
-        project.Write("yard", Yard);
-        var values = new RecordedValues(new ProjectFolder(project.Root));
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
 
         Assert.True(values.Set(YardFile, ["entities", "gate", "open"], "false"));
 
         Assert.Equal("false", values.Get(YardFile, ["entities", "gate", "open"]));
-        Assert.Equal(Yard, File.ReadAllText(project.FileOf("yard")));
+        Assert.Equal(Yard, Project.Read("yard"));
 
         values.Write(() => { });
-        Assert.Equal(Yard.Replace("true", "false"), File.ReadAllText(project.FileOf("yard")));
+        Assert.Equal(Yard.Replace("true", "false"), Project.Read("yard"));
     }
 
     [Fact]
     public void Puts_the_files_back_when_the_change_could_not_be_noted_in_the_history()
     {
-        using var project = new TempProject();
-        project.Write("yard", Yard);
-        var values = new RecordedValues(new ProjectFolder(project.Root));
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
         values.Set(YardFile, ["entities", "gate", "open"], "false");
 
         Assert.Throws<IOException>(() => values.Write(() => throw new IOException("The disk is full.")));
 
-        Assert.Equal(Yard, File.ReadAllText(project.FileOf("yard")));
+        Assert.Equal(Yard, Project.Read("yard"));
     }
 
     [Fact]
     public void Notes_the_first_object_that_was_missing_as_the_change()
     {
-        using var project = new TempProject();
-        project.Write("yard", Yard);
-        var values = new RecordedValues(new ProjectFolder(project.Root));
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
 
         values.Set(YardFile, ["entities", "gate", "light", "color", "red"], "1");
 
@@ -56,22 +50,21 @@ public class RecordedValuesTests
     [Fact]
     public void Undo_and_redo_give_any_text_to_the_character_after_any_changes()
     {
-        using var project = new TempProject();
-        string file = project.FileOf("yard");
+        string file = Project.FileOf("yard");
         for (int seed = 0; seed < 600; seed++)
         {
             var any = new AnyText(seed);
             var random = new Random(seed);
             string text = any.Object(3);
             File.WriteAllText(file, text);
-            var values = new RecordedValues(new ProjectFolder(project.Root));
+            var values = new RecordedValues(new ProjectFolder(Project.Root));
             for (int change = 0; change < 4; change++)
             {
                 ChangeOne(values, any, random);
             }
 
             // It goes through the journal, as a command that's undone by a later editor does.
-            var journal = new CommandJournal(Path.Combine(project.Root, $"{seed}.jsonl"));
+            var journal = new CommandJournal(Path.Combine(Project.Root, $"{seed}.jsonl"));
             journal.Add([], new JournalEntry(1, "daniel", "changes") { Changes = [.. values.Changes] });
             var entries = journal.Read();
             string changed = Text(values);
@@ -89,10 +82,8 @@ public class RecordedValuesTests
     [Fact]
     public void Refuses_a_file_outside_the_project()
     {
-        using var project = new TempProject();
-        var values = new RecordedValues(new ProjectFolder(project.Scenes));
-        project.Write("yard", Yard);
-        File.WriteAllText(Path.Combine(project.Root, "secret.json"), "{}");
+        var values = new RecordedValues(new ProjectFolder(Project.Scenes));
+        Project.WriteFile("secret.json", "{}");
 
         var refused = Assert.Throws<CommandRefused>(() => values.Get("../../secret.json", ["a"]));
 

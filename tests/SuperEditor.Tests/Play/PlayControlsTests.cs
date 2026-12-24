@@ -1,21 +1,12 @@
 using Super.Testing;
 using SuperEditor.Play;
-using static SuperEditor.Tests.RunHelp;
 
 namespace SuperEditor.Tests.Play;
 
 public class PlayControlsTests
 {
-    private static void Until(HeadlessRun<EditorGame> run, Func<bool> done, string what)
-    {
-        var limit = DateTime.UtcNow.AddSeconds(10);
-        while (!done())
-        {
-            Assert.True(DateTime.UtcNow < limit, $"Waited ten seconds for: {what}.");
-            run.Ticks(1);
-            Thread.Sleep(2);
-        }
-    }
+    private static void Until(HeadlessRun<EditorGame> run, TempGame game, Func<bool> done, string what) =>
+        TempGame.Until(game.Play, done, what, () => run.Ticks(1));
 
     [Fact]
     public void Shows_play_stop_and_record_in_the_middle_of_the_title_bar()
@@ -61,8 +52,7 @@ public class PlayControlsTests
         Assert.True(run.Element(PlayControls.StopId).Disabled);
         Assert.True(run.Element(PlayControls.RecordId).Disabled);
 
-        run.Input.MoveMouse(Middle(run.FrameOf(PlayControls.PlayId)));
-        run.Ticks(90);
+        run.MoveTo(run.FrameOf(PlayControls.PlayId).Middle, ticks: 90);
 
         Assert.Contains(run.ShownText, shown => shown.Text == "Open a project to play its game.");
     }
@@ -78,20 +68,20 @@ public class PlayControlsTests
         Assert.False(run.Element(PlayControls.PlayId).Checked);
 
         run.Input.Click(PlayControls.PlayId);
-        Until(run, () => game.Programs.Started.Count == 1, "the build to start");
+        Until(run, game, () => game.Programs.Started.Count == 1, "the build to start");
         Assert.True(run.Element(PlayControls.PlayId).Checked);
         Assert.False(run.Element(PlayControls.StopId).Disabled);
         Assert.Contains(run.ShownText, shown => shown.Text == "Building Demo…");
 
         game.MakeExe();
         game.Programs.Last.Exit(0);
-        Until(run, () => game.Play.State == PlayState.Playing, "the game to start");
+        Until(run, game, () => game.Play.State == PlayState.Playing, "the game to start");
         run.Ticks(2);
         Assert.Contains(run.ShownText, shown => shown.Text == "Playing Demo");
         Assert.False(run.Element(PlayControls.RecordId).Disabled);
 
         run.Input.Click(PlayControls.StopId);
-        Until(run, () => game.Play.State == PlayState.Stopped, "the game to stop");
+        Until(run, game, () => game.Play.State == PlayState.Stopped, "the game to stop");
         run.Ticks(2);
 
         Assert.True(game.Programs.Last.Killed);
@@ -108,12 +98,12 @@ public class PlayControlsTests
         game.PlayThroughBuild();
         run.Ticks(2);
 
-        Click(run, PlayControls.RecordId);
+        run.Click(PlayControls.RecordId);
         Assert.True(game.Play.Recording);
         Assert.True(run.Element(PlayControls.RecordId).Checked);
         Assert.Contains(run.ShownText, shown => shown.Text == "Recording out/recordings/2026-12-22_14-03-10.mp4");
 
-        Click(run, PlayControls.RecordId);
+        run.Click(PlayControls.RecordId);
         Assert.False(game.Play.Recording);
         Assert.False(run.Element(PlayControls.RecordId).Checked);
     }
@@ -125,10 +115,10 @@ public class PlayControlsTests
         using var run = Editor.Start(play: game.Play);
 
         run.Input.Click(PlayControls.PlayId);
-        Until(run, () => game.Programs.Started.Count == 1, "the build to start");
+        Until(run, game, () => game.Programs.Started.Count == 1, "the build to start");
         game.Programs.Last.Say("Program.cs(14,9): error CS1002: ; expected");
         game.Programs.Last.Exit(1);
-        Until(run, () => game.Play.State == PlayState.Stopped, "the build to fail");
+        Until(run, game, () => game.Play.State == PlayState.Stopped, "the build to fail");
         run.Ticks(2);
 
         Assert.Contains(run.ShownText, shown => shown.Text == "The build failed.");

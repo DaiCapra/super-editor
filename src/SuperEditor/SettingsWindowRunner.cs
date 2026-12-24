@@ -1,4 +1,5 @@
 using Super;
+using SuperEditor.Files;
 using SuperEditor.Settings;
 
 namespace SuperEditor;
@@ -47,7 +48,7 @@ internal sealed class SettingsWindowRunner(Input input, SettingsStore settings, 
 
     private void OpenOrClose()
     {
-        if (input.Pressed(Key.Comma) && (input.Down(Key.LeftControl) || input.Down(Key.RightControl)))
+        if (input.Pressed(Key.Comma) && input.Ctrl())
         {
             window.Toggle();
         }
@@ -68,7 +69,7 @@ internal sealed class SettingsWindowRunner(Input input, SettingsStore settings, 
             settings.Save();
             _saveFailed = false;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (TextFiles.IsFailure(e))
         {
             if (!_saveFailed)
             {

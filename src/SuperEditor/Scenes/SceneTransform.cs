@@ -61,32 +61,18 @@ public static class SceneTransform
     /// A number as a scene file writes it: as short as it can be and still be read back as the same number, whatever the
     /// machine's language.
     /// </summary>
-    internal static string Number(float value) => value == 0f ? "0" : value.ToString(CultureInfo.InvariantCulture);
+    private static string Number(float value) => value == 0f ? "0" : value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Where the entity's file puts it, counted from its parent, or null for an entity with no transform.</summary>
-    public static Transform? Of(SceneEntity entity)
-    {
-        if (Values(entity) is not { } values)
-        {
-            return null;
-        }
-
-        return new Transform(values.Position, Turned(values.Rotation), values.Scale);
-    }
+    public static Transform? Of(SceneEntity entity) =>
+        Values(entity) is { } values ? new Transform(values.Position, Turned(values.Rotation), values.Scale) : null;
 
     /// <summary>A turn round x, y and z in degrees, as a scene file writes one, as the turn itself.</summary>
     private static Quaternion Turned(Vector3 degrees) =>
         Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(degrees.Y), float.DegreesToRadians(degrees.X), float.DegreesToRadians(degrees.Z));
 
-    private static Vector3? Sizes(JsonElement transform)
-    {
-        if (transform.TryGetProperty(Scale, out var scale) && Number(scale) is { } all)
-        {
-            return new Vector3(all);
-        }
-
-        return Vector(transform, Scale);
-    }
+    private static Vector3? Sizes(JsonElement transform) =>
+        transform.TryGetProperty(Scale, out var scale) && Number(scale) is { } all ? new Vector3(all) : Vector(transform, Scale);
 
     private static Vector3? Vector(JsonElement transform, string name)
     {

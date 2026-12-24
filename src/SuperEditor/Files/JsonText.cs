@@ -18,7 +18,7 @@ public static class JsonText
     /// </summary>
     /// <exception cref="JsonTextException">The text isn't JSON.</exception>
     public static string? Get(string text, IReadOnlyList<string> path) =>
-        Find(text, path) is { } place ? text[place.Start..place.End] : null;
+        Way(text, path).ElementAtOrDefault(path.Count)?.In(text);
 
     /// <summary>
     /// The text with the value at a path set to this JSON. A value that was there is replaced where it stood. One that
@@ -40,27 +40,25 @@ public static class JsonText
     {
         CheckPath(path);
         CheckValue(json);
-        var place = JsonOutline.Read(text);
-        var way = new List<JsonPlace>();
-        for (int i = 0; i < path.Count; i++)
+        var way = Way(text, path);
+        var place = way[^1];
+        int found = way.Count - 1;
+        if (found == path.Count)
         {
-            if (text[place.Start] != '{')
-            {
-                string holder = i == 0 ? "The file" : string.Join('/', path.Take(i));
-                throw new JsonTextException($"{holder} is {Shown(text[place.Start..place.End])}, not an object, so {path[i]} can't be set in it.");
-            }
-
-            way.Add(place);
-            int index = place.IndexOf(path[i]);
-            if (index < 0)
-            {
-                return JsonObjectText.Add(text, way, new JsonAddition([.. path.Skip(i)], json, notes ?? JsonNotes.None), order ?? []);
-            }
-
-            place = place.Members[index].Value;
+            return place.Replace(text, json);
         }
 
-        return string.Concat(text.AsSpan(0, place.Start), json, text.AsSpan(place.End));
+        if (text[place.Start] != '{')
+        {
+            string holder = found == 0 ? "The file" : string.Join('/', path.Take(found));
+            throw new JsonTextException($"{holder} is {Shown(place.In(text))}, not an object, so {path[found]} can't be set in it.");
+        }
+
+        // A key goes in front of the first one there that comes after it in the order.
+        var later = (order ?? []).SkipWhile(key => key != path[found]).Skip(1).ToHashSet<string?>(StringComparer.Ordinal);
+        int next = place.Members.FindIndex(member => later.Contains(member.Key));
+        var addition = new JsonAddition([.. path.Skip(found)], json, notes ?? JsonNotes.None);
+        return JsonObjectText.Add(text, way, next < 0 ? place.Members.Count : next, addition);
     }
 
     /// <summary>
@@ -71,7 +69,7 @@ public static class JsonText
     public static string Remove(string text, IReadOnlyList<string> path)
     {
         CheckPath(path);
-        while (Find(text, path.SkipLast(1)) is { } inside && inside.IndexOf(path[^1]) is >= 0 and var index)
+        while (Holder(text, path) is { } inside && inside.IndexOf(path[^1]) is >= 0 and var index)
         {
             (text, _) = JsonObjectText.Remove(text, inside, index, above: false);
         }
@@ -98,7 +96,7 @@ public static class JsonText
     public static string? PutBack(string text, IReadOnlyList<string> path, string json, JsonCut cut, string? next)
     {
         CheckPath(path);
-        if (Find(text, path.SkipLast(1)) is not { } inside || inside.IndexOf(path[^1]) >= 0)
+        if (Holder(text, path) is not { } inside || inside.IndexOf(path[^1]) >= 0)
         {
             return null;
         }
@@ -114,7 +112,7 @@ public static class JsonText
         {
             var expected = inside.Members.Select(member => member.Key).ToList();
             expected.Insert(at, path[^1]);
-            bool fits = Find(back, path.SkipLast(1)) is { } now && now.Members.Select(member => member.Key).SequenceEqual(expected);
+            bool fits = Holder(back, path) is { } now && now.Members.Select(member => member.Key).SequenceEqual(expected);
             return fits && Get(back, path) == json ? back : null;
         }
         catch (JsonTextException)
@@ -132,20 +130,11 @@ public static class JsonText
     /// <exception cref="JsonTextException">The text isn't JSON, or it has no key at the path.</exception>
     public static JsonRoom? Room(string before, string after, IReadOnlyList<string> path, bool above = false)
     {
-        string left = Cut(after, path, above).Text;
-        if (left == before)
-        {
-            return null;
-        }
-
         int index = Member(after, path).Index;
-        return new JsonRoom(In(before), In(left));
+        string left = Cut(after, path, above).Text;
+        return left == before ? null : new JsonRoom(In(before), In(left));
 
-        string In(string text)
-        {
-            var (start, end) = JsonObjectText.Gap(Find(text, path.SkipLast(1))!, index);
-            return text[start..end];
-        }
+        string In(string text) => text[Holder(text, path)!.Gap(index)];
     }
 
     /// <summary>
@@ -157,8 +146,8 @@ public static class JsonText
     {
         int index = Member(text, path).Index;
         string left = Cut(text, path, above).Text;
-        var (start, end) = JsonObjectText.Gap(Find(left, path.SkipLast(1))!, index);
-        return room is not null && left[start..end] == room.Left ? string.Concat(left.AsSpan(0, start), room.Before, left.AsSpan(end)) : left;
+        var gap = Holder(left, path)!.Gap(index);
+        return room is not null && left[gap] == room.Left ? left[..gap.Start] + room.Before + left[gap.End..] : left;
     }
 
     /// <summary>The text with the key at a path called something else. Its value, its comments and its place stay.</summary>
@@ -185,42 +174,42 @@ public static class JsonText
     /// <exception cref="JsonTextException">The value isn't JSON.</exception>
     public static string ChangeTexts(string json, Func<string, string?> change)
     {
-        foreach (var (start, end, value) in JsonOutline.Texts(json).Reverse())
+        foreach (var place in Texts(JsonOutline.Read(json)).Reverse())
         {
-            if (change(value) is { } changed)
+            if (change(place.Said!) is { } changed)
             {
-                json = string.Concat(json.AsSpan(0, start), JsonObjectText.Quoted(changed), json.AsSpan(end));
+                json = place.Replace(json, JsonObjectText.Quoted(changed));
             }
         }
 
         return json;
+
+        static IEnumerable<JsonPlace> Texts(JsonPlace value) =>
+            value.Said is null ? value.Members.SelectMany(member => Texts(member.Value)) : [value];
     }
 
     /// <summary>The object that has the key at a path, and which of its members that is.</summary>
     private static (JsonPlace Inside, int Index) Member(string text, IReadOnlyList<string> path)
     {
         CheckPath(path);
-        return Find(text, path.SkipLast(1)) is { } inside && inside.IndexOf(path[^1]) is >= 0 and var index
+        return Holder(text, path) is { } inside && inside.IndexOf(path[^1]) is >= 0 and var index
             ? (inside, index)
             : throw new JsonTextException($"There's nothing at {string.Join('/', path)}.");
     }
 
-    /// <summary>Where the value at a path stands, or null when the text has none there.</summary>
-    private static JsonPlace? Find(string text, IEnumerable<string> path)
-    {
-        var place = JsonOutline.Read(text);
-        foreach (string key in path)
-        {
-            int index = place.IndexOf(key);
-            if (index < 0)
-            {
-                return null;
-            }
+    /// <summary>The value that has the last key of a path in it, or would have it, or null when the text has none there.</summary>
+    private static JsonPlace? Holder(string text, IReadOnlyList<string> path) => Way(text, path).ElementAtOrDefault(path.Count - 1);
 
-            place = place.Members[index].Value;
+    /// <summary>The text's whole value and the ones a path leads to from there, as far as the text has them.</summary>
+    private static List<JsonPlace> Way(string text, IReadOnlyList<string> path)
+    {
+        List<JsonPlace> way = [JsonOutline.Read(text)];
+        while (way.Count <= path.Count && way[^1].IndexOf(path[way.Count - 1]) is >= 0 and var index)
+        {
+            way.Add(way[^1].Members[index].Value);
         }
 
-        return place;
+        return way;
     }
 
     private static void CheckPath(IReadOnlyList<string> path)

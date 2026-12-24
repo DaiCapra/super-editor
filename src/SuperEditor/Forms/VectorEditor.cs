@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Super.Ui;
 using SuperEditor.Records;
 using SuperEditor.SceneView;
@@ -18,20 +17,22 @@ internal sealed class VectorEditor : IFieldEditor
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) =>
         field.IsNull ? AddButton.For(field, edits)
-        : !Fits(field) ? RawField.Value(field.Value)
+        : !Fits(field) ? FieldLook.Value(field.Value)
         : IsBeside(field, look) ? new Numbers(field, edits)
         : new Spacer();
 
     public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
         Fits(field) && !IsBeside(field, look) ? new Numbers(field, edits) : null;
 
-    public bool ShowsValue(FormField field) => !field.IsNull;
+    public bool IsOneValue => false;
+
+    public bool Folds => false;
 
     /// <summary>An item of a list has no label to leave room for.</summary>
-    private static bool IsBeside(FormField field, FormLook look) => look.VectorsBeside || field.Part is { Key: null };
+    private static bool IsBeside(FormField field, FormLook look) => look.VectorsBeside || field.IsItem;
 
     /// <summary>Whether the value has as many numbers as it should. Anything else shows as the file has it.</summary>
-    private static bool Fits(FormField field) => field.Value is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == field.Schema.MinItems;
+    private static bool Fits(FormField field) => field.Count == field.Schema.MinItems;
 
     /// <summary>A number the game can read, which keeps these as floats.</summary>
     private static TypedValue Read(FormField field, string text)
@@ -62,7 +63,7 @@ internal sealed class VectorEditor : IFieldEditor
                 });
             }
 
-            return FieldLook.Small(fields.Frame(maxWidth: UiExtensions.Infinity), Environment.Theme);
+            return fields.Frame(maxWidth: UiExtensions.Infinity);
         }
     }
 }

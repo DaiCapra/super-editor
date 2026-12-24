@@ -4,19 +4,13 @@ namespace SuperEditor.Commands;
 /// Takes an entity out of a scene file with everything under it. What still names it is left as it is and said, as only
 /// whoever removed it knows what that should name now.
 /// </summary>
-public sealed class SceneRemoveCommand : IEditorCommand
+public sealed class SceneRemoveCommand() : EditorCommand(
+    "scene remove",
+    "<scene> <entity>",
+    "Removes an entity from a scene file, with everything under it.",
+    "scene remove crypt pillars/pillar-4")
 {
-    public string Name => "scene remove";
-
-    public string Arguments => "<scene> <entity>";
-
-    public string Summary => "Removes an entity from a scene file, with everything under it.";
-
-    public string Example => "scene remove crypt pillars/pillar-4";
-
-    public CommandEffect Effect => CommandEffect.Edit;
-
-    public CommandResult Run(CommandCall call)
+    public override CommandResult Run(CommandCall call)
     {
         var tree = SceneTree.Next(call);
         string entity = call.Arguments.Next();

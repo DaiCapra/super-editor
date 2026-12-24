@@ -131,16 +131,7 @@ public class JsonTextSetTests
             """;
 
         Assert.Equal(
-            """
-            {
-              "door": {
-                "model": "models/door.glb", // from the shop
-                "static": {},
-                // Nothing else yet.
-              },
-              "rug": {},
-            }
-            """,
+            text.Replace("// Nothing", "\"static\": {},\n    // Nothing"),
             JsonText.Set(text, ["door", "static"], "{}"));
     }
 
@@ -155,13 +146,7 @@ public class JsonTextSetTests
             """;
 
         Assert.Equal(
-            """
-            {
-              "a": 1,
-              "b": 2, // two
-              "c": 3
-            }
-            """,
+            text.Replace("2 // two", "2, // two\n  \"c\": 3"),
             JsonText.Set(text, ["c"], "3"));
     }
 
@@ -214,19 +199,7 @@ public class JsonTextSetTests
             """;
 
         Assert.Equal(
-            """
-            {
-              "transform": {
-                "other": 0,
-                "position": [0, 0, 0], // on the floor
-
-                "rotation": [0, 90, 0],
-                // Twice as big,
-                // as the art is small.
-                "scale": 2,
-              },
-            }
-            """,
+            text.Replace("// Twice", "\"rotation\": [0, 90, 0],\n    // Twice"),
             JsonText.Set(text, ["transform", "rotation"], "[0, 90, 0]", Order));
     }
 
@@ -242,14 +215,7 @@ public class JsonTextSetTests
             """;
 
         Assert.Equal(
-            """
-            {
-              // Where it is and how big.
-
-              "position": 1,
-              "scale": 2,
-            }
-            """,
+            text.Replace("\"scale\"", "\"position\": 1,\n  \"scale\""),
             JsonText.Set(text, ["position"], "1", Order));
     }
 
@@ -263,12 +229,7 @@ public class JsonTextSetTests
             """;
 
         Assert.Equal(
-            """
-            { // the whole of it
-              "position": 1,
-              /* twice */ "scale": 2,
-            }
-            """,
+            text.Replace("/* twice */", "\"position\": 1,\n  /* twice */"),
             JsonText.Set(text, ["position"], "1", Order));
     }
 
@@ -296,17 +257,7 @@ public class JsonTextSetTests
         string changed = JsonText.Set(JsonText.Set(text, ["door", "model"], "1"), ["rug", "model"], "2");
 
         Assert.Equal(
-            """
-            {
-                "door": {
-                    "model": 1,
-                },
-                "rug": {
-                    // Nothing to say about it.
-                    "model": 2,
-                },
-            }
-            """,
+            text.Replace("\"door\": {\n", "\"door\": {\n        \"model\": 1,\n").Replace("about it.\n", "about it.\n        \"model\": 2,\n"),
             changed);
     }
 
@@ -346,16 +297,7 @@ public class JsonTextSetTests
             """;
 
         Assert.Equal(
-            """
-            {
-              "entities": {
-                "door": {
-                  "transform": { "position": [1, 0, 2] },
-                  "model": "models/door.glb",
-                },
-              },
-            }
-            """,
+            text.Replace("\"model\"", "\"transform\": { \"position\": [1, 0, 2] },\n      \"model\""),
             JsonText.Set(text, ["entities", "door", "transform", "position"], "[1, 0, 2]", ["transform", "model"]));
         Assert.Equal("""{ "a": { "b": { "c": 1 } } }""", JsonText.Set("{}", ["a", "b", "c"], "1"));
         Assert.Equal("""{"z":0,"a":{"b":{"c":1}}}""", JsonText.Set("""{"z":0}""", ["a", "b", "c"], "1"));

@@ -26,38 +26,34 @@ public class FieldSchemaTests
         }
         """;
 
+    private readonly FieldSchema _item = FieldSchema.Read(Item);
+
     [Fact]
     public void Names_the_fields_in_the_files_order_without_the_schema_key()
     {
-        var schema = FieldSchema.Read(Item);
-
-        Assert.Equal(["id", "chopPower", "blend", "prices"], schema.Names);
-        Assert.Equal(["normal", "color"], schema.Field("blend")!.Names);
+        Assert.Equal(["id", "chopPower", "blend", "prices"], _item.Names);
+        Assert.Equal(["normal", "color"], _item.Field("blend")!.Names);
     }
 
     [Fact]
     public void Requires_only_the_fields_that_are_listed()
     {
-        var schema = FieldSchema.Read(Item);
-
-        Assert.True(schema.Requires("id"));
-        Assert.False(schema.Requires("chopPower"));
-        Assert.False(schema.Requires("nothing"));
+        Assert.True(_item.Requires("id"));
+        Assert.False(_item.Requires("chopPower"));
+        Assert.False(_item.Requires("nothing"));
     }
 
     [Fact]
     public void Has_no_schema_for_a_field_that_can_not_be_there()
     {
-        var schema = FieldSchema.Read(Item);
-
-        Assert.Null(schema.Field("chopPowr"));
-        Assert.Null(schema.Field("id")!.Field("length"));
+        Assert.Null(_item.Field("chopPowr"));
+        Assert.Null(_item.Field("id")!.Field("length"));
     }
 
     [Fact]
     public void Gives_a_dictionarys_values_the_same_schema_under_any_name()
     {
-        var prices = FieldSchema.Read(Item).Field("prices")!;
+        var prices = _item.Field("prices")!;
 
         Assert.Empty(prices.Names);
         Assert.Equal(["coins"], prices.Field("summer")!.Names);
@@ -75,12 +71,10 @@ public class FieldSchemaTests
     [Fact]
     public void Has_fields_when_it_describes_an_object_or_a_dictionary()
     {
-        var schema = FieldSchema.Read(Item);
-
-        Assert.True(schema.HasFields);
-        Assert.True(schema.Field("blend")!.HasFields);
-        Assert.True(schema.Field("prices")!.HasFields);
-        Assert.False(schema.Field("id")!.HasFields);
+        Assert.True(_item.HasFields);
+        Assert.True(_item.Field("blend")!.HasFields);
+        Assert.True(_item.Field("prices")!.HasFields);
+        Assert.False(_item.Field("id")!.HasFields);
         Assert.False(FieldSchema.Read("""{ "additionalProperties": false }""").HasFields);
     }
 

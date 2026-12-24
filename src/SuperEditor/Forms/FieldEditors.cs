@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Super;
 using Super.Ui;
-using SuperEditor.Commands;
+using SuperEditor.Files;
 using SuperEditor.Properties;
 using SuperEditor.Records;
 
@@ -20,11 +20,14 @@ public interface IFieldEditor
     /// <summary>What goes under the label, as wide as the form, or null for a field that's all on one line.</summary>
     UiView? Under(FormField field, FieldEdits edits, FormLook look) => null;
 
-    /// <summary>Whether the control can show that several things differ, and set one value for them all.</summary>
-    bool EditsMixed => false;
+    /// <summary>
+    /// Whether the value is one on a line of its own. The control can then show that several things differ and set one
+    /// value for them all, and it fits in the cell of a table.
+    /// </summary>
+    bool IsOneValue => true;
 
     /// <summary>Whether what's under the label can be folded away.</summary>
-    bool Folds => false;
+    bool Folds => true;
 
     /// <summary>
     /// Whether what's under the label starts folded, as it's of something else. The control stays as it is either way.
@@ -32,7 +35,7 @@ public interface IFieldEditor
     bool StartsFolded => false;
 
     /// <summary>Whether the control shows a value, which is quieter for a default. A button that adds one isn't.</summary>
-    bool ShowsValue(FormField field) => true;
+    bool ShowsValue(FormField field) => IsOneValue || !field.IsNull;
 }
 
 /// <summary>How a form is laid out.</summary>
@@ -53,7 +56,7 @@ public sealed record FormLook(float LabelWidth, bool VectorsBeside)
 /// <summary>Every field editor there is. The first that can edit a field does.</summary>
 internal static class FieldEditors
 {
-    public static IReadOnlyList<IFieldEditor> All { get; } =
+    private static readonly IFieldEditor[] All =
     [
         new ChoiceEditor(),
         new ToggleEditor(),
@@ -83,23 +86,33 @@ internal static class FieldLook
     /// <summary>The room before and after the text in a field.</summary>
     public const float Inset = 6f;
 
+    private const float TipWidth = 260f;
+
+    /// <summary>How much of a text is laid out. No more than this fits on a line, and a value can be a whole level.</summary>
+    private const int LongestLine = 100;
+
     /// <summary>The id of a field's row.</summary>
     public static string RowId(string path) => "field:" + path;
 
     /// <summary>The id of the control for a field.</summary>
     public static string Id(string path) => "edit:" + path;
 
-    /// <summary>What shows for a mixed field that has no control for it.</summary>
-    public static UiView Mixed() => new Text(Differs).FontSize(12f).Foreground(Tone.Muted).LineLimit(1);
+    /// <summary>A quiet text on one line, with dots when there's more.</summary>
+    public static UiView Line(string text) => EditorLook.Note(text.Length > LongestLine ? text[..LongestLine] : text).LineLimit(1);
 
-    public static string? Number(double? number) => number?.ToString(CultureInfo.InvariantCulture);
+    /// <summary>A value on one line, or a word for none.</summary>
+    public static UiView Value(JsonElement? value) => Line(value is null or { ValueKind: JsonValueKind.Null } ? None : JsonValues.OneLine(value.Value));
+
+    /// <summary>What's wrong with a field, under it, or null when nothing is.</summary>
+    public static UiView? Refused(string? problem, string path, ThemeColors colors) =>
+        problem is null ? null : new Text(problem).FontSize(12f).Foreground(colors.Destructive).Id("refused:" + path);
+
+    /// <summary>A label with what the schema says about its field as a tooltip, when that's anything.</summary>
+    public static UiView Explained(UiView label, FormField field, ThemeColors colors) =>
+        field.About is { } about ? label.Tooltip(EditorLook.Tip(about, colors, TipWidth)) : label;
 
     /// <summary>The size of the controls in the form, which is smaller than anywhere else.</summary>
-    public static UiView Small(UiView control, Theme theme) => control
-        .ControlSize(ControlSize.Small)
-
-        // A text field takes three quarters of the padding controls have here, so this is what makes it leave that room.
-        .Theme(theme with { Small = theme.Small with { Height = Height, Padding = Inset / 0.75f } });
+    public static UiView Small(UiView control, Theme theme) => control.SmallControls(theme, Height, inset: Inset);
 }
 
 /// <summary>A value from a list, such as an enum's, or a yes or no that can also be neither.</summary>
@@ -108,8 +121,6 @@ internal sealed class ChoiceEditor : IFieldEditor
     public bool Edits(FieldSchema schema) => schema.Choices.Count > 0 || (schema.IsOnly("boolean") && schema.AllowsNull);
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new ChoiceControl(field, edits);
-
-    public bool EditsMixed => true;
 
     private sealed record ChoiceControl(FormField Field, FieldEdits Edits) : UiView
     {
@@ -147,7 +158,7 @@ internal sealed class ChoiceEditor : IFieldEditor
 
         private static string Label(JsonElement value) => value.ValueKind == JsonValueKind.Null
             ? FieldLook.None
-            : JsonValues.TextOf(value.GetRawText()) ?? JsonValues.OneLine(value);
+            : JsonValues.TextOf(value) ?? JsonValues.OneLine(value);
     }
 }
 
@@ -160,10 +171,8 @@ internal sealed class ToggleEditor : IFieldEditor
     {
         var toggle = new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
             .Id(FieldLook.Id(field.Path));
-        return field.Mixed ? new HStack(VerticalAlignment.Center, 6f) { toggle, FieldLook.Mixed() } : toggle;
+        return field.Mixed ? new HStack(VerticalAlignment.Center, 6f) { toggle, FieldLook.Line(FieldLook.Differs) } : toggle;
     }
-
-    public bool EditsMixed => true;
 }
 
 /// <summary>A number to type, with its unit after it, and a slider before it when it has a least and a most.</summary>
@@ -179,8 +188,6 @@ public sealed class NumberEditor : IFieldEditor
 
     public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NumberControl(field, edits, look.InCell);
 
-    public bool EditsMixed => true;
-
     /// <summary>
     /// What a typed text is as this field's number, kept between its limits. Many keyboards have a comma on the number
     /// pad, so a comma is a decimal point in a text that has no other. An empty field that can be null is that.
@@ -190,7 +197,7 @@ public sealed class NumberEditor : IFieldEditor
         string plain = text.Trim();
         if (plain.Length == 0)
         {
-            return new TypedValue(field.AllowsNull ? "null" : null);
+            return new TypedValue(field.Schema.AllowsNull ? "null" : null);
         }
 
         plain = plain.Contains('.') ? plain : plain.Replace(',', '.');
@@ -215,9 +222,8 @@ public sealed class NumberEditor : IFieldEditor
         double kept = 0.0 + Math.Min(Math.Max(number, field.Schema.Minimum ?? number), field.Schema.Maximum ?? number);
 
         // Past what a double holds exactly, a whole number's own digits are what was meant.
-        bool exact = whole && kept == number && decimal.TryParse(plain, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
-        return new TypedValue(exact
-            ? decimal.Parse(plain, NumberStyles.Float, CultureInfo.InvariantCulture).ToString("0", CultureInfo.InvariantCulture)
+        return new TypedValue(whole && kept == number && decimal.TryParse(plain, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal exact)
+            ? exact.ToString("0", CultureInfo.InvariantCulture)
             : kept.ToString(CultureInfo.InvariantCulture));
     }
 
@@ -227,20 +233,16 @@ public sealed class NumberEditor : IFieldEditor
     {
         protected override UiView Build()
         {
-            string shown = Field.IsNull ? "" : Field.Value!.Value.GetRawText();
-            var input = new FieldText(Field, Edits, shown, Read);
-            bool slides = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider;
-            var row = new HStack(VerticalAlignment.Center, 6f)
+            var input = new FieldText(Field, Edits, Field.IsNull ? "" : Field.Value!.Value.GetRawText(), Read);
+            var slider = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider
+                ? Slider(low, high)
+                : null;
+            return new HStack(VerticalAlignment.Center, 6f)
             {
-                slides ? Slider(Field.Schema.Minimum!.Value, Field.Schema.Maximum!.Value) : null,
-                slides ? input.Frame(width: BesideSlider) : input.Frame(maxWidth: UiExtensions.Infinity),
+                slider,
+                slider is null ? input.Frame(maxWidth: UiExtensions.Infinity) : input.Frame(width: BesideSlider),
+                !InCell && Field.Schema.Unit is { } unit ? FieldLook.Line(unit).LayoutPriority(1f) : null,
             };
-            if (!InCell && Field.Schema.Unit is { } unit)
-            {
-                row.Add(new Text(unit).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).LayoutPriority(1f));
-            }
-
-            return FieldLook.Small(row, Environment.Theme);
         }
 
         private UiView Slider(double low, double high)
@@ -251,13 +253,12 @@ public sealed class NumberEditor : IFieldEditor
             double at = double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number
                 : Field.Value is { ValueKind: JsonValueKind.Number } value ? value.GetDouble()
                 : low;
-            return new Slider((float)at, to => Edits.Slide(Field, Rounded(to)), (float)low, (float)high)
+            var slider = new Slider((float)at, to => Edits.Slide(Field, Rounded(to)), (float)low, (float)high)
             {
                 Step = MathF.Pow(10f, -digits),
                 Label = Field.Label,
-            }
-            .Frame(maxWidth: UiExtensions.Infinity)
-            .Id("slide:" + Field.Path);
+            };
+            return FieldLook.Small(slider.Frame(maxWidth: UiExtensions.Infinity), Environment.Theme).Id("slide:" + Field.Path);
 
             // A float has more digits than were meant, such as 0.30000001.
             string Rounded(float to) => Math.Clamp(Math.Round(to, digits), low, high).ToString(CultureInfo.InvariantCulture);
@@ -270,21 +271,14 @@ internal sealed class TextEditor : IFieldEditor
 {
     public bool Edits(FieldSchema schema) => schema.IsOnly("string");
 
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new TextControl(field, edits);
-
-    public bool EditsMixed => true;
+    public UiView Of(FormField field, FieldEdits edits, FormLook look)
+    {
+        string shown = field.IsNull ? "" : JsonValues.TextOf(field.Value) ?? JsonValues.OneLine(field.Value!.Value);
+        return new FieldText(field, edits, shown, Read);
+    }
 
     /// <summary>What a typed text is in JSON. An empty one is null in a field that can be that.</summary>
-    internal static TypedValue Read(FormField field, string text) => new(text.Length == 0 && field.AllowsNull ? "null" : JsonValues.Text(text));
-
-    private sealed record TextControl(FormField Field, FieldEdits Edits) : UiView
-    {
-        protected override UiView Build()
-        {
-            string shown = Field.IsNull ? "" : JsonValues.TextOf(Field.Value!.Value.GetRawText()) ?? JsonValues.OneLine(Field.Value!.Value);
-            return FieldLook.Small(new FieldText(Field, Edits, shown, Read), Environment.Theme);
-        }
-    }
+    private static TypedValue Read(FormField field, string text) => new(text.Length == 0 && field.Schema.AllowsNull ? "null" : JsonValues.Text(text));
 }
 
 /// <summary>A line to type a field's value in.</summary>
@@ -308,7 +302,7 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
         // would lose it.
         int entered = Use(() => Edits.Entered(Field.Path));
         bool wanted = UseState(Edits.Wants(Field.Path) ? entered : (int?)null).Value == entered;
-        string prompt = Moves ? (text.Length > 0 ? Field.Label : Shown) : Field.Mixed ? FieldLook.Differs : Field.AllowsNull ? FieldLook.None : "";
+        string prompt = Moves ? (text.Length > 0 ? Field.Label : Shown) : Field.Mixed ? FieldLook.Differs : Field.Schema.AllowsNull ? FieldLook.None : "";
         var field = new TextField(prompt, text, typed => Edits.Type(Field, typed, Read))
         {
             OnSubmit = typed => Edits.Enter(Field, typed, Read),
@@ -325,9 +319,9 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
         var start = new Text(rests ? text : "").FontSize(theme.Small.FontSize).Foreground(ink).LineLimit(1).Padding(FieldLook.Inset, 0f);
         var input = new LeavableField(field, active, () => Edits.Leave(Field)) { OnTake = () => Edits.Take(Field, shares: !Moves) }
             .Id(FieldLook.Id(Field.Path));
-        return (wanted ? input.DefaultFocus() : input)
+        var line = (wanted ? input.DefaultFocus() : input)
             .Foreground(rests ? default : ink)
-            .Overlay(start, Alignment.Leading)
-            .Id(entered);
+            .Overlay(start, Alignment.Leading);
+        return FieldLook.Small(line, theme).Id(entered);
     }
 }

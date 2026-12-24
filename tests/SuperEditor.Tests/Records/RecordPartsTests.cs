@@ -1,5 +1,4 @@
-using Super;
-using Super.Ui;
+﻿using Super;
 using SuperEditor.Commands;
 
 namespace SuperEditor.Tests.Records;
@@ -33,13 +32,7 @@ public class RecordPartsTests
         }
         """;
 
-    private static RecordHost Lamp(string json, ICommandRunner commands) => RecordHost.Start("lamps/oil", commands, project =>
-    {
-        string content = Path.Combine(project.Root, "content");
-        Directory.CreateDirectory(Path.Combine(content, "lamps"));
-        File.WriteAllText(Path.Combine(content, "lamps", "oil.json"), json);
-        File.WriteAllText(Path.Combine(content, ".schemas", "lamps.schema.json"), Lamps);
-    });
+    private static RecordHost Lamp(string json, ICommandRunner commands) => RecordHost.StartOn("lamps/oil", json, commands, Lamps);
 
     [Fact]
     public void A_number_of_a_vector_is_sent_with_the_others_as_the_file_has_them_by_then()
@@ -61,7 +54,7 @@ public class RecordPartsTests
         using var host = RecordHost.Start("items/torch");
         host.Type("heldAt.x", "3");
 
-        host.Run.Game.Records.Select("content/items/axe.json");
+        host.Records.Select("content/items/axe.json");
         host.Run.Ticks(3);
 
         Assert.Contains("\"heldAt\": [3, -0.2, 0]", host.Text("torch"));
@@ -108,10 +101,7 @@ public class RecordPartsTests
         Assert.Equal("heavy", host.Value("tags[0]"));
         Assert.False(host.Has("edit:tags[2]"));
 
-        for (int i = 0; i < 4; i++)
-        {
-            host.PressWithControl(Key.Z);
-        }
+        host.Undo(4);
 
         Assert.Equal(before, host.Text("axe"));
     }
@@ -120,8 +110,7 @@ public class RecordPartsTests
     public void Edits_the_fields_of_objects_in_a_list()
     {
         const string glow = """{ "kind": "glow", "at": [1, 2, 3] }""";
-        var commands = new NotingRunner();
-        using var host = Lamp($$"""{ "id": "oil", "effects": [{{glow}}, { "kind": "smoke", "power": 4 }] }""", commands);
+        using var host = Lamp($$"""{ "id": "oil", "effects": [{{glow}}, { "kind": "smoke", "power": 4 }] }""", new NotingRunner());
 
         host.Enter("effects[0].power", "6");
         host.Enter("effects[0].at.y", "9");
@@ -139,21 +128,20 @@ public class RecordPartsTests
             $$"""set lamps/oil effects [{{glow}}, { "kind": "glow", "power": 4 }]""",
             $"set lamps/oil effects [{smoke}]",
             $$"""set lamps/oil effects [{{glow}}, {{smoke}}, { "kind": "glow" }]""",
-        ], commands.Lines);
+        ], host.Commands.Lines);
     }
 
     [Fact]
     public void Edits_a_list_of_vectors_and_keeps_a_list_within_its_length()
     {
-        var commands = new NotingRunner();
-        using var host = Lamp("""{ "id": "oil", "points": [[1, 2], [3, 4]], "fade": [0, 1] }""", commands);
+        using var host = Lamp("""{ "id": "oil", "points": [[1, 2], [3, 4]], "fade": [0, 1] }""", new NotingRunner());
 
         host.Enter("points[1].x", "5");
         host.Click("add:points");
-        Assert.Equal(["set lamps/oil points [[1, 2], [5, 4]]", "set lamps/oil points [[1, 2], [3, 4], [0, 0]]"], commands.Lines);
+        Assert.Equal(["set lamps/oil points [[1, 2], [5, 4]]", "set lamps/oil points [[1, 2], [3, 4], [0, 0]]"], host.Commands.Lines);
 
         Assert.False(host.Has("reset:pair[0]"));
-        host.Rewrite("../lamps/oil", "\"fade\"", "\"pair\": [\"a\", \"b\"], \"fade\"");
+        host.Rewrite("lamps/oil", "\"fade\"", "\"pair\": [\"a\", \"b\"], \"fade\"");
         Assert.True(host.Has("reset:pair[0]"));
         Assert.False(host.Has("add:pair"));
 
@@ -165,9 +153,8 @@ public class RecordPartsTests
     [Fact]
     public void Shows_a_value_of_another_kind_than_the_field_has_as_it_is()
     {
-        using var host = RecordHost.Start("items/odd", new NotingRunner(), project =>
-            File.WriteAllText(Path.Combine(project.Root, "content", "items", "odd.json"),
-                """{ "id": "odd", "name": "", "kind": "food", "model": "", "heldAt": [1, 2], "healing": 4, "tags": "red" }"""));
+        using var host = RecordHost.StartOn("items/odd",
+            """{ "id": "odd", "name": "", "kind": "food", "model": "", "heldAt": [1, 2], "healing": 4, "tags": "red" }""", new NotingRunner());
 
         Assert.True(host.Shows("[1,2]"));
         Assert.True(host.Shows("4"));
@@ -179,8 +166,7 @@ public class RecordPartsTests
     [Fact]
     public void Picks_a_reference_from_the_records_it_can_name()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands);
+        using var host = RecordHost.Start("items/axe", new NotingRunner());
 
         host.Click("pick:upgradesTo");
         Assert.True(host.Has("name:bread"));
@@ -190,18 +176,17 @@ public class RecordPartsTests
         host.Click("pick:upgradesTo");
         host.Click("name:");
 
-        Assert.Equal(["set items/axe upgradesTo \"bread\"", "set items/axe upgradesTo null"], commands.Lines);
+        Assert.Equal(["set items/axe upgradesTo \"bread\"", "set items/axe upgradesTo null"], host.Commands.Lines);
     }
 
     [Fact]
     public void Finds_a_model_by_typing_and_the_keys_stay_in_the_popup()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands, project =>
+        using var host = RecordHost.Start("items/axe", new NotingRunner(), project =>
         {
             foreach (string model in new[] { "models/axe.glb", "models/props/Crate.GLTF", "models/props/log.fbx", "models/notes.txt", ".hidden/x.glb" })
             {
-                TempFolder.Write(Path.Combine(project.Root, "content", model), "");
+                project.WriteFile("content/" + model, "");
             }
         });
         host.Click("pick:model");
@@ -210,45 +195,51 @@ public class RecordPartsTests
         Assert.False(host.Has("name:models/notes.txt"));
         Assert.False(host.Has("name:.hidden/x.glb"));
 
-        host.Run.Input.Type("props cr");
-        host.Run.Ticks(3);
+        host.Type("props cr");
         Assert.False(host.Has("name:models/axe.glb"));
         host.Press(Key.Enter);
-        Assert.Equal(["set items/axe model \"models/props/Crate.GLTF\""], commands.Lines);
+        Assert.Equal(["set items/axe model \"models/props/Crate.GLTF\""], host.Commands.Lines);
 
         // The arrows go through the names, and Enter takes the one they're at.
         host.Click("pick:model");
         host.Press(Key.Down);
         host.Press(Key.Down);
         host.Press(Key.Enter);
-        Assert.Equal(2, commands.Lines.Count);
-        Assert.Equal("content/items/axe.json", host.Run.Game.Records.Selected);
+        Assert.Equal(2, host.Commands.Lines.Count);
+        Assert.Equal("content/items/axe.json", host.Records.Selected);
 
         host.Click("pick:model");
         host.Press(Key.Escape);
         host.Press(Key.Escape);
         Assert.False(host.Has("name-search"));
-        Assert.Equal(2, commands.Lines.Count);
+        Assert.Equal(2, host.Commands.Lines.Count);
+    }
+
+    [Fact]
+    public void Adds_an_item_after_the_ones_a_default_gives_a_list_that_is_not_in_the_file()
+    {
+        using var host = Lamp("""{ "id": "oil" }""", new NotingRunner());
+
+        host.Click("add:pair");
+
+        Assert.Equal(["set lamps/oil pair [\"a\", \"\"]"], host.Commands.Lines);
     }
 
     [Fact]
     public void Adds_a_picked_name_to_a_list_and_says_when_there_is_nothing_to_pick()
     {
-        var commands = new NotingRunner();
-        using var host = Lamp("""{ "id": "oil" }""", commands);
+        using var host = Lamp("""{ "id": "oil" }""", new NotingRunner());
         host.Click("add:fuels");
-        host.Run.Input.Type("nothing like it");
-        host.Run.Ticks(3);
+        host.Type("nothing like it");
         Assert.True(host.Shows("Nothing matches."));
         host.Press(Key.Escape);
         host.Press(Key.Escape);
 
         host.Click("add:fuels");
         host.Click("name:torch");
-        Assert.Equal(["set lamps/oil fuels [\"torch\"]"], commands.Lines);
+        Assert.Equal(["set lamps/oil fuels [\"torch\"]"], host.Commands.Lines);
 
-        host.Run.Game.Records.Reveal("items/axe");
-        host.Run.Ticks(3);
+        host.Reveal("items/axe");
         host.Click("pick:model");
         Assert.True(host.Shows("The project has no models in its content folder."));
     }

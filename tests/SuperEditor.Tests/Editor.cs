@@ -1,9 +1,11 @@
 using Microsoft.Extensions.DependencyInjection;
+using Super;
 using Super.Testing;
 using SuperEditor.Commands;
 using SuperEditor.Logging;
 using SuperEditor.Palette;
 using SuperEditor.Play;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Tests;
 
@@ -21,26 +23,28 @@ internal static class Editor
         ICommandRunner? commands = null,
         EditorLog? log = null,
         EditorPanels? panels = null,
-        CommandPaletteState? palette = null)
+        CommandPaletteState? palette = null,
+        SettingsWindowState? settingsWindow = null,
+        UserData? userData = null)
     {
         var open = session ?? SceneSession.Start(null);
         var game = play ?? new GamePlay(null, null, log: log);
         var run = HeadlessGame.Create<EditorGame>(1, services =>
         {
             services.AddSingleton(open).AddSingleton(game);
-            if (commands is not null)
-            {
-                services.AddSingleton(commands);
-            }
+            Add(commands);
+            Add(panels);
+            Add(palette);
+            Add(settingsWindow);
+            Add(userData);
 
-            if (panels is not null)
+            void Add<T>(T? given)
+                where T : class
             {
-                services.AddSingleton(panels);
-            }
-
-            if (palette is not null)
-            {
-                services.AddSingleton(palette);
+                if (given is not null)
+                {
+                    services.AddSingleton(given);
+                }
             }
         });
         run.Ticks(2);

@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using SuperEditor.Commands;
 using SuperEditor.Files;
 
 namespace SuperEditor.Records;
@@ -22,6 +21,9 @@ public sealed class FieldSchema
     /// <summary>The schema itself, then what it refers to, then what that refers to. All of them hold for the value.</summary>
     private readonly IReadOnlyList<JsonElement> _parts;
 
+    /// <summary>What the schema says under each word. What it says itself goes before what it refers to says.</summary>
+    private readonly Dictionary<string, JsonElement> _words = new(StringComparer.Ordinal);
+
     /// <summary>The schemas of the fields that were asked for, so that each stays the same object.</summary>
     private readonly Dictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
 
@@ -31,7 +33,12 @@ public sealed class FieldSchema
     {
         _file = file;
         _parts = Follow(file, schema);
-        Names = [.. Fields().Select(field => field.Name).Where(name => name != SchemaKey).Distinct()];
+        foreach (var (word, value) in _parts.SelectMany(part => Members(part)))
+        {
+            _words.TryAdd(word, value);
+        }
+
+        Names = [.. _parts.SelectMany(part => Members(Member(part, "properties"))).Select(field => field.Name).Where(name => name != SchemaKey).Distinct()];
     }
 
     /// <summary>The names of the fields in the file's order, without <c>$schema</c>. A dictionary has none, as its keys can be anything.</summary>
@@ -44,30 +51,21 @@ public sealed class FieldSchema
     public string? Description => Text("description");
 
     /// <summary>What it's measured in, such as <c>kg</c>, or null when the schema doesn't say.</summary>
-    public string? Unit => JsonValues.TextOf(Member(First("x-super"), "unit")?.GetRawText());
+    public string? Unit => TextOf(Hint("unit"));
 
     /// <summary>The heading it goes under with others, or null when it has none.</summary>
-    public string? Group => JsonValues.TextOf(Member(First("x-super"), "group")?.GetRawText()) is { } name && !string.IsNullOrWhiteSpace(name) ? name : null;
+    public string? Group => TextOf(Hint("group")) is { } name && !string.IsNullOrWhiteSpace(name) ? name : null;
 
     /// <summary>When it applies, or null when it always does or the schema says it in a way this doesn't know.</summary>
-    public FieldCondition? ShowIf
-    {
-        get
-        {
-            var condition = Member(First("x-super"), "showIf");
-            return JsonValues.TextOf(Member(condition, "field")?.GetRawText()) is { } name && Member(condition, "is") is { ValueKind: JsonValueKind.Array } values
-                ? new FieldCondition(name, [.. values.EnumerateArray()])
-                : null;
-        }
-    }
+    public FieldCondition? ShowIf => TextOf(Member(Hint("showIf"), "field")) is { } name && Member(Hint("showIf"), "is") is { ValueKind: JsonValueKind.Array } values
+        ? new FieldCondition(name, [.. values.EnumerateArray()])
+        : null;
 
     /// <summary>What it holds when its type alone doesn't say, such as <c>modelRef</c>, or null. The engine has the list, and it may grow.</summary>
-    public string? Kind => JsonValues.TextOf(Member(First("x-super"), "kind")?.GetRawText());
+    public string? Kind => TextOf(Hint("kind"));
 
     /// <summary>The catalogs that a reference can name a record of.</summary>
-    public IReadOnlyList<string> To => Member(First("x-super"), "to") is { ValueKind: JsonValueKind.Array } list
-        ? [.. list.EnumerateArray().Select(folder => JsonValues.TextOf(folder.GetRawText())).OfType<string>()]
-        : [];
+    public IReadOnlyList<string> To => TextsIn(Hint("to"));
 
     /// <summary>Whether it's the name of a model or of a record.</summary>
     public bool NamesSomething => IsOnly("string") && (IsModel || Kind == "ref");
@@ -76,7 +74,7 @@ public sealed class FieldSchema
     public bool IsModel => Kind is "modelRef" or "rig";
 
     /// <summary>What each item of a list is, or null when it's no list or the schema doesn't say.</summary>
-    public FieldSchema? Items => _items ??= IsOnly("array") && First("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(_file, items) : null;
+    public FieldSchema? Items => _items ??= IsOnly("array") && Says("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(_file, items) : null;
 
     /// <summary>The fewest items a list can have.</summary>
     public int MinItems => (int)Math.Clamp(Number("minItems") ?? 0, 0, int.MaxValue);
@@ -88,7 +86,7 @@ public sealed class FieldSchema
     public bool IsVector => MinItems is >= 2 and <= 4 && MaxItems == MinItems && Items?.IsOnly("integer", "number") == true;
 
     /// <summary>What it is when a record says nothing, or null when the schema has no default for it.</summary>
-    public JsonElement? Default => First("default");
+    public JsonElement? Default => Says("default");
 
     /// <summary>The least a number can be, or null for no limit.</summary>
     public double? Minimum => Number("minimum");
@@ -97,18 +95,13 @@ public sealed class FieldSchema
     public double? Maximum => Number("maximum");
 
     /// <summary>The only values it can have, or none when it isn't one of a list.</summary>
-    public IReadOnlyList<JsonElement> Choices => First("enum") is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray()] : [];
+    public IReadOnlyList<JsonElement> Choices => [.. ItemsIn(Says("enum"))];
 
     /// <summary>Whether it can be null.</summary>
     public bool AllowsNull => Types.Contains(NullType) || Choices.Any(choice => choice.ValueKind == JsonValueKind.Null);
 
     /// <summary>The kinds of value it can be, as JSON Schema calls them, such as <c>integer</c>. It's empty when the schema doesn't say.</summary>
-    private IReadOnlyList<string> Types => First("type") switch
-    {
-        { ValueKind: JsonValueKind.Array } list => [.. list.EnumerateArray().Select(type => JsonValues.TextOf(type.GetRawText())).OfType<string>()],
-        { } one when JsonValues.TextOf(one.GetRawText()) is { } type => [type],
-        _ => [],
-    };
+    private IReadOnlyList<string> Types => TextOf(Says("type")) is { } type ? [type] : TextsIn(Says("type"));
 
     /// <summary>Whether it describes an object, with fields of its own or with the values of a dictionary.</summary>
     public bool HasFields => _parts.Any(part =>
@@ -117,20 +110,8 @@ public sealed class FieldSchema
     /// <summary>Whether it's one of these kinds of value, or null when it can be, and never anything else.</summary>
     public bool IsOnly(params ReadOnlySpan<string> types)
     {
-        bool any = false;
-        foreach (string type in Types)
-        {
-            if (types.Contains(type))
-            {
-                any = true;
-            }
-            else if (type != NullType)
-            {
-                return false;
-            }
-        }
-
-        return any;
+        string[] known = [.. Types.Where(type => type != NullType)];
+        return known.Length > 0 && !known.AsSpan().ContainsAnyExcept(types);
     }
 
     /// <summary>Reads a schema file's text.</summary>
@@ -140,8 +121,7 @@ public sealed class FieldSchema
         JsonElement file;
         try
         {
-            using var document = JsonDocument.Parse(json, JsonFiles.DocumentOptions);
-            file = document.RootElement.Clone();
+            file = JsonFiles.Parse(json);
         }
         catch (JsonException e)
         {
@@ -173,57 +153,29 @@ public sealed class FieldSchema
 
     private FieldSchema? Make(string name)
     {
-        foreach (var field in Fields())
-        {
-            if (field.Name == name)
-            {
-                return new FieldSchema(_file, field.Value);
-            }
-        }
-
-        foreach (var part in _parts)
-        {
-            if (Member(part, "additionalProperties") is { ValueKind: JsonValueKind.Object } value)
-            {
-                return new FieldSchema(_file, value);
-            }
-        }
-
-        return null;
+        var schema = _parts.Select(part => Member(Member(part, "properties"), name)).FirstOrDefault(field => field is not null)
+            ?? _parts.Select(part => Member(part, "additionalProperties")).FirstOrDefault(value => value is { ValueKind: JsonValueKind.Object });
+        return schema is { } known ? new FieldSchema(_file, known) : null;
     }
 
     /// <summary>Whether a field has to be there, as it has no default.</summary>
-    public bool Requires(string name) => _parts.Any(part =>
-        Member(part, "required") is { ValueKind: JsonValueKind.Array } required
-        && required.EnumerateArray().Any(item => JsonValues.TextOf(item.GetRawText()) == name));
+    public bool Requires(string name) => _parts.Any(part => TextsIn(Member(part, "required")).Contains(name));
 
-    /// <summary>What the schema says under a word. What it says itself goes before what it refers to says.</summary>
-    private JsonElement? First(string word)
-    {
-        foreach (var part in _parts)
-        {
-            if (Member(part, word) is { } value)
-            {
-                return value;
-            }
-        }
+    private JsonElement? Says(string word) => _words.TryGetValue(word, out var value) ? value : null;
 
-        return null;
-    }
+    /// <summary>What the engine says for editors under a word, which is no part of JSON Schema.</summary>
+    private JsonElement? Hint(string word) => Member(Says("x-super"), word);
 
-    private string? Text(string word) => JsonValues.TextOf(First(word)?.GetRawText());
+    private string? Text(string word) => TextOf(Says(word));
 
-    private double? Number(string word) => First(word) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble() : null;
-
-    private IEnumerable<(string Name, JsonElement Value)> Fields() => _parts.SelectMany(part => Members(Member(part, "properties")));
+    private double? Number(string word) => Says(word) is { ValueKind: JsonValueKind.Number } number ? number.GetDouble() : null;
 
     /// <summary>A schema and what it refers to, in turn. It stops at a reference it has already followed, as that goes in a circle.</summary>
     private static List<JsonElement> Follow(JsonElement file, JsonElement schema)
     {
         var parts = new List<JsonElement> { schema };
         var followed = new HashSet<string>();
-        while (Member(parts[^1], "$ref") is { } value
-            && JsonValues.TextOf(value.GetRawText()) is { } reference
+        while (TextOf(Member(parts[^1], "$ref")) is { } reference
             && followed.Add(reference)
             && Find(file, reference) is { } target)
         {
@@ -261,18 +213,16 @@ public sealed class FieldSchema
         int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && index < list.GetArrayLength() ? list[index] : null;
 
     /// <summary>The value under a key, or null when it isn't there or this is no object.</summary>
-    private static JsonElement? Member(JsonElement? value, string key)
-    {
-        foreach (var member in Members(value))
-        {
-            if (member.Name == key)
-            {
-                return member.Value;
-            }
-        }
+    private static JsonElement? Member(JsonElement? value, string key) =>
+        Members(value).Where(member => member.Name == key).Select(member => (JsonElement?)member.Value).FirstOrDefault();
 
-        return null;
-    }
+    private static string? TextOf(JsonElement? value) => JsonValues.TextOf(value);
+
+    /// <summary>The items of a list, or none for anything else.</summary>
+    private static IEnumerable<JsonElement> ItemsIn(JsonElement? value) => value is { ValueKind: JsonValueKind.Array } list ? list.EnumerateArray() : [];
+
+    /// <summary>The items of a list that are texts.</summary>
+    private static IReadOnlyList<string> TextsIn(JsonElement? value) => [.. ItemsIn(value).Select(item => TextOf(item)).OfType<string>()];
 
     /// <summary>What's in an object, or nothing for anything else.</summary>
     private static IEnumerable<(string Name, JsonElement Value)> Members(JsonElement? value)

@@ -21,7 +21,7 @@ internal sealed record LogButton(string ButtonId, string Name, string Tip, Actio
     protected override UiView Build()
     {
         var colors = Environment.Theme.Colors;
-        return new Pressable(look =>
+        return EditorLook.Clickable(look =>
         {
             bool lit = look.Hovered || On == true;
             return Face
@@ -30,9 +30,6 @@ internal sealed record LogButton(string ButtonId, string Name, string Tip, Actio
                 .Background(look.Pressed ? EditorLook.Pressed(colors.Hover, colors) : lit ? colors.Hover : default)
                 .CornerRadius(Radius);
         }, Click)
-        {
-            Focusable = false,
-        }
         .Semantics(UiRole.Button, Name, Note, On)
         .Tooltip(EditorLook.Tip(Tip, colors))
         .Id(ButtonId);

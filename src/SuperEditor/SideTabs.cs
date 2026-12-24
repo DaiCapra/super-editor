@@ -23,7 +23,7 @@ public sealed record SideTabs(RecordSession Records) : UiView
     private UiView Tab(string title, bool shown, Action show)
     {
         var colors = Environment.Theme.Colors;
-        return new Pressable(
+        return EditorLook.Clickable(
             look => new Text(title)
                 .FontSize(12f)
                 .Weight(FontWeight.SemiBold)
@@ -32,10 +32,7 @@ public sealed record SideTabs(RecordSession Records) : UiView
                 .Frame(minHeight: 24f)
                 .Overlay(new Rectangle().Fill(shown ? colors.Primary : default).Frame(height: 2f), Alignment.Bottom),
             show)
-        {
-            Focusable = false,
-        }
-        .Semantics(UiRole.Tab, title, isChecked: shown);
+            .Semantics(UiRole.Tab, title, isChecked: shown);
     }
 }
 

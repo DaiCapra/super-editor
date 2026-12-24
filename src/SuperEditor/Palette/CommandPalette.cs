@@ -74,10 +74,7 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
         }
         .Frame(width: CommandPalette.Width - 2f * PopupPadding, alignment: Alignment.TopLeading)
         .Id(CommandPalette.PanelId)
-        .ControlSize(ControlSize.Small)
-
-        // A text field takes three quarters of the padding controls have here, so this is what makes it leave the inset.
-        .Theme(theme with { Small = theme.Small with { Height = FieldHeight, FontSize = 13f, Padding = Inset / 0.75f } });
+        .SmallControls(theme, FieldHeight, fontSize: 13f, inset: Inset);
     }
 
     /// <summary>
@@ -93,7 +90,7 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
         }
 
         return matches.Count == 0
-            ? new Text("No command matches.").FontSize(13f).Foreground(Tone.Muted).Padding(Inset, 4f).Id(CommandPalette.EmptyId)
+            ? EditorLook.Note("No command matches.", 13f).Padding(Inset, 4f).Id(CommandPalette.EmptyId)
             : new CommandPaletteList(State, Commands, matches).Id("palette-list:" + query);
     }
 
@@ -101,8 +98,8 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
     private static UiView Usage(IEditorCommand command) => new VStack(HorizontalAlignment.Leading, 2f)
     {
         new Text(command.Usage).FontSize(13f),
-        new Text(command.Summary).FontSize(12f).Foreground(Tone.Muted),
-        command.Example == command.Usage ? null : new Text("Such as: " + command.Example).FontSize(12f).Foreground(Tone.Muted),
+        EditorLook.Note(command.Summary),
+        command.Example == command.Usage ? null : EditorLook.Note("Such as: " + command.Example),
     }
     .Padding(Inset, 4f);
 }

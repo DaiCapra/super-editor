@@ -1,6 +1,3 @@
-using System.Numerics;
-using Super;
-using Super.Ui;
 using SuperEditor.Commands;
 
 namespace SuperEditor.Tests.Records;
@@ -30,14 +27,8 @@ public class RecordTableTests
         }
         """;
 
-    private static RecordHost Chest(string loot, ICommandRunner? commands = null) => RecordHost.Start("chests/old", commands, project =>
-    {
-        string content = Path.Combine(project.Root, "content");
-        TempFolder.Write(Path.Combine(content, "chests", "old.json"), $$"""{ "id": "old", "loot": {{loot}} }""");
-        TempFolder.Write(Path.Combine(content, ".schemas", "chests.schema.json"), Chests);
-    });
-
-    private static string Text(RecordHost host) => File.ReadAllText(Path.Combine(host.Project.Root, "content", "chests", "old.json"));
+    private static RecordHost Chest(string loot, ICommandRunner? commands = null) =>
+        RecordHost.StartOn("chests/old", $$"""{ "id": "old", "loot": {{loot}} }""", commands, Chests);
 
     [Fact]
     public void Small_objects_are_rows_with_one_heading_for_each_field()
@@ -64,16 +55,14 @@ public class RecordTableTests
     {
         const string axe = """{ "item": "axe", "count": 2 }""";
         const string torch = """{ "item": "torch" }""";
-        var commands = new NotingRunner();
-        using var host = Chest($"[{axe}, {torch}]", commands);
+        using var host = Chest($"[{axe}, {torch}]", new NotingRunner());
 
         host.Enter("loot[0].count", "40");
         host.Enter("loot[1].item", "bread");
         host.Click("edit:loot[1].always");
         host.Click("reset:loot[0]");
         host.Click("add:loot");
-        RunHelp.ClickAt(host.Run, RunHelp.Middle(host.Run.FrameOf("move:loot[0]")), MouseButton.Right);
-        RunHelp.ClickAt(host.Run, RunHelp.Middle(host.Run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == "Move down").Frame));
+        host.PickFromMenu("move:loot[0]", "Move down");
 
         Assert.Equal(
         [
@@ -83,17 +72,16 @@ public class RecordTableTests
             $"set chests/old loot [{torch}]",
             $$"""set chests/old loot [{{axe}}, {{torch}}, {}]""",
             $"set chests/old loot [{torch}, {axe}]",
-        ], commands.Lines);
+        ], host.Commands.Lines);
     }
 
     [Fact]
     public void A_right_click_puts_a_cell_back_to_its_default()
     {
         using var host = Chest("""[{ "item": "axe", "count": 2 }]""");
-        RunHelp.ClickAt(host.Run, RunHelp.Middle(host.Run.FrameOf("field:loot[0].count")), MouseButton.Right);
-        RunHelp.ClickAt(host.Run, RunHelp.Middle(host.Run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == "Reset to the default").Frame));
+        host.PickFromMenu("field:loot[0].count", "Reset to the default");
 
-        Assert.Contains("""[{ "item": "axe" }]""", Text(host));
+        Assert.Contains("""[{ "item": "axe" }]""", host.Text("chests/old"));
         Assert.Equal("1", host.Value("loot[0].count"));
     }
 

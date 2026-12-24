@@ -229,15 +229,10 @@ public sealed class SceneSession
     {
         Selected = path is not null && Scene?.Find(path) is not null ? path : null;
         Revealed = reveal ? Selected : null;
-        if (Revealed is null)
+        if (Revealed is { } revealed)
         {
-            return;
-        }
-
-        Reveals++;
-        for (string? parent = ScenePath.ParentOf(Revealed); parent is not null; parent = ScenePath.ParentOf(parent))
-        {
-            if (_collapsed.Remove(parent))
+            Reveals++;
+            if (_collapsed.RemoveWhere(folded => ScenePath.IsUnder(revealed, folded)) > 0)
             {
                 Folded();
             }
@@ -250,11 +245,7 @@ public sealed class SceneSession
     /// <summary>Shows an entity's children in the hierarchy, or hides them when they show.</summary>
     public void Toggle(string path)
     {
-        if (!_collapsed.Remove(path))
-        {
-            _collapsed.Add(path);
-        }
-
+        _collapsed.SymmetricExceptWith([path]);
         Folded();
     }
 
@@ -264,15 +255,10 @@ public sealed class SceneSession
     /// </summary>
     public void SelectRow(int step)
     {
-        var rows = Rows;
-        if (rows.Count == 0 || step == 0)
+        if (HierarchyRows.Step([.. Rows.Select(row => row.Path)], Selected, step) is { } path)
         {
-            return;
+            Select(path, reveal: true);
         }
-
-        int at = IndexOf(rows, Selected);
-        int to = at < 0 ? (step > 0 ? 0 : rows.Count - 1) : Math.Clamp(at + step, 0, rows.Count - 1);
-        Select(rows[to].Path, reveal: true);
     }
 
     /// <summary>
@@ -290,9 +276,9 @@ public sealed class SceneSession
         {
             Toggle(path);
         }
-        else if (IndexOf(Rows, path) is >= 0 and int at)
+        else if (Rows.SkipWhile(row => row.Path != path).Skip(1).FirstOrDefault() is { } child)
         {
-            Select(Rows[at + 1].Path, reveal: true);
+            Select(child.Path, reveal: true);
         }
     }
 
@@ -323,8 +309,7 @@ public sealed class SceneSession
     /// </summary>
     public void FrameSelection()
     {
-        if (Selected is { } path
-            && ScenePlacement.Bounds(Placed, placed => placed.Owner == path || ScenePath.IsUnder(placed.Owner, path)) is { } selected)
+        if (Selected is { } path && ScenePlacement.Bounds(Placed, placed => ScenePath.IsWithin(placed.Owner, path)) is { } selected)
         {
             Camera.Frame(selected.Center, selected.Radius);
         }
@@ -341,19 +326,6 @@ public sealed class SceneSession
         {
             Camera.Frame(all.Center, all.Radius);
         }
-    }
-
-    private static int IndexOf(IReadOnlyList<HierarchyRow> rows, string? path)
-    {
-        for (int i = 0; i < rows.Count; i++)
-        {
-            if (rows[i].Path == path)
-            {
-                return i;
-            }
-        }
-
-        return -1;
     }
 
     private void Folded()

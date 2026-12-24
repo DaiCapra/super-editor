@@ -9,25 +9,19 @@ public class SettingsCatalogTests
     private static readonly PropertyInfo[] Values = typeof(EditorSettings).GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
     /// <summary>Gives a setting a value it can have and doesn't have now, and says whether it reads back.</summary>
-    private static bool Alter(Setting setting, EditorSettings settings)
+    private static bool Alter(Setting setting, EditorSettings settings) => setting switch
     {
-        switch (setting)
-        {
-            case ToggleSetting toggle:
-                bool on = !toggle.Get(settings);
-                toggle.Set(settings, on);
-                return toggle.Get(settings) == on;
-            case NumberSetting number:
-                float to = number.Get(settings) == number.Min ? number.Max : number.Min;
-                number.Set(settings, to);
-                return number.Get(settings) == to;
-            case ChoiceSetting choice:
-                float chosen = choice.Choices.First(option => option.Value != choice.Get(settings)).Value;
-                choice.Set(settings, chosen);
-                return choice.Get(settings) == chosen;
-            default:
-                throw new InvalidOperationException($"{setting.Id} is a kind of setting this test doesn't know.");
-        }
+        ToggleSetting toggle => Write(toggle, settings, !toggle.Get(settings)),
+        NumberSetting number => Write(number, settings, number.Get(settings) == number.Min ? number.Max : number.Min),
+        ChoiceSetting choice => Write(choice, settings, choice.Choices.First(option => option != choice.Get(settings))),
+        _ => throw new InvalidOperationException($"{setting.Id} is a kind of setting this test doesn't know."),
+    };
+
+    private static bool Write<T>(Setting<T> setting, EditorSettings settings, T value)
+        where T : IEquatable<T>
+    {
+        setting.Set(settings, value);
+        return setting.Get(settings).Equals(value);
     }
 
     /// <summary>The names of the values a setting writes.</summary>
@@ -92,7 +86,7 @@ public class SettingsCatalogTests
         var defaults = new EditorSettings();
 
         Assert.All(SettingsCatalog.All.OfType<ChoiceSetting>(), choice =>
-            Assert.Contains(choice.Get(defaults), choice.Choices.Select(option => option.Value)));
+            Assert.Contains(choice.Get(defaults), choice.Choices));
     }
 
     [Fact]

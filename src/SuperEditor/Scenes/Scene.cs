@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SuperEditor.Files;
 
 namespace SuperEditor.Scenes;
 
@@ -64,29 +65,13 @@ public sealed class SceneEntity
     /// <summary>Whether it has a <c>model</c> component.</summary>
     public bool HasModel => Has(ModelComponent);
 
-    /// <summary>What its <c>model</c> component names, such as <c>models/door.glb</c>, or null when it has none.</summary>
-    public string? Model => Components.TryGetValue(ModelComponent, out var model) ? Named(model) : null;
+    /// <summary>
+    /// What its <c>model</c> component names, such as <c>models/door.glb</c>, or null when it has none. One that isn't a
+    /// text is given as the file writes it.
+    /// </summary>
+    public string? Model => Components.TryGetValue(ModelComponent, out var model) ? JsonValues.TextOf(model) ?? model.GetRawText() : null;
 
     public bool Has(string component) => Components.ContainsKey(component);
-
-    /// <summary>The text a value holds, or the value as the file writes it when it isn't a text that can be read.</summary>
-    private static string Named(JsonElement value)
-    {
-        if (value.ValueKind != JsonValueKind.String)
-        {
-            return value.GetRawText();
-        }
-
-        try
-        {
-            return value.GetString()!;
-        }
-        catch (InvalidOperationException)
-        {
-            // An escape for half of a letter that needs two, with the other half missing.
-            return value.GetRawText();
-        }
-    }
 }
 
 /// <summary>The paths that name entities in a scene.</summary>
@@ -104,7 +89,13 @@ public static class ScenePath
         return slash < 0 ? null : path[..slash];
     }
 
+    /// <summary>The last name in a path, of an entity or of a scene.</summary>
+    public static string NameOf(string path) => path[(path.LastIndexOf(Separator) + 1)..];
+
     /// <summary>Whether a path is of an entity anywhere under the one at <paramref name="parent"/>, which itself isn't.</summary>
     public static bool IsUnder(string path, string parent) =>
         path.Length > parent.Length && path[parent.Length] == Separator && path.StartsWith(parent, StringComparison.Ordinal);
+
+    /// <summary>Whether a path is of the entity at <paramref name="top"/> or of one under it.</summary>
+    public static bool IsWithin(string path, string top) => path == top || IsUnder(path, top);
 }

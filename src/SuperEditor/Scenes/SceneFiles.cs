@@ -48,18 +48,7 @@ internal sealed class SceneFiles
     public IReadOnlyList<string> Problems { get; }
 
     /// <summary>Whether any of the files changed since it was read.</summary>
-    public bool Changed()
-    {
-        foreach (var (name, read) in _read)
-        {
-            if (FileStamp.Of(_folder.FileOf(name)) != read.Stamp)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    public bool Changed() => _read.Any(file => FileStamp.Of(_folder.FileOf(file.Key)) != file.Value.Stamp);
 
     /// <summary>What a scene's file holds, read only the first time it's asked for.</summary>
     private ReadScene Read(string name)
@@ -82,7 +71,7 @@ internal sealed class SceneFiles
             var reading = stamp == FileStamp.Missing ? new SceneReading(null, []) : SceneReader.Read(File.ReadAllBytes(file));
             return new ReadScene(stamp, reading.Scene, reading.Problems);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (TextFiles.IsFailure(e))
         {
             return new ReadScene(FileStamp.Unread, null, [new SceneProblem(1, $"The file couldn't be read: {e.Message}")]);
         }

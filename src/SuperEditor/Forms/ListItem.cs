@@ -10,24 +10,21 @@ internal sealed record CarriedItem(string List, int Index);
 /// One item of a list in the form: a handle to move it by, and its field. One that's dropped on another takes that
 /// one's place, and the ones between them move up or down by one.
 /// </summary>
-/// <param name="Count">How many items the list has.</param>
 /// <param name="InTable">Whether it's a row of a <see cref="ListTable"/>, and not a form.</param>
-internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item, FormLook Look, int Index, int Count, bool InTable) : UiView
+internal sealed record ListItem(FieldEdits Edits, FormField List, FormLook Look, int Index, bool InTable) : UiView
 {
     internal const float HandleWidth = 10f;
 
     /// <summary>The room between the handle and the item.</summary>
     internal const float HandleGap = 4f;
 
-    /// <summary>The id of the handle of the item at a path.</summary>
-    public static string HandleId(string path) => "move:" + path;
-
     protected override UiView Build()
     {
-        bool canClear = Count > List.Schema.MinItems;
-        UiView field = InTable ? new ListTableRow(Edits, Item, canClear) : new FieldRow(Edits, Item, Look, CanSet: true, canClear);
-        var row = field.Id(FieldLook.RowId(Item.Path));
-        if (Count < 2)
+        var item = List.Item(Index);
+        bool canClear = List.Count > List.Schema.MinItems;
+        UiView field = InTable ? new ListTableRow(Edits, item, canClear) : new FieldRow(Edits, item, Look, CanSet: true, canClear);
+        var row = field.Id(FieldLook.RowId(item.Path));
+        if (List.Count < 2)
         {
             return row;
         }
@@ -36,7 +33,7 @@ internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item
         var colors = Environment.Theme.Colors;
         return new Hoverable(over => new HStack(VerticalAlignment.Top, HandleGap)
         {
-            Handle(over, colors),
+            Handle(item, over, colors),
             row.Frame(maxWidth: UiExtensions.Infinity),
         }
         .Background(over ? colors.Hover : default)
@@ -44,7 +41,7 @@ internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item
         .DropTarget<CarriedItem>(carried => Edits.Move(List, carried.Index, Index), carried => carried.List == List.Path && carried.Index != Index);
     }
 
-    private UiView Handle(bool over, ThemeColors colors)
+    private UiView Handle(FormField item, bool over, ThemeColors colors)
     {
         var ink = over ? colors.Foreground : colors.MutedForeground;
         return new Canvas(draw =>
@@ -56,13 +53,13 @@ internal sealed record ListItem(FieldEdits Edits, FormField List, FormField Item
             }
         })
         .Frame(HandleWidth, FieldLook.Height)
-        .Semantics(UiRole.Button, $"Move {Item.Label}")
-        .Draggable(new CarriedItem(List.Path, Index), EditorLook.Tip(Item.Label, colors))
+        .Semantics(UiRole.Button, $"Move {item.Label}")
+        .Draggable(new CarriedItem(List.Path, Index), EditorLook.Tip(item.Label, colors))
         .ContextMenu(
         [
             new MenuItem("Move up", () => Edits.Move(List, Index, Index - 1)) { Disabled = Index == 0 },
-            new MenuItem("Move down", () => Edits.Move(List, Index, Index + 1)) { Disabled = Index == Count - 1 },
+            new MenuItem("Move down", () => Edits.Move(List, Index, Index + 1)) { Disabled = Index == List.Count - 1 },
         ])
-        .Id(HandleId(Item.Path));
+        .Id("move:" + item.Path);
     }
 }

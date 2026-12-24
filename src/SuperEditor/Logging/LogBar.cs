@@ -17,12 +17,6 @@ internal sealed record LogBar(EditorLog Log, State<LogPlace> Place) : UiView
     /// </summary>
     private const float StripHeight = 3f;
 
-    /// <summary>How many strips the bar has, from the top.</summary>
-    public const int Strips = (int)(LogList.Height / StripHeight);
-
-    /// <summary>The id of a strip of the bar.</summary>
-    public static string StripId(int strip) => $"log-bar:{strip}";
-
     protected override UiView Build()
     {
         if (Use(() => LogPlace.Fits(Log)))
@@ -30,17 +24,15 @@ internal sealed record LogBar(EditorLog Log, State<LogPlace> Place) : UiView
             return new Spacer().Frame(Width, LogList.Height);
         }
 
-        var strips = new VStack(HorizontalAlignment.Leading, 0f);
-        for (int i = 0; i < Strips; i++)
-        {
-            int strip = i;
-            strips.Add(new Pressable(_ => new Spacer().Frame(Width, StripHeight), () => Go(strip)) { Focusable = false }.Id(StripId(strip)));
-        }
-
+        var strips = new VStack(HorizontalAlignment.Leading, 0f) { Enumerable.Range(0, (int)(LogList.Height / StripHeight)).Select(Strip) };
         return new Hoverable(inside => strips
             .Frame(Width, LogList.Height, alignment: Alignment.TopLeading)
             .Overlay(new LogThumb(Log, Place, inside).IgnoresPointer(), Alignment.TopLeading));
     }
+
+    /// <summary>One strip of the bar, counted from the top.</summary>
+    private UiView Strip(int strip) =>
+        EditorLook.Clickable(_ => new Spacer().Frame(Width, StripHeight), () => Go(strip)).Id($"log-bar:{strip}");
 
     /// <summary>Goes to where the thumb's middle is on this strip, as far as the ends let it.</summary>
     private void Go(int strip)

@@ -20,19 +20,10 @@ public static class SettingsCatalog
                 "interface.scale",
                 "Interface scale",
                 "Makes the editor's text, buttons and panels bigger or smaller.",
+                ["zoom", "size", "dpi", "font", "ui"],
                 settings => settings.InterfaceScale,
                 (settings, value) => settings.InterfaceScale = value,
-                [
-                    new SettingChoice("75%", 0.75f),
-                    new SettingChoice("100%", 1f),
-                    new SettingChoice("125%", 1.25f),
-                    new SettingChoice("150%", 1.5f),
-                    new SettingChoice("175%", 1.75f),
-                    new SettingChoice("200%", 2f),
-                ])
-            {
-                Keywords = ["zoom", "size", "dpi", "font", "ui"],
-            },
+                [0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f]),
         ]),
         new SettingsSection("Scrolling",
         [
@@ -40,12 +31,10 @@ public static class SettingsCatalog
                 "interface.scroll-speed",
                 "Scroll speed",
                 "How far a list moves for each notch of the mouse wheel.",
+                ["sensitivity", "distance", "lines"],
                 settings => settings.ScrollSpeed,
                 (settings, value) => settings.ScrollSpeed = value,
-                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×")
-            {
-                Keywords = ["sensitivity", "distance", "lines"],
-            },
+                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×"),
         ]),
     ]);
 
@@ -57,12 +46,10 @@ public static class SettingsCatalog
                 "camera.field-of-view",
                 "Field of view",
                 "How wide an angle the scene view shows, from top to bottom.",
+                ["fov", "lens", "perspective", "degrees"],
                 settings => settings.FieldOfView,
                 (settings, value) => settings.FieldOfView = value,
-                Min: 20f, Max: 100f, Step: 5f, Unit: "°")
-            {
-                Keywords = ["fov", "lens", "perspective", "degrees"],
-            },
+                Min: 20f, Max: 100f, Step: 5f, Unit: "°"),
         ]),
         new SettingsSection("Mouse",
         [
@@ -70,31 +57,25 @@ public static class SettingsCatalog
                 "camera.turn-speed",
                 "Turn speed",
                 "How far the camera turns as the mouse moves.",
+                ["sensitivity", "rotate", "orbit", "look"],
                 settings => settings.TurnSpeed,
                 (settings, value) => settings.TurnSpeed = value,
-                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×")
-            {
-                Keywords = ["sensitivity", "rotate", "orbit", "look"],
-            },
+                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×"),
             new ToggleSetting(
                 "camera.invert-look",
                 "Invert vertical look",
                 "Looks up when the mouse moves down while looking round.",
+                ["flip", "reverse", "y axis", "pitch"],
                 settings => settings.InvertLook,
-                (settings, value) => settings.InvertLook = value)
-            {
-                Keywords = ["flip", "reverse", "y axis", "pitch"],
-            },
+                (settings, value) => settings.InvertLook = value),
             new NumberSetting(
                 "camera.zoom-speed",
                 "Zoom speed",
                 "How far the camera moves in or out for each notch of the wheel.",
+                ["scroll", "sensitivity", "dolly", "closer"],
                 settings => settings.ZoomSpeed,
                 (settings, value) => settings.ZoomSpeed = value,
-                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×")
-            {
-                Keywords = ["scroll", "sensitivity", "dolly", "closer"],
-            },
+                Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×"),
         ]),
         new SettingsSection("Flying",
         [
@@ -102,22 +83,18 @@ public static class SettingsCatalog
                 "camera.fly-speed",
                 "Fly speed",
                 "How fast the camera flies through the scene.",
+                ["wasd", "move", "keyboard"],
                 settings => settings.FlySpeed,
                 (settings, value) => settings.FlySpeed = value,
-                Min: 0.25f, Max: 4f, Step: 0.25f, Unit: "×")
-            {
-                Keywords = ["wasd", "move", "keyboard"],
-            },
+                Min: 0.25f, Max: 4f, Step: 0.25f, Unit: "×"),
             new NumberSetting(
                 "camera.fast-flight",
                 "Faster with Shift",
                 "How many times faster the camera flies while Shift is held.",
+                ["sprint", "boost", "speed", "wasd"],
                 settings => settings.FastFlight,
                 (settings, value) => settings.FastFlight = value,
-                Min: 1.5f, Max: 10f, Step: 0.5f, Unit: "×")
-            {
-                Keywords = ["sprint", "boost", "speed", "wasd"],
-            },
+                Min: 1.5f, Max: 10f, Step: 0.5f, Unit: "×"),
         ]),
     ]);
 
@@ -129,11 +106,9 @@ public static class SettingsCatalog
                 "scene-view.grid",
                 "Grid",
                 "Draws lines on the ground to judge size and distance by.",
+                ["floor", "axes", "units"],
                 settings => settings.ShowGrid,
-                (settings, value) => settings.ShowGrid = value)
-            {
-                Keywords = ["floor", "axes", "units"],
-            },
+                (settings, value) => settings.ShowGrid = value),
         ]),
         new SettingsSection("Picture",
         [
@@ -141,38 +116,30 @@ public static class SettingsCatalog
                 "scene-view.sun-shadows",
                 "Sun shadows",
                 "Lets things block the sun and shade what's behind them.",
+                ["light", "graphics", "performance"],
                 settings => settings.SunShadows,
-                (settings, value) => settings.SunShadows = value)
-            {
-                Keywords = ["light", "graphics", "performance"],
-            },
+                (settings, value) => settings.SunShadows = value),
             new ToggleSetting(
                 "scene-view.contact-shadows",
                 "Contact shadows",
                 "Adds the small shadows right where things touch.",
+                ["light", "graphics", "performance"],
                 settings => settings.ContactShadows,
-                (settings, value) => settings.ContactShadows = value)
-            {
-                Keywords = ["light", "graphics", "performance"],
-            },
+                (settings, value) => settings.ContactShadows = value),
             new ToggleSetting(
                 "scene-view.ambient-occlusion",
                 "Ambient occlusion",
                 "Darkens corners and creases, where less light gets in.",
+                ["ao", "ssao", "shading", "graphics", "performance"],
                 settings => settings.AmbientOcclusion,
-                (settings, value) => settings.AmbientOcclusion = value)
-            {
-                Keywords = ["ao", "ssao", "shading", "graphics", "performance"],
-            },
+                (settings, value) => settings.AmbientOcclusion = value),
             new ToggleSetting(
                 "scene-view.anti-aliasing",
                 "Anti-aliasing",
                 "Softens the jagged steps along edges.",
+                ["aa", "taa", "antialiasing", "smooth", "graphics", "performance"],
                 settings => settings.AntiAliasing,
-                (settings, value) => settings.AntiAliasing = value)
-            {
-                Keywords = ["aa", "taa", "antialiasing", "smooth", "graphics", "performance"],
-            },
+                (settings, value) => settings.AntiAliasing = value),
         ]),
     ]);
 }

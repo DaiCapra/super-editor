@@ -7,8 +7,6 @@ namespace SuperEditor.Records;
 /// <summary>The selected record, or several as one, for the form that edits them. It's a <see cref="RecordFile"/> or a <see cref="RecordGroup"/>.</summary>
 public sealed class RecordSubject(RecordSession records) : IFormSubject
 {
-    private RecordGroup _group = new([]);
-
     public object? Shown
     {
         get
@@ -23,32 +21,23 @@ public sealed class RecordSubject(RecordSession records) : IFormSubject
                 return records.Open is { Problem: null } open ? open.Record : null;
             }
 
-            if (!ReferenceEquals(_group.Records, records.Group))
-            {
-                _group = new RecordGroup(records.Group);
-            }
-
-            return records.Common(_group) is null ? null : _group;
+            var group = new RecordGroup(records.Group);
+            return records.Common(group) is null ? null : group;
         }
     }
 
-    public string Kind => records.Open?.Record.SchemaFile ?? (records.Group.Count > 0 ? records.Group[0].SchemaFile : "");
+    public string Kind => records.Open?.Record.SchemaFile ?? "";
 
     /// <summary>Always, as the command says it best when the record is gone.</summary>
     public bool Holds(object shown, string path) => true;
 
     public bool Mixed(object shown, string path) => shown is RecordGroup group && records.Common(group)?.Mixed.Contains(path) == true;
 
-    public JsonElement? Value(object shown, string path)
-    {
-        var value = shown is RecordGroup group ? records.Common(group)?.Values : records.Values((RecordFile)shown);
-        foreach (string name in path.Split('.'))
-        {
-            value = value is { ValueKind: JsonValueKind.Object } holder && holder.TryGetProperty(name, out var inside) ? inside : null;
-        }
+    public JsonElement? Value(object shown, string path) => At(shown is RecordGroup group ? records.Common(group)?.Values : records.Values((RecordFile)shown), path);
 
-        return value;
-    }
+    /// <summary>What's at a path in a record's values, such as <c>healing.amount</c>, or null when nothing is.</summary>
+    internal static JsonElement? At(JsonElement? values, string path) => path.Split('.')
+        .Aggregate(values, (holder, name) => holder is { ValueKind: JsonValueKind.Object } known && known.TryGetProperty(name, out var inside) ? inside : null);
 
     public string SetCommand(object shown, string path, string json) => RecordValue.SetCommand(Of(shown), path, json);
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SuperEditor.Commands;
+using SuperEditor.Files;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Records;
@@ -60,8 +61,6 @@ public sealed class TransformSubject(SceneSession session, HierarchyEdits names)
     {
     }
 
-    public IReadOnlyList<string> Names(FieldSchema schema) => [];
-
     private SceneEntity? Find(object shown) => shown is Place place && place.Scene == session.Name ? session.Scene?.Find(place.Entity) : null;
 
     /// <summary>
@@ -78,8 +77,7 @@ public sealed class TransformSubject(SceneSession session, HierarchyEdits names)
         IEnumerable<(string, string)> members = written.ValueKind != JsonValueKind.Object ? [] : written.EnumerateObject()
             .DistinctBy(member => member.Name)
             .Select(member => (member.Name, SceneTransform.Order.Contains(member.Name) ? SceneTransform.Json(values.Named(member.Name)) : member.Value.GetRawText()));
-        using var read = JsonDocument.Parse(JsonValues.Object(members), Files.JsonFiles.DocumentOptions);
-        return read.RootElement.Clone();
+        return JsonFiles.Parse(JsonValues.Object(members));
     }
 
     private sealed record Place(string Scene, string Entity);

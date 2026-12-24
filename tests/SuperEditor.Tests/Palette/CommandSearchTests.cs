@@ -25,19 +25,15 @@ public class CommandSearchTests
     [Theory]
     [InlineData("")]
     [InlineData("  \t ")]
-    public void Finds_every_command_in_the_lists_order_for_no_words(string query)
-    {
+    public void Finds_every_command_in_the_lists_order_for_no_words(string query) =>
         Assert.Equal(["light add", "scene unset", "scene set", "undo"], Found(query));
-    }
 
     [Theory]
     [InlineData("aubergine")]
     [InlineData("scene aubergine")]
     [InlineData("tes")]
-    public void Finds_nothing_for_words_that_are_nowhere(string query)
-    {
+    public void Finds_nothing_for_words_that_are_nowhere(string query) =>
         Assert.Empty(Found(query));
-    }
 
     [Fact]
     public void Puts_a_name_that_starts_with_the_query_first()
@@ -54,19 +50,15 @@ public class CommandSearchTests
     }
 
     [Fact]
-    public void Puts_words_inside_a_name_before_letters_spread_over_it()
-    {
+    public void Puts_words_inside_a_name_before_letters_spread_over_it() =>
         Assert.Equal(["reset", "scene edit"], Found("set", "scene edit", "reset"));
-    }
 
     [Theory]
     [InlineData("sst")]
     [InlineData("s st")]
     [InlineData("SST")]
-    public void Finds_a_name_by_letters_that_are_in_it_in_order(string query)
-    {
+    public void Finds_a_name_by_letters_that_are_in_it_in_order(string query) =>
         Assert.Equal(["scene set"], Found(query, "scene set", "undo", "toss"));
-    }
 
     [Fact]
     public void Puts_letters_spread_over_a_name_before_words_that_are_only_in_what_a_command_does()
@@ -82,10 +74,8 @@ public class CommandSearchTests
     [InlineData("json", "scene set")]
     [InlineData("scene removes", "scene unset")]
     [InlineData("back LAST", "undo")]
-    public void Finds_a_command_by_its_arguments_and_by_what_it_does(string query, string expected)
-    {
+    public void Finds_a_command_by_its_arguments_and_by_what_it_does(string query, string expected) =>
         Assert.Equal([expected], Found(query));
-    }
 
     [Fact]
     public void Keeps_the_lists_order_for_commands_that_fit_as_well()
@@ -97,23 +87,17 @@ public class CommandSearchTests
     [Theory]
     [InlineData("UNDO")]
     [InlineData("Un")]
-    public void Takes_capitals_and_small_letters_as_the_same(string query)
-    {
+    public void Takes_capitals_and_small_letters_as_the_same(string query) =>
         Assert.Equal("undo", Found(query, "scene unset", "undo").First());
-    }
 
     [Fact]
-    public void Takes_any_space_between_words_as_one()
-    {
+    public void Takes_any_space_between_words_as_one() =>
         Assert.Equal(["scene set", "scene unset"], Found("  scene \t set ", "scene unset", "scene set"));
-    }
 
     [Theory]
     [InlineData("undo", "undo")]
     [InlineData("scene set", "scene set")]
     [InlineData("sst", "scene set")]
-    public void Finds_the_editors_own_commands(string query, string expected)
-    {
+    public void Finds_the_editors_own_commands(string query, string expected) =>
         Assert.Equal(expected, CommandSearch.Find(CommandList.All, query)[0].Name);
-    }
 }

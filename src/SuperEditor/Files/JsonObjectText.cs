@@ -1,29 +1,26 @@
-using System.Globalization;
-using System.Text;
-
 namespace SuperEditor.Files;
 
 /// <summary>
 /// Adds a member to an object in a JSON text and takes one out, together with the space, the comma and the comments
-/// that go with it. Both treat the comma after a last member the same way, so that one undoes the other.
+/// that go with it. Both treat the comma after a last member the same way, so that one undoes the other. A list's items
+/// are its members here.
 /// </summary>
 internal static class JsonObjectText
 {
     /// <summary>
-    /// Adds a member to the last object of <paramref name="way"/>: before the first member there that comes after it in
-    /// <paramref name="order"/>, and otherwise last.
+    /// Adds a member to the last object of <paramref name="way"/>, in front of the one at <paramref name="next"/>, or last
+    /// when that's how many there are.
     /// </summary>
-    public static string Add(string text, IReadOnlyList<JsonPlace> way, JsonAddition addition, IReadOnlyList<string> order)
+    public static string Add(string text, IReadOnlyList<JsonPlace> way, int next, JsonAddition addition)
     {
         var inside = way[^1];
         var style = JsonStyle.Of(text, way);
-        int next = Next(inside.Members, addition.Key, order);
-        if (next >= 0)
+        if (next < inside.Members.Count)
         {
             return AddBefore(text, inside, next, addition, style);
         }
 
-        return inside.Members.Count == 0 ? AddFirst(text, inside, addition, style) : AddLast(text, inside, addition, style);
+        return next == 0 ? AddFirst(text, inside, addition, style) : AddLast(text, inside, addition, style);
     }
 
     /// <summary>
@@ -36,7 +33,7 @@ internal static class JsonObjectText
         var value = members[index].Value;
         var (start, end) = Extent(text, inside, index, above);
         string without = text.Remove(start, end - start);
-        int from = LeadStart(inside, index);
+        int from = inside.GapStart(index);
         string lead = text[from..start];
 
         // The member before a last one is the last now, and has a comma after it only if that one had: a text without
@@ -59,9 +56,9 @@ internal static class JsonObjectText
     /// </summary>
     public static string? PutBack(string text, JsonPlace inside, int next, string json, JsonCut cut)
     {
-        var (from, to) = Gap(inside, next);
+        int from = inside.GapStart(next);
         int at = from + cut.Lead.Length;
-        if (at > to || string.CompareOrdinal(text, from, cut.Lead, 0, cut.Lead.Length) != 0)
+        if (at > inside.GapEnd(next) || string.CompareOrdinal(text, from, cut.Lead, 0, cut.Lead.Length) != 0)
         {
             return null;
         }
@@ -71,39 +68,21 @@ internal static class JsonObjectText
     }
 
     /// <summary>
-    /// Where the space in front of a member is, with the commas and comments in it, or for the number of members where
-    /// the space after the last is.
-    /// </summary>
-    public static (int Start, int End) Gap(JsonPlace inside, int index) =>
-        (LeadStart(inside, index), index < inside.Members.Count ? inside.Members[index].Start : inside.End - 1);
-
-    /// <summary>
     /// The comments that are written for a member: the ones on the lines right above it and in front of it on its own,
     /// and the ones that follow it there.
     /// </summary>
     public static JsonNotes Notes(string text, JsonPlace inside, int index)
     {
         var member = inside.Members[index];
-        int after = index == inside.Members.Count - 1 ? inside.End - 1 : inside.Members[index + 1].Start;
         string[] above =
         [
             .. In(StartOf(text, inside, index, above: true), member.Start),
             .. In(member.KeyEnd, member.Value.Start),
         ];
-        string[] beside = [.. In(member.Value.End, JsonSpace.Tail(text, member.End, after))];
+        string[] beside = [.. In(member.Value.End, JsonSpace.Tail(text, member.End, inside.GapEnd(index + 1)))];
         return new JsonNotes(above, beside.Length == 0 ? null : string.Join(' ', [.. beside[..^1].Select(JsonSpace.Closed), beside[^1]]));
 
         IEnumerable<string> In(int from, int to) => JsonSpace.Comments(text, from, to).Select(comment => text[comment.Start..comment.End]);
-    }
-
-    /// <summary>Where the value of the member before this one ends, or the object's opening brace when it's the first.</summary>
-    private static int LeadStart(JsonPlace inside, int index) => index == 0 ? inside.Start + 1 : inside.Members[index - 1].Value.End;
-
-    /// <summary>The first member whose key comes after this one in the order, or -1 when the key goes last.</summary>
-    private static int Next(List<JsonMember> members, string key, IReadOnlyList<string> order)
-    {
-        var later = order.SkipWhile(ordered => ordered != key).Skip(1).ToHashSet(StringComparer.Ordinal);
-        return members.FindIndex(member => later.Contains(member.Key));
     }
 
     /// <summary>Adds a member in front of another and the comments that are written for that one.</summary>
@@ -113,13 +92,12 @@ internal static class JsonObjectText
         int line = JsonSpace.LineStart(text, start);
         if (JsonSpace.IsBlank(text, line, start))
         {
-            string indent = JsonSpace.Indent(text, inside.Members[index].Start);
-            string lineBreak = JsonSpace.BreakBefore(text, line);
-            return text.Insert(line, $"{indent}{addition.OnItsOwnLine(style, indent, lineBreak, comma: true)}{lineBreak}");
+            style = style with { Indent = JsonSpace.Indent(text, inside.Members[index].Start), Break = JsonSpace.BreakBefore(text, line) };
+            return text.Insert(line, style.Indent + addition.OnItsOwnLine(style, comma: true) + style.Break);
         }
 
         // It shares its line with what comes before it, and so does the new one.
-        return text.Insert(start, $"{addition.OnALine(style, JsonSpace.Indent(text, start))},{style.Gap}");
+        return text.Insert(start, $"{addition.OnALine(style with { Indent = JsonSpace.Indent(text, start) })},{style.Gap}");
     }
 
     /// <summary>Adds a member to an object that has none, after any comments in it.</summary>
@@ -133,20 +111,16 @@ internal static class JsonObjectText
             return AddLine(text, from, addition, style);
         }
 
+        string own = JsonSpace.Indent(text, inside.Start);
         if (addition.Opened)
         {
-            string line = addition.OnItsOwnLine(style, style.Indent, style.Break, style.Trailing);
-            return string.Concat(
-                text.AsSpan(0, from),
-                $"{style.Break}{style.Indent}{line}{style.Break}{JsonSpace.Indent(text, inside.Start)}",
-                text.AsSpan(close));
+            return $"{text[..from]}{style.Break}{style.Indent}{addition.OnItsOwnLine(style, style.Trailing)}{style.Break}{own}{text[close..]}";
         }
 
         // Space that is in the empty object already says how this one is written.
         string padding = from < close ? " " : style.Padding;
         string before = comments.Count > 0 ? " " : padding;
-        string member = addition.OnALine(style, JsonSpace.Indent(text, inside.Start));
-        return string.Concat(text.AsSpan(0, from), before + member + padding, text.AsSpan(close));
+        return text[..from] + before + addition.OnALine(style with { Indent = own }) + padding + text[close..];
     }
 
     /// <summary>Adds a member after the last one and the comments that follow that one on its line.</summary>
@@ -156,7 +130,7 @@ internal static class JsonObjectText
         int tail = JsonSpace.Tail(text, last.End, inside.End - 1);
         if (JsonStyle.OnOneLine(text, inside))
         {
-            string member = addition.OnALine(style, JsonSpace.Indent(text, inside.Start));
+            string member = addition.OnALine(style with { Indent = JsonSpace.Indent(text, inside.Start) });
             return text.Insert(tail, last.Comma < 0 ? $",{style.Gap}{member}" : $"{style.Gap}{member},");
         }
 
@@ -170,13 +144,8 @@ internal static class JsonObjectText
         int end = JsonSpace.LineEnd(text, after);
         bool alone = JsonSpace.IsBlank(text, after, end);
         int at = alone ? end : after;
-        string lineBreak = JsonSpace.BreakAt(text, at);
-        if (lineBreak.Length == 0)
-        {
-            lineBreak = JsonSpace.BreakAt(text, JsonSpace.LineEnd(text, 0));
-        }
-
-        return text.Insert(at, $"{lineBreak}{style.Indent}{addition.OnItsOwnLine(style, style.Indent, lineBreak, style.Trailing, followed: !alone)}");
+        style = style with { Break = JsonSpace.BreakAt(text, at) ?? style.Break };
+        return text.Insert(at, style.Break + style.Indent + addition.OnItsOwnLine(style, style.Trailing, followed: !alone));
     }
 
     /// <summary>What goes when a member does: it, its comma, and the space and the comments that are its own.</summary>
@@ -184,7 +153,7 @@ internal static class JsonObjectText
     {
         bool isLast = index == inside.Members.Count - 1;
         int before = EndBefore(inside, index);
-        int after = isLast ? inside.End - 1 : inside.Members[index + 1].Start;
+        int after = inside.GapEnd(index + 1);
         int start = StartOf(text, inside, index, above);
         int end = JsonSpace.Tail(text, inside.Members[index].End, after);
 
@@ -192,7 +161,7 @@ internal static class JsonObjectText
         int lineEnd = JsonSpace.LineEnd(text, end);
         if (JsonSpace.IsBlank(text, line, start) && JsonSpace.IsBlank(text, end, lineEnd))
         {
-            return (line, lineEnd + JsonSpace.BreakAt(text, lineEnd).Length);
+            return (line, lineEnd + (JsonSpace.BreakAt(text, lineEnd)?.Length ?? 0));
         }
 
         if (!isLast && JsonSpace.Breaks(text, end, after) == 0)
@@ -205,12 +174,7 @@ internal static class JsonObjectText
             return (before, index == 0 && JsonSpace.IsBlank(text, end, after) ? after : end);
         }
 
-        while (text[start - 1] is ' ' or '\t')
-        {
-            start--;
-        }
-
-        return (start, end);
+        return (text.AsSpan(0, start).TrimEnd(" \t").Length, end);
     }
 
     /// <summary>Where a member starts with the comments that are written for it, as <see cref="JsonSpace.Lead"/> finds them.</summary>
@@ -223,31 +187,19 @@ internal static class JsonObjectText
     /// <summary>Where what comes before a member ends: the member before it with its comma, or the object's opening brace.</summary>
     private static int EndBefore(JsonPlace inside, int index) => index == 0 ? inside.Start + 1 : inside.Members[index - 1].End;
 
-    /// <summary>A key as JSON writes it. Only what JSON needs escaped is, so a name reads the same in any language.</summary>
-    public static string Quoted(string key)
+    /// <summary>A text as JSON writes it. Only what JSON needs escaped is, so a name reads the same in any language.</summary>
+    public static string Quoted(string text)
     {
-        var quoted = new StringBuilder("\"");
-        for (int i = 0; i < key.Length; i++)
-        {
-            char c = key[i];
-            if (c is '"' or '\\')
-            {
-                quoted.Append('\\').Append(c);
-            }
-            else if (char.IsSurrogatePair(key, i))
-            {
-                quoted.Append(c).Append(key[++i]);
-            }
-            else if (c < ' ' || char.IsSurrogate(c))
-            {
-                quoted.Append(CultureInfo.InvariantCulture, $"\\u{(int)c:x4}");
-            }
-            else
-            {
-                quoted.Append(c);
-            }
-        }
+        return $"\"{string.Concat(text.Select(Written))}\"";
 
-        return quoted.Append('"').ToString();
+        string Written(char c, int i) => c switch
+        {
+            '"' or '\\' => $"\\{c}",
+            < ' ' => $"\\u{(int)c:x4}",
+            _ when char.IsSurrogate(c) && !IsPair(i) && !IsPair(i - 1) => $"\\u{(int)c:x4}",
+            _ => c.ToString(),
+        };
+
+        bool IsPair(int i) => i >= 0 && char.IsSurrogatePair(text, i);
     }
 }

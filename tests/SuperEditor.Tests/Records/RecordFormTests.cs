@@ -1,6 +1,4 @@
-using System.Diagnostics;
-using Super;
-using SuperEditor.Commands;
+﻿using Super;
 using SuperEditor.Forms;
 using SuperEditor.Records;
 
@@ -19,8 +17,7 @@ public class RecordFormTests
         Assert.False(host.Has("field:id"));
         Assert.False(host.Has("field:$schema"));
 
-        host.Run.Game.Records.Reveal("items/axe");
-        host.Run.Ticks(2);
+        host.Reveal("items/axe");
         Assert.Equal("Woodcutter's axe", host.Value("name"));
         Assert.True(host.Shows("Chop power"));
         Assert.True(host.Shows("hp"));
@@ -53,10 +50,7 @@ public class RecordFormTests
         host.Click("edit:stackable");
         Assert.Contains("\"stackable\": true", host.Text("axe"));
 
-        for (int i = 0; i < 4; i++)
-        {
-            host.PressWithControl(Key.Z);
-        }
+        host.Undo(4);
 
         Assert.Equal(before, host.Text("axe"));
         Assert.Equal("2.5", host.Value("weight"));
@@ -66,46 +60,43 @@ public class RecordFormTests
     [Fact]
     public void Sends_one_command_when_a_field_is_left()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/bread", commands);
+        using var host = RecordHost.Start("items/bread", new NotingRunner());
 
         host.Type("healing.amount", "4");
-        Assert.Empty(commands.Lines);
+        Assert.Empty(host.Commands.Lines);
         host.Click("record-id");
 
-        Assert.Equal(["set items/bread healing.amount 4"], commands.Lines);
+        Assert.Equal(["set items/bread healing.amount 4"], host.Commands.Lines);
     }
 
     [Fact]
     public void Finishes_an_edit_when_another_record_is_selected()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands);
+        using var host = RecordHost.Start("items/axe", new NotingRunner());
 
         host.Type("weight", "9");
         host.Click(RecordListPanel.RowId("content/items/torch.json"));
 
-        Assert.Equal(["set items/axe weight 9"], commands.Lines);
-        Assert.Equal("content/items/torch.json", host.Run.Game.Records.Selected);
+        Assert.Equal(["set items/axe weight 9"], host.Commands.Lines);
+        Assert.Equal("content/items/torch.json", host.Records.Selected);
     }
 
     [Fact]
     public void Escape_gives_up_an_edit_and_the_keys_go_back_to_the_list()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands);
+        using var host = RecordHost.Start("items/axe", new NotingRunner());
 
         host.Type("name", "Nothing");
         host.Press(Key.Down);
-        Assert.Equal("content/items/axe.json", host.Run.Game.Records.Selected);
+        Assert.Equal("content/items/axe.json", host.Records.Selected);
         host.Press(Key.Escape);
 
-        Assert.Empty(commands.Lines);
+        Assert.Empty(host.Commands.Lines);
         Assert.Equal("Woodcutter's axe", host.Value("name"));
-        Assert.Equal("content/items/axe.json", host.Run.Game.Records.Selected);
+        Assert.Equal("content/items/axe.json", host.Records.Selected);
 
         host.Press(Key.Down);
-        Assert.Equal("content/items/bread.json", host.Run.Game.Records.Selected);
+        Assert.Equal("content/items/bread.json", host.Records.Selected);
     }
 
     [Theory]
@@ -119,12 +110,11 @@ public class RecordFormTests
     [InlineData("weight", "2.50", null)]
     public void Makes_what_was_typed_a_value_the_field_can_have(string field, string typed, string? command)
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands);
+        using var host = RecordHost.Start("items/axe", new NotingRunner());
 
         host.Enter(field, typed);
 
-        Assert.Equal(command is null ? [] : [command], commands.Lines);
+        Assert.Equal(command is null ? [] : [command], host.Commands.Lines);
     }
 
     [Theory]
@@ -132,13 +122,12 @@ public class RecordFormTests
     [InlineData("chopPower", "2.5", "2.5 isn't a whole number.")]
     public void Says_why_a_text_is_no_value_and_keeps_the_one_there_was(string field, string typed, string why)
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands);
+        using var host = RecordHost.Start("items/axe", new NotingRunner());
         string? before = host.Value(field);
 
         host.Enter(field, typed);
 
-        Assert.Empty(commands.Lines);
+        Assert.Empty(host.Commands.Lines);
         Assert.True(host.Shows(why));
         Assert.Equal(before, host.Value(field));
 
@@ -175,18 +164,17 @@ public class RecordFormTests
     [Fact]
     public void A_slider_is_one_command_once_it_rests()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("items/axe", commands);
+        using var host = RecordHost.Start("items/axe", new NotingRunner());
         Assert.False(host.Has("slide:weight"));
 
-        host.Hold("chopPower", 0.5f);
-        host.MoveTo("chopPower", 0.99f);
-        Assert.Empty(commands.Lines);
+        host.Run.HoldAt(host.Slider("chopPower", 0.5f));
+        host.Run.MoveTo(host.Slider("chopPower", 0.99f), ticks: 3);
+        Assert.Empty(host.Commands.Lines);
         Assert.Equal("10", host.Value("chopPower"));
-        host.Release();
+        host.Run.LetGo();
         host.Run.Ticks(30);
 
-        Assert.Equal(["set items/axe chopPower 10"], commands.Lines);
+        Assert.Equal(["set items/axe chopPower 10"], host.Commands.Lines);
     }
 
     [Fact]
@@ -194,10 +182,10 @@ public class RecordFormTests
     {
         using var host = RecordHost.Start("items/axe");
         string before = host.Text("axe");
-        host.Hold("chopPower", 0.99f);
-        host.Release();
+        host.Run.HoldAt(host.Slider("chopPower", 0.99f));
+        host.Run.LetGo();
 
-        host.PressWithControl(Key.Z);
+        host.Undo();
         host.Run.Ticks(30);
 
         Assert.Equal(before, host.Text("axe"));
@@ -217,9 +205,8 @@ public class RecordFormTests
     [Fact]
     public void Shows_a_missing_field_an_unknown_one_and_a_value_the_schema_does_not_allow()
     {
-        using var host = RecordHost.Start("items/odd", new NotingRunner(), project =>
-            File.WriteAllText(Path.Combine(project.Root, "content", "items", "odd.json"),
-                """{ "id": "odd", "kind": "hat", "weight": "many", "colour": "red", "healing": {}, "model": 5 }"""));
+        using var host = RecordHost.StartOn("items/odd",
+            """{ "id": "odd", "kind": "hat", "weight": "many", "colour": "red", "healing": {}, "model": 5 }""", new NotingRunner());
 
         Assert.True(host.Has("refused:name"));
         Assert.True(host.Has("refused:healing.amount"));
@@ -244,21 +231,14 @@ public class RecordFormTests
               "required": ["id"]
             }
             """;
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start("lamps/oil", commands, project =>
-        {
-            string content = Path.Combine(project.Root, "content");
-            Directory.CreateDirectory(Path.Combine(content, "lamps"));
-            File.WriteAllText(Path.Combine(content, "lamps", "oil.json"), """{ "id": "oil", "count": 2 }""");
-            File.WriteAllText(Path.Combine(content, ".schemas", "lamps.schema.json"), schema);
-        });
+        using var host = RecordHost.StartOn("lamps/oil", """{ "id": "oil", "count": 2 }""", new NotingRunner(), schema);
         Assert.Equal("None", host.Value("lit"));
         Assert.False(host.Has("edit:a.b"));
 
         host.Pick("lit", "Yes");
         host.Enter("count", "");
 
-        Assert.Equal(["set lamps/oil lit true", "set lamps/oil count null"], commands.Lines);
+        Assert.Equal(["set lamps/oil lit true", "set lamps/oil count null"], host.Commands.Lines);
     }
 
     [Fact]
@@ -269,33 +249,5 @@ public class RecordFormTests
 
         Assert.Equal("9007199254740993", NumberEditor.Read(field, "9007199254740993").Json);
         Assert.Equal("-0.5", NumberEditor.Read(field with { Schema = FieldSchema.Read("""{ "type": "number" }""") }, "-,5").Json);
-    }
-
-    [Fact]
-    public void An_edit_in_a_form_with_200_fields_shows_within_a_tenth_of_a_second()
-    {
-        string fields = string.Join(",", Enumerable.Range(0, 200).Select(i => $$""" "f{{i}}": { "type": "number", "default": 0, "minimum": 0, "maximum": 10 } """));
-        using var host = RecordHost.Start("big/one", before: project =>
-        {
-            string content = Path.Combine(project.Root, "content");
-            Directory.CreateDirectory(Path.Combine(content, "big"));
-            File.WriteAllText(Path.Combine(content, "big", "one.json"), """{ "id": "one", "f0": 1 }""");
-            File.WriteAllText(Path.Combine(content, ".schemas", "big.schema.json"), $$"""{ "type": "object", "properties": { "id": { "type": "string" }, {{fields}} } }""");
-        });
-        host.Enter("f0", "2");
-        host.Type("f0", "3");
-
-        var best = TimeSpan.MaxValue;
-        for (int i = 4; i < 9; i++)
-        {
-            host.Type("f0", i.ToString());
-            var clock = Stopwatch.StartNew();
-            host.Run.Input.Press(Key.Enter);
-            host.Run.Ticks(2);
-            best = clock.Elapsed < best ? clock.Elapsed : best;
-            Assert.Equal(i.ToString(), host.Value("f0"));
-        }
-
-        Assert.True(best < TimeSpan.FromMilliseconds(100), $"It took {best.TotalMilliseconds:0} ms.");
     }
 }

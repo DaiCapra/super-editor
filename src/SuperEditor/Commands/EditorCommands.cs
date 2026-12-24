@@ -1,3 +1,4 @@
+using SuperEditor.Files;
 using SuperEditor.Logging;
 using SuperEditor.Records;
 
@@ -51,7 +52,7 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
         {
             return new CommandResult(false, refused.Message);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (TextFiles.IsFailure(exception))
         {
             return new CommandResult(false, $"The project's files couldn't be read or written: {exception.Message}");
         }
@@ -77,7 +78,8 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
                 _records = (project.Root, new RecordFolder(project));
             }
 
-            var result = command.Run(new CommandCall(arguments, scenes, project, values, history) { Records = _records!.Value.Folder });
+            var records = _records.Value.Folder;
+            var result = command.Run(new CommandCall(arguments, scenes, project, records, values, history));
             if (!result.Ok || values.Changes.Count == 0)
             {
                 return result;
@@ -91,7 +93,7 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
             values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes, result.Moved)));
             foreach (var change in values.Changes)
             {
-                _records.Value.Folder.Forget(change.File);
+                records.Forget(change.File);
             }
 
             session.Reload(result.Moved);

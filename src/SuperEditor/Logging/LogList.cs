@@ -39,18 +39,11 @@ internal sealed record LogList(EditorLog Log) : UiView
                 .Id("log-empty");
         }
 
-        var rows = new VStack(HorizontalAlignment.Leading, 0f);
-        int first = place.Value.First(Log);
-        int end = Math.Min(first + Rows, Log.Lines.Count);
-        for (int i = first; i < end; i++)
-        {
-            rows.Add(new LogRow(Log.Lines[i]));
-        }
-
         return new HStack(VerticalAlignment.Top, 0f)
         {
             // The wheel is taken by a view of the list's size behind the rows, which let the mouse through.
-            rows.Padding(Inset, 0f, Inset, 0f)
+            new VStack(HorizontalAlignment.Leading, 0f) { Log.Lines.Skip(place.Value.First(Log)).Take(Rows).Select(line => new LogRow(line)) }
+                .Padding(0f, Inset)
                 .Frame(height: Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading)
                 .Background(new LogWheel(Log, place, new Spacer())),
             new LogWheel(Log, place, new LogBar(Log, place)).Frame(LogBar.Width, Height),

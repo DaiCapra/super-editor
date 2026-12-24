@@ -1,11 +1,10 @@
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Records;
-using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
 
-public class RecordCommandsTests
+public class RecordCommandsTests() : ProjectTests(CommandProject.Sample())
 {
     /// <summary>A record with a comment in every place one can be.</summary>
     private const string Commented = """
@@ -63,10 +62,9 @@ public class RecordCommandsTests
     [InlineData("name", "\"Pie\"", "\"Old pie\"", "\"Old pie\"")]
     public void Changes_only_the_line_of_the_value_in_a_file_full_of_comments(string field, string was, string now, string json)
     {
-        using var project = CommandProject.Sample();
-        string file = Write(project, "content/items/pie.json", Commented);
+        string file = Project.WriteFile("content/items/pie.json", Commented);
 
-        project.Commands().Does($"set items/pie {field} {json}");
+        Project.Commands().Does($"set items/pie {field} {json}");
 
         Assert.Equal(Commented.Replace(was, now), File.ReadAllText(file));
     }
@@ -74,10 +72,9 @@ public class RecordCommandsTests
     [Fact]
     public void Unsetting_takes_only_the_line_of_the_value_out_of_a_file_full_of_comments()
     {
-        using var project = CommandProject.Sample();
-        string file = Write(project, "content/items/pie.json", Commented);
+        string file = Project.WriteFile("content/items/pie.json", Commented);
 
-        project.Commands().Does("unset items/pie healing.seconds");
+        Project.Commands().Does("unset items/pie healing.seconds");
 
         Assert.Equal(Commented.Replace("    \"seconds\": 9, /* slowly */\n", ""), File.ReadAllText(file));
     }
@@ -92,9 +89,7 @@ public class RecordCommandsTests
     [InlineData("unset items/bread healing", "items/bread: healing is back to its default.")]
     public void Answers_in_one_line_that_says_what_the_value_is_now(string command, string answer)
     {
-        using var project = CommandProject.Sample();
-
-        Assert.Equal(answer, project.Commands().Does(command).Text);
+        Assert.Equal(answer, Project.Commands().Does(command).Text);
     }
 
     [Theory]
@@ -103,13 +98,7 @@ public class RecordCommandsTests
     [InlineData("set items/bread healing {\"seconds\":5,\"amount\":15}", "items/bread: healing is already {\"seconds\":5,\"amount\":15}.")]
     public void Says_so_and_records_nothing_when_the_value_is_already_that(string command, string answer)
     {
-        using var project = CommandProject.Sample();
-        var before = project.Files();
-
-        Assert.Equal(answer, project.Commands().Does(command).Text);
-
-        Assert.Equal(before, project.Files());
-        Assert.False(File.Exists(project.State("journal.jsonl")));
+        Project.ChangesNothing(commands => Assert.Equal(answer, commands.Does(command).Text));
     }
 
     [Theory]
@@ -118,11 +107,10 @@ public class RecordCommandsTests
     [InlineData("\"a lot\"")]
     public void Writes_a_value_the_schema_does_not_allow_as_it_is_asked(string json)
     {
-        using var project = CommandProject.Sample();
-        string file = Path.Combine(project.Root, "content/items/axe.json");
+        string file = Path.Combine(Project.Root, "content/items/axe.json");
         string before = File.ReadAllText(file);
 
-        Assert.Equal($"items/axe: chopPower is {json}.", project.Commands().Does($"set items/axe chopPower {json}").Text);
+        Assert.Equal($"items/axe: chopPower is {json}.", Project.Commands().Does($"set items/axe chopPower {json}").Text);
 
         Assert.Equal(before.Replace("\"chopPower\": 3,", $"\"chopPower\": {json},"), File.ReadAllText(file));
     }
@@ -155,19 +143,16 @@ public class RecordCommandsTests
     [InlineData("unset items/axe healing.amount", "items/axe: healing.amount isn't set, so there's nothing to remove.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
-        using var project = CommandProject.Sample();
-
-        RefusesAndChangesNothing(project, command, why);
+        Project.RefusesAndChangesNothing(command, why);
     }
 
     [Fact]
     public void Refuses_a_field_inside_one_that_is_null()
     {
-        using var project = CommandProject.Sample();
-        Write(project, "content/items/pie.json", """{ "id": "pie", "healing": null }""");
+        Project.WriteFile("content/items/pie.json", """{ "id": "pie", "healing": null }""");
 
-        RefusesAndChangesNothing(project, "set items/pie healing.amount 5", "healing in content/items/pie.json isn't an object, so there's no amount in it. Set it as a whole.");
-        RefusesAndChangesNothing(project, "unset items/pie healing.amount", "items/pie: healing.amount isn't set, so there's nothing to remove.");
+        Project.RefusesAndChangesNothing("set items/pie healing.amount 5", "healing in content/items/pie.json isn't an object, so there's no amount in it. Set it as a whole.");
+        Project.RefusesAndChangesNothing("unset items/pie healing.amount", "items/pie: healing.amount isn't set, so there's nothing to remove.");
     }
 
     [Theory]
@@ -179,9 +164,9 @@ public class RecordCommandsTests
     [InlineData("unset shops/inn prices.ale", "shops/inn: prices.ale isn't set, so there's nothing to remove.")]
     public void Names_the_field_that_has_no_such_field(string command, string why)
     {
-        using var project = Shop("""{ "id": "inn" }""");
+        Shop("""{ "id": "inn" }""");
 
-        RefusesAndChangesNothing(project, command, why);
+        Project.RefusesAndChangesNothing(command, why);
     }
 
     [Theory]
@@ -190,24 +175,19 @@ public class RecordCommandsTests
     [InlineData("{}", "shops/inn has no field owner. content/.schemas/shops.schema.json names no fields.")]
     public void Refuses_when_the_schema_says_nothing_it_can_use(string schema, string why)
     {
-        using var project = Shop("""{ "id": "inn" }""", schema);
-        var before = project.Files();
+        Shop("""{ "id": "inn" }""", schema);
 
-        Assert.StartsWith(why, project.Commands().Refuses("set shops/inn owner {}"));
-        Assert.StartsWith(why, project.Commands().Refuses("unset shops/inn owner"));
-
-        Assert.Equal(before, project.Files());
-        Assert.False(File.Exists(project.State("journal.jsonl")));
+        Project.ChangesNothing(commands => Assert.StartsWith(why, commands.Refuses("set shops/inn owner {}")));
+        Project.ChangesNothing(commands => Assert.StartsWith(why, commands.Refuses("unset shops/inn owner")));
     }
 
     [Fact]
     public void Refuses_when_the_schema_is_not_text_and_names_it()
     {
-        using var project = Shop("""{ "id": "inn" }""");
-        File.WriteAllBytes(Path.Combine(project.Root, "content/.schemas/shops.schema.json"), [(byte)'{', 0xff, (byte)'}']);
+        Shop("""{ "id": "inn" }""");
+        File.WriteAllBytes(Path.Combine(Project.Root, "content/.schemas/shops.schema.json"), [(byte)'{', 0xff, (byte)'}']);
 
-        RefusesAndChangesNothing(
-            project,
+        Project.RefusesAndChangesNothing(
             "set shops/inn owner {}",
             "content/.schemas/shops.schema.json can't be read, so which fields shops/inn has isn't known. shops.schema.json isn't UTF-8 text. Save it as UTF-8 in a text editor first.");
     }
@@ -215,26 +195,21 @@ public class RecordCommandsTests
     [Fact]
     public void Refuses_when_the_schema_went_away_after_the_record_was_found()
     {
-        using var project = Shop("""{ "id": "inn" }""");
-        var scenes = new SceneFolder(project.Scenes);
-        var folder = new ProjectFolder(project.Root);
-        var values = new RecordedValues(folder);
-        var command = new RecordSetCommand();
-        var call = new CommandCall(new CommandArguments(command, ""), scenes, folder, values, new CommandHistory([], "daniel", values));
+        Shop("""{ "id": "inn" }""");
+        var folder = new ProjectFolder(Project.Root);
         var record = new RecordFolder(folder).Find("shops/inn");
 
-        File.Delete(Path.Combine(project.Root, record.SchemaFile));
+        File.Delete(Path.Combine(Project.Root, record.SchemaFile));
 
         Assert.Equal(
             "content/.schemas/shops.schema.json is gone, so which fields shops/inn has isn't known. Run the game from its source once, which writes it.",
-            Assert.Throws<CommandRefused>(() => RecordValue.Of(call, record, "owner")).Message);
+            Assert.Throws<CommandRefused>(() => RecordValue.SchemaOf(folder, record)).Message);
     }
 
     [Fact]
     public void Puts_new_fields_where_the_schema_has_them_and_leaves_the_schemas_own_key_first()
     {
-        using var project = CommandProject.Sample();
-        string file = Write(project, "content/items/pie.json", """
+        string file = Project.WriteFile("content/items/pie.json", """
             {
               "$schema": "../.schemas/items.schema.json",
               "id": "pie",
@@ -243,8 +218,8 @@ public class RecordCommandsTests
               "stackable": true,
             }
             """);
-        var before = project.Files();
-        var commands = project.Commands();
+        var before = Project.Files();
+        var commands = Project.Commands();
 
         commands.Does("set items/pie tags [\"hot\"]");
         commands.Does("set items/pie weight 0.5");
@@ -265,13 +240,13 @@ public class RecordCommandsTests
               "tags": ["hot"],
             }
             """, File.ReadAllText(file));
-        UndoneAndRedone(project, before, 5);
+        UndoneAndRedone(before, 5);
     }
 
     [Fact]
     public void Puts_a_field_before_all_others_but_after_the_schemas_own_key()
     {
-        using var project = Shop("""
+        Shop("""
             {
               "$schema": "../.schemas/shops.schema.json",
               "extra": 1,
@@ -279,7 +254,7 @@ public class RecordCommandsTests
             }
             """);
 
-        project.Commands().Does("set shops/inn owner {}");
+        Project.Commands().Does("set shops/inn owner {}");
 
         Assert.Equal("""
             {
@@ -288,13 +263,13 @@ public class RecordCommandsTests
               "extra": 1,
               "id": "inn"
             }
-            """, Inn(project));
+            """, Inn());
     }
 
     [Fact]
     public void Puts_new_fields_inside_others_in_the_schemas_order_at_every_depth()
     {
-        using var project = Shop("""
+        Shop("""
             {
               "id": "inn",
               "owner": {
@@ -304,8 +279,8 @@ public class RecordCommandsTests
               "extra": 1,
             }
             """);
-        var before = project.Files();
-        var commands = project.Commands();
+        var before = Project.Files();
+        var commands = Project.Commands();
 
         commands.Does("set shops/inn owner.home.number 4");
         commands.Does("set shops/inn owner.home.floor 2");
@@ -313,46 +288,45 @@ public class RecordCommandsTests
         commands.Does("set shops/inn branch.owner.last \"Reed\"");
         commands.Does("set shops/inn branch.owner.first \"Bo\"");
 
-        Assert.Equal(["id", "owner", "branch", "extra"], Keys(project));
-        Assert.Equal(["first", "home", "last"], Keys(project, "owner"));
-        Assert.Equal(["street", "number", "floor"], Keys(project, "owner", "home"));
-        Assert.Equal(["first", "last"], Keys(project, "branch", "owner"));
-        UndoneAndRedone(project, before, 5);
+        Assert.Equal(["id", "owner", "branch", "extra"], Keys());
+        Assert.Equal(["first", "home", "last"], Keys("owner"));
+        Assert.Equal(["street", "number", "floor"], Keys("owner", "home"));
+        Assert.Equal(["first", "last"], Keys("branch", "owner"));
+        UndoneAndRedone(before, 5);
     }
 
     [Fact]
     public void Adds_an_entry_of_a_dictionary_last_whatever_it_is_called_and_takes_it_out()
     {
-        using var project = Shop("""{ "id": "inn", "prices": { "stew": 4 } }""");
-        var commands = project.Commands();
+        Shop("""{ "id": "inn", "prices": { "stew": 4 } }""");
+        var commands = Project.Commands();
 
         Assert.Equal("shops/inn: prices.ale is 2.", commands.Does("set shops/inn prices.ale 2").Text);
-        Assert.Equal("""{ "id": "inn", "prices": { "stew": 4, "ale": 2 } }""", Inn(project));
+        Assert.Equal("""{ "id": "inn", "prices": { "stew": 4, "ale": 2 } }""", Inn());
 
         Assert.Equal("shops/inn: prices.stew is no longer set.", commands.Does("unset shops/inn prices.stew").Text);
-        Assert.Equal("""{ "id": "inn", "prices": { "ale": 2 } }""", Inn(project));
+        Assert.Equal("""{ "id": "inn", "prices": { "ale": 2 } }""", Inn());
     }
 
     [Fact]
     public void Only_the_records_own_id_is_left_alone()
     {
-        using var project = Shop("""{ "id": "inn", "branch": { "id": "barn" } }""");
+        Shop("""{ "id": "inn", "branch": { "id": "barn" } }""");
 
-        project.Commands().Does("set shops/inn branch.id \"mill\"");
+        Project.Commands().Does("set shops/inn branch.id \"mill\"");
 
-        Assert.Equal("""{ "id": "inn", "branch": { "id": "mill" } }""", Inn(project));
+        Assert.Equal("""{ "id": "inn", "branch": { "id": "mill" } }""", Inn());
     }
 
     [Fact]
     public void Undo_puts_every_byte_back_after_any_field_of_the_sample_is_unset_and_setting_it_again_puts_it_in_its_place()
     {
-        using var project = CommandProject.Sample();
-        var before = project.Files();
-        var commands = project.Commands();
+        var before = Project.Files();
+        var commands = Project.Commands();
         int unset = 0;
         foreach (string file in before.Keys.Where(name => name.StartsWith("content/items/", StringComparison.Ordinal)))
         {
-            string full = Path.Combine(project.Root, file);
+            string full = Path.Combine(Project.Root, file);
             string text = File.ReadAllText(full);
             string record = $"items/{Path.GetFileNameWithoutExtension(file)}";
             var keys = JsonValues.Keys(JsonText.Get(text, []));
@@ -360,18 +334,18 @@ public class RecordCommandsTests
             foreach (string field in keys.Contains("healing") ? fields.Append("healing.seconds") : fields)
             {
                 commands.Does($"unset {record} {field}");
-                var after = project.Files();
+                var after = Project.Files();
                 Assert.NotEqual(before, after);
                 commands.Does("undo");
-                Assert.True(before[file] == project.Files()[file], $"{record} {field}");
+                Assert.True(before[file] == Project.Files()[file], $"{record} {field}");
                 commands.Does("redo");
-                Assert.Equal(after, project.Files());
+                Assert.Equal(after, Project.Files());
 
                 commands.Does($"set {record} {field} {JsonText.Get(text, field.Split('.'))}");
                 Assert.Equal(keys, JsonValues.Keys(JsonText.Get(File.ReadAllText(full), [])));
                 commands.Does("undo");
                 commands.Does("undo");
-                Assert.Equal(before, project.Files());
+                Assert.Equal(before, Project.Files());
                 unset++;
             }
         }
@@ -382,11 +356,10 @@ public class RecordCommandsTests
     [Fact]
     public void Changes_the_file_that_has_the_id_whatever_that_is_called()
     {
-        using var project = CommandProject.Sample();
-        string file = Write(project, "content/items/tools/a1.json", """{ "id": "saw", "weight": 1.5 }""");
-        string other = Write(project, "content/items/saw.json", """{ "id": "old-saw", "weight": 1.5 }""");
+        string file = Project.WriteFile("content/items/tools/a1.json", """{ "id": "saw", "weight": 1.5 }""");
+        string other = Project.WriteFile("content/items/saw.json", """{ "id": "old-saw", "weight": 1.5 }""");
 
-        project.Commands().Does("set items/saw weight 2");
+        Project.Commands().Does("set items/saw weight 2");
 
         Assert.Equal("""{ "id": "saw", "weight": 2 }""", File.ReadAllText(file));
         Assert.Equal("""{ "id": "old-saw", "weight": 1.5 }""", File.ReadAllText(other));
@@ -395,51 +368,36 @@ public class RecordCommandsTests
     [Fact]
     public void Names_with_spaces_are_written_in_quotes()
     {
-        using var project = CommandProject.Sample();
-        string file = Write(project, "content/items/saw.json", """{ "id": "old saw", "weight": 1.5 }""");
+        string file = Project.WriteFile("content/items/saw.json", """{ "id": "old saw", "weight": 1.5 }""");
 
-        Assert.Equal("items/old saw: weight is 2.", project.Commands().Does("set \"items/old saw\" weight 2").Text);
+        Assert.Equal("items/old saw: weight is 2.", Project.Commands().Does("set \"items/old saw\" weight 2").Text);
 
         Assert.Equal("""{ "id": "old saw", "weight": 2 }""", File.ReadAllText(file));
     }
 
-    private static void RefusesAndChangesNothing(TempProject project, string command, string why)
-    {
-        var before = project.Files();
-
-        Assert.Equal(why, project.Commands().Refuses(command));
-
-        Assert.Equal(before, project.Files());
-        Assert.False(File.Exists(project.State("journal.jsonl")));
-    }
-
     /// <summary>Undoes this many commands, which gives the files as they were, and does them again.</summary>
-    private static void UndoneAndRedone(TempProject project, SortedDictionary<string, string> before, int count)
+    private void UndoneAndRedone(SortedDictionary<string, string> before, int count)
     {
-        var after = project.Files();
+        var after = Project.Files();
         foreach (var (way, files) in new[] { ("undo", before), ("redo", after) })
         {
             for (int i = 0; i < count; i++)
             {
-                project.Commands().Does(way);
+                Project.Commands().Does(way);
             }
 
-            Assert.Equal(files, project.Files());
+            Assert.Equal(files, Project.Files());
         }
     }
 
-    /// <summary>A project with one record, <c>shops/inn</c>.</summary>
-    private static TempProject Shop(string inn, string schema = Shops)
+    /// <summary>Adds a record, <c>shops/inn</c>, and the schema of its catalog.</summary>
+    private void Shop(string inn, string schema = Shops)
     {
-        var project = new TempProject();
-        Write(project, "content/.schemas/shops.schema.json", schema);
-        Write(project, "content/shops/inn.json", inn);
-        return project;
+        Project.WriteFile("content/.schemas/shops.schema.json", schema);
+        Project.WriteFile("content/shops/inn.json", inn);
     }
 
-    private static string Inn(TempProject project) => File.ReadAllText(Path.Combine(project.Root, "content/shops/inn.json"));
+    private string Inn() => Project.ReadFile("content/shops/inn.json");
 
-    private static IReadOnlyList<string> Keys(TempProject project, params string[] at) => JsonValues.Keys(JsonText.Get(Inn(project), at));
-
-    private static string Write(TempProject project, string name, string text) => TempFolder.Write(Path.Combine(project.Root, name), text);
+    private IReadOnlyList<string> Keys(params string[] at) => JsonValues.Keys(JsonText.Get(Inn(), at));
 }

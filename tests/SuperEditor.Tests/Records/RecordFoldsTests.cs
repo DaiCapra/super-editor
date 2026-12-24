@@ -1,6 +1,4 @@
-using System.Numerics;
 using Super;
-using Super.Ui;
 using SuperEditor.Commands;
 using SuperEditor.Forms;
 
@@ -39,28 +37,13 @@ public class RecordFoldsTests
         }
         """;
 
-    private static RecordHost Trap(string json, ICommandRunner? commands = null) => RecordHost.Start("traps/a", commands, project =>
-    {
-        string content = Path.Combine(project.Root, "content");
-        TempFolder.Write(Path.Combine(content, "traps", "a.json"), json);
-        TempFolder.Write(Path.Combine(content, "traps", "b.json"), """{ "id": "b", "kind": "pit", "target": "feet", "range": 3 }""");
-        TempFolder.Write(Path.Combine(content, ".schemas", "traps.schema.json"), Traps);
-    });
+    private static RecordHost Trap(string json, ICommandRunner? commands = null) => RecordHost.StartOn("traps/a", json, commands, Traps);
 
-    private static string Text(RecordHost host) => File.ReadAllText(Path.Combine(host.Project.Root, "content", "traps", "a.json"));
-
-    private static void Drag(RecordHost host, string from, string to)
+    /// <summary>Adds <c>traps/b</c>, which is of another kind.</summary>
+    private static void AddPit(RecordHost host)
     {
-        host.Run.Input.MoveMouse(RunHelp.Middle(host.Run.FrameOf("move:" + from)));
-        host.Run.Ticks(1);
-        host.Run.Input.Hold(MouseButton.Left);
-        host.Run.Ticks(1);
-        var end = RunHelp.Middle(host.Run.FrameOf("move:" + to));
-        host.Run.Input.MoveMouse(end - new Vector2(0f, 6f));
-        host.Run.Ticks(1);
-        host.Run.Input.MoveMouse(end);
-        host.Run.Ticks(2);
-        host.Release();
+        host.Project.WriteFile("content/traps/b.json", """{ "id": "b", "kind": "pit", "target": "feet", "range": 3 }""");
+        host.Run.Ticks(130);
     }
 
     [Fact]
@@ -76,11 +59,11 @@ public class RecordFoldsTests
         Assert.False(host.Has("edit:range"));
 
         // The value is still in the file, so the form says so, and it can be taken out.
-        Assert.Contains("\"range\": 7", Text(host));
+        Assert.Contains("\"range\": 7", host.Text("traps/a"));
         Assert.True(host.Has("unused"));
         Assert.True(host.Has("field:range"));
         host.Click("reset:range");
-        Assert.DoesNotContain("range", Text(host));
+        Assert.DoesNotContain("range", host.Text("traps/a"));
         Assert.False(host.Has("unused"));
 
         host.Pick("kind", "flame");
@@ -95,7 +78,7 @@ public class RecordFoldsTests
         Assert.True(host.Has("edit:odd"));
         Assert.True(host.Has("edit:newer"));
 
-        host.Rewrite("../traps/a", "\"pit\"", "\"pit\", \"armed\": false");
+        host.Rewrite("traps/a", "\"pit\"", "\"pit\", \"armed\": false");
         Assert.False(host.Has("edit:delay"));
     }
 
@@ -103,7 +86,8 @@ public class RecordFoldsTests
     public void A_field_shows_while_the_selected_records_differ_in_what_decides_it()
     {
         using var host = Trap("""{ "id": "a", "kind": "dart", "target": "chest", "range": 7 }""", new NotingRunner());
-        host.Run.Game.Records.PickAll(["content/traps/a.json", "content/traps/b.json"]);
+        AddPit(host);
+        host.Records.PickAll(["content/traps/a.json", "content/traps/b.json"]);
         host.Run.Ticks(3);
 
         Assert.True(host.Has("edit:range"));
@@ -121,8 +105,8 @@ public class RecordFoldsTests
 
         host.Click("group:/Aim");
         Assert.False(host.Has("field:target"));
-        host.Run.Game.Records.Reveal("traps/b");
-        host.Run.Ticks(3);
+        AddPit(host);
+        host.Reveal("traps/b");
         Assert.False(host.Has("field:target"));
         Assert.True(host.Has("group:/Aim"));
 
@@ -141,11 +125,10 @@ public class RecordFoldsTests
     [Fact]
     public void Folding_finishes_what_is_being_typed()
     {
-        var commands = new NotingRunner();
-        using var host = Trap("""{ "id": "a", "kind": "dart", "target": "chest" }""", commands);
+        using var host = Trap("""{ "id": "a", "kind": "dart", "target": "chest" }""", new NotingRunner());
         host.Type("range", "8");
         host.Click("group:/Aim");
-        Assert.Equal(["set traps/a range 8"], commands.Lines);
+        Assert.Equal(["set traps/a range 8"], host.Commands.Lines);
     }
 
     [Fact]
@@ -199,35 +182,33 @@ public class RecordFoldsTests
             """;
         using var host = Trap(before.ReplaceLineEndings("\n"));
 
-        Drag(host, "steps[0]", "steps[1]");
+        host.Run.DragOnto("move:steps[0]", "move:steps[1]");
         Assert.Contains("""
               "steps": [
                 { "does": "fire" },
                 { "does": "wait", "for": 3 }, // Let them come in.
                 { "does": "wait" }
               ]
-            """.ReplaceLineEndings("\n"), Text(host));
+            """.ReplaceLineEndings("\n"), host.Text("traps/a"));
 
-        host.PressWithControl(Key.Z);
-        Assert.Equal(before.ReplaceLineEndings("\n"), Text(host));
+        host.Undo();
+        Assert.Equal(before.ReplaceLineEndings("\n"), host.Text("traps/a"));
     }
 
     [Fact]
     public void Items_move_both_ways_and_not_into_another_list()
     {
-        var commands = new NotingRunner();
-        using var host = Trap("""{ "id": "a", "kind": "dart", "target": "chest", "steps": [{ "does": "fire", "tags": ["x", "y", "z"] }, { "does": "fire", "tags": ["p", "q"] }] }""", commands);
+        using var host = Trap("""{ "id": "a", "kind": "dart", "target": "chest", "steps": [{ "does": "fire", "tags": ["x", "y", "z"] }, { "does": "fire", "tags": ["p", "q"] }] }""", new NotingRunner());
 
-        Drag(host, "steps[0].tags[2]", "steps[0].tags[0]");
-        Drag(host, "steps[0].tags[0]", "steps[1].tags[1]");
-        RunHelp.ClickAt(host.Run, RunHelp.Middle(host.Run.FrameOf("move:steps[1].tags[0]")), MouseButton.Right);
-        RunHelp.ClickAt(host.Run, RunHelp.Middle(host.Run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == "Move down").Frame));
+        host.Run.DragOnto("move:steps[0].tags[2]", "move:steps[0].tags[0]");
+        host.Run.DragOnto("move:steps[0].tags[0]", "move:steps[1].tags[1]");
+        host.PickFromMenu("move:steps[1].tags[0]", "Move down");
 
         Assert.Equal(
         [
             """set traps/a steps [{ "does": "fire", "tags": ["z", "x", "y"] }, { "does": "fire", "tags": ["p", "q"] }]""",
             """set traps/a steps [{ "does": "fire", "tags": ["x", "y", "z"] }, { "does": "fire", "tags": ["q", "p"] }]""",
-        ], commands.Lines);
+        ], host.Commands.Lines);
     }
 
     [Fact]

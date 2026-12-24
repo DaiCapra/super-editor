@@ -1,28 +1,16 @@
 using System.Numerics;
 using Super;
 using Super.Testing;
-using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
-using static SuperEditor.Tests.RunHelp;
 
 namespace SuperEditor.Tests.Records;
 
 /// <summary>The editor on a copy of the sample project, and what a person does with its records.</summary>
-internal sealed class RecordHost : IDisposable
+internal sealed class RecordHost(TempProject project, HeadlessRun<EditorGame> run) : EditorHost<EditorGame>(project, run)
 {
-    private RecordHost(TempProject project, SceneSession session, HeadlessRun<EditorGame> run)
-    {
-        Project = project;
-        Session = session;
-        Run = run;
-    }
-
-    public TempProject Project { get; }
-
-    public SceneSession Session { get; }
-
-    public HeadlessRun<EditorGame> Run { get; }
+    public RecordSession Records => Game.Records;
 
     /// <summary>Starts the editor with a record's form showing, or with the open scene for null. Without a runner, the commands are the real ones.</summary>
     /// <param name="before">What to do to the project's files first.</param>
@@ -30,105 +18,72 @@ internal sealed class RecordHost : IDisposable
     {
         var project = CommandProject.Sample();
         before?.Invoke(project);
-        var session = project.Open();
-        var host = new RecordHost(project, session, Editor.Start(session, commands: commands));
+        var host = new RecordHost(project, Editor.Start(project.Open(), commands: commands));
         if (record is not null)
         {
-            host.Run.Game.Records.Reveal(record);
-            host.Run.Ticks(3);
+            host.Reveal(record);
         }
 
         return host;
     }
 
-    public string FileOf(string item) => Path.Combine(Project.Root, "content", "items", item + ".json");
-
-    public string Text(string item) => File.ReadAllText(FileOf(item));
-
-    /// <summary>Changes the text of an item's file as a text editor does, and gives the editor time to see it.</summary>
-    public void Rewrite(string item, string was, string now)
+    /// <summary>Starts the editor on a record that the sample doesn't have, and gives its catalog a schema when that isn't there either.</summary>
+    public static RecordHost StartOn(string record, string json, ICommandRunner? commands = null, string? schema = null) => Start(record, commands, project =>
     {
-        string text = Text(item);
+        project.WriteFile($"content/{record}.json", json);
+        if (schema is not null)
+        {
+            project.WriteFile($"content/.schemas/{Path.GetDirectoryName(record)}.schema.json", schema);
+        }
+    });
+
+    /// <summary>The file of a record such as <c>traps/dart</c>. One with no catalog is an item.</summary>
+    public string FileOf(string record) => Path.Combine(Project.Root, "content", record.Contains('/') ? "" : "items", record + ".json");
+
+    public string Text(string record) => File.ReadAllText(FileOf(record));
+
+    /// <summary>Changes the text of a record's file as a text editor does, and gives the editor time to see it.</summary>
+    public void Rewrite(string record, string was, string now)
+    {
+        string text = Text(record);
         Assert.Contains(was, text);
-        TempFolder.Write(FileOf(item), text.Replace(was, now));
+        Project.WriteFile(FileOf(record), text.Replace(was, now));
         Run.Ticks(130);
     }
 
-    /// <summary>What the control for a field has in it.</summary>
-    public string? Value(string field) => Run.Element("edit:" + field).Value;
-
-    public bool Has(string id) => RunHelp.Has(Run, id);
-
-    public bool Shows(string text) => Run.ShownText.Any(shown => shown.Text == text);
-
-    public void Click(string id) => ClickAt(Run, Middle(Run.FrameOf(id)));
-
-    /// <summary>Clicks a field and types this in place of what it had, and stays in it.</summary>
-    public void Type(string field, string text)
+    /// <summary>Shows a record's form.</summary>
+    public void Reveal(string record)
     {
-        Click("edit:" + field);
-        PressWithControl(Key.A);
-        if (text.Length == 0)
-        {
-            Press(Key.Backspace);
-        }
-
-        Run.Input.Type(text);
-        Run.Ticks(2);
-    }
-
-    public void Enter(string field, string text)
-    {
-        Type(field, text);
-        Press(Key.Enter);
+        Records.Reveal(record);
+        Run.Ticks(3);
     }
 
     /// <summary>Picks one from the list that a field's control opens.</summary>
     public void Pick(string field, string choice)
     {
         Click("edit:" + field);
-        ClickAt(Run, Middle(Run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == choice).Frame));
+        Run.PickItem(choice);
     }
 
-    public void Press(Key key)
+    /// <summary>Picks one from the menu that a right click on something opens.</summary>
+    public void PickFromMenu(string id, string choice)
     {
-        Run.Input.Press(key);
-        Run.Ticks(3);
+        Run.Click(id, MouseButton.Right);
+        Run.PickItem(choice);
     }
 
-    public void PressWithControl(Key key)
+    public void Undo(int times = 1)
     {
-        Run.Input.Hold(Key.LeftControl);
-        Run.Input.Press(key);
-        Run.Ticks(1);
-        Run.Input.Release(Key.LeftControl);
-        Run.Ticks(3);
+        for (int i = 0; i < times; i++)
+        {
+            PressWithControl(Key.Z);
+        }
     }
 
-    /// <summary>Presses a slider this far along it, from 0 to 1, and leaves the button down.</summary>
-    public void Hold(string field, float along)
-    {
-        MoveTo(field, along);
-        Run.Input.Hold(MouseButton.Left);
-        Run.Ticks(3);
-    }
-
-    public void MoveTo(string field, float along)
+    /// <summary>Where the slider of a field is this far along, from 0 to 1.</summary>
+    public Vector2 Slider(string field, float along)
     {
         var frame = Run.FrameOf("slide:" + field);
-        Run.Input.MoveMouse(new Vector2(frame.X + frame.Width * along, frame.Y + frame.Height / 2f) * Run.UiScale);
-        Run.Ticks(3);
-    }
-
-    public void Release()
-    {
-        Run.Input.Release(MouseButton.Left);
-        Run.Ticks(3);
-    }
-
-    public void Dispose()
-    {
-        Run.Dispose();
-        Project.Dispose();
+        return new Vector2(frame.X + frame.Width * along, frame.Middle.Y);
     }
 }

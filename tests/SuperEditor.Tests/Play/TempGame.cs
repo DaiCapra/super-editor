@@ -6,7 +6,7 @@ namespace SuperEditor.Tests.Play;
 /// A project with a <c>launcher.json</c> and the files it names, in a folder of a test's own. Nothing in it is a real
 /// game: <see cref="FakePrograms"/> stands in for the build and for the game.
 /// </summary>
-internal sealed class TempGame : IDisposable
+internal sealed class TempGame : TempFolder
 {
     public const string Launcher = """
         {
@@ -22,28 +22,21 @@ internal sealed class TempGame : IDisposable
         }
         """;
 
-    private readonly TempProject _project = new();
-
     public TempGame(string launcher = Launcher)
     {
-        Write(GameProfile.FileName, launcher);
-        Write("src/Demo/Demo.csproj", "<Project />");
-        Write("src/Demo/Program.cs", "// the game");
-        Write("src/Lib/Lib.csproj", "<Project />");
-        Write("data/items.json", "{}");
+        WriteFile(GameProfile.FileName, launcher);
+        WriteFile("src/Demo/Demo.csproj", "<Project />");
+        WriteFile("src/Demo/Program.cs", "// the game");
+        WriteFile("src/Lib/Lib.csproj", "<Project />");
+        WriteFile("data/items.json", "{}");
         Programs = new FakePrograms();
         Play = Open();
     }
-
-    public string Root => _project.Root;
 
     public FakePrograms Programs { get; }
 
     /// <summary>The game as the editor has it when it's started on the project. ffmpeg counts as installed.</summary>
     public GamePlay Play { get; }
-
-    /// <summary>The time a video started now is named for.</summary>
-    public DateTime Now { get; set; } = new(2026, 12, 22, 14, 3, 10);
 
     public string StateFolder => Path.Combine(Root, "editor-state");
 
@@ -53,34 +46,24 @@ internal sealed class TempGame : IDisposable
 
     public string Path_(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
-    /// <summary>Writes a file of the project, stamped later than it was, as an edit by hand would be.</summary>
-    public void Write(string relative, string text) => TempFolder.Write(Path_(relative), text);
-
     /// <summary>Leaves the program a build would, where the profile says it's built.</summary>
-    public void MakeExe()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Exe)!);
-        File.WriteAllText(Exe, "");
-    }
+    public void MakeExe() => WriteFile(Exe, "");
 
+    /// <summary>The game as another start of the editor has it. A video is always named for the same moment.</summary>
     public GamePlay Open(bool ffmpeg = true)
     {
         var (profile, problem) = GameProfile.Read(Root);
-        return new GamePlay(profile, problem, Programs, StateFolder, () => Now, _ => ffmpeg);
+        return new GamePlay(profile, problem, Programs, StateFolder, () => new DateTime(2026, 12, 22, 14, 3, 10), _ => ffmpeg);
     }
 
     /// <summary>Lets the game's own work go on until something is so, or fails after a few seconds.</summary>
-    public static void Until(GamePlay play, Func<bool> done, string what)
+    /// <param name="step">What moves the game on, such as a tick of the editor it's in. Without one it's updated by itself.</param>
+    public static void Until(GamePlay play, Func<bool> done, string what, Action? step = null)
     {
+        step ??= play.Update;
         var limit = DateTime.UtcNow.AddSeconds(10);
-        while (true)
+        for (step(); !done(); step())
         {
-            play.Update();
-            if (done())
-            {
-                return;
-            }
-
             Assert.True(DateTime.UtcNow < limit, $"Waited ten seconds for: {what}. The status is \"{play.Status}\".");
             Thread.Sleep(2);
         }
@@ -107,6 +90,4 @@ internal sealed class TempGame : IDisposable
         Until(game, () => game.State == PlayState.Playing, "the game to start");
         return Programs.Last;
     }
-
-    public void Dispose() => _project.Dispose();
 }

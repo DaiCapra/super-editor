@@ -20,38 +20,20 @@ internal static class RecordReferences
     private static readonly string[] Built = ["bin", "obj", "node_modules"];
 
     /// <summary>Every place in the project's records that names one of these.</summary>
-    public static IReadOnlyList<RecordUse> To(CommandCall call, string catalog, IReadOnlySet<string> ids)
-    {
-        var uses = new List<RecordUse>();
-        Look(call, catalog, ids, (record, field, value, schema) => Rewritten(value, schema, catalog, id =>
-        {
-            if (ids.Contains(id))
-            {
-                uses.Add(new RecordUse(record, field, id));
-            }
-
-            return null;
-        }));
-        return uses;
-    }
+    public static IReadOnlyList<RecordUse> To(CommandCall call, string catalog, IReadOnlySet<string> ids) =>
+    [
+        .. Look(call, catalog, ids).SelectMany(place =>
+            Ids(place.Value, place.Schema, catalog).Where(ids.Contains).Select(id => new RecordUse(place.Record, place.Field, id))),
+    ];
 
     /// <summary>Whether a value has this record's name anywhere in it.</summary>
-    public static bool Names(JsonElement value, FieldSchema schema, RecordFile record)
-    {
-        bool found = false;
-        Rewritten(value, schema, record.Catalog, id =>
-        {
-            found |= id == record.Id;
-            return null;
-        });
-        return found;
-    }
+    public static bool Names(JsonElement value, FieldSchema schema, RecordFile record) => Ids(value, schema, record.Catalog).Contains(record.Id);
 
     /// <summary>Has every record that names this one name it by another id, and gives how many did.</summary>
     public static int Rename(CommandCall call, RecordFile record, string id)
     {
         var changed = new HashSet<string>(StringComparer.Ordinal);
-        Look(call, record.Catalog, new HashSet<string> { record.Id }, (user, field, value, schema) =>
+        foreach (var (user, field, value, schema) in Look(call, record.Catalog, new HashSet<string> { record.Id }))
         {
             Change([field], value, schema);
 
@@ -60,12 +42,9 @@ internal static class RecordReferences
             {
                 if (value.ValueKind == JsonValueKind.Object)
                 {
-                    foreach (var member in value.EnumerateObject())
+                    foreach (var (name, member, inside) in Fields(value, schema))
                     {
-                        if (schema.Field(member.Name) is { } inside)
-                        {
-                            Change([.. at, member.Name], member.Value, inside);
-                        }
+                        Change([.. at, name], member, inside);
                     }
                 }
                 else if (Rewritten(value, schema, record.Catalog, name => name == record.Id ? id : null) is { } json)
@@ -75,7 +54,8 @@ internal static class RecordReferences
                     changed.Add(user.File);
                 }
             }
-        });
+        }
+
         return changed.Count;
     }
 
@@ -86,30 +66,19 @@ internal static class RecordReferences
     public static IReadOnlyList<string> Mentions(ProjectFolder project, string id)
     {
         string text = JsonValues.Text(id);
-        var lines = new List<string>();
-        foreach (string file in Sources(project.Root).Concat(Scenes(project)))
-        {
-            int number = 0;
-            foreach (string line in File.ReadLines(file))
-            {
-                number++;
-                if (line.Contains(text, StringComparison.Ordinal))
-                {
-                    if (lines.Count == MostMentions)
-                    {
-                        return [.. lines, "and more"];
-                    }
-
-                    lines.Add($"{project.NameOf(file)}:{number}");
-                }
-            }
-        }
-
-        return lines;
+        string[] lines =
+        [
+            .. Sources(project.Root).Concat(Scenes(project))
+                .SelectMany(file => File.ReadLines(file).Index()
+                    .Where(line => line.Item.Contains(text, StringComparison.Ordinal))
+                    .Select(line => $"{project.NameOf(file)}:{line.Index + 1}"))
+                .Take(MostMentions + 1),
+        ];
+        return lines.Length > MostMentions ? [.. lines[..MostMentions], "and more"] : lines;
     }
 
-    /// <summary>Hands over each field of each record that may name one of these.</summary>
-    private static void Look(CommandCall call, string catalog, IReadOnlySet<string> ids, Action<RecordFile, string, JsonElement, FieldSchema> field)
+    /// <summary>Each field of each record that may name one of these.</summary>
+    private static IEnumerable<(RecordFile Record, string Field, JsonElement Value, FieldSchema Schema)> Look(CommandCall call, string catalog, IReadOnlySet<string> ids)
     {
         foreach (string users in call.Records.Catalogs())
         {
@@ -130,16 +99,36 @@ internal static class RecordReferences
                 }
 
                 schema ??= RecordValue.SchemaOf(call.Project, record);
-                using var json = JsonDocument.Parse(text, JsonFiles.DocumentOptions);
-                foreach (var member in json.RootElement.EnumerateObject())
+                foreach (var (name, value, field) in Fields(JsonFiles.Parse(text), schema))
                 {
-                    if (schema.Field(member.Name) is { } known)
-                    {
-                        field(record, member.Name, member.Value, known);
-                    }
+                    yield return (record, name, value, field);
                 }
             }
         }
+    }
+
+    /// <summary>The members of an object that its schema has as fields, each with its own schema.</summary>
+    private static IEnumerable<(string Name, JsonElement Value, FieldSchema Schema)> Fields(JsonElement holder, FieldSchema schema)
+    {
+        foreach (var member in holder.EnumerateObject())
+        {
+            if (schema.Field(member.Name) is { } field)
+            {
+                yield return (member.Name, member.Value, field);
+            }
+        }
+    }
+
+    /// <summary>The ids of this catalog's records in a value.</summary>
+    private static List<string> Ids(JsonElement value, FieldSchema schema, string catalog)
+    {
+        var ids = new List<string>();
+        Rewritten(value, schema, catalog, id =>
+        {
+            ids.Add(id);
+            return null;
+        });
+        return ids;
     }
 
     /// <summary>
@@ -151,7 +140,7 @@ internal static class RecordReferences
         switch (value.ValueKind)
         {
             case JsonValueKind.String when schema.Kind == "ref" && schema.To.Contains(catalog):
-                return JsonValues.TextOf(value.GetRawText()) is { } id && change(id) is { } other ? JsonValues.Text(other) : null;
+                return JsonValues.TextOf(value) is { } id && change(id) is { } other ? JsonValues.Text(other) : null;
             case JsonValueKind.Array when schema.Items is { } items:
                 var all = value.EnumerateArray().Select(item => (item, now: Rewritten(item, items, catalog, change))).ToList();
                 return all.Exists(item => item.now is not null) ? JsonValues.List(all.Select(item => item.now ?? JsonValues.Spaced(item.item))) : null;
@@ -190,23 +179,10 @@ internal static class RecordReferences
         return Directory.Exists(scenes) ? Directory.EnumerateFiles(scenes, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
     }
 
-    private static IEnumerable<string> Sources(string folder)
-    {
-        foreach (string file in Directory.EnumerateFiles(folder, "*.cs").Order(StringComparer.Ordinal))
-        {
-            yield return file;
-        }
+    private static IEnumerable<string> Sources(string folder) =>
+        Directory.EnumerateFiles(folder, "*.cs").Order(StringComparer.Ordinal)
+            .Concat(Directory.EnumerateDirectories(folder).Where(IsWritten).Order(StringComparer.Ordinal).SelectMany(Sources));
 
-        foreach (string inside in Directory.EnumerateDirectories(folder).Order(StringComparer.Ordinal))
-        {
-            string name = Path.GetFileName(inside);
-            if (!name.StartsWith('.') && !Built.Contains(name, StringComparer.OrdinalIgnoreCase))
-            {
-                foreach (string file in Sources(inside))
-                {
-                    yield return file;
-                }
-            }
-        }
-    }
+    private static bool IsWritten(string folder) =>
+        Path.GetFileName(folder) is var name && !name.StartsWith('.') && !Built.Contains(name, StringComparer.OrdinalIgnoreCase);
 }

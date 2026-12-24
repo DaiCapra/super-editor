@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using SuperEditor.Commands;
+using SuperEditor.Files;
 using SuperEditor.Records;
 
 namespace SuperEditor.Forms;
@@ -16,6 +16,12 @@ internal static class FieldStart
     /// field like that is left out, and the form then says that it's missing.
     /// </summary>
     public static string? Of(FieldSchema schema) => Of(schema, 0);
+
+    /// <summary>The fields an object has to have, each with a first value: null when it can be that, and otherwise as above.</summary>
+    public static IEnumerable<(string Name, string? Json)> Required(FieldSchema schema, int depth = 0) =>
+        from name in schema.Names.Where(schema.Requires)
+        let field = schema.Field(name)!
+        select (name, field.AllowsNull ? "null" : Of(field, depth));
 
     private static string? Of(FieldSchema schema, int depth)
     {
@@ -50,17 +56,6 @@ internal static class FieldStart
     private static string? List(FieldSchema items, int count, int depth) =>
         count == 0 ? "[]" : Of(items, depth + 1) is { } item ? JsonValues.List(Enumerable.Repeat(item, count)) : null;
 
-    private static string Object(FieldSchema schema, int depth)
-    {
-        var members = new List<(string Name, string Json)>();
-        foreach (string name in schema.Names.Where(schema.Requires))
-        {
-            if (schema.Field(name) is { } field && (field.AllowsNull ? "null" : Of(field, depth + 1)) is { } value)
-            {
-                members.Add((name, value));
-            }
-        }
-
-        return JsonValues.Object(members);
-    }
+    private static string Object(FieldSchema schema, int depth) =>
+        JsonValues.Object(Required(schema, depth + 1).Where(field => field.Json is not null).Select(field => (field.Name, field.Json!)));
 }

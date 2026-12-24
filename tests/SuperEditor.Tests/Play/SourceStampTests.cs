@@ -13,11 +13,11 @@ public class SourceStampTests
         string first = Stamp(game);
         Assert.Equal(first, Stamp(game));
 
-        game.Write("src/Demo/Program.cs", "// the game, changed");
+        game.WriteFile("src/Demo/Program.cs", "// the game, changed");
         string edited = Stamp(game);
         Assert.NotEqual(first, edited);
 
-        game.Write("src/Lib/New.cs", "// a library's new file");
+        game.WriteFile("src/Lib/New.cs", "// a library's new file");
         string added = Stamp(game);
         Assert.NotEqual(edited, added);
 
@@ -31,7 +31,7 @@ public class SourceStampTests
         using var game = new TempGame();
         string first = Stamp(game);
 
-        game.Write(GameProfile.FileName, TempGame.Launcher + "\n");
+        game.WriteFile(GameProfile.FileName, TempGame.Launcher + "\n");
 
         Assert.NotEqual(first, Stamp(game));
     }
@@ -42,11 +42,11 @@ public class SourceStampTests
         using var game = new TempGame();
         string first = Stamp(game);
 
-        game.Write("src/Demo/bin/Debug/net10.0/Demo.dll", "built");
-        game.Write("src/Demo/obj/project.assets.json", "{}");
-        game.Write("src/Lib/obj/Lib.dll", "built");
-        game.Write("data/downloads/pack.zip", "a pack nobody builds from");
-        game.Write("out/recordings/a.mp4", "a video");
+        game.WriteFile("src/Demo/bin/Debug/net10.0/Demo.dll", "built");
+        game.WriteFile("src/Demo/obj/project.assets.json", "{}");
+        game.WriteFile("src/Lib/obj/Lib.dll", "built");
+        game.WriteFile("data/downloads/pack.zip", "a pack nobody builds from");
+        game.WriteFile("out/recordings/a.mp4", "a video");
 
         Assert.Equal(first, Stamp(game));
     }
@@ -57,7 +57,7 @@ public class SourceStampTests
         using var game = new TempGame();
         string first = Stamp(game);
 
-        game.Write("src/Demo/.super-editor/journal.jsonl", "{}");
+        game.WriteFile("src/Demo/.super-editor/journal.jsonl", "{}");
 
         Assert.Equal(first, Stamp(game));
     }

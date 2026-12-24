@@ -30,7 +30,7 @@ public static class HierarchyRows
     /// Names in the order people expect, with <c>tree-2</c> before <c>tree-10</c>. A file's own order means nothing, so
     /// siblings show by name.
     /// </summary>
-    private static readonly StringComparer ByName = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
+    internal static readonly StringComparer ByName = StringComparer.Create(CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
 
     /// <summary>
     /// A row for each entity, parents before their children and siblings by name, leaving out what's under an entity
@@ -41,6 +41,17 @@ public static class HierarchyRows
         var rows = new List<HierarchyRow>();
         Add(scene.Entities, 0, isCollapsed, rows);
         return rows;
+    }
+
+    /// <summary>
+    /// The row this many below another one, or above it for a negative number, stopping at the ends. From none it's the
+    /// first going down and the last going up, and without rows it's null.
+    /// </summary>
+    internal static string? Step(string[] rows, string? from, int step)
+    {
+        int at = Array.IndexOf(rows, from);
+        int to = at < 0 ? (step > 0 ? 0 : rows.Length - 1) : Math.Clamp(at + step, 0, rows.Length - 1);
+        return rows.ElementAtOrDefault(to);
     }
 
     private static void Add(IReadOnlyList<SceneEntity> entities, int depth, Func<string, bool> isCollapsed, List<HierarchyRow> rows)
@@ -56,18 +67,11 @@ public static class HierarchyRows
         }
     }
 
-    private static EntityKind KindOf(SceneEntity entity)
+    private static EntityKind KindOf(SceneEntity entity) => entity switch
     {
-        if (entity.PlacedScene is not null)
-        {
-            return EntityKind.Scene;
-        }
-
-        if (entity.HasModel)
-        {
-            return EntityKind.Model;
-        }
-
-        return entity.Has(SceneTransform.Component) ? EntityKind.Place : EntityKind.Data;
-    }
+        { PlacedScene: not null } => EntityKind.Scene,
+        { HasModel: true } => EntityKind.Model,
+        { HasTransform: true } => EntityKind.Place,
+        _ => EntityKind.Data,
+    };
 }

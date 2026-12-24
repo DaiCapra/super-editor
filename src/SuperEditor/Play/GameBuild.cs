@@ -1,3 +1,5 @@
+using SuperEditor.Files;
+
 namespace SuperEditor.Play;
 
 /// <summary>
@@ -29,30 +31,21 @@ public static class GameBuild
             return;
         }
 
+        // Without it the next Play builds again, which is slower and no worse.
         string file = StampFile(profile);
-        try
+        TextFiles.Try(() =>
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, stamp);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // Without it the next Play builds again, which is slower and no worse.
-        }
+        });
     }
 
     /// <summary>The stamp the last build left, or nothing when there's none to read.</summary>
     private static string LastStamp(GameProfile profile)
     {
-        string file = StampFile(profile);
-        try
-        {
-            return File.Exists(file) ? File.ReadAllText(file) : "";
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return "";
-        }
+        string stamp = "";
+        TextFiles.Try(() => stamp = File.ReadAllText(StampFile(profile)));
+        return stamp;
     }
 
     /// <summary>

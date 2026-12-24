@@ -1,21 +1,15 @@
-using SuperEditor.Records;
+using SuperEditor.Files;
 
 namespace SuperEditor.Commands;
 
 /// <summary>Gives a content record another id, in every record that names it too.</summary>
-public sealed class RecordRenameCommand : IEditorCommand
+public sealed class RecordRenameCommand() : EditorCommand(
+    "rename",
+    "<record> <id>",
+    "Gives a content record another id, changes the records that name it, and lists the lines of code and scenes that may still say the old one.",
+    "rename items/steel-axe great-axe")
 {
-    public string Name => "rename";
-
-    public string Arguments => "<record> <id>";
-
-    public string Summary => "Gives a content record another id, changes the records that name it, and lists the lines of code and scenes that may still say the old one.";
-
-    public string Example => "rename items/steel-axe great-axe";
-
-    public CommandEffect Effect => CommandEffect.Edit;
-
-    public CommandResult Run(CommandCall call)
+    public override CommandResult Run(CommandCall call)
     {
         var record = call.Records.Find(call.Arguments.Next());
         string id = call.Arguments.Next();

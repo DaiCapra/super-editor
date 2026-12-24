@@ -20,30 +20,8 @@ public class JsonTextRemoveTests
             }
             """;
 
-        Assert.Equal(
-            """
-            {
-              // The way in.
-
-              // Under the table.
-              "rug": {},
-              "table": 1
-            }
-            """,
-            JsonText.Remove(text, ["door"]));
-        Assert.Equal(
-            """
-            {
-              // The way in.
-              "door": {
-                "model": "models/door.glb",
-              }, // from the shop
-
-              // Under the table.
-              "rug": {}
-            }
-            """,
-            JsonText.Remove(text, ["table"]));
+        Assert.Equal(text.Replace("  \"door\": {\n    \"model\": \"models/door.glb\",\n  }, // from the shop\n", ""), JsonText.Remove(text, ["door"]));
+        Assert.Equal(text.Replace("{},\n  \"table\": 1", "{}"), JsonText.Remove(text, ["table"]));
     }
 
     [Theory]

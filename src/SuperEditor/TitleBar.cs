@@ -58,8 +58,7 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
             return TitleBarPart.Controls;
         }
 
-        float fromRight = width - x;
-        return fromRight switch
+        return (width - x) switch
         {
             <= ButtonWidth => TitleBarPart.Close,
             <= 2f * ButtonWidth => TitleBarPart.Maximize,
@@ -74,7 +73,7 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
         bool maximized = Use(() => Window.Maximized);
         var row = new HStack(VerticalAlignment.Center, 0f)
         {
-            new Text(Title).FontSize(12f).Foreground(Tone.Muted).Padding(12f, 0f),
+            EditorLook.Note(Title).Padding(12f, 0f),
             new Spacer(),
             CaptionButton("open-settings", "Settings", Settings, DrawGear, size: GearSize).Tooltip(EditorLook.Tip("Settings (Ctrl+,)", Environment.Theme.Colors)),
         };
@@ -98,7 +97,7 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
     private UiView CaptionButton(string id, string name, Action click, Action<CanvasDrawing, Color> glyph, Color? hover = null, float size = GlyphSize)
     {
         var colors = Environment.Theme.Colors;
-        return new Pressable(look =>
+        return EditorLook.Clickable(look =>
         {
             var fill = look.Hovered ? hover ?? colors.Hover : default;
             var ink = look.Hovered ? colors.Foreground : colors.MutedForeground;
@@ -107,9 +106,6 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
                 .Frame(ButtonWidth, Height)
                 .Background(look.Pressed ? EditorLook.Pressed(fill, colors) : fill);
         }, click)
-        {
-            Focusable = false,
-        }
         .Semantics(UiRole.Button, name)
         .Id(id);
     }
@@ -121,25 +117,15 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
     private static void DrawGear(CanvasDrawing draw, Color ink)
     {
         const int teeth = 8;
-        const int sides = 24;
-        const float ring = 3.9f;
         const float root = 4.6f;
         const float tip = 5.8f;
         var middle = new Vector2(GearSize / 2f);
-        Span<Vector2> round = stackalloc Vector2[sides + 1];
-        for (int i = 0; i <= sides; i++)
-        {
-            round[i] = middle + ring * Turned(i / (float)sides);
-        }
-
-        draw.Polyline(round, ink, 1.7f);
+        EditorLook.DrawRing(draw, middle, 3.9f, ink, 1.7f);
         for (int i = 0; i < teeth; i++)
         {
-            var outwards = Turned((i + 0.5f) / teeth);
+            var outwards = EditorLook.Turned((i + 0.5f) / teeth);
             draw.Line(middle + root * outwards, middle + tip * outwards, ink, 1.8f);
         }
-
-        static Vector2 Turned(float turns) => new(MathF.Cos(turns * MathF.Tau), MathF.Sin(turns * MathF.Tau));
     }
 
     private static void DrawMinimize(CanvasDrawing draw, Color ink) =>

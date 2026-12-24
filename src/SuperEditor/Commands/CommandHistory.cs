@@ -1,3 +1,4 @@
+using SuperEditor.Files;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
@@ -10,7 +11,7 @@ namespace SuperEditor.Commands;
 /// <param name="entries">The journal, oldest first.</param>
 /// <param name="author">Whose commands are taken back and done again.</param>
 /// <param name="values">What the files are looked at and changed through.</param>
-public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string author, IProjectValues values)
+public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string author, RecordedValues values)
 {
     /// <summary>The number of the command that <see cref="Undo"/> took back, or null when it hasn't.</summary>
     private int? _undone;
@@ -25,7 +26,7 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
             ?? throw new CommandRefused($"There's no command by {author} to undo.");
         foreach (var change in Changes(command).Reverse())
         {
-            TakeBack(command, change);
+            Make(command, change, undo: true);
         }
 
         _undone = command.Number;
@@ -39,7 +40,7 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
             ?? throw new CommandRefused($"There's no undone command by {author} to do again.");
         foreach (var change in Changes(command))
         {
-            MakeAgain(command, change);
+            Make(command, change, undo: false);
         }
 
         _redone = command.Number;
@@ -99,110 +100,61 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
         }
     }
 
-    private void TakeBack(JournalEntry command, ValueChange change)
+    /// <summary>Takes a change of a command back, or makes it again. It's refused when what's there isn't what the history left.</summary>
+    private void Make(JournalEntry command, ValueChange change, bool undo)
     {
+        var (was, now) = undo ? (change.After, change.Before) : (change.Before, change.After);
         if (change.IsFile)
         {
-            Replace(command, "undo", change, change.After, change.Before);
+            Check(command, change, undo, values.Text(change.File) == was);
+            values.SetText(change.File, now);
             return;
         }
 
         if (change.Renamed is { } renamed)
         {
-            Rename(command, "undo", change with { Path = Beside(change, renamed) }, change.Path[^1]);
+            var (from, to) = Ends(change, renamed, undo);
+            Check(command, from, undo, values.Get(from.File, from.Path) is not null);
+            Check(command, to, undo, values.Get(to.File, to.Path) is null);
+            values.Rename(from.File, from.Path, to.Path[^1]);
             return;
         }
 
-        Check(command, "undo", change, change.After);
-        if (change.After is null)
+        Check(command, change, undo, JsonValues.Same(values.Get(change.File, change.Path), was) && HasPlace(change));
+        if (undo && was is null)
         {
             values.PutBack(change);
         }
-        else if (change.Before is null)
+        else if (undo && now is null)
         {
             values.TakeOut(change);
         }
-        else
-        {
-            values.Set(change.File, change.Path, change.Before);
-        }
-    }
-
-    private void MakeAgain(JournalEntry command, ValueChange change)
-    {
-        if (change.IsFile)
-        {
-            Replace(command, "redo", change, change.Before, change.After);
-            return;
-        }
-
-        if (change.Renamed is { } renamed)
-        {
-            Rename(command, "redo", change, renamed);
-            return;
-        }
-
-        Check(command, "redo", change, change.Before);
-        if (change.After is null)
+        else if (now is null)
         {
             values.Remove(change.File, change.Path, change.Above);
         }
         else
         {
-            values.Set(change.File, change.Path, change.After, change.Order, change.Notes);
+            values.Set(change.File, change.Path, now, change.Order, change.Notes);
         }
     }
 
-    /// <summary>Gives a whole file another text, or refuses when it doesn't have the one it should. Null is no file.</summary>
-    private void Replace(JournalEntry command, string doing, ValueChange change, string? was, string? now)
+    /// <summary>Refuses to go on when what a change is of isn't as it should be.</summary>
+    private void Check(JournalEntry command, ValueChange change, bool undo, bool asLeft)
     {
-        if (values.Text(change.File) != was)
+        if (!asLeft)
         {
-            throw Changed(command, doing, change);
+            string who = ChangedBy(command, change) is { } later ? $"by {later.Author} with {later.Command}" : "outside the editor";
+            throw new CommandRefused($"Can't {(undo ? "undo" : "redo")} {command.Command}: {RecordedValues.Name(change.File, change.Path)} was changed since, {who}.");
         }
-
-        values.SetText(change.File, now);
     }
 
-    /// <summary>Whether what a change is of is this now. A file that's gone has no values.</summary>
-    private bool IsNow(ValueChange change, string? value) => change.IsFile
-        ? values.Text(change.File) == value
-        : JsonValues.Same(values.Text(change.File) is null ? null : values.Get(change.File, change.Path), value);
-
-    /// <summary>Calls a value something else, or refuses when it's gone or when something has that name by now.</summary>
-    private void Rename(JournalEntry command, string doing, ValueChange change, string key)
+    /// <summary>What a rename takes a value from and to, which is the other way round when it's undone.</summary>
+    private static (ValueChange From, ValueChange To) Ends(ValueChange change, string renamed, bool undo)
     {
-        if (values.Get(change.File, change.Path) is null)
-        {
-            throw Changed(command, doing, change);
-        }
-
-        var taken = change with { Path = Beside(change, key) };
-        if (values.Get(taken.File, taken.Path) is not null)
-        {
-            throw Changed(command, doing, taken);
-        }
-
-        values.Rename(change.File, change.Path, key);
+        var other = change with { Path = [.. change.Path.SkipLast(1), renamed] };
+        return undo ? (other, change) : (change, other);
     }
-
-    /// <summary>Refuses when a value isn't what it should be now.</summary>
-    private void Check(JournalEntry command, string doing, ValueChange change, string? now)
-    {
-        if (!JsonValues.Same(values.Get(change.File, change.Path), now) || !HasPlace(change))
-        {
-            throw Changed(command, doing, change);
-        }
-    }
-
-    private CommandRefused Changed(JournalEntry command, string doing, ValueChange change)
-    {
-        string who = ChangedBy(command, change) is { } later ? $"by {later.Author} with {later.Command}" : "outside the editor";
-        return new CommandRefused($"Can't {doing} {command.Command}: {RecordedValues.Name(change.File, change.Path)} was changed since, {who}.");
-    }
-
-    /// <summary>The path of a change with another key at its end.</summary>
-    private static string[] Beside(ValueChange change, string key) => [.. change.Path.SkipLast(1), key];
 
     /// <summary>
     /// Whether the object a value goes in is there. When it's gone, such as after its entity was renamed, setting the
@@ -240,21 +192,27 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
     private IEnumerable<(ValueChange Change, string? Value)> Results(JournalEntry entry)
     {
         bool undone = entry.Undoes is not null;
-        var changes = Changes((entry.Undoes ?? entry.Redoes) is { } other ? Numbered(other) : entry);
-        return changes.SelectMany(change => change.Renamed is { } renamed
-            ? Renamed(change, renamed, undone)
-            : [(change, undone ? change.Before : change.After)]);
+        var command = (entry.Undoes ?? entry.Redoes) is { } number ? entries.FirstOrDefault(other => other.Number == number) : entry;
+        foreach (var change in Changes(command))
+        {
+            if (change.Renamed is { } renamed)
+            {
+                // A rename changed no value: nothing has the one name, and the other has whatever is there now.
+                var (gone, there) = Ends(change, renamed, undone);
+                yield return (gone, null);
+                yield return (there, values.Get(there.File, there.Path));
+            }
+            else
+            {
+                yield return (change, undone ? change.Before : change.After);
+            }
+        }
     }
 
-    /// <summary>What a rename left: nothing under the one name, and under the other whatever is there now, as it changed no value.</summary>
-    private IEnumerable<(ValueChange Change, string? Value)> Renamed(ValueChange change, string renamed, bool undone)
-    {
-        var other = change with { Path = Beside(change, renamed) };
-        var (gone, there) = undone ? (other, change) : (change, other);
-        return [(gone, null), (there, values.Get(there.File, there.Path))];
-    }
-
-    private JournalEntry? Numbered(int number) => entries.FirstOrDefault(entry => entry.Number == number);
+    /// <summary>Whether what a change is of is this now. A file that's gone has no values.</summary>
+    private bool IsNow(ValueChange change, string? value) => change.IsFile
+        ? values.Text(change.File) == value
+        : JsonValues.Same(values.Text(change.File) is null ? null : values.Get(change.File, change.Path), value);
 
     private static IReadOnlyList<ValueChange> Changes(JournalEntry? entry) => entry?.Changes ?? [];
 

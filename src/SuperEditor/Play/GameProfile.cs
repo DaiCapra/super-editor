@@ -54,18 +54,8 @@ public sealed class GameProfile
     public string FromRoot(string path) => Path.GetRelativePath(Root, path).Replace('\\', '/');
 
     /// <summary>The first folder from <paramref name="start"/> upwards that holds the file, or null when none does.</summary>
-    public static string? FindRoot(string start)
-    {
-        for (var folder = new DirectoryInfo(Path.GetFullPath(start)); folder is not null; folder = folder.Parent)
-        {
-            if (File.Exists(Path.Combine(folder.FullName, FileName)))
-            {
-                return folder.FullName;
-            }
-        }
-
-        return null;
-    }
+    public static string? FindRoot(string? start) =>
+        start is null || File.Exists(Path.Combine(start, FileName)) ? start : FindRoot(Path.GetDirectoryName(start));
 
     /// <summary>
     /// The game of the project in a folder, or what's wrong with its file, said so that the person who wrote it knows
@@ -76,8 +66,7 @@ public sealed class GameProfile
         string file = Path.Combine(root, FileName);
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(file), JsonFiles.DocumentOptions);
-            var json = document.RootElement;
+            var json = JsonFiles.Parse(File.ReadAllText(file));
             if (json.ValueKind != JsonValueKind.Object)
             {
                 return (null, $"{FileName} isn't an object.");
@@ -105,7 +94,7 @@ public sealed class GameProfile
                 SourceFolders = [.. Texts(json, "sourceFolders").Select(Full)],
                 SourceExcludes = [.. Texts(json, "sourceExcludes").Select(Full)],
                 EngineFolder = engine.Length > 0 ? Full(engine) : null,
-                StartArguments = Starts(json),
+                StartArguments = [.. Starts(json)],
                 RecordFolder = string.IsNullOrWhiteSpace(records) ? null : Full(records),
             }, null);
         }
@@ -113,7 +102,7 @@ public sealed class GameProfile
         {
             return (null, $"{FileName} isn't readable JSON, at line {exception.LineNumber + 1}.");
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        catch (Exception exception) when (TextFiles.IsFailure(exception) || exception is ArgumentException or NotSupportedException)
         {
             return (null, $"{FileName} couldn't be read: {exception.Message}");
         }
@@ -123,29 +112,16 @@ public sealed class GameProfile
     /// The arguments for a quick start, which is how the launcher starts a game unless told otherwise, or for the
     /// usual start in a game that has no quick one.
     /// </summary>
-    private static string[] Starts(JsonElement json)
-    {
-        if (Property(json, "starts") is not { ValueKind: JsonValueKind.Object } starts)
-        {
-            return [];
-        }
-
-        return Property(starts, "quickStart") is { ValueKind: JsonValueKind.Array } ? [.. Texts(starts, "quickStart")] : [.. Texts(starts, "normal")];
-    }
+    private static IEnumerable<string> Starts(JsonElement json) =>
+        Property(json, "starts") is { ValueKind: JsonValueKind.Object } starts
+            ? Texts(starts, Property(starts, "quickStart") is { ValueKind: JsonValueKind.Array } ? "quickStart" : "normal")
+            : [];
 
     /// <summary>A property by its name, whatever case it's written in, as the launcher reads them.</summary>
-    private static JsonElement? Property(JsonElement json, string name)
-    {
-        foreach (var property in json.EnumerateObject())
-        {
-            if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                return property.Value;
-            }
-        }
-
-        return null;
-    }
+    private static JsonElement? Property(JsonElement json, string name) => json.EnumerateObject()
+        .Where(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        .Select(property => (JsonElement?)property.Value)
+        .FirstOrDefault();
 
     private static string? Text(JsonElement json, string name) =>
         Property(json, name) is { ValueKind: JsonValueKind.String } text ? text.GetString() : null;

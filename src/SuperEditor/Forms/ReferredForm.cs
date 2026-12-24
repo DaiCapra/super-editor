@@ -1,5 +1,4 @@
 using Super.Ui;
-using SuperEditor.Properties;
 
 namespace SuperEditor.Forms;
 
@@ -9,20 +8,17 @@ namespace SuperEditor.Forms;
 /// </summary>
 internal sealed record ReferredForm(FieldEdits Edits, FormField Field, ReferredRecord Referred, FormLook Look) : UiView
 {
-    /// <summary>The id of the line that says what's edited.</summary>
-    public static string NoteId(string path) => "referred:" + path;
-
-    /// <summary>What the paths of the record's fields start with. The id is in it, so what's typed for one record is never another's.</summary>
-    public static string PrefixOf(string path, string id) => $"{path}>{id}>";
-
     protected override UiView Build()
     {
-        int users = Edits.Users(Referred);
+        int users = Edits.Subject.Users(Referred);
         string used = users == 1 ? "1 record uses it." : $"{users} records use it.";
+
+        // The id is in the paths of the record's fields, so what's typed for one record is never another's.
+        var target = new FieldTarget(Referred.Record, $"{Field.Path}>{Referred.Record.Id}>");
         return new VStack(HorizontalAlignment.Leading, 6f)
         {
-            PropertiesPanel.Note($"This edits {Referred.Record.File}. {used}").LineLimit(3).Id(NoteId(Field.Path)),
-            new FieldForm(Edits, Referred.Schema, Referred.Values, Look, Of: new FieldTarget(Referred.Record, PrefixOf(Field.Path, Referred.Record.Id))),
+            EditorLook.Note($"This edits {Referred.Record.File}. {used}").LineLimit(3).Id("referred:" + Field.Path),
+            new FieldForm(Edits, Referred.Schema, Referred.Values, Look, Of: target),
         }
         .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
         .Padding(8f)

@@ -1,11 +1,10 @@
-using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
 
 /// <summary>The commands that add, move, rename and remove whole entities.</summary>
-public class SceneTreeCommandsTests
+public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Yard)))
 {
     private const string Yard = """
         // The yard.
@@ -37,8 +36,7 @@ public class SceneTreeCommandsTests
     [Fact]
     public void Adds_an_entity_among_its_siblings_by_name()
     {
-        using var project = TempProject.With(("yard", Yard));
-        var commands = project.Commands();
+        var commands = Project.Commands();
 
         Assert.Equal("yard: gate/arch is added.", commands.Does("scene add yard gate/arch").Text);
         commands.Does("scene add yard hut { \"model\": \"hut.glb\" }");
@@ -50,7 +48,7 @@ public class SceneTreeCommandsTests
                 .Replace("        \"bell\"", "        \"arch\": { \"transform\": {} },\n        \"bell\"")
                 .Replace("    /* Beside", "    \"hut\": { \"model\": \"hut.glb\" },\n    /* Beside")
                 .Replace("\"zone\": {}", "\"zone\": { \"children\": { \"tree-9\": {}, \"tree-10\": {} } }"),
-            Text(project));
+            Project.Read("yard"));
     }
 
     [Fact]
@@ -62,7 +60,7 @@ public class SceneTreeCommandsTests
 
         Assert.NotNull(project.Open().Scene!.Find("gate"));
         project.Commands().Does("undo");
-        Assert.Equal("{\n}\n", Text(project));
+        Assert.Equal("{\n}\n", project.Read("yard"));
     }
 
     [Fact]
@@ -80,59 +78,56 @@ public class SceneTreeCommandsTests
     [Fact]
     public void Copies_an_entity_with_what_is_under_it_and_the_copy_names_its_own_parts()
     {
-        using var project = TempProject.With(("yard", Yard));
-        var commands = project.Commands();
+        var commands = Project.Commands();
 
         Assert.Equal("yard: gate-2 is added, a copy of gate.", commands.Does("scene copy yard gate gate-2").Text);
 
-        var scene = project.Open().Scene!;
+        var scene = Project.Open().Scene!;
         Assert.Equal("""["lever", "gate-2/bell"]""", scene.Find("gate-2")!.Components["opens-with"].GetRawText());
         Assert.Equal("\"bell.ogg\"", scene.Find("gate-2/bell")!.Components["sound"].GetRawText());
         Assert.Equal("""["lever", "gate/bell"]""", scene.Find("gate")!.Components["opens-with"].GetRawText());
         Assert.Equal("\"gate\"", scene.Find("lever")!.Components["opens"].GetRawText());
 
         // The comments for the first one say nothing of the copy, and everything else in the file is as it was.
-        string text = Text(project);
+        string text = Project.Read("yard");
         int copy = text.IndexOf("    \"gate-2\"", StringComparison.Ordinal);
         int next = text.IndexOf("    /* Beside", StringComparison.Ordinal);
         Assert.Equal(Yard, text[..copy] + text[next..]);
         Assert.DoesNotContain("It sticks", text[copy..next]);
 
         commands.Does("undo");
-        Assert.Equal(Yard, Text(project));
+        Assert.Equal(Yard, Project.Read("yard"));
     }
 
     [Fact]
     public void Copies_an_entity_to_another_parent_and_even_under_itself()
     {
-        using var project = TempProject.With(("yard", Yard));
-        var commands = project.Commands();
+        var commands = Project.Commands();
 
         commands.Does("scene copy yard gate zone/gate");
         commands.Does("scene copy yard gate gate/small");
 
-        var scene = project.Open().Scene!;
+        var scene = Project.Open().Scene!;
         Assert.Equal("""["lever", "zone/gate/bell"]""", scene.Find("zone/gate")!.Components["opens-with"].GetRawText());
         Assert.Equal("""["lever", "gate/small/bell"]""", scene.Find("gate/small")!.Components["opens-with"].GetRawText());
         Assert.NotNull(scene.Find("gate/small/bell"));
         Assert.Null(scene.Find("gate/small/small"));
         commands.Does("undo");
         commands.Does("undo");
-        Assert.Equal(Yard, Text(project));
+        Assert.Equal(Yard, Project.Read("yard"));
     }
 
     [Fact]
     public void Says_which_entity_has_another_path_after_it_and_after_its_undo_and_redo()
     {
-        using var project = TempProject.With(("yard", Yard));
-        var commands = project.Commands();
+        var commands = Project.Commands();
         var moved = new EntityMove("yard", "gate/bell", "zone/bell");
 
         Assert.Equal(moved, commands.Does("scene move yard gate/bell zone").Moved);
 
         // An editor that's started later knows it too, as the journal has it.
-        Assert.Equal(moved.Back(), project.Commands().Does("undo").Moved);
-        Assert.Equal(moved, project.Commands().Does("redo").Moved);
+        Assert.Equal(moved.Back(), Project.Commands().Does("undo").Moved);
+        Assert.Equal(moved, Project.Commands().Does("redo").Moved);
         Assert.Equal(new EntityMove("yard", "gate", "door"), commands.Does("scene rename yard gate door").Moved);
         Assert.Null(commands.Does("scene remove yard lever").Moved);
         Assert.Null(commands.Does("undo").Moved);
@@ -141,46 +136,38 @@ public class SceneTreeCommandsTests
     [Fact]
     public void Removes_an_entity_with_the_comments_written_for_it_and_says_what_still_names_it()
     {
-        using var project = TempProject.With(("yard", Yard));
-
-        string answer = project.Commands().Does("scene remove yard gate").Text;
+        string answer = Project.Commands().Does("scene remove yard gate").Text;
 
         Assert.Equal("yard: gate is removed. lever opens and lever rope.ends still name it.", answer);
-        string text = Text(project);
+        string text = Project.Read("yard");
         Assert.StartsWith("// The yard.\n{\n  \"entities\": {\n\n    /* Beside the gate. */\n    \"lever\": {", text);
     }
 
     [Fact]
     public void Removing_the_last_child_takes_the_place_for_children_too()
     {
-        using var project = TempProject.With(("yard", Yard));
+        Project.Commands().Does("scene remove yard gate/bell");
 
-        project.Commands().Does("scene remove yard gate/bell");
-
-        Assert.DoesNotContain("children", Text(project));
-        project.Commands().Does("undo");
-        Assert.Equal(Yard, Text(project));
+        Assert.DoesNotContain("children", Project.Read("yard"));
+        Project.Commands().Does("undo");
+        Assert.Equal(Yard, Project.Read("yard"));
     }
 
     [Fact]
     public void Renames_an_entity_and_what_names_it_and_changes_nothing_else()
     {
-        using var project = TempProject.With(("yard", Yard));
-
-        string answer = project.Commands().Does("scene rename yard gate arch").Text;
+        string answer = Project.Commands().Does("scene rename yard gate arch").Text;
 
         Assert.Equal("yard: gate is arch now. arch opens-with, lever opens and lever rope.ends named it, and do by its new path.", answer);
         Assert.Equal(
             Yard.Replace("\"gate\"", "\"arch\"").Replace("\"gate/bell\"", "\"arch/bell\""),
-            Text(project));
+            Project.Read("yard"));
     }
 
     [Fact]
     public void Moves_an_entity_with_its_comments_and_what_names_it_follows()
     {
-        using var project = TempProject.With(("yard", Yard));
-
-        string answer = project.Commands().Does("scene move yard lever gate").Text;
+        string answer = Project.Commands().Does("scene move yard lever gate").Text;
 
         Assert.Equal("yard: lever is gate/lever now. gate opens-with and gate/lever rope.ends named it, and do by its new path.", answer);
         Assert.Equal(
@@ -210,20 +197,18 @@ public class SceneTreeCommandsTests
             }
 
             """,
-            Text(project));
+            Project.Read("yard"));
     }
 
     [Fact]
     public void Moves_an_entity_to_the_top_of_the_scene()
     {
-        using var project = TempProject.With(("yard", Yard));
-
         Assert.Equal(
             "yard: gate/bell is bell now. gate opens-with and lever rope.ends named it, and do by its new path.",
-            project.Commands().Does("scene move yard gate/bell /").Text);
+            Project.Commands().Does("scene move yard gate/bell /").Text);
 
-        Assert.Contains("    \"bell\": { \"sound\": \"bell.ogg\" }, // rings\n", Text(project));
-        Assert.DoesNotContain("children", Text(project));
+        Assert.Contains("    \"bell\": { \"sound\": \"bell.ogg\" }, // rings\n", Project.Read("yard"));
+        Assert.DoesNotContain("children", Project.Read("yard"));
     }
 
     [Theory]
@@ -258,12 +243,8 @@ public class SceneTreeCommandsTests
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
         using var project = CommandProject.Sample();
-        var before = project.Files();
 
-        Assert.Equal(why, project.Commands().Refuses(command));
-
-        Assert.Equal(before, project.Files());
-        Assert.False(File.Exists(project.State("journal.jsonl")));
+        project.RefusesAndChangesNothing(command, why);
     }
 
     [Fact]
@@ -303,7 +284,7 @@ public class SceneTreeCommandsTests
         foreach (string scene in new[] { "crypt", "props/torch", "yard", "tight" })
         {
             var open = SceneSession.Start(project.FileOf(scene));
-            string[] entities = [.. AllIn(open.Scene!.Entities)];
+            string[] entities = [.. open.Rows.Select(row => row.Path)];
             foreach (string entity in entities)
             {
                 string[] parents = command.Contains("{2}") ? ["/", ran % 4 < 2 ? entities[0] : entities[^1]] : [""];
@@ -336,16 +317,15 @@ public class SceneTreeCommandsTests
     [Fact]
     public void Undo_keeps_what_was_changed_around_an_entity_since_it_was_removed()
     {
-        using var project = TempProject.With(("yard", Yard));
-        project.Commands("daniel").Does("scene remove yard lever");
-        project.Commands("claude").Does("scene set yard gate open true");
-        project.Commands("claude").Does("scene add yard well");
+        Project.Commands("daniel").Does("scene remove yard lever");
+        Project.Commands("claude").Does("scene set yard gate open true");
+        Project.Commands("claude").Does("scene add yard well");
 
-        project.Commands("daniel").Does("undo");
+        Project.Commands("daniel").Does("undo");
 
-        string text = Text(project);
+        string text = Project.Read("yard");
         Assert.Contains("    /* Beside the gate. */\n    \"lever\": {\n      \"opens\": \"gate\",", text);
-        var scene = project.Open().Scene!;
+        var scene = Project.Open().Scene!;
         Assert.Equal(["gate", "lever", "well", "zone"], scene.Entities.Select(entity => entity.Name).Order());
         Assert.True(scene.Find("gate")!.Has("open"));
     }
@@ -353,49 +333,46 @@ public class SceneTreeCommandsTests
     [Fact]
     public void Undo_refuses_when_a_renamed_entity_is_gone_or_its_old_name_is_taken()
     {
-        using var project = TempProject.With(("yard", Yard));
-        project.Commands("daniel").Does("scene rename yard zone field");
-        project.Commands("claude").Does("scene add yard zone");
-        string before = Text(project);
+        Project.Commands("daniel").Does("scene rename yard zone field");
+        Project.Commands("claude").Does("scene add yard zone");
+        string before = Project.Read("yard");
 
         Assert.Equal(
             "Can't undo scene rename yard zone field: entities.zone in content/scenes/yard.json was changed since, by claude with scene add yard zone.",
-            project.Commands("daniel").Refuses("undo"));
-        Assert.Equal(before, Text(project));
+            Project.Commands("daniel").Refuses("undo"));
+        Assert.Equal(before, Project.Read("yard"));
 
-        project.Commands("claude").Does("undo");
-        project.Commands("claude").Does("scene remove yard field");
+        Project.Commands("claude").Does("undo");
+        Project.Commands("claude").Does("scene remove yard field");
         Assert.Equal(
             "Can't undo scene rename yard zone field: entities.field in content/scenes/yard.json was changed since, by claude with scene remove yard field.",
-            project.Commands("daniel").Refuses("undo"));
+            Project.Commands("daniel").Refuses("undo"));
 
-        project.Commands("claude").Does("undo");
-        project.Commands("daniel").Does("undo");
-        Assert.Equal(Yard, Text(project));
+        Project.Commands("claude").Does("undo");
+        Project.Commands("daniel").Does("undo");
+        Assert.Equal(Yard, Project.Read("yard"));
     }
 
     [Fact]
     public void Undo_says_who_renamed_the_entity_a_change_was_made_to()
     {
-        using var project = TempProject.With(("yard", Yard));
-        project.Commands("daniel").Does("scene set yard zone model \"grass.glb\"");
-        project.Commands("claude").Does("scene rename yard zone field");
+        Project.Commands("daniel").Does("scene set yard zone model \"grass.glb\"");
+        Project.Commands("claude").Does("scene rename yard zone field");
 
         Assert.Equal(
             "Can't undo scene set yard zone model \"grass.glb\": entities.zone.model in content/scenes/yard.json was changed since, by claude with scene rename yard zone field.",
-            project.Commands("daniel").Refuses("undo"));
+            Project.Commands("daniel").Refuses("undo"));
     }
 
     [Fact]
     public void Undoing_a_rename_keeps_what_was_changed_in_the_entity_since()
     {
-        using var project = TempProject.With(("yard", Yard));
-        project.Commands("daniel").Does("scene rename yard zone field");
-        project.Commands("claude").Does("scene set yard field model \"grass.glb\"");
+        Project.Commands("daniel").Does("scene rename yard zone field");
+        Project.Commands("claude").Does("scene set yard field model \"grass.glb\"");
 
-        project.Commands("daniel").Does("undo");
+        Project.Commands("daniel").Does("undo");
 
-        Assert.Equal(Yard.Replace("\"zone\": {}", "\"zone\": { \"model\": \"grass.glb\" }"), Text(project));
+        Assert.Equal(Yard.Replace("\"zone\": {}", "\"zone\": { \"model\": \"grass.glb\" }"), Project.Read("yard"));
     }
 
     [Fact]
@@ -409,15 +386,10 @@ public class SceneTreeCommandsTests
         Assert.Contains("yard.json:1: \"lamp\" places gone, which isn't among the scenes.", lines);
     }
 
-    private static string Text(TempProject project, string scene = "yard") => File.ReadAllText(project.FileOf(scene));
-
-    private static IEnumerable<string> AllIn(IEnumerable<SuperEditor.Scenes.SceneEntity> entities) =>
-        entities.SelectMany(entity => AllIn(entity.Children).Prepend(entity.Path));
-
     /// <summary>Whether a scene reads without a problem and, when nothing was taken out, has this many entities.</summary>
     private static bool IsWhole(TempProject project, string scene, int entities, bool whole)
     {
         var open = SceneSession.Start(project.FileOf(scene));
-        return JsonText.Get(Text(project, scene), []) is not null && open.Scene is { } read && open.Problems.Count == 0 && (!whole || AllIn(read.Entities).Count() == entities);
+        return JsonText.Get(project.Read(scene), []) is not null && open.Scene is { } read && open.Problems.Count == 0 && (!whole || read.Count == entities);
     }
 }

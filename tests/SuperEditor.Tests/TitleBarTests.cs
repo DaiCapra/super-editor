@@ -30,14 +30,7 @@ public class TitleBarTests
 }
 
 /// <summary>A theory about the title bar's buttons, which only Windows has.</summary>
-[AttributeUsage(AttributeTargets.Method)]
 public sealed class WindowsTheoryAttribute : TheoryAttribute
 {
-    public WindowsTheoryAttribute()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            Skip = "Only Windows has the title bar's buttons.";
-        }
-    }
+    public WindowsTheoryAttribute() => Skip = OperatingSystem.IsWindows() ? null : "Only Windows has the title bar's buttons.";
 }

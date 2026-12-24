@@ -16,34 +16,16 @@ internal sealed record SettingsWindowSearch(SettingsWindowState State, string Qu
     protected override UiView Build()
     {
         var theme = Environment.Theme;
-
-        // A text field takes three quarters of the padding controls have here, so this is what makes it leave that room.
-        var roomy = theme with { Small = theme.Small with { Height = Height, Padding = Ends / 0.75f } };
+        var clear = EditorLook.IconButton(IconName.Close, 12f, Ends, Height, "Clear", theme.Colors, () => State.Search("")).Id("settings-clear");
         return new TextField("Search settings", Query, State.Search) { ClearsOnEscape = true }
             .Id("settings-search")
-            .Theme(roomy)
+            .SmallControls(theme, Height, inset: Ends)
             .Overlay(new HStack(VerticalAlignment.Center, 0f)
             {
                 new Icon(IconName.Search).FontSize(13f).Foreground(Tone.Muted).Frame(Ends, Height),
                 new Spacer(),
-                Query.Length > 0 ? ClearButton() : null,
+                Query.Length > 0 ? clear : null,
             });
-    }
-
-    private UiView ClearButton()
-    {
-        var colors = Environment.Theme.Colors;
-        return new Pressable(
-            look => new Icon(IconName.Close)
-                .FontSize(12f)
-                .Foreground(look.Hovered ? colors.Foreground : colors.MutedForeground)
-                .Frame(Ends, Height),
-            () => State.Search(""))
-        {
-            Focusable = false,
-        }
-        .Semantics(UiRole.Button, "Clear")
-        .Id("settings-clear");
     }
 }
 
@@ -62,8 +44,7 @@ internal sealed record SettingsWindowTab(SettingsWindowState State, SettingsPage
                 .LineLimit(1)
                 .Opacity(Dimmed ? 0.4f : 1f)
                 .Padding(16f, 0f)
-                .Frame(height: Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
-                .Background(EditorLook.RowFill(Picked, look.Hovered, colors)),
+                .AsRow(Height, Picked, look.Hovered, colors),
             () => State.Pick(Page.Id))
         .Semantics(UiRole.Tab, Page.Title, isChecked: Picked);
     }

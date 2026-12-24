@@ -1,19 +1,13 @@
 namespace SuperEditor.Commands;
 
 /// <summary>Deletes the files of content records that no other record names.</summary>
-public sealed class RecordRemoveCommand : IEditorCommand
+public sealed class RecordRemoveCommand() : EditorCommand(
+    "remove",
+    "<record>",
+    "Deletes a content record's file, unless another record names it. Several records are written as a list, as for set.",
+    "remove items/bread")
 {
-    public string Name => "remove";
-
-    public string Arguments => "<record>";
-
-    public string Summary => "Deletes a content record's file, unless another record names it. Several records are written as a list, as for set.";
-
-    public string Example => "remove items/bread";
-
-    public CommandEffect Effect => CommandEffect.Edit;
-
-    public CommandResult Run(CommandCall call)
+    public override CommandResult Run(CommandCall call)
     {
         var records = call.Records.FindAll(call.Arguments.NextNames());
         call.Arguments.End();

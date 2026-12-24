@@ -3,7 +3,6 @@ using Super.Testing;
 using Super.Ui;
 using SuperEditor.Logging;
 using SuperEditor.Tests.Play;
-using static SuperEditor.Tests.RunHelp;
 
 namespace SuperEditor.Tests.Logging;
 
@@ -14,21 +13,31 @@ public class LogPanelTests
     /// <summary>The bar beside the lines, whose strips are numbered from the top.</summary>
     private const string BarTop = "log-bar:0";
 
+    private readonly EditorLog _log = new();
+
     /// <summary>The editor with the log showing and this many lines in it, "line 0" the first.</summary>
-    private static HeadlessRun<EditorGame> Start(EditorLog log, int lines)
+    private HeadlessRun<EditorGame> Start(int lines, SceneSession? session = null)
     {
-        Print(log, 0, lines);
+        Print(0, lines);
         var panels = new EditorPanels();
         panels.ShowLog(true);
-        return Editor.Start(log: log, panels: panels);
+        return Editor.Start(session, log: _log, panels: panels);
     }
 
-    private static void Print(EditorLog log, int from, int count)
+    /// <summary>Puts this many lines in the log, numbered from <paramref name="from"/> on.</summary>
+    private void Print(int from, int count)
     {
         for (int i = from; i < from + count; i++)
         {
-            log.Add(LogKind.Game, $"line {i}");
+            _log.Add(LogKind.Game, $"line {i}");
         }
+    }
+
+    /// <summary>Has more lines arrive while the editor runs.</summary>
+    private void Print(HeadlessRun<EditorGame> run, int from, int count)
+    {
+        Print(from, count);
+        run.Ticks(2);
     }
 
     /// <summary>The numbers of the lines the panel shows, from the top.</summary>
@@ -44,10 +53,7 @@ public class LogPanelTests
     private static void Scroll(HeadlessRun<EditorGame> run, float notches)
     {
         var panel = run.FrameOf(LogPanel.PanelId);
-        run.Input.MoveMouse(new Vector2(panel.X + 200f, panel.Y + 100f));
-        run.Ticks(1);
-        run.Input.Scroll(notches);
-        run.Ticks(3);
+        run.Wheel(new Vector2(panel.X + 200f, panel.Y + 100f), notches);
     }
 
     [Fact]
@@ -58,13 +64,13 @@ public class LogPanelTests
         Assert.Throws<InvalidOperationException>(() => run.FrameOf(LogPanel.PanelId));
         Assert.False(run.Element(Toggle).Checked);
 
-        Click(run, Toggle);
+        run.Click(Toggle);
         var panel = run.FrameOf(LogPanel.PanelId);
         Assert.Equal((run.ScreenSize.X, EditorLayout.LogHeight), (panel.Width, panel.Height));
         Assert.Equal(before.Height - EditorLayout.LogHeight - EditorLayout.Line, run.Game.Viewport.Pane.Height);
         Assert.True(run.Element(Toggle).Checked);
 
-        Click(run, Toggle);
+        run.Click(Toggle);
         Assert.Throws<InvalidOperationException>(() => run.FrameOf(LogPanel.PanelId));
         Assert.Equal(before, run.Game.Viewport.Pane);
         Assert.False(run.Element(Toggle).Checked);
@@ -73,9 +79,9 @@ public class LogPanelTests
     [Fact]
     public void Closes_from_its_own_button()
     {
-        using var run = Start(new EditorLog(), 0);
+        using var run = Start(0);
 
-        Click(run, LogPanel.CloseId);
+        run.Click(LogPanel.CloseId);
 
         Assert.False(run.Game.Panels.LogOpen);
         Assert.Throws<InvalidOperationException>(() => run.FrameOf(LogPanel.PanelId));
@@ -103,11 +109,10 @@ public class LogPanelTests
     [Fact]
     public void Marks_a_problem_and_keeps_a_long_line_on_one_row()
     {
-        var log = new EditorLog();
-        log.Add(LogKind.Game, "quiet");
-        log.Add(LogKind.Game, "long " + new string('x', 2000));
-        log.Add(LogKind.Game, "first\nsecond", problem: true);
-        using var run = Start(log, 0);
+        _log.Add(LogKind.Game, "quiet");
+        _log.Add(LogKind.Game, "long " + new string('x', 2000));
+        _log.Add(LogKind.Game, "first\nsecond", problem: true);
+        using var run = Start(0);
 
         var panel = run.FrameOf(LogPanel.PanelId);
         var quiet = run.ShownText.Single(shown => shown.Text == "quiet");
@@ -123,17 +128,15 @@ public class LogPanelTests
     [Fact]
     public void Says_that_it_is_empty_until_a_line_arrives_and_again_once_it_is_cleared()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 0);
+        using var run = Start(0);
         Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("The log is empty."));
 
-        Print(log, 0, 3);
-        run.Ticks(2);
+        Print(run, 0, 3);
         Assert.Equal([0, 1, 2], Shown(run));
         Assert.DoesNotContain(run.ShownText, shown => shown.Text.StartsWith("The log is empty."));
 
-        Click(run, LogPanel.ClearId);
-        Assert.Empty(log.Lines);
+        run.Click(LogPanel.ClearId);
+        Assert.Empty(_log.Lines);
         Assert.Empty(Shown(run));
         Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("The log is empty."));
     }
@@ -141,8 +144,7 @@ public class LogPanelTests
     [Fact]
     public void Makes_only_the_rows_that_fit_and_keeps_them_all_inside_the_panel()
     {
-        var log = new EditorLog();
-        using var run = Start(log, EditorLog.Capacity);
+        using var run = Start(EditorLog.Capacity);
 
         var shown = Shown(run);
         var panel = run.FrameOf(LogPanel.PanelId);
@@ -156,53 +158,45 @@ public class LogPanelTests
     [Fact]
     public void Stays_at_the_newest_line_as_lines_arrive()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 2);
+        using var run = Start(2);
 
-        Print(log, 2, 100);
-        run.Ticks(2);
+        Print(run, 2, 100);
         Assert.Equal(101, Shown(run)[^1]);
 
         // Past what the log keeps too, when the oldest make room.
-        Print(log, 102, EditorLog.Capacity);
-        run.Ticks(2);
+        Print(run, 102, EditorLog.Capacity);
         Assert.Equal(EditorLog.Capacity + 101, Shown(run)[^1]);
     }
 
     [Fact]
     public void Stays_where_someone_has_scrolled_to_until_they_scroll_back_to_the_end()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 100);
+        using var run = Start(100);
         var newest = Shown(run);
 
         Scroll(run, 4f);
         var read = Shown(run);
         Assert.True(read[^1] < 99, "The wheel should have scrolled up.");
 
-        Print(log, 100, 50);
-        run.Ticks(2);
+        Print(run, 100, 50);
         Assert.Equal(read, Shown(run));
 
         // Part of the way down isn't the end.
         Scroll(run, -4f);
         Assert.Equal(newest, Shown(run));
-        Print(log, 150, 1);
-        run.Ticks(2);
+        Print(run, 150, 1);
         Assert.Equal(newest, Shown(run));
 
         Scroll(run, -100f);
         Assert.Equal(150, Shown(run)[^1]);
-        Print(log, 151, 10);
-        run.Ticks(2);
+        Print(run, 151, 10);
         Assert.Equal(160, Shown(run)[^1]);
     }
 
     [Fact]
     public void Follows_again_after_going_as_far_down_as_up()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 100);
+        using var run = Start(100);
 
         // A touchpad turns the wheel a little at a time.
         for (int i = 0; i < 7; i++)
@@ -216,36 +210,31 @@ public class LogPanelTests
             Scroll(run, -0.3f);
         }
 
-        Print(log, 100, 5);
-        run.Ticks(2);
+        Print(run, 100, 5);
         Assert.Equal(104, Shown(run)[^1]);
     }
 
     [Fact]
     public void Keeps_the_lines_someone_reads_in_place_when_the_log_drops_its_oldest()
     {
-        var log = new EditorLog();
-        using var run = Start(log, EditorLog.Capacity);
+        using var run = Start(EditorLog.Capacity);
         Scroll(run, 20f);
         var read = Shown(run);
 
-        Print(log, EditorLog.Capacity, 700);
-        run.Ticks(2);
+        Print(run, EditorLog.Capacity, 700);
 
-        Assert.True(log.Gone > 0);
+        Assert.True(_log.Gone > 0);
         Assert.Equal(read, Shown(run));
     }
 
     [Fact]
     public void Goes_back_to_the_newest_line_when_the_log_is_cleared()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 100);
+        using var run = Start(100);
         Scroll(run, 10f);
 
-        log.Clear();
-        Print(log, 100, 200);
-        run.Ticks(2);
+        _log.Clear();
+        Print(run, 100, 200);
 
         Assert.Equal(299, Shown(run)[^1]);
     }
@@ -253,34 +242,30 @@ public class LogPanelTests
     [Fact]
     public void Goes_to_the_place_on_the_bar_that_is_clicked()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 1000);
+        using var run = Start(1000);
 
-        Click(run, BarTop);
+        run.Click(BarTop);
         Assert.Equal(0, Shown(run)[0]);
         Assert.InRange(run.FrameOf("log-thumb").Y, run.FrameOf(BarTop).Y, run.FrameOf(BarTop).Y + 1f);
 
         var bar = run.FrameOf(BarTop);
-        ClickAt(run, new Vector2(bar.X + 5f, run.FrameOf(LogPanel.PanelId).Bottom - 2f));
+        run.ClickAt(new Vector2(bar.X + 5f, run.FrameOf(LogPanel.PanelId).Bottom - 2f));
         Assert.Equal(999, Shown(run)[^1]);
 
-        Print(log, 1000, 5);
-        run.Ticks(2);
+        Print(run, 1000, 5);
         Assert.Equal(1004, Shown(run)[^1]);
     }
 
     [Fact]
     public void Has_no_bar_while_every_line_fits()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 3);
+        using var run = Start(3);
         Assert.Throws<InvalidOperationException>(() => run.FrameOf("log-thumb"));
 
         Scroll(run, 5f);
         Assert.Equal([0, 1, 2], Shown(run));
 
-        Print(log, 3, 50);
-        run.Ticks(2);
+        Print(run, 3, 50);
         Assert.Equal(52, Shown(run)[^1]);
         Assert.True(run.FrameOf("log-thumb").Height > 0f);
     }
@@ -288,14 +273,9 @@ public class LogPanelTests
     [Fact]
     public void Leaves_the_scene_views_camera_alone_when_the_wheel_turns_over_the_log()
     {
-        using var project = new TempProject();
-        project.Write("yard", """{ "entities": { "crate": { "transform": {}, "model": "models/crate.glb" } } }""");
+        using var project = TempProject.With(("yard", """{ "entities": { "crate": { "transform": {}, "model": "models/crate.glb" } } }"""));
         var session = project.Open();
-        var log = new EditorLog();
-        Print(log, 0, 100);
-        using var run = Editor.Start(session, log: log);
-        run.Game.Panels.ShowLog(true);
-        run.Ticks(2);
+        using var run = Start(100, session);
         float distance = session.Camera.Distance;
 
         Scroll(run, 3f);
@@ -307,8 +287,7 @@ public class LogPanelTests
     [Fact]
     public void Opens_at_the_newest_line_after_it_was_put_away_scrolled_up()
     {
-        var log = new EditorLog();
-        using var run = Start(log, 100);
+        using var run = Start(100);
         Scroll(run, 10f);
 
         run.Game.Panels.ShowLog(false);
@@ -323,29 +302,28 @@ public class LogPanelTests
     public void Has_a_dot_on_its_toggle_from_a_problem_until_the_log_shows()
     {
         const string mark = "toggle-log-problem";
-        var log = new EditorLog();
-        using var run = Editor.Start(log: log);
-        log.Add(LogKind.Game, "Loaded 3 catalogs.");
+        using var run = Editor.Start(log: _log);
+        _log.Add(LogKind.Game, "Loaded 3 catalogs.");
         run.Ticks(2);
         Assert.Null(run.Element(Toggle).Value);
 
-        log.Add(LogKind.Build, "Program.cs(14,9): error CS1002: ; expected", problem: true);
+        _log.Add(LogKind.Build, "Program.cs(14,9): error CS1002: ; expected", problem: true);
         run.Ticks(2);
         Assert.NotNull(run.Element(Toggle).Value);
         Assert.True(run.FrameOf(mark).Width > 0f);
 
-        Click(run, Toggle);
+        run.Click(Toggle);
         Assert.Null(run.Element(Toggle).Value);
 
         // One that comes while the log shows is seen too.
-        log.Add(LogKind.Game, "error: no world", problem: true);
+        _log.Add(LogKind.Game, "error: no world", problem: true);
         run.Ticks(2);
-        Click(run, Toggle);
+        run.Click(Toggle);
         Assert.False(run.Game.Panels.LogOpen);
         Assert.Null(run.Element(Toggle).Value);
         Assert.Throws<InvalidOperationException>(() => run.FrameOf(mark));
 
-        log.Add(LogKind.Editor, "The build failed.", problem: true);
+        _log.Add(LogKind.Editor, "The build failed.", problem: true);
         run.Ticks(2);
         Assert.NotNull(run.Element(Toggle).Value);
     }

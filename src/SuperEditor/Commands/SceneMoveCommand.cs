@@ -6,22 +6,16 @@ namespace SuperEditor.Commands;
 /// Puts an entity of a scene file under another parent, with everything under it. Its transform keeps the numbers it
 /// has, which count from the new parent then.
 /// </summary>
-public sealed class SceneMoveCommand : IEditorCommand
+public sealed class SceneMoveCommand() : EditorCommand(
+    "scene move",
+    "<scene> <entity> <parent>",
+    "Puts an entity under another one, or at the top of the scene for /. Its transform counts from there then.",
+    "scene move crypt lever walls")
 {
     /// <summary>What's written for the parent of an entity that goes to the top of the scene.</summary>
     public const string Top = "/";
 
-    public string Name => "scene move";
-
-    public string Arguments => "<scene> <entity> <parent>";
-
-    public string Summary => "Puts an entity under another one, or at the top of the scene for /. Its transform counts from there then.";
-
-    public string Example => "scene move crypt lever walls";
-
-    public CommandEffect Effect => CommandEffect.Edit;
-
-    public CommandResult Run(CommandCall call)
+    public override CommandResult Run(CommandCall call)
     {
         var tree = SceneTree.Next(call);
         string entity = call.Arguments.Next();
@@ -45,7 +39,7 @@ public sealed class SceneMoveCommand : IEditorCommand
             throw new CommandRefused($"{entity} can't go under {(parent == entity ? "itself" : $"{parent}, which is under it")}.");
         }
 
-        string path = ScenePath.Join(parent, entity[(entity.LastIndexOf(ScenePath.Separator) + 1)..]);
+        string path = ScenePath.Join(parent, ScenePath.NameOf(entity));
         tree.Move(entity, path);
         return Moved(tree, entity, path);
     }

@@ -22,9 +22,6 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
     /// <summary>The id of the empty part under the rows.</summary>
     public const string EmptyId = "hierarchy-empty";
 
-    /// <summary>How many rows stay in sight above one the list scrolls to, so what it's under shows too.</summary>
-    private const int RowsAbove = 3;
-
     /// <summary>The id of the row for the entity at a path.</summary>
     public static string RowId(string path) => "entity:" + path;
 
@@ -40,17 +37,9 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         var names = Use(() => Session.Names);
         bool naming = Use(() => Edits.Renaming is not null);
 
-        return new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            // A menu picked with the keys gets the keyboard back when it closes. Another header while a name is typed
-            // doesn't have it, so it's the name's.
-            Header(names).Id(naming),
-            new Divider(),
-            Tree(reveals),
-        }
-        .Frame(width: EditorLayout.HierarchyWidth, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-        .Background(Environment.Theme.Colors.Surface)
-        .Id("hierarchy");
+        // A menu picked with the keys gets the keyboard back when it closes. Another header while a name is typed doesn't
+        // have it, so it's the name's.
+        return EditorLook.Panel(EditorLayout.HierarchyWidth, Header(names).Id(naming), Tree(reveals), Environment.Theme.Colors).Id("hierarchy");
     }
 
     private UiView Header(IReadOnlyList<string> names)
@@ -73,7 +62,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
             row.Add(new Menu(open, scenes).ControlSize(ControlSize.Small).Id("scenes"));
         }
 
-        return row.Padding(0f, 6f, 0f, 12f).Frame(height: HeaderHeight, maxWidth: UiExtensions.Infinity);
+        return row.AsHeader();
     }
 
     /// <summary>What can be added at the top of the scene: an entity, or one that places another scene.</summary>
@@ -86,33 +75,28 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
 
     private UiView Tree(int reveals)
     {
-        if (Session.Name is null)
+        string? note = Session switch
         {
-            return Note(Session.Folder is null ? "No scene is open." : "This project has no scenes yet.");
-        }
-
-        if (Session.Scene is null)
+            { Name: null, Folder: null } => "No scene is open.",
+            { Name: null } => "This project has no scenes yet.",
+            { Scene: null } => "The scene couldn't be read.",
+            { Rows.Count: 0 } => "The scene has no entities.",
+            _ => null,
+        };
+        if (note is not null)
         {
-            return Note("The scene couldn't be read.");
+            return EditorLook.Note(note, 13f).Padding(12f).Id("hierarchy-note");
         }
 
         var rows = Session.Rows;
-        if (rows.Count == 0)
-        {
-            return Note("The scene has no entities.");
-        }
-
         return new VStack(HorizontalAlignment.Leading, 0f)
         {
-            new ScrollView(Offset: RevealOffset(rows, reveals))
-            {
-                new LazyVStack<HierarchyRow>(rows, row => new HierarchyRowView(Session, Edits, row), RowHeight),
-            }
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: rows.Count * RowHeight, alignment: Alignment.TopLeading)
-            .LayoutPriority(1f),
+            EditorLook.Rows(rows, row => new HierarchyRowView(Session, Edits, row), row => row.Path == Session.Revealed, reveals)
+                .Frame(maxWidth: UiExtensions.Infinity, maxHeight: rows.Count * RowHeight, alignment: Alignment.TopLeading)
+                .LayoutPriority(1f),
             Empty(),
         }
-        .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+        .Stretched();
     }
 
     /// <summary>
@@ -124,30 +108,4 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         .Background(Environment.Theme.Colors.Surface)
         .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, null), carried => HierarchyEdits.CanMove(carried.Path, null))
         .Id(EmptyId);
-
-    /// <summary>
-    /// How far down the list is scrolled to show the entity that was selected elsewhere, or null when none was. A
-    /// scroll view goes to its offset only when the number is another one, so every second reveal asks for a place a
-    /// hair further down, and selecting the same entity twice scrolls back to it twice.
-    /// </summary>
-    private float? RevealOffset(IReadOnlyList<HierarchyRow> rows, int reveals)
-    {
-        if (Session.Revealed is not { } path)
-        {
-            return null;
-        }
-
-        for (int i = 0; i < rows.Count; i++)
-        {
-            if (rows[i].Path == path)
-            {
-                return MathF.Max(i - RowsAbove, 0) * RowHeight + (reveals % 2) * 0.01f;
-            }
-        }
-
-        return null;
-    }
-
-    private static UiView Note(string text) =>
-        new Text(text).FontSize(13f).Foreground(Tone.Muted).Padding(12f).Id("hierarchy-note");
 }

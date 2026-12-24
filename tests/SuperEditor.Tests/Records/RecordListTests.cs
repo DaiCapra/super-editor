@@ -41,7 +41,7 @@ public class RecordListTests
         host.Click(Row("bread"));
 
         Assert.True(host.Has("record-id"));
-        Assert.Equal("content/items/bread.json", host.Run.Game.Records.Selected);
+        Assert.Equal("content/items/bread.json", host.Records.Selected);
         Assert.Contains(host.Run.ShownText, shown => shown.Text == "items/bread");
     }
 
@@ -63,19 +63,18 @@ public class RecordListTests
         using var host = RecordHost.Start("items/axe");
 
         host.Press(Key.Down);
-        Assert.Equal("content/items/bread.json", host.Run.Game.Records.Selected);
+        Assert.Equal("content/items/bread.json", host.Records.Selected);
         host.Press(Key.Up);
         host.Press(Key.Up);
-        Assert.Equal("content/items/axe.json", host.Run.Game.Records.Selected);
+        Assert.Equal("content/items/axe.json", host.Records.Selected);
         host.Press(Key.Escape);
-        Assert.Null(host.Run.Game.Records.Selected);
+        Assert.Null(host.Records.Selected);
     }
 
     [Fact]
     public void Delete_leaves_the_scenes_selected_entity_alone_while_the_records_show()
     {
-        var commands = new NotingRunner();
-        using var host = RecordHost.Start(commands: commands);
+        using var host = RecordHost.Start(commands: new NotingRunner());
         host.Session.Select(host.Session.Rows[0].Path);
         string? selected = host.Session.Selected;
         host.Click(SideTabs.RecordsId);
@@ -83,7 +82,7 @@ public class RecordListTests
         host.Press(Key.Delete);
         host.Press(Key.Down);
 
-        Assert.Empty(commands.Lines);
+        Assert.Empty(host.Commands.Lines);
         Assert.Equal(selected, host.Session.Selected);
     }
 
@@ -104,25 +103,25 @@ public class RecordListTests
     {
         using var host = RecordHost.Start("items/axe");
 
-        TempFolder.Write(host.FileOf("pie"), """{ "id": "pie-10" }""");
-        TempFolder.Write(host.FileOf("tart"), """{ "id": "pie-9" }""");
+        host.Project.WriteFile("content/items/pie.json", """{ "id": "pie-10" }""");
+        host.Project.WriteFile("content/items/tart.json", """{ "id": "pie-9" }""");
         File.Delete(host.FileOf("axe"));
         host.Run.Ticks(130);
 
         Assert.Equal(["bread", "crypt-key", "pie-9", "pie-10", "steel-axe", "torch"], Listed(host));
-        Assert.Null(host.Run.Game.Records.Selected);
+        Assert.Null(host.Records.Selected);
     }
 
     [Fact]
     public void Lists_a_file_that_cannot_be_read_and_says_what_is_wrong_with_it()
     {
         using var host = RecordHost.Start("items/axe", before: project =>
-            File.WriteAllText(Path.Combine(project.Root, "content", "items", "bad.json"), "{\n  \"id\": oops\n}"));
+            project.WriteFile("content/items/bad.json", "{\n  \"id\": oops\n}"));
 
         host.Click(Row("bad"));
 
         Assert.Contains("bad.json", Listed(host));
-        Assert.StartsWith("content/items/bad.json can't be read. Line 2:", host.Run.Game.Records.Open!.Problem);
+        Assert.StartsWith("content/items/bad.json can't be read. Line 2:", host.Records.Open!.Problem);
         Assert.True(host.Has("record-problem"));
 
         host.Rewrite("bad", "oops", "\"good\"");
@@ -136,9 +135,9 @@ public class RecordListTests
         using var project = new TempProject();
         using var run = Editor.Start(project.Open());
 
-        RunHelp.Click(run, SideTabs.RecordsId);
+        run.Click(SideTabs.RecordsId);
 
-        Assert.True(RunHelp.Has(run, "records-note"));
+        Assert.True(run.Has("records-note"));
         Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("This project has no catalogs yet."));
     }
 
@@ -147,7 +146,7 @@ public class RecordListTests
     {
         using var run = Editor.Start();
 
-        RunHelp.Click(run, SideTabs.RecordsId);
+        run.Click(SideTabs.RecordsId);
 
         Assert.Contains(run.ShownText, shown => shown.Text == "No project is open.");
     }

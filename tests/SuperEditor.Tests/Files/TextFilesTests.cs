@@ -3,7 +3,7 @@ using SuperEditor.Files;
 
 namespace SuperEditor.Tests.Files;
 
-public class TextFilesTests
+public class TextFilesTests() : ProjectTests(new TempProject())
 {
     private const string Text = "{\r\n  \"tür\": \"🚪\",\n}";
 
@@ -12,8 +12,7 @@ public class TextFilesTests
     [InlineData(false)]
     public void Keeps_the_byte_order_mark_a_file_has_and_adds_none(bool marked)
     {
-        using var project = new TempProject();
-        string file = project.FileOf("yard");
+        string file = Project.FileOf("yard");
         File.WriteAllText(file, "{}", new UTF8Encoding(encoderShouldEmitUTF8Identifier: marked));
 
         Assert.Equal("{}", TextFiles.Read(file));
@@ -26,8 +25,7 @@ public class TextFilesTests
     [Fact]
     public void Writes_a_new_file_in_a_new_folder_with_nothing_beside_it()
     {
-        using var project = new TempProject();
-        string file = project.FileOf("props/lamps/torch");
+        string file = Project.FileOf("props/lamps/torch");
 
         TextFiles.Write(file, Text);
 
@@ -38,23 +36,21 @@ public class TextFilesTests
     [Fact]
     public void Leaves_the_file_as_it_was_and_nothing_beside_it_when_it_cannot_be_replaced()
     {
-        using var project = new TempProject();
-        string file = project.Write("yard", "{}");
-        string folder = project.FileOf("blocked");
+        string file = Project.Write("yard", "{}");
+        string folder = Project.FileOf("blocked");
         Directory.CreateDirectory(folder);
 
         var problem = Record.Exception(() => TextFiles.Write(folder, Text));
 
         Assert.True(problem is IOException or UnauthorizedAccessException, $"{problem}");
-        Assert.Equal([file], Directory.GetFiles(project.Scenes));
+        Assert.Equal([file], Directory.GetFiles(Project.Scenes));
         Assert.Equal("{}", File.ReadAllText(file));
     }
 
     [Fact]
     public void Waits_for_a_program_that_has_the_file_open_for_an_instant()
     {
-        using var project = new TempProject();
-        string file = project.Write("yard", "{}");
+        string file = Project.Write("yard", "{}");
         var open = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
 
         // A thread of its own, so it lets go on time however busy the other tests keep the shared ones.
@@ -69,14 +65,13 @@ public class TextFilesTests
 
         closing.Join();
         Assert.Equal(Text, TextFiles.Read(file));
-        Assert.Equal([file], Directory.GetFiles(project.Scenes));
+        Assert.Equal([file], Directory.GetFiles(Project.Scenes));
     }
 
     [Fact]
     public void Refuses_a_file_whose_letters_it_would_lose()
     {
-        using var project = new TempProject();
-        string file = project.FileOf("yard");
+        string file = Project.FileOf("yard");
         File.WriteAllBytes(file, [.. "{ \"t"u8, 0xFC, .. "r\": 1 }"u8]);
 
         var problem = Assert.Throws<IOException>(() => TextFiles.Read(file));

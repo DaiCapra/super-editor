@@ -16,8 +16,6 @@ public sealed class RecordFolder(ProjectFolder project)
 {
     private const string ContentFolder = "content";
     private const string SchemasFolder = ContentFolder + "/.schemas";
-    private const string SchemaExtension = ".schema.json";
-    private const string ScenesFolder = "scenes";
 
     /// <summary>The files the engine cooks a model from.</summary>
     private static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
@@ -39,39 +37,22 @@ public sealed class RecordFolder(ProjectFolder project)
     /// </summary>
     public RecordFile Find(string name)
     {
-        var folders = Folders();
-        var catalogs = WithSchema(folders);
-        var holders = Holding(catalogs, name);
-        if (holders.Count == 0)
+        var catalogs = CatalogsFor(name);
+        foreach (string catalog in catalogs)
         {
-            throw NoCatalog(name, folders, catalogs);
-        }
-
-        string? unread = null;
-        IReadOnlyList<string> nearest = [];
-        foreach (string catalog in holders)
-        {
-            string id = name[(catalog.Length + 1)..];
-            var (files, firstUnread) = Read(catalog);
-            var found = files.Where(file => file.Id == id).Select(file => file.File).ToList();
+            var found = Records(catalog).Where(listed => listed.Readable && listed.Record.Name == name).Select(listed => listed.Record).ToList();
             if (found.Count > 1)
             {
-                throw new CommandRefused($"{found[0]} and {found[1]} both have the id {id}, so it isn't clear which is meant. Change one of them by hand first.");
+                throw new CommandRefused($"{found[0].File} and {found[1].File} both have the id {found[0].Id}, so it isn't clear which is meant. Change one of them by hand first.");
             }
 
             if (found.Count == 1)
             {
-                return new RecordFile(catalog, id, found[0], SchemaOf(catalog));
-            }
-
-            unread ??= firstUnread;
-            if (catalog == holders[0])
-            {
-                nearest = [.. files.Select(file => file.Id).Distinct()];
+                return found[0];
             }
         }
 
-        throw NoRecord(holders[0], name[(holders[0].Length + 1)..], nearest, unread);
+        throw NoRecord(name, catalogs);
     }
 
     /// <summary>The records with these names, in the same order. Any that isn't there is refused.</summary>
@@ -95,11 +76,8 @@ public sealed class RecordFolder(ProjectFolder project)
     /// <summary>The catalog and the id in the name of a record that isn't there yet, and the catalog's schema.</summary>
     public (string Catalog, string Id, string SchemaFile) Place(string name)
     {
-        var folders = Folders();
-        var catalogs = WithSchema(folders);
-        return Holding(catalogs, name) is [var catalog, ..]
-            ? (catalog, name[(catalog.Length + 1)..], SchemaOf(catalog))
-            : throw NoCatalog(name, folders, catalogs);
+        string catalog = CatalogsFor(name)[0];
+        return (catalog, name[(catalog.Length + 1)..], SchemaOf(catalog));
     }
 
     /// <summary>Has a file read again whether it looks changed or not, as two writes close together can leave it looking the same.</summary>
@@ -109,9 +87,27 @@ public sealed class RecordFolder(ProjectFolder project)
     /// Every file in a catalog, in the order of the files' names. One that can't be read as a record is there too, called
     /// what its file is.
     /// </summary>
-    public IReadOnlyList<ListedRecord> Records(string catalog) =>
-        [.. Files(catalog).Select(file => new ListedRecord(
-            new RecordFile(catalog, file.Id ?? Path.GetFileName(file.File), file.File, SchemaOf(catalog)), file.Id is not null, file.Values, file.Reading))];
+    public IReadOnlyList<ListedRecord> Records(string catalog)
+    {
+        string name = $"{ContentFolder}/{catalog}";
+        string root = project.FileOf(name);
+        string schema = SchemaOf(catalog);
+
+        // A folder gives its files with their stamps, which is much quicker than asking for each.
+        var files = FoldersFrom(root)
+            .SelectMany(folder => new DirectoryInfo(folder).EnumerateFiles())
+            .Where(file => IsRecord(file.Name))
+            .OrderBy(file => file.FullName, StringComparer.Ordinal);
+        return
+        [
+            .. files.Select(file =>
+            {
+                var known = Read(file);
+                var record = new RecordFile(catalog, known.Id ?? file.Name, name + file.FullName[root.Length..].Replace(Path.DirectorySeparatorChar, '/'), schema);
+                return new ListedRecord(record, known.Id is not null, known.Values, known.Reading);
+            }),
+        ];
+    }
 
     /// <summary>
     /// Every model in the content folder by the name the engine has for it, which is its path from there with the
@@ -122,45 +118,44 @@ public sealed class RecordFolder(ProjectFolder project)
         string content = project.FileOf(ContentFolder);
         return !Directory.Exists(content) ? [] :
         [
-            .. FoldersUnder(content).Prepend(content)
+            .. FoldersFrom(content)
                 .SelectMany(Directory.EnumerateFiles)
                 .Where(file => !Path.GetFileName(file).StartsWith('.') && ModelExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
-                .Select(file => project.NameOf(file)[(ContentFolder.Length + 1)..])
+                .Select(NameInContent)
                 .Order(StringComparer.OrdinalIgnoreCase),
         ];
     }
 
-    private static CommandRefused NoRecord(string catalog, string id, IReadOnlyList<string> ids, string? unread)
+    /// <summary>The catalogs that can have a record of this name, the longest first. With none, the name is refused.</summary>
+    private IReadOnlyList<string> CatalogsFor(string name)
     {
-        string why = $"{catalog} has no {id}.";
-        if (ids.Count > 0)
+        var folders = Folders();
+        var catalogs = WithSchema(folders);
+        if (Holding(catalogs, name) is { Count: > 0 } holders)
         {
-            why += $" It has {Wording.Sorted(ids)}.";
-        }
-        else if (unread is null)
-        {
-            why += " It has no records yet.";
+            return holders;
         }
 
-        return new CommandRefused(unread is null ? why : $"{why} {unread} couldn't be read, so its id isn't known.");
-    }
-
-    private static CommandRefused NoCatalog(string name, IReadOnlyList<string> folders, IReadOnlyList<string> catalogs)
-    {
         if (Holding(folders, name) is [var folder, ..])
         {
-            return new CommandRefused($"There's no schema for {folder} yet. Run the game from its source once, which writes one to {SchemasFolder}.");
+            throw new CommandRefused($"There's no schema for {folder} yet. Run the game from its source once, which writes one to {SchemasFolder}.");
         }
 
-        string there = catalogs.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(catalogs)}.";
+        string? there = catalogs.Count == 0 ? null : $"The project has {Wording.Sorted(catalogs)}.";
         int slash = name.IndexOf('/');
-        if (slash <= 0 || slash == name.Length - 1)
-        {
-            string known = catalogs.Count == 0 ? "The project has no catalogs yet." : there;
-            return new CommandRefused($"{CommandArguments.Written(name)} doesn't name a record. {Naming} {known}");
-        }
+        throw new CommandRefused(slash <= 0 || slash == name.Length - 1
+            ? $"{CommandArguments.Written(name)} doesn't name a record. {Naming} {there ?? "The project has no catalogs yet."}"
+            : $"There's no catalog {name[..slash]}. {there ?? $"The project has none yet. {Naming}"}");
+    }
 
-        return new CommandRefused($"There's no catalog {name[..slash]}. {there}{(catalogs.Count == 0 ? $" {Naming}" : "")}");
+    /// <summary>Says that none of these catalogs has a record, what the first has, and which file may be the one.</summary>
+    private CommandRefused NoRecord(string name, IReadOnlyList<string> catalogs)
+    {
+        string[] ids = [.. Records(catalogs[0]).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct()];
+        string? unread = catalogs.SelectMany(Records).FirstOrDefault(listed => !listed.Readable)?.Record.File;
+        string there = ids.Length > 0 ? $" It has {Wording.Sorted(ids)}." : unread is null ? " It has no records yet." : "";
+        string unknown = unread is null ? "" : $" {unread} couldn't be read, so its id isn't known.";
+        return new CommandRefused($"{catalogs[0]} has no {name[(catalogs[0].Length + 1)..]}.{there}{unknown}");
     }
 
     /// <summary>The folders a name can be in, the longest first: it starts with the folder and a slash, and has an id after that.</summary>
@@ -185,68 +180,36 @@ public sealed class RecordFolder(ProjectFolder project)
     }
 
     /// <summary>The file with the schema of a catalog.</summary>
-    internal static string SchemaOf(string catalog) => $"{SchemasFolder}/{catalog.Replace('/', '-')}{SchemaExtension}";
+    internal static string SchemaOf(string catalog) => $"{SchemasFolder}/{catalog.Replace('/', '-')}.schema.json";
 
     /// <summary>Every folder that could be a catalog, by its path from the content folder, in ordinal order.</summary>
     private IReadOnlyList<string> Folders()
     {
         string content = project.FileOf(ContentFolder);
-        if (!Directory.Exists(content))
-        {
-            return [];
-        }
-
-        string scenes = Path.Combine(content, ScenesFolder);
-        return [.. FoldersIn(content)
-            .Where(folder => folder != scenes)
-            .SelectMany(folder => FoldersUnder(folder).Prepend(folder))
-            .Select(folder => project.NameOf(folder)[(ContentFolder.Length + 1)..])
-            .Order(StringComparer.Ordinal)];
+        return !Directory.Exists(content) ? [] :
+        [
+            .. FoldersFrom(content)
+                .Skip(1)
+                .Select(NameInContent)
+                .Where(folder => folder != "scenes" && !folder.StartsWith("scenes/", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal),
+        ];
     }
 
-    /// <summary>The records in a catalog, in the order of their files' names, and the first file that isn't one, if any.</summary>
-    private (IReadOnlyList<(string Id, string File)> Files, string? Unread) Read(string catalog)
+    private string NameInContent(string path) => project.NameOf(path)[(ContentFolder.Length + 1)..];
+
+    /// <summary>What a file has, which is read only when it changed since it last was.</summary>
+    private Known Read(FileInfo file)
     {
-        var files = new List<(string Id, string File)>();
-        string? unread = null;
-        foreach (var (id, file, _, _) in Files(catalog))
+        // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
+        var stamp = new FileStamp(file.LastWriteTimeUtc, file.Length);
+        if (!_known.TryGetValue(file.FullName, out var known) || known.Stamp != stamp)
         {
-            if (id is null)
-            {
-                unread ??= file;
-            }
-            else
-            {
-                files.Add((id, file));
-            }
+            known = ReadFile(file.FullName, stamp) with { Reading = ++_readings };
+            _known[file.FullName] = known;
         }
 
-        return (files, unread);
-    }
-
-    /// <summary>Each file in a catalog with its id, which is null when it can't be read or has none.</summary>
-    private IEnumerable<(string? Id, string File, JsonElement Values, int Reading)> Files(string catalog)
-    {
-        string root = project.FileOf($"{ContentFolder}/{catalog}");
-        string name = $"{ContentFolder}/{catalog}/";
-
-        // A folder gives its files with their stamps, which is much quicker than asking for each.
-        var files = FoldersUnder(root).Prepend(root)
-            .SelectMany(folder => new DirectoryInfo(folder).EnumerateFiles())
-            .Where(file => IsRecord(file.Name))
-            .OrderBy(file => file.FullName, StringComparer.Ordinal);
-        foreach (var file in files)
-        {
-            // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
-            var stamp = new FileStamp(file.LastWriteTimeUtc, file.Length);
-            if (!_known.TryGetValue(file.FullName, out var known) || known.Stamp != stamp)
-            {
-                known = ReadFile(file.FullName, stamp) with { Reading = ++_readings };
-                _known[file.FullName] = known;
-            }
-
-            yield return (known.Id, name + file.FullName[(root.Length + 1)..].Replace(Path.DirectorySeparatorChar, '/'), known.Values, known.Reading);
-        }
+        return known;
     }
 
     /// <summary>
@@ -262,21 +225,21 @@ public sealed class RecordFolder(ProjectFolder project)
     /// <summary>What's in a file, with no id when it can't be read or has none at its top.</summary>
     private static Known ReadFile(string file, FileStamp stamp)
     {
-        string? found = null;
+        string? id = null;
+        JsonElement values = default;
         try
         {
-            using var json = JsonDocument.Parse(TextFiles.Read(file), JsonFiles.DocumentOptions);
-            if (json.RootElement.ValueKind == JsonValueKind.Object
-                && json.RootElement.TryGetProperty("id", out var id)
-                && id.ValueKind == JsonValueKind.String
-                && id.GetString() is { Length: > 0 } text)
+            if (JsonFiles.Parse(TextFiles.Read(file)) is { ValueKind: JsonValueKind.Object } record
+                && record.TryGetProperty("id", out var found)
+                && found.ValueKind == JsonValueKind.String
+                && found.GetString() is { Length: > 0 } text)
             {
-                found = text;
-                JsonValues.ReadTexts(json.RootElement);
-                return new Known(stamp, text, json.RootElement.Clone());
+                id = text;
+                JsonValues.ReadTexts(record);
+                values = record;
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (TextFiles.IsFailure(e))
         {
             // Something else may have had it open, so it's read again the next time.
             return new Known(FileStamp.Unread, null, default);
@@ -287,14 +250,14 @@ public sealed class RecordFolder(ProjectFolder project)
             // with one still has its id.
         }
 
-        return new Known(stamp, found, default);
+        return new Known(stamp, id, values);
     }
 
     private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values, int Reading = 0);
 
-    private static IEnumerable<string> FoldersUnder(string folder) => FoldersIn(folder).SelectMany(inside => FoldersUnder(inside).Prepend(inside));
-
-    /// <summary>The folders in a folder but for those whose names start with a dot, which the engine skips too.</summary>
-    private static IEnumerable<string> FoldersIn(string folder) =>
-        Directory.EnumerateDirectories(folder).Where(inside => !Path.GetFileName(inside).StartsWith('.'));
+    /// <summary>A folder and all the ones under it, but for those whose names start with a dot, which the engine skips too.</summary>
+    private static IEnumerable<string> FoldersFrom(string folder) => Directory.EnumerateDirectories(folder)
+        .Where(inside => !Path.GetFileName(inside).StartsWith('.'))
+        .SelectMany(FoldersFrom)
+        .Prepend(folder);
 }

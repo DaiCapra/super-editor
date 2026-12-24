@@ -132,10 +132,8 @@ public sealed class SettingsStoreTests : IDisposable
     [InlineData(0f, 0.75f)]
     [InlineData(9f, 2f)]
     [InlineData(float.NaN, 1f)]
-    public void Takes_the_nearest_choice_to_a_value_that_is_not_one(float scale, float expected)
-    {
+    public void Takes_the_nearest_choice_to_a_value_that_is_not_one(float scale, float expected) =>
         Assert.Equal(expected, new SettingsStore(new EditorSettings { InterfaceScale = scale }).Values.InterfaceScale);
-    }
 
     [Fact]
     public void Leaves_a_value_between_two_steps_as_it_is()
@@ -166,7 +164,7 @@ public sealed class SettingsStoreTests : IDisposable
     public void Puts_right_a_file_edited_by_hand()
     {
         Directory.CreateDirectory(_folder.Root);
-        File.WriteAllText(Path.Combine(_folder.Root, "EditorSettings.json"), """{ "FieldOfView": 1e999, "FlySpeed": 12, "ShowGrid": false }""");
+        _folder.WriteFile("EditorSettings.json", """{ "FieldOfView": 1e999, "FlySpeed": 12, "ShowGrid": false }""");
 
         var store = SettingsStore.From(new UserData(_folder.Root));
 

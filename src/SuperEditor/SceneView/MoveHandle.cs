@@ -157,17 +157,10 @@ public static class MoveHandle
     /// <summary>Draws the arrows that show, the lit one last so that it's over the others where they meet.</summary>
     public static void Draw(DebugCanvas debug, in Camera camera, in HandlePlace place, in HandleLook look)
     {
-        foreach (var axis in Axes)
+        var lit = look.Lit;
+        foreach (var axis in Axes.OrderBy(axis => axis == lit))
         {
-            if (axis != look.Lit)
-            {
-                Draw(debug, camera, place, look.ScreenHeight, axis, lit: false);
-            }
-        }
-
-        if (look.Lit is { } over)
-        {
-            Draw(debug, camera, place, look.ScreenHeight, over, lit: true);
+            Draw(debug, camera, place, look.ScreenHeight, axis, axis == lit);
         }
     }
 

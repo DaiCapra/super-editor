@@ -14,7 +14,7 @@ public enum CommandEffect
 }
 
 /// <summary>
-/// One of the editor's commands. A new command is a new class that implements this, added to <see cref="CommandList"/>.
+/// One of the editor's commands. A new command is an <see cref="EditorCommand"/> added to <see cref="CommandList"/>.
 /// It names what it acts on in its arguments, and never means "the selected one". The same command on the same files
 /// has to give the same bytes on every machine, so nothing from a clock, a random number or a machine's paths goes into
 /// what it writes.
@@ -43,4 +43,21 @@ public interface IEditorCommand
     /// then nothing it changed on the way is written.
     /// </summary>
     CommandResult Run(CommandCall call);
+}
+
+/// <summary>A command with what's said of it, which leaves a class for each only what it does.</summary>
+public abstract class EditorCommand(string name, string arguments, string summary, string example, CommandEffect effect = CommandEffect.Edit)
+    : IEditorCommand
+{
+    public string Name => name;
+
+    public string Arguments => arguments;
+
+    public string Summary => summary;
+
+    public string Example => example;
+
+    public CommandEffect Effect => effect;
+
+    public abstract CommandResult Run(CommandCall call);
 }

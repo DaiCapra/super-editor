@@ -118,50 +118,39 @@ public sealed class GamePlay : IDisposable
     /// </summary>
     public static GamePlay For(string? opened, IPrograms? programs = null, string? stateFolder = null, EditorLog? log = null)
     {
-        var (profile, problem) = Find(opened);
+        var (profile, problem) = opened is null ? (null, null) : Find(Path.GetFullPath(opened));
         return new GamePlay(profile, problem, programs, stateFolder, log: log);
     }
 
     /// <summary>Builds the game if it needs it and starts it. A game that's playing is stopped first.</summary>
     public void Play()
     {
-        if (Profile is null || State is PlayState.Building or PlayState.Stopping)
-        {
-            return;
-        }
-
         if (State == PlayState.Playing)
         {
             _playAgain = true;
             Stop();
-            return;
         }
-
-        Begin(Profile);
+        else if (State == PlayState.Stopped && Profile is { } profile)
+        {
+            Begin(profile);
+        }
     }
 
     /// <summary>Ends the build or the game. A game that's recording gets to finish its video first.</summary>
     public void Stop()
     {
-        if (State == PlayState.Building)
-        {
-            _stamp = null;
-            EndRunning();
-        }
-        else if (State == PlayState.Playing)
+        if (_recording is { Video: not null })
         {
             // Killed mid-video, the game would leave a file no player opens.
-            bool wait = Recording;
+            _recording.End();
+            _videoWaitFrom = Stopwatch.GetTimestamp();
+            Set(PlayState.Stopping, "Stopping: the game is finishing its video.");
+        }
+        else if (CanStop)
+        {
             _recording?.End();
-            if (wait)
-            {
-                _videoWaitFrom = Stopwatch.GetTimestamp();
-                Set(PlayState.Stopping, "Stopping: the game is finishing its video.");
-            }
-            else
-            {
-                EndRunning();
-            }
+            _stamp = null;
+            EndRunning();
         }
     }
 
@@ -231,7 +220,12 @@ public sealed class GamePlay : IDisposable
             case PlayState.Stopping when _kill is { IsCompleted: true }:
                 _kill = null;
                 _running = null;
-                Stopped(profile);
+                Set(PlayState.Stopped, "Stopped.");
+                if (_playAgain)
+                {
+                    Begin(profile);
+                }
+
                 break;
         }
     }
@@ -243,19 +237,10 @@ public sealed class GamePlay : IDisposable
         _running?.Kill();
     }
 
-    /// <summary>
-    /// The game of the project that something is in, or why there's none. That nothing was opened is left for the
-    /// constructor to say.
-    /// </summary>
-    private static (GameProfile? Profile, string? Problem) Find(string? opened)
+    /// <summary>The game of the project that a folder or a file is in, or why there's none.</summary>
+    private static (GameProfile? Profile, string? Problem) Find(string opened)
     {
-        if (opened is null)
-        {
-            return (null, null);
-        }
-
-        string full = Path.GetFullPath(opened);
-        string folder = Directory.Exists(full) ? full : Path.GetDirectoryName(full) ?? full;
+        string folder = Directory.Exists(opened) ? opened : Path.GetDirectoryName(opened) ?? opened;
         return GameProfile.FindRoot(folder) is { } root
             ? GameProfile.Read(root)
             : (null, $"There's no game to play: no {GameProfile.FileName} in {folder} or above it says how one is built.");
@@ -343,15 +328,6 @@ public sealed class GamePlay : IDisposable
     {
         _kill = _running is null ? Task.CompletedTask : Task.Run(_running.Kill);
         Set(PlayState.Stopping, "Stopping…");
-    }
-
-    private void Stopped(GameProfile profile)
-    {
-        Set(PlayState.Stopped, "Stopped.");
-        if (_playAgain)
-        {
-            Begin(profile);
-        }
     }
 
     /// <summary>Starts the build or the game, and fails when it can't be started.</summary>

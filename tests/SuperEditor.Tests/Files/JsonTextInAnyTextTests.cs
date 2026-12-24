@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using SuperEditor.Files;
 
@@ -10,17 +9,11 @@ namespace SuperEditor.Tests.Files;
 /// </summary>
 public class JsonTextInAnyTextTests
 {
-    private const int Texts = 3000;
-    private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-
     [Fact]
     public void Setting_a_value_changes_only_that_value()
     {
-        for (int seed = 0; seed < Texts; seed++)
+        foreach (var (any, text, path, change) in Texts())
         {
-            var any = new AnyText(seed);
-            string text = any.Object(3);
-            string[] path = any.Path();
             string[] order = any.Shuffled()[1..];
             var expected = Parse(text);
             if (!SetIn(expected, path, order, out var keys, out int depth))
@@ -32,7 +25,7 @@ public class JsonTextInAnyTextTests
             string? was = JsonText.Get(text, path);
             string changed = JsonText.Set(text, path, "[7]", order);
 
-            string about = $"Seed {seed}, {string.Join('/', path)}:\n{text}\n\nbecame\n\n{changed}";
+            string about = change + changed;
             Assert.True(JsonNode.DeepEquals(expected, Parse(changed)), about);
             Assert.True(JsonText.Get(changed, path) == "[7]", about);
             Assert.True(JsonText.Set(changed, path, "[7]", order) == changed, about);
@@ -53,17 +46,14 @@ public class JsonTextInAnyTextTests
     [Fact]
     public void Removing_a_key_takes_only_that_key()
     {
-        for (int seed = 0; seed < Texts; seed++)
+        foreach (var (any, text, path, change) in Texts())
         {
-            var any = new AnyText(seed);
-            string text = any.Object(3);
-            string[] path = any.Path();
             var expected = Parse(text);
             bool there = RemoveIn(expected, path);
 
             string changed = JsonText.Remove(text, path);
 
-            string about = $"Seed {seed}, {string.Join('/', path)}:\n{text}\n\nbecame\n\n{changed}";
+            string about = change + changed;
             Assert.True(JsonNode.DeepEquals(expected, Parse(changed)), about);
             Assert.True(there ? changed.Length < text.Length : changed == text, about);
             Assert.True(IsWithin(changed, text), about);
@@ -73,11 +63,8 @@ public class JsonTextInAnyTextTests
     [Fact]
     public void Putting_back_what_was_cut_gives_the_text_to_the_character()
     {
-        for (int seed = 0; seed < Texts; seed++)
+        foreach (var (any, text, path, change) in Texts())
         {
-            var any = new AnyText(seed);
-            string text = any.Object(3);
-            string[] path = any.Path();
             var expected = Parse(text);
             if (!RemoveIn(expected, path))
             {
@@ -91,7 +78,7 @@ public class JsonTextInAnyTextTests
             {
                 var (changed, cut) = JsonText.Cut(text, path, above);
 
-                string about = $"Seed {seed}, {string.Join('/', path)}, {above}:\n{text}\n\nbecame\n\n{changed}";
+                string about = $"{change}{changed}\n\nabove: {above}";
                 Assert.True(JsonNode.DeepEquals(expected, Parse(changed)), about);
                 Assert.True(IsWithin(changed, text), about);
                 Assert.True(above || changed == JsonText.Remove(text, path), about);
@@ -104,11 +91,8 @@ public class JsonTextInAnyTextTests
     [Fact]
     public void Renaming_a_key_changes_only_the_key()
     {
-        for (int seed = 0; seed < Texts; seed++)
+        foreach (var (any, text, path, change) in Texts())
         {
-            var any = new AnyText(seed);
-            string text = any.Object(3);
-            string[] path = any.Path();
             if (JsonText.Get(text, path) is not { } value)
             {
                 Assert.Throws<JsonTextException>(() => JsonText.Rename(text, path, "new"));
@@ -118,7 +102,7 @@ public class JsonTextInAnyTextTests
             string[] renamed = [.. path[..^1], "n\"🚪"];
             string changed = JsonText.Rename(text, path, renamed[^1]);
 
-            string about = $"Seed {seed}, {string.Join('/', path)}:\n{text}\n\nbecame\n\n{changed}";
+            string about = change + changed;
             Assert.True(JsonText.Get(changed, renamed) == value, about);
             Assert.True(JsonText.Get(changed, path) is null, about);
             Assert.True(KeysAt(Parse(text), path[..^1]).Select(key => key == path[^1] ? renamed[^1] : key).SequenceEqual(KeysAt(Parse(changed), path[..^1])), about);
@@ -129,11 +113,8 @@ public class JsonTextInAnyTextTests
     [Fact]
     public void A_key_lands_in_another_text_with_its_value_and_all_its_comments()
     {
-        for (int seed = 0; seed < Texts; seed++)
+        foreach (var (any, from, at, change) in Texts())
         {
-            var any = new AnyText(seed);
-            string from = any.Object(3);
-            string[] at = any.Path();
             string text = any.Object(3);
             string[] path = [.. any.Path()[..^1], "new"];
             string[] order = ["new", .. any.Shuffled()[1..]];
@@ -145,9 +126,9 @@ public class JsonTextInAnyTextTests
             var notes = JsonText.Notes(from, at);
             string changed = JsonText.Set(text, path, json, order, notes);
 
-            string about = $"Seed {seed}, {string.Join('/', at)} of\n{from}\n\nto {string.Join('/', path)} of\n{text}\n\ngave\n\n{changed}";
+            string about = $"{change}{changed}\n\nwhen put at {string.Join('/', path)} of\n{text}";
             var expected = Parse(text);
-            Place(expected, path, JsonNode.Parse(json, documentOptions: Lenient));
+            LenientJson.Set(expected, path, LenientJson.Parse(json));
             Assert.True(JsonNode.DeepEquals(expected, Parse(changed)), about);
             Assert.True(keys.SequenceEqual(KeysAt(Parse(changed), path[..depth])), about);
             Assert.True(IsWithin(text, changed), about);
@@ -161,9 +142,8 @@ public class JsonTextInAnyTextTests
     [Fact]
     public void Changing_texts_leaves_everything_else_in_the_value()
     {
-        for (int seed = 0; seed < Texts; seed++)
+        foreach (var (_, text, _, _) in Texts())
         {
-            string text = new AnyText(seed).Object(3);
             var asked = new List<string>();
 
             string same = JsonText.ChangeTexts(text, value =>
@@ -179,25 +159,25 @@ public class JsonTextInAnyTextTests
         }
     }
 
+    /// <summary>The texts, each with a path that may lead to something in it, and how a message about changing it starts.</summary>
+    private static IEnumerable<(AnyText Any, string Text, string[] Path, string Change)> Texts()
+    {
+        for (int seed = 0; seed < 3000; seed++)
+        {
+            var any = new AnyText(seed);
+            string text = any.Object(3);
+            string[] path = any.Path();
+            yield return (any, text, path, $"Seed {seed}, {string.Join('/', path)}:\n{text}\n\nbecame\n\n");
+        }
+    }
+
     /// <summary>
     /// A text without spaces and the marks of comments: on a line shared with more keys, a comment that runs to the end
     /// of its line is written with an end of its own.
     /// </summary>
     private static string Said(string text) => string.Concat(text.Where(c => !char.IsWhiteSpace(c) && c is not ('/' or '*')));
 
-    private static void Place(JsonObject document, string[] path, JsonNode? value)
-    {
-        var at = document;
-        foreach (string key in path[..^1])
-        {
-            at[key] ??= new JsonObject();
-            at = at[key]!.AsObject();
-        }
-
-        at[path[^1]] = value;
-    }
-
-    private static JsonObject Parse(string text) => JsonNode.Parse(text, documentOptions: Lenient)!.AsObject();
+    private static JsonObject Parse(string text) => LenientJson.Parse(text)!.AsObject();
 
     /// <summary>
     /// Does to the document what the text should have done to it, and says whether it can be. When keys were missing,
@@ -252,13 +232,8 @@ public class JsonTextInAnyTextTests
 
     private static bool RemoveIn(JsonObject document, string[] path)
     {
-        JsonNode? at = document;
-        foreach (string key in path[..^1])
-        {
-            at = (at as JsonObject)?[key];
-        }
-
-        return (at as JsonObject)?.Remove(path[^1]) ?? false;
+        var inside = path[..^1].Aggregate<string, JsonNode?>(document, (at, key) => (at as JsonObject)?[key]);
+        return inside is JsonObject found && found.Remove(path[^1]);
     }
 
     /// <summary>Whether the longer text is the shorter one with characters added, and none changed or moved.</summary>
@@ -278,18 +253,10 @@ public class JsonTextInAnyTextTests
     {
         string[] old = before.Split('\n');
         string[] now = after.Split('\n');
-        int top = 0;
-        while (top < old.Length && top < now.Length && old[top] == now[top])
-        {
-            top++;
-        }
-
-        int bottom = 0;
-        while (bottom < old.Length - top && bottom < now.Length - top && old[^(bottom + 1)] == now[^(bottom + 1)])
-        {
-            bottom++;
-        }
-
+        int top = AlikeAtStart(old, now);
+        int bottom = AlikeAtStart(old.Skip(top).Reverse(), now.Skip(top).Reverse());
         return old.Length - top - bottom;
+
+        static int AlikeAtStart(IEnumerable<string> old, IEnumerable<string> now) => old.Zip(now).TakeWhile(pair => pair.First == pair.Second).Count();
     }
 }

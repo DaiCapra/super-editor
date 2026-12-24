@@ -49,12 +49,12 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
                 Sidebar(query, page, matches),
                 new Divider(),
                 page is null
-                    ? Scrolled("search:" + search, new SettingsWindowResults(Store, search, matches))
-                    : Scrolled("page:" + page.Id, new SettingsWindowPage(Store, page)),
+                    ? Scrolled("search:" + search, SettingsWindowColumn.Found(Store, search, matches))
+                    : Scrolled("page:" + page.Id, SettingsWindowColumn.Of(Store, page)),
             }
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
+            .Stretched(),
         }
-        .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+        .Stretched()
         .Padding(Line)
         .Background(theme.Colors.Raised)
         .Border(Line, theme.Colors.Border)
@@ -62,8 +62,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
         .Shadow(theme.Shadows.Large)
         .Id("settings-window")
         .Frame(maxWidth: Width, maxHeight: Height)
-        .ControlSize(ControlSize.Small)
-        .Theme(theme with { Small = theme.Small with { Height = 26f, FontSize = 13f } });
+        .SmallControls(theme, height: 26f, fontSize: 13f);
     }
 
     private UiView Header() => new HStack(VerticalAlignment.Center, 8f)
@@ -79,26 +78,21 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
     /// The search field and the tabs, which scroll so any number of pages fits. While searching, the pages with
     /// nothing found are dimmed, so the tabs say where the settings found are.
     /// </summary>
-    private UiView Sidebar(string query, SettingsPage? picked, IReadOnlyList<SettingsMatch> matches)
+    private UiView Sidebar(string query, SettingsPage? picked, IReadOnlyList<SettingsMatch> matches) => new VStack(HorizontalAlignment.Leading, 0f)
     {
-        var tabs = new VStack(HorizontalAlignment.Leading, 0f);
-        foreach (var page in Pages)
+        new SettingsWindowSearch(State, query).Padding(12f, 12f, 8f, 12f),
+        new ScrollView
         {
-            bool dimmed = picked is null && matches.All(match => match.Page.Id != page.Id);
-            tabs.Add(new SettingsWindowTab(State, page, page == picked, dimmed).Id(TabId(page.Id)));
+            from page in Pages
+            let dimmed = picked is null && matches.All(match => match.Page != page)
+            select new SettingsWindowTab(State, page, page == picked, dimmed).Id(TabId(page.Id)),
         }
-
-        return new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            new SettingsWindowSearch(State, query).Padding(12f, 12f, 8f, 12f),
-            new ScrollView { tabs }
-                .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-                .Id("settings-tabs"),
-        }
-        .Frame(width: TabsWidth, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-        .Background(Environment.Theme.Colors.Surface)
-        .CornerRadius(new CornerRadii(0f, 0f, 0f, InnerRadius));
+        .Stretched()
+        .Id("settings-tabs"),
     }
+    .Frame(width: TabsWidth, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+    .Background(Environment.Theme.Colors.Surface)
+    .CornerRadius(new CornerRadii(0f, 0f, 0f, InnerRadius));
 
     /// <summary>
     /// The right side with <paramref name="column"/> in it. Naming the scroll view after what it shows makes it a new
@@ -111,7 +105,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
             .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading),
     }
     .Id(shows)
-    .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+    .Stretched()
     .CornerRadius(new CornerRadii(0f, 0f, InnerRadius, 0f))
     .Id("settings-content");
 

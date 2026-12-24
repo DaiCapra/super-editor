@@ -1,4 +1,4 @@
-using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SuperEditor.Files;
 
@@ -9,15 +9,8 @@ namespace SuperEditor.Files;
 internal static class JsonSpace
 {
     /// <summary>The character after a comment, which for one that runs to the end of its line is the line break.</summary>
-    public static int CommentEnd(string text, int start)
-    {
-        if (text[start + 1] == '*')
-        {
-            return text.IndexOf("*/", start + 2, StringComparison.Ordinal) + 2;
-        }
-
-        return LineEnd(text, start);
-    }
+    public static int CommentEnd(string text, int start) =>
+        text[start + 1] == '*' ? text.IndexOf("*/", start + 2, StringComparison.Ordinal) + 2 : LineEnd(text, start);
 
     /// <summary>The comments in a range, in order.</summary>
     public static List<(int Start, int End)> Comments(string text, int from, int to)
@@ -54,71 +47,38 @@ internal static class JsonSpace
     }
 
     /// <summary>How many lines end in a range. A carriage return and the line feed after it end one.</summary>
-    public static int Breaks(string text, int from, int to)
-    {
-        int breaks = 0;
-        for (int at = from; at < to; at++)
-        {
-            if (text[at] == '\n' || (text[at] == '\r' && !(at + 1 < text.Length && text[at + 1] == '\n')))
-            {
-                breaks++;
-            }
-        }
+    public static int Breaks(string text, int from, int to) =>
+        Enumerable.Range(from, to - from).Count(at => text[at] == '\n' || (text[at] == '\r' && BreakAt(text, at) != "\r\n"));
 
-        return breaks;
-    }
+    /// <summary>Whether a value is written over several lines.</summary>
+    public static bool IsLines(string json) => Breaks(json, 0, json.Length) > 0;
 
     /// <summary>Whether there's nothing but space in a range.</summary>
     public static bool IsBlank(string text, int from, int to) => text.AsSpan(from, to - from).IsWhiteSpace();
 
     /// <summary>The first character of the line a position is on.</summary>
-    public static int LineStart(string text, int at)
-    {
-        while (at > 0 && text[at - 1] is not ('\n' or '\r'))
-        {
-            at--;
-        }
-
-        return at;
-    }
+    public static int LineStart(string text, int at) => text.AsSpan(0, at).LastIndexOfAny('\n', '\r') + 1;
 
     /// <summary>Where the line a position is on ends: at its line break, or at the end of the text.</summary>
-    public static int LineEnd(string text, int at)
+    public static int LineEnd(string text, int at) => text.IndexOfAny(['\n', '\r'], at) is >= 0 and var end ? end : text.Length;
+
+    /// <summary>The line break at a position, or null when there's none.</summary>
+    public static string? BreakAt(string text, int at) => text.AsSpan(at) switch
     {
-        while (at < text.Length && text[at] is not ('\n' or '\r'))
-        {
-            at++;
-        }
-
-        return at;
-    }
-
-    /// <summary>The line break at a position, or nothing when there's none.</summary>
-    public static string BreakAt(string text, int at)
-    {
-        if (at >= text.Length || text[at] is not ('\n' or '\r'))
-        {
-            return string.Empty;
-        }
-
-        return text[at] == '\r' && at + 1 < text.Length && text[at + 1] == '\n' ? "\r\n" : text[at].ToString();
-    }
+        ['\r', '\n', ..] => "\r\n",
+        ['\r', ..] => "\r",
+        ['\n', ..] => "\n",
+        _ => null,
+    };
 
     /// <summary>The line break that ends the line before the one that starts here.</summary>
-    public static string BreakBefore(string text, int line) =>
-        line > 1 && text[line - 1] == '\n' && text[line - 2] == '\r' ? "\r\n" : text[line - 1].ToString();
+    public static string BreakBefore(string text, int line) => text.AsSpan(0, line).EndsWith("\r\n") ? "\r\n" : text[line - 1].ToString();
 
     /// <summary>The spaces and tabs the line a position is on starts with.</summary>
     public static string Indent(string text, int at)
     {
-        int start = LineStart(text, at);
-        int end = start;
-        while (end < text.Length && text[end] is ' ' or '\t')
-        {
-            end++;
-        }
-
-        return text[start..end];
+        var line = text.AsSpan(LineStart(text, at));
+        return line[..^line.TrimStart(" \t").Length].ToString();
     }
 
     /// <summary>
@@ -127,24 +87,8 @@ internal static class JsonSpace
     /// </summary>
     public static string Indented(string value, string indent)
     {
-        string own = Indent(value, value.Length);
-        if (own == indent || LineStart(value, value.Length) == 0)
-        {
-            return value;
-        }
-
-        var moved = new StringBuilder(value.Length);
-        for (int at = 0; at < value.Length;)
-        {
-            int end = LineEnd(value, at);
-            bool moves = at > 0 && end > at && string.CompareOrdinal(value, at, own, 0, own.Length) == 0;
-            moved.Append(moves ? indent : string.Empty).Append(value, at + (moves ? own.Length : 0), end - at - (moves ? own.Length : 0));
-            string lineBreak = BreakAt(value, end);
-            moved.Append(lineBreak);
-            at = end + lineBreak.Length;
-        }
-
-        return moved.ToString();
+        string own = Regex.Escape(Indent(value, value.Length));
+        return Regex.Replace(value, $@"(?<=[\r\n])(?=[^\r\n]){own}", indent);
     }
 
     /// <summary>
@@ -152,7 +96,7 @@ internal static class JsonSpace
     /// member stands on that line too, the comments between them are that one's, so it's <paramref name="from"/> itself.
     /// </summary>
     /// <param name="from">The character after the thing, its comma included.</param>
-    /// <param name="to">Where the next member starts, or the object's closing brace when none comes.</param>
+    /// <param name="to">Where the next member starts, or the closing brace when none comes.</param>
     public static int Tail(string text, int from, int to)
     {
         int end = from;
@@ -166,7 +110,7 @@ internal static class JsonSpace
             end = comment.End;
         }
 
-        return text[to] != '}' && Breaks(text, end, to) == 0 ? from : end;
+        return text[to] is not ('}' or ']') && Breaks(text, end, to) == 0 ? from : end;
     }
 
     /// <summary>

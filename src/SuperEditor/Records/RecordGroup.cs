@@ -1,5 +1,4 @@
 using System.Text.Json;
-using SuperEditor.Commands;
 using SuperEditor.Files;
 
 namespace SuperEditor.Records;
@@ -22,8 +21,7 @@ public sealed record CommonValues(JsonElement Values, IReadOnlySet<string> Mixed
     {
         var mixed = new HashSet<string>(StringComparer.Ordinal);
         string common = Common(schema, records, "", mixed);
-        using var read = JsonDocument.Parse(common, JsonFiles.DocumentOptions);
-        return new CommonValues(read.RootElement.Clone(), mixed);
+        return new CommonValues(JsonFiles.Parse(common), mixed);
     }
 
     private static string Common(FieldSchema schema, IReadOnlyList<JsonElement> holders, string holder, HashSet<string> mixed)

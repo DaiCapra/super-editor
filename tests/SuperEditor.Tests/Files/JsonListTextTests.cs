@@ -70,7 +70,6 @@ public class JsonListTextTests
     [Fact]
     public void Makes_any_list_out_of_any_other()
     {
-        var options = new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
         string[] values = ["1", "\"a, b\"", "[2, 3]", "{ \"x\": 1 }", "{ \"x\": 2, \"y\": [] }", "[\n    4, // Four.\n    5\n  ]", "{\n    // Ex.\n    \"x\": 3\n  }", "null"];
         string[] gaps = [" ", "\n  ", " // One.\n  ", "\n  /* Two. */ ", "\n\n  // Three.\n  "];
         for (int seed = 0; seed < 3000; seed++)
@@ -92,11 +91,11 @@ public class JsonListTextTests
                 next = [.. moved];
             }
 
-            string to = JsonSerializer.Serialize(JsonNode.Parse($"[{string.Join(",\n", next)}]", null, options));
+            string to = JsonSerializer.Serialize(LenientJson.Parse($"[{string.Join(",\n", next)}]"));
 
             string changed = JsonListText.Change(text, to);
 
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(to), JsonNode.Parse(changed, null, options)), $"Seed {seed}:\n{text}\n\nto {to} became\n\n{changed}");
+            Assert.True(JsonNode.DeepEquals(JsonNode.Parse(to), LenientJson.Parse(changed)), $"Seed {seed}:\n{text}\n\nto {to} became\n\n{changed}");
         }
     }
 }

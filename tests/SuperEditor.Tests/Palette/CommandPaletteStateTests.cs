@@ -13,6 +13,8 @@ public class CommandPaletteStateTests
         new ListedCommand("undo", "", "Takes back the last change."),
     ];
 
+    private readonly NotingRunner _runner = new();
+
     private static CommandPaletteState Shown(string query = "")
     {
         var palette = new CommandPaletteState(Commands);
@@ -179,12 +181,11 @@ public class CommandPaletteStateTests
     public void Enter_runs_the_highlighted_command_when_it_takes_nothing_and_closes()
     {
         var palette = Shown();
-        var runner = new NotingRunner();
         palette.Step(-1);
 
-        palette.Enter("", runner);
+        palette.Enter("", _runner);
 
-        Assert.Equal(["undo"], runner.Lines);
+        Assert.Equal(["undo"], _runner.Lines);
         Assert.False(palette.Open);
     }
 
@@ -192,19 +193,18 @@ public class CommandPaletteStateTests
     public void Enter_puts_a_command_that_takes_arguments_in_the_box_and_then_runs_the_line()
     {
         var palette = Shown();
-        var runner = new NotingRunner();
 
-        palette.Enter("sst", runner);
+        palette.Enter("sst", _runner);
 
-        Assert.Empty(runner.Lines);
+        Assert.Empty(_runner.Lines);
         Assert.True(palette.Open);
         Assert.Equal("scene set ", palette.Query);
         Assert.Same(Commands[0], palette.Written);
         Assert.Equal(2, palette.Focuses);
 
-        palette.Enter("  scene set crypt [1, 2] ", runner);
+        palette.Enter("  scene set crypt [1, 2] ", _runner);
 
-        Assert.Equal(["scene set crypt [1, 2]"], runner.Lines);
+        Assert.Equal(["scene set crypt [1, 2]"], _runner.Lines);
         Assert.False(palette.Open);
     }
 
@@ -212,23 +212,21 @@ public class CommandPaletteStateTests
     public void Enter_goes_by_what_was_typed_and_not_by_what_the_box_had_before()
     {
         var palette = Shown("scene");
-        var runner = new NotingRunner();
         palette.Step(1);
 
-        palette.Enter("undo", runner);
+        palette.Enter("undo", _runner);
 
-        Assert.Equal(["undo"], runner.Lines);
+        Assert.Equal(["undo"], _runner.Lines);
     }
 
     [Fact]
     public void Enter_does_nothing_when_nothing_fits()
     {
         var palette = Shown();
-        var runner = new NotingRunner();
 
-        palette.Enter("aubergine", runner);
+        palette.Enter("aubergine", _runner);
 
-        Assert.Empty(runner.Lines);
+        Assert.Empty(_runner.Lines);
         Assert.True(palette.Open);
         Assert.Equal("aubergine", palette.Query);
         Assert.Equal(1, palette.Focuses);
@@ -291,16 +289,15 @@ public class CommandPaletteStateTests
     public void Picking_a_command_goes_by_the_command_and_not_by_the_highlight()
     {
         var palette = Shown();
-        var runner = new NotingRunner();
 
-        palette.Pick(Commands[1], runner);
+        palette.Pick(Commands[1], _runner);
         Assert.Equal("scene unset ", palette.Query);
         Assert.Same(Commands[1], palette.Written);
         Assert.Equal(2, palette.Focuses);
-        Assert.Empty(runner.Lines);
+        Assert.Empty(_runner.Lines);
 
-        palette.Pick(Commands[2], runner);
-        Assert.Equal(["undo"], runner.Lines);
+        palette.Pick(Commands[2], _runner);
+        Assert.Equal(["undo"], _runner.Lines);
         Assert.False(palette.Open);
     }
 
@@ -308,14 +305,13 @@ public class CommandPaletteStateTests
     public void Enter_and_a_pick_that_come_after_it_closed_do_nothing()
     {
         var palette = Shown("undo");
-        var runner = new NotingRunner();
         palette.Close();
 
-        palette.Enter("scene set crypt 1", runner);
-        palette.Pick(Commands[0], runner);
-        palette.Pick(Commands[2], runner);
+        palette.Enter("scene set crypt 1", _runner);
+        palette.Pick(Commands[0], _runner);
+        palette.Pick(Commands[2], _runner);
 
-        Assert.Empty(runner.Lines);
+        Assert.Empty(_runner.Lines);
         Assert.False(palette.Open);
         Assert.Equal("undo", palette.Query);
         Assert.Equal(1, palette.Focuses);

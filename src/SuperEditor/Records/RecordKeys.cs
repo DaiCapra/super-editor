@@ -6,48 +6,40 @@ namespace SuperEditor.Records;
 /// <summary>The keys while the records show: the ones that move through the records and change the selected ones, and Escape in a field, which gives up an edit.</summary>
 internal sealed class RecordKeys(Input input, RecordSession records, FieldEdits edits, RecordNames names, CatalogTable table)
 {
-    /// <summary>Whether the keys belong to an id that's being typed. Escape then gives it up, and does nothing else.</summary>
-    public bool Rename()
-    {
-        names.Follow();
-        if (names.Renaming is null)
-        {
-            return false;
-        }
-
-        if (input.Pressed(Key.Escape))
-        {
-            names.Cancel();
-        }
-
-        return true;
-    }
-
-    /// <summary>Whether the keys belong to a field of the form.</summary>
+    /// <summary>Whether the keys belong to a field of the form. Escape then gives up what's typed there, and does nothing else.</summary>
     public bool Type()
     {
-        if (!edits.Typing)
-        {
-            return false;
-        }
-
-        if (input.Pressed(Key.Escape))
+        bool typing = edits.Typing;
+        if (typing && input.Pressed(Key.Escape))
         {
             edits.Cancel();
         }
 
-        return true;
+        return typing;
     }
 
     /// <summary>Does what the keys ask of the records.</summary>
     public void Update()
     {
-        if (Edit())
+        bool control = input.Ctrl();
+        var selected = records.Group.FirstOrDefault(record => record.File == records.Selected);
+        if (control && input.Pressed(Key.A))
         {
-            return;
+            records.PickAll(table.Files);
         }
-
-        if (input.Pressed(Key.Down))
+        else if (records.Group.Count > 0 && input.Pressed(Key.Delete))
+        {
+            names.Remove(records.Group);
+        }
+        else if (selected is not null && input.Pressed(Key.F2))
+        {
+            names.Rename(selected);
+        }
+        else if (selected is not null && control && input.Pressed(Key.D))
+        {
+            names.Duplicate(selected);
+        }
+        else if (input.Pressed(Key.Down))
         {
             Step(1);
         }
@@ -62,56 +54,5 @@ internal sealed class RecordKeys(Input input, RecordSession records, FieldEdits 
     }
 
     /// <summary>Goes through the table when that has its rows in an order of its own, and through the list otherwise.</summary>
-    private void Step(int step)
-    {
-        if (table.Sorted is not null || table.Filter.Length > 0)
-        {
-            records.SelectRow(step, [.. table.Rows.Select(row => row.Record.File)]);
-        }
-        else
-        {
-            records.SelectRow(step);
-        }
-    }
-
-    private bool Edit()
-    {
-        bool control = input.Down(Key.LeftControl) || input.Down(Key.RightControl);
-        if (control && input.Pressed(Key.A))
-        {
-            records.PickAll([.. table.Rows.Select(row => row.Record.File)]);
-            return true;
-        }
-
-        if (records.Group.Count == 0)
-        {
-            return false;
-        }
-
-        if (input.Pressed(Key.Delete))
-        {
-            names.Remove(records.Group);
-            return true;
-        }
-
-        if (records.Group.FirstOrDefault(record => record.File == records.Selected) is not { } selected)
-        {
-            return false;
-        }
-
-        if (input.Pressed(Key.F2))
-        {
-            names.Rename(selected);
-        }
-        else if (control && input.Pressed(Key.D))
-        {
-            names.Duplicate(selected);
-        }
-        else
-        {
-            return false;
-        }
-
-        return true;
-    }
+    private void Step(int step) => records.SelectRow(step, table.Sorted is not null || table.Filter.Length > 0 ? table.Files : records.Files);
 }

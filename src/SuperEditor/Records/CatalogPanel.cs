@@ -35,7 +35,7 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
         var panel = new VStack(HorizontalAlignment.Leading, 0f);
         if (catalog is null)
         {
-            panel.Add(new Text("There's no catalog to show.").FontSize(13f).Foreground(Tone.Muted).Padding(Inset));
+            panel.Add(EditorLook.Note("There's no catalog to show.", 13f).Padding(Inset));
         }
         else
         {
@@ -43,12 +43,11 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
             panel.Add(new HStack(VerticalAlignment.Center, 10f)
             {
                 new Text(catalog).FontSize(13f).Weight(FontWeight.SemiBold).LineLimit(1),
-                new Text(rows.Count == all ? $"{all}" : $"{rows.Count} of {all}").FontSize(12f).Foreground(Tone.Muted).Id(CountId),
+                EditorLook.Note(rows.Count == all ? $"{all}" : $"{rows.Count} of {all}").Id(CountId),
                 new Spacer(),
                 FieldLook.Small(new TextField("Filter, such as axe or weight>2", filter, typed => Table.Filter = typed).Id(FilterId), theme).Frame(width: FilterWidth),
             }
-            .Padding(0f, 6f, 0f, Inset)
-            .Frame(height: HierarchyPanel.HeaderHeight, maxWidth: UiExtensions.Infinity)
+            .AsHeader()
             .Background(theme.Colors.Surface)
             .Id(naming));
             panel.Add(new Divider());
@@ -58,7 +57,7 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
         }
 
         return panel
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+            .Stretched()
             .Background(theme.Colors.Background)
             .Id(PanelId);
     }
@@ -88,26 +87,21 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
         string? sorted = Use(() => Table.Sorted);
         bool descending = Use(() => Table.Descending);
         float width = Columns.Sum(column => WidthOf(column) + Gap) + Inset * 2f + Lane;
-        var titles = new HStack(VerticalAlignment.Center, Gap);
-        foreach (var column in Columns)
-        {
-            titles.Add(Title(column, column.Path == sorted ? descending : null, colors));
-        }
-
+        var titles = new HStack(VerticalAlignment.Center, Gap) { Columns.Select(column => Title(column, column.Path == sorted ? descending : null, colors)) };
         var table = new VStack(HorizontalAlignment.Leading, 0f)
         {
             titles.Padding(Inset, 0f).Frame(height: HierarchyPanel.RowHeight + 4f, minWidth: width, alignment: Alignment.Leading),
             new Rectangle().Fill(colors.Border).Frame(width: width, height: 1f),
             Rows.Count == 0
-                ? new Text(Records.InCatalog.Count == 0 ? "This catalog has no records yet." : "Nothing fits the filter.").FontSize(12f).Foreground(Tone.Muted).Padding(Inset).Id("catalog-empty")
+                ? EditorLook.Note(Records.InCatalog.Count == 0 ? "This catalog has no records yet." : "Nothing fits the filter.").Padding(Inset).Id("catalog-empty")
                 : new ScrollView { new LazyVStack<ListedRecord>(Rows, row => new CatalogRow(Records, Table, Clicks, Columns, row), HierarchyPanel.RowHeight) }
                     .Frame(width: width, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
         };
         return new ScrollView(Axis.Horizontal) { table.Frame(width: width, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading) }
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
+            .Stretched();
     }
 
-    private UiView Title(CatalogColumn column, bool? down, ThemeColors colors) => new Pressable(
+    private UiView Title(CatalogColumn column, bool? down, ThemeColors colors) => EditorLook.Clickable(
         look =>
         {
             var title = new Text(column.Title).FontSize(12f).Weight(FontWeight.Medium).LineLimit(1)
@@ -118,9 +112,6 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
             return face.Frame(WidthOf(column), HierarchyPanel.RowHeight, alignment: column.IsNumber ? Alignment.Trailing : Alignment.Leading);
         },
         () => Table.SortBy(column.Path))
-    {
-        Focusable = false,
-    }
     .Semantics(UiRole.Button, column.Title, down switch { true => "Descending", false => "Ascending", null => null })
     .Id(CatalogPanel.TitleId(column.Path));
 }
@@ -136,24 +127,10 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
         string file = Listed.Record.File;
         bool picked = Use(() => Records.Picked.Contains(file));
         var colors = Environment.Theme.Colors;
-        return new Pressable(
-            look =>
-            {
-                var cells = new HStack(VerticalAlignment.Center, CatalogRows.Gap);
-                foreach (var column in Columns)
-                {
-                    cells.Add(Cell(column, picked, colors));
-                }
-
-                return cells
-                    .Padding(CatalogRows.Inset, 0f)
-                    .Frame(height: HierarchyPanel.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
-                    .Background(EditorLook.RowFill(picked, look.Hovered, colors));
-            },
-            () => Clicks.Click(Listed.Record, Table.Rows.Select(row => row.Record.File)))
-        {
-            Focusable = false,
-        }
+        var cells = new HStack(VerticalAlignment.Center, CatalogRows.Gap) { Columns.Select(column => Cell(column, picked, colors)) }.Padding(CatalogRows.Inset, 0f);
+        return EditorLook.Clickable(
+            look => cells.AsRow(HierarchyPanel.RowHeight, picked, look.Hovered, colors),
+            () => Clicks.Click(Listed.Record, Table.Files))
         .Semantics(UiRole.Option, Listed.Record.Id, isChecked: picked)
         .ContextMenu(Clicks.Menu(Listed))
         .Id(CatalogPanel.RowId(file));
@@ -162,11 +139,10 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
     private UiView Cell(CatalogColumn column, bool picked, ThemeColors colors)
     {
         bool isId = column.Schema is null;
-        bool readable = Listed.Values.ValueKind == System.Text.Json.JsonValueKind.Object;
-        var (value, isDefault) = isId || !readable ? (null, false) : column.Of(Listed.Values);
+        var (value, isDefault) = column.Of(Listed);
         string text = isId ? Listed.Record.Id : CatalogColumn.Text(value);
-        var ink = isId ? (Listed.Readable ? EditorLook.RowInk(picked, colors) : colors.Warning)
-            : isDefault ? colors.MutedForeground with { A = colors.MutedForeground.A * 0.7f }
+        var ink = isDefault ? colors.MutedForeground with { A = colors.MutedForeground.A * 0.7f }
+            : isId && !Listed.Readable ? colors.Warning
             : EditorLook.RowInk(picked, colors);
         return new Text(text.Length > LongestValue ? text[..LongestValue] : text)
             .FontSize(12f)

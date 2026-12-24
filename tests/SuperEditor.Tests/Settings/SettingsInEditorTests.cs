@@ -1,13 +1,10 @@
 using System.Numerics;
-using Microsoft.Extensions.DependencyInjection;
 using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Hierarchy;
-using SuperEditor.Play;
 using SuperEditor.Settings;
-using static SuperEditor.Tests.RunHelp;
-using static SuperEditor.Tests.Settings.SettingsMouse;
+using SuperEditor.Tests.SceneView;
 
 namespace SuperEditor.Tests.Settings;
 
@@ -35,92 +32,70 @@ public sealed class SettingsInEditorTests : IDisposable
     /// <summary>More ticks than pass between two saves while the window is open.</summary>
     private const int UntilSaved = 40;
 
-    private readonly TempProject _project = new();
-
     /// <summary>A person's own folder, which a test's runs share as the editor's runs do. It's there once something is saved.</summary>
     private readonly TempFolder _folder = new();
 
-    public SettingsInEditorTests() => _project.Write("yard", Yard);
+    private readonly SceneViewHost<EditorGame> _host;
+
+    public SettingsInEditorTests() => _host = SceneViewHost.StartEditor(yard: Yard, userData: new UserData(_folder.Root));
+
+    private HeadlessRun<EditorGame> Run => _host.Run;
+
+    private SceneSession Session => _host.Session;
+
+    private SettingsWindowState Window => _host.Game.SettingsWindow;
+
+    private SettingsStore Settings => _host.Game.Settings;
 
     public void Dispose()
     {
-        _project.Dispose();
+        _host.Dispose();
         _folder.Dispose();
     }
 
-    /// <summary>The project's scene, seen level with the crates' middles from ten units in front of the near one.</summary>
-    private SceneSession Open()
+    /// <summary>The editor once more, as another start of the program finds the settings.</summary>
+    private HeadlessRun<EditorGame> StartAgain(SceneSession? session = null)
     {
-        var session = _project.Open();
-        LookAt(session, Near, 10f);
-        return session;
+        Run.Dispose();
+        return Editor.Start(session ?? _host.Project.Open(), userData: new UserData(_folder.Root));
     }
 
-    /// <summary>The editor with the settings kept in the test's own folder, as another start of the program finds them.</summary>
-    private HeadlessRun<EditorGame> StartOnFolder(SceneSession? session = null) => StartWith(session ?? Open(), new UserData(_folder.Root));
-
-    /// <summary>The editor with something of the test's own in place of what it makes for itself.</summary>
-    private static HeadlessRun<EditorGame> StartWith<TService>(SceneSession session, TService service)
-        where TService : class
-    {
-        var run = HeadlessGame.Create<EditorGame>(1, services => services
-            .AddSingleton(session)
-            .AddSingleton(new GamePlay(null, null))
-            .AddSingleton(service));
-        run.Ticks(2);
-        return run;
-    }
-
-    private static void Press(HeadlessRun<EditorGame> run, Key key)
-    {
-        run.Input.Press(key);
-        run.Ticks(2);
-    }
-
-    private static void PressShortcut(HeadlessRun<EditorGame> run, Key control = Key.LeftControl)
-    {
-        run.Input.Hold(control);
-        run.Ticks(1);
-        run.Input.Press(Key.Comma);
-        run.Ticks(2);
-        run.Input.Release(control);
-        run.Ticks(1);
-    }
+    /// <summary>The settings as they're kept in the folder.</summary>
+    private EditorSettings Saved() => new UserData(_folder.Root).Get<EditorSettings>();
 
     /// <summary>Opens the window from the title bar on one of its pages.</summary>
-    private static void OpenSettings(HeadlessRun<EditorGame> run, string page)
+    private void OpenSettings(string page)
     {
-        Click(run, "open-settings");
-        Click(run, SettingsWindow.TabId(page));
+        Run.Click("open-settings");
+        Run.Click(SettingsWindow.TabId(page));
     }
 
     [Fact]
     public void Opens_from_the_gear_over_the_panels_and_the_scene_view_and_covers_neither_bar()
     {
-        using var run = Editor.Start(Open());
-        var hierarchy = run.FrameOf("hierarchy");
-        var view = run.FrameOf("scene-view");
-        var properties = run.FrameOf("properties");
-        Assert.False(run.Game.SettingsWindow.Open);
+        var hierarchy = Run.FrameOf("hierarchy");
+        var view = Run.FrameOf("scene-view");
+        var properties = Run.FrameOf("properties");
+        Assert.False(Window.Open);
 
-        Click(run, "open-settings");
+        Run.Click("open-settings");
 
-        Assert.True(run.Game.SettingsWindow.Open);
-        var scrim = run.FrameOf("settings-scrim");
+        Assert.True(Window.Open);
+        var scrim = Run.FrameOf("settings-scrim");
         Assert.Equal(new UiRect(hierarchy.X, hierarchy.Y, properties.Right - hierarchy.X, view.Bottom - hierarchy.Y), scrim);
-        Assert.True(run.FrameOf("title-bar").Bottom <= scrim.Y, "The title bar should stay in reach.");
-        Assert.True(scrim.Bottom <= run.FrameOf("status-bar").Y, "The status bar should stay in sight.");
+        Assert.True(Run.FrameOf("title-bar").Bottom <= scrim.Y, "The title bar should stay in reach.");
+        Assert.True(scrim.Bottom <= Run.FrameOf("status-bar").Y, "The status bar should stay in sight.");
 
-        var window = run.FrameOf("settings-window");
+        var window = Run.FrameOf("settings-window");
         Assert.True(window.X > scrim.X && window.Y > scrim.Y && window.Right < scrim.Right && window.Bottom < scrim.Bottom);
-        Assert.Equal(Middle(scrim), Middle(window));
+        Assert.Equal(scrim.Middle, window.Middle);
 
         // It lies over them and takes no room of its own.
-        Assert.Equal(hierarchy, run.FrameOf("hierarchy"));
-        Assert.Equal(view, run.FrameOf("scene-view"));
+        Assert.Equal(hierarchy, Run.FrameOf("hierarchy"));
+        Assert.Equal(view, Run.FrameOf("scene-view"));
 
-        Click(run, "open-settings");
-        Assert.False(run.Game.SettingsWindow.Open);
+        Run.Click("open-settings");
+        Assert.False(Window.Open);
     }
 
     [Theory]
@@ -128,16 +103,14 @@ public sealed class SettingsInEditorTests : IDisposable
     [InlineData(Key.RightControl)]
     public void Opens_and_closes_with_control_and_comma(Key control)
     {
-        using var run = Editor.Start(Open());
+        Run.Press(Key.Comma);
+        Assert.False(Window.Open, "A comma alone is no shortcut.");
 
-        Press(run, Key.Comma);
-        Assert.False(run.Game.SettingsWindow.Open, "A comma alone is no shortcut.");
+        Run.PressWith(control, Key.Comma);
+        Assert.True(Window.Open);
 
-        PressShortcut(run, control);
-        Assert.True(run.Game.SettingsWindow.Open);
-
-        PressShortcut(run, control);
-        Assert.False(run.Game.SettingsWindow.Open);
+        Run.PressWith(control, Key.Comma);
+        Assert.False(Window.Open);
     }
 
     [Fact]
@@ -145,7 +118,7 @@ public sealed class SettingsInEditorTests : IDisposable
     {
         var window = new SettingsWindowState();
         window.Show("camera");
-        using var run = StartWith(Open(), window);
+        using var run = Editor.Start(settingsWindow: window);
 
         Assert.Same(window, run.Game.SettingsWindow);
         Assert.True(run.Element(SettingsWindow.TabId("camera")).Checked);
@@ -154,132 +127,108 @@ public sealed class SettingsInEditorTests : IDisposable
     [Fact]
     public void Closes_with_escape_and_leaves_the_selection_which_the_next_escape_clears()
     {
-        var session = Open();
-        using var run = Editor.Start(session);
-        session.Select("aside");
-        Click(run, "open-settings");
+        Session.Select("aside");
+        Run.Click("open-settings");
 
-        Press(run, Key.Escape);
-        Assert.False(run.Game.SettingsWindow.Open);
-        Assert.Equal("aside", session.Selected);
+        Run.Press(Key.Escape);
+        Assert.False(Window.Open);
+        Assert.Equal("aside", Session.Selected);
 
-        Press(run, Key.Escape);
-        Assert.Null(session.Selected);
+        Run.Press(Key.Escape);
+        Assert.Null(Session.Selected);
     }
 
     [Fact]
     public void Keeps_the_keys_from_the_hierarchy_and_the_camera_while_it_is_open()
     {
-        var session = Open();
-        using var run = Editor.Start(session);
-        session.Select("aside");
-        Click(run, "open-settings");
+        Session.Select("aside");
+        Run.Click("open-settings");
 
         foreach (var key in new[] { Key.Down, Key.Up, Key.Left, Key.Right, Key.F })
         {
-            Press(run, key);
-            Assert.Equal("aside", session.Selected);
-            Assert.Equal((Near, 10f), (session.Camera.Pivot, session.Camera.Distance));
+            Run.Press(key);
+            Assert.Equal("aside", Session.Selected);
+            Assert.Equal((Near, 10f), (Session.Camera.Pivot, Session.Camera.Distance));
         }
 
-        PressShortcut(run);
-        Press(run, Key.F);
-        Assert.Equal(Aside, session.Camera.Pivot);
-        Press(run, Key.Down);
-        Assert.Equal("far-above", session.Selected);
+        Run.PressWith(Key.LeftControl, Key.Comma);
+        Run.Press(Key.F);
+        Assert.Equal(Aside, Session.Camera.Pivot);
+        Run.Press(Key.Down);
+        Assert.Equal("far-above", Session.Selected);
     }
 
     [Fact]
     public void Keeps_the_mouse_from_the_scene_view_while_it_is_open()
     {
-        var session = Open();
-        using var run = Editor.Start(session);
-        var covered = OnScreen(run, session, Near);
-        var beside = OnScreen(run, session, FarAbove);
-        Click(run, "open-settings");
-        var window = run.FrameOf("settings-window");
+        var covered = _host.OnScreen(Near);
+        var beside = _host.OnScreen(FarAbove);
+        Run.Click("open-settings");
+        var window = Run.FrameOf("settings-window");
         Assert.True(window.Contains(covered.X, covered.Y) && !window.Contains(beside.X, beside.Y));
 
         foreach (var place in new[] { covered, beside })
         {
-            run.Input.MoveMouse(place);
-            run.Ticks(1);
-            run.Input.Scroll(2f);
-            run.Ticks(2);
-            Assert.Equal(10f, session.Camera.Distance);
+            Run.Wheel(place, 2f);
+            Assert.Equal(10f, Session.Camera.Distance);
         }
 
-        ClickAt(run, covered);
-        Assert.Null(session.Selected);
-        Assert.True(run.Game.SettingsWindow.Open);
+        Run.ClickAt(covered);
+        Assert.Null(Session.Selected);
+        Assert.True(Window.Open);
 
         // The click that closes the window is on a crate too, and is only for the window.
-        ClickAt(run, beside);
-        Assert.False(run.Game.SettingsWindow.Open);
-        Assert.Null(session.Selected);
+        Run.ClickAt(beside);
+        Assert.False(Window.Open);
+        Assert.Null(Session.Selected);
 
-        ClickAt(run, beside);
-        Assert.Equal("far-above", session.Selected);
-        run.Input.Scroll(2f);
-        run.Ticks(2);
-        Assert.True(session.Camera.Distance < 10f, "The wheel should be the camera's again.");
+        Run.ClickAt(beside);
+        Assert.Equal("far-above", Session.Selected);
+        Run.Wheel(beside, 2f);
+        Assert.True(Session.Camera.Distance < 10f, "The wheel should be the camera's again.");
     }
 
     [Fact]
     public void Changes_the_settings_the_scene_view_reads()
     {
-        using var run = Editor.Start(Open());
-        Assert.True(run.Game.Viewport.Settings.ShowGrid);
+        Assert.True(Run.Game.Viewport.Settings.ShowGrid);
 
-        OpenSettings(run, "scene-view");
-        ClickControl(run, "Grid");
+        OpenSettings("scene-view");
+        Run.ClickControl("Grid");
 
-        Assert.False(run.Game.Viewport.Settings.ShowGrid);
-        Assert.Same(run.Game.Settings.Values, run.Game.Viewport.Settings);
+        Assert.False(Run.Game.Viewport.Settings.ShowGrid);
+        Assert.Same(Settings.Values, Run.Game.Viewport.Settings);
     }
 
     [Fact]
     public void Puts_a_setting_back_with_a_right_click_and_leaves_the_camera_where_it_was()
     {
-        var session = Open();
-        using var run = Editor.Start(session);
-        OpenSettings(run, "scene-view");
-        ClickControl(run, "Grid");
-        Assert.False(run.Game.Viewport.Settings.ShowGrid);
-        float yaw = session.Camera.Yaw;
+        OpenSettings("scene-view");
+        Run.ClickControl("Grid");
+        Assert.False(Run.Game.Viewport.Settings.ShowGrid);
+        float yaw = Session.Camera.Yaw;
 
         // The right button turns the camera in the scene view, which the window lies over.
-        var grid = Middle(Control(run, "Grid").Frame);
-        run.Input.MoveMouse(grid * run.UiScale);
-        run.Ticks(1);
-        run.Input.Hold(MouseButton.Right);
-        run.Ticks(1);
-        run.Input.MoveMouse((grid + new Vector2(40f, 0f)) * run.UiScale);
-        run.Ticks(2);
-        run.Input.Release(MouseButton.Right);
-        run.Ticks(3);
+        Run.Drag(Run.Control("Grid").Frame.Middle, new Vector2(40f, 0f), MouseButton.Right);
 
-        Assert.True(run.Game.Viewport.Settings.ShowGrid);
-        Assert.Equal(yaw, session.Camera.Yaw);
-        Assert.False(run.Service<Input>().Mouse.Locked);
-        Assert.True(run.Game.SettingsWindow.Open);
+        Assert.True(Run.Game.Viewport.Settings.ShowGrid);
+        Assert.Equal(yaw, Session.Camera.Yaw);
+        Assert.False(Run.Service<Input>().Mouse.Locked);
+        Assert.True(Window.Open);
     }
 
     [Fact]
     public void Scrolls_a_long_hierarchy_as_far_as_the_scroll_speed_says()
     {
         var crates = Enumerable.Range(100, 120).Select(i => $"\"crate-{i}\": {{ \"transform\": {{ \"position\": [{i * 3}, 0, 0] }}, \"model\": \"models/crate.glb\" }}");
-        _project.Write("yard", "{ \"entities\": { " + string.Join(", ", crates) + " } }");
-        using var run = Editor.Start(_project.Open());
+        using var host = SceneViewHost.StartEditor(yard: "{ \"entities\": { " + string.Join(", ", crates) + " } }");
+        var run = host.Run;
         string row = HierarchyPanel.RowId("crate-115");
-        run.Input.MoveMouse(Middle(run.FrameOf("hierarchy")));
-        run.Ticks(1);
 
         float ScrollOne()
         {
             float before = run.FrameOf(row).Y;
-            run.Input.Scroll(-1f);
-            run.Ticks(3);
+            run.Wheel(run.FrameOf("hierarchy").Middle, -1f);
             return before - run.FrameOf(row).Y;
         }
 
@@ -293,45 +242,39 @@ public sealed class SettingsInEditorTests : IDisposable
     [Fact]
     public void Draws_the_interface_at_the_scale_picked_in_the_window()
     {
-        using var run = Editor.Start(Open());
-        OpenSettings(run, "interface");
+        OpenSettings("interface");
 
-        ClickControl(run, "Interface scale");
-        ClickAt(run, Middle(run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == "150%").Frame));
+        Run.ClickControl("Interface scale");
+        Run.PickItem("150%");
 
-        Assert.Equal(1.5f, run.UiScale);
-        Assert.Equal(run.FrameOf("scene-view"), run.Game.Viewport.Pane);
-        Assert.True(run.Game.SettingsWindow.Open);
+        Assert.Equal(1.5f, Run.UiScale);
+        Assert.Equal(Run.FrameOf("scene-view"), Run.Game.Viewport.Pane);
+        Assert.True(Window.Open);
     }
 
     [Fact]
     public void Leaves_a_scale_set_elsewhere_until_the_setting_changes()
     {
-        using var run = Editor.Start(Open());
+        Run.UiScale = 2f;
+        Run.Ticks(5);
+        Settings.Change(settings => settings.ShowGrid = false);
+        Run.Ticks(5);
+        Assert.Equal(2f, Run.UiScale);
 
-        run.UiScale = 2f;
-        run.Ticks(5);
-        run.Game.Settings.Change(settings => settings.ShowGrid = false);
-        run.Ticks(5);
-        Assert.Equal(2f, run.UiScale);
-
-        run.Game.Settings.Change(settings => settings.InterfaceScale = 1.25f);
-        run.Ticks(1);
-        Assert.Equal(1.25f, run.UiScale);
+        Settings.Change(settings => settings.InterfaceScale = 1.25f);
+        Run.Ticks(1);
+        Assert.Equal(1.25f, Run.UiScale);
     }
 
     [Fact]
     public void Starts_the_next_run_with_what_was_changed_in_this_one()
     {
-        using (var run = StartOnFolder())
-        {
-            OpenSettings(run, "scene-view");
-            ClickControl(run, "Grid");
-            run.Game.Settings.Change(settings => settings.InterfaceScale = 1.25f);
-            Press(run, Key.Escape);
-        }
+        OpenSettings("scene-view");
+        Run.ClickControl("Grid");
+        Settings.Change(settings => settings.InterfaceScale = 1.25f);
+        Run.Press(Key.Escape);
 
-        using var next = StartOnFolder();
+        using var next = StartAgain();
         Assert.True(next.Game.Settings.Values is { ShowGrid: false, SunShadows: true });
         Assert.False(next.Game.Viewport.Settings.ShowGrid);
         Assert.Equal(1.25f, next.UiScale);
@@ -346,59 +289,58 @@ public sealed class SettingsInEditorTests : IDisposable
     [InlineData("the shortcut")]
     public void Saves_a_change_when_the_window_closes_however_it_is_closed(string way)
     {
-        using var run = StartOnFolder();
-        Click(run, "open-settings");
-        run.Game.Settings.Change(settings => settings.InvertLook = true);
+        Run.Click("open-settings");
+        Settings.Change(settings => settings.InvertLook = true);
 
-        switch (way)
+        Action close = way switch
         {
-            case "the gear":
-                Click(run, "open-settings");
-                break;
-            case "the close button":
-                Click(run, "settings-close");
-                break;
-            case "a click beside it":
-                ClickAt(run, new Vector2(20f, 300f));
-                break;
-            case "escape":
-                Press(run, Key.Escape);
-                break;
-            default:
-                PressShortcut(run);
-                break;
-        }
+            "the gear" => () => Run.Click("open-settings"),
+            "the close button" => () => Run.Click("settings-close"),
+            "a click beside it" => () => Run.ClickAt(new Vector2(20f, 300f)),
+            "escape" => () => Run.Press(Key.Escape),
+            _ => () => Run.PressWith(Key.LeftControl, Key.Comma),
+        };
+        close();
 
-        Assert.False(run.Game.SettingsWindow.Open);
-        Assert.False(run.Game.Settings.Unsaved);
-        Assert.True(new UserData(_folder.Root).Get<EditorSettings>().InvertLook);
+        Assert.False(Window.Open);
+        Assert.False(Settings.Unsaved);
+        Assert.True(Saved().InvertLook);
+    }
+
+    [Fact]
+    public void Saves_a_change_while_the_command_palette_is_open_over_the_window()
+    {
+        Run.Click("open-settings");
+        Run.Press(Key.F1);
+
+        Settings.Change(settings => settings.InvertLook = true);
+        Run.Ticks(UntilSaved);
+
+        Assert.True(Run.Game.Palette.Open);
+        Assert.False(Settings.Unsaved);
+        Assert.True(Saved().InvertLook);
     }
 
     [Fact]
     public void Keeps_a_change_when_the_editor_is_quit_with_the_window_open()
     {
-        using (var run = StartOnFolder())
-        {
-            OpenSettings(run, "scene-view");
-            ClickControl(run, "Grid");
-            run.Ticks(UntilSaved);
-            Assert.True(run.Game.SettingsWindow.Open);
-        }
+        OpenSettings("scene-view");
+        Run.ClickControl("Grid");
+        Run.Ticks(UntilSaved);
+        Assert.True(Window.Open);
 
-        using var next = StartOnFolder();
+        using var next = StartAgain();
         Assert.False(next.Game.Settings.Values.ShowGrid);
     }
 
     [Fact]
     public void Writes_nothing_when_nothing_was_changed()
     {
-        using (var run = StartOnFolder())
-        {
-            OpenSettings(run, "camera");
-            run.Ticks(UntilSaved);
-            Press(run, Key.Escape);
-            run.Ticks(UntilSaved);
-        }
+        OpenSettings("camera");
+        Run.Ticks(UntilSaved);
+        Run.Press(Key.Escape);
+        Run.Ticks(UntilSaved);
+        Run.Dispose();
 
         Assert.False(Directory.Exists(_folder.Root));
     }
@@ -413,19 +355,19 @@ public sealed class SettingsInEditorTests : IDisposable
         Console.SetError(said);
         try
         {
-            using var run = StartOnFolder();
-            Click(run, "open-settings");
+            using var run = StartAgain();
+            run.Click("open-settings");
             run.Game.Settings.Change(settings => settings.ShowGrid = false);
             run.Ticks(4 * UntilSaved);
-            Press(run, Key.Escape);
+            run.Press(Key.Escape);
             Assert.True(run.Game.Settings.Unsaved);
             Assert.False(run.Game.SettingsWindow.Open);
 
             File.Delete(_folder.Root);
-            Click(run, "open-settings");
-            Press(run, Key.Escape);
+            run.Click("open-settings");
+            run.Press(Key.Escape);
             Assert.False(run.Game.Settings.Unsaved);
-            Assert.False(new UserData(_folder.Root).Get<EditorSettings>().ShowGrid);
+            Assert.False(Saved().ShowGrid);
         }
         finally
         {
@@ -439,16 +381,15 @@ public sealed class SettingsInEditorTests : IDisposable
     [Fact]
     public void Starts_with_the_whole_scene_in_view_at_the_field_of_view_that_was_kept()
     {
-        Directory.CreateDirectory(_folder.Root);
-        File.WriteAllText(Path.Combine(_folder.Root, "EditorSettings.json"), """{ "FieldOfView": 90 }""");
-        var framed = _project.Open();
+        _folder.WriteFile("EditorSettings.json", """{ "FieldOfView": 90 }""");
+        var framed = _host.Project.Open();
         framed.Camera.FieldOfView = MathF.PI / 2f;
         framed.FrameSelection();
 
         // Something selected from the start is no reason to look at only that.
-        var session = _project.Open();
+        var session = _host.Project.Open();
         session.Select("aside", reveal: true);
-        using var run = StartOnFolder(session);
+        using var run = StartAgain(session);
 
         Assert.Equal(MathF.PI / 2f, session.Camera.FieldOfView, 4);
         Assert.Equal(framed.Camera.Pivot, session.Camera.Pivot);

@@ -1,21 +1,16 @@
+using SuperEditor.Files;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
 /// <summary>Adds an entity to a scene file that places another scene, such as a torch in a room.</summary>
-public sealed class ScenePlaceCommand : IEditorCommand
+public sealed class ScenePlaceCommand() : EditorCommand(
+    "scene place",
+    "<scene> <placed scene> <entity>",
+    "Places a scene in another one, on a new entity.",
+    "scene place crypt props/torch torch-back")
 {
-    public string Name => "scene place";
-
-    public string Arguments => "<scene> <placed scene> <entity>";
-
-    public string Summary => "Places a scene in another one, on a new entity.";
-
-    public string Example => "scene place crypt props/torch torch-back";
-
-    public CommandEffect Effect => CommandEffect.Edit;
-
-    public CommandResult Run(CommandCall call)
+    public override CommandResult Run(CommandCall call)
     {
         var tree = SceneTree.Next(call);
         string placed = call.Arguments.Next();

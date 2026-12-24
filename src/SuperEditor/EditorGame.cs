@@ -150,11 +150,9 @@ public sealed class EditorGame : IGame
         FollowScale();
 
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
-        bool toPalette = _paletteKeys.Update(time);
-        bool toSettings = _settingsRunner.Update(time, hasKeys: !toPalette);
-        bool toName = !toPalette && !toSettings && (_hierarchyKeys.Rename() || _recordKeys.Rename());
-        bool toField = !toPalette && !toSettings && !toName && _recordKeys.Type();
-        bool toScene = !toPalette && !toSettings && !toName && !toField;
+        bool taken = _paletteKeys.Update(time);
+        taken |= _settingsRunner.Update(time, hasKeys: !taken);
+        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordKeys.Type();
         Viewport.Update(time, steer: toScene && !Records.Showing);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
@@ -194,16 +192,16 @@ public sealed class EditorGame : IGame
                 new Divider(),
                 new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
             }
-            .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
+            .Stretched(),
             new LogPanel(_play.Log, Panels),
         }
-        .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+        .Stretched()
         .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
         .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
         new Divider(),
         new StatusBar(_session, Records, _window, _play.Log, Panels),
     }
-    .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+    .Stretched()
     .Theme(Theme.Dark));
 
     /// <summary>
@@ -255,13 +253,12 @@ public sealed class EditorGame : IGame
     /// </summary>
     private void UndoAndRedo()
     {
-        if (!_input.Down(Key.LeftControl) && !_input.Down(Key.RightControl))
+        if (!_input.Ctrl())
         {
             return;
         }
 
-        bool shift = _input.Down(Key.LeftShift) || _input.Down(Key.RightShift);
-        if (_input.Pressed(Key.Y) || (shift && _input.Pressed(Key.Z)))
+        if (_input.Pressed(Key.Y) || (_input.Shift() && _input.Pressed(Key.Z)))
         {
             Commands.Run("redo");
         }

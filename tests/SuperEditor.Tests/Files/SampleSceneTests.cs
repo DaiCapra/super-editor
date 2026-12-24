@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using SuperEditor.Files;
 using SuperEditor.Scenes;
@@ -8,8 +7,6 @@ namespace SuperEditor.Tests.Files;
 /// <summary>Changes the scene in samples/crypt, as somebody wrote it by hand.</summary>
 public class SampleSceneTests
 {
-    private static readonly JsonDocumentOptions Lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
-
     [Fact]
     public void Setting_the_position_of_any_entity_changes_only_the_lines_with_that_value()
     {
@@ -22,15 +19,9 @@ public class SampleSceneTests
 
             string changed = JsonText.Set(text, path, "[1.25, -7, 0.5]", SceneTransform.Order);
 
-            var expected = Parse(text);
-            JsonNode at = expected;
-            foreach (string key in path[..^1])
-            {
-                at = at[key] ??= new JsonObject();
-            }
-
-            at[SceneTransform.Position] = new JsonArray(1.25, -7, 0.5);
-            Assert.True(JsonNode.DeepEquals(expected, Parse(changed)), entity.Path);
+            var expected = LenientJson.Parse(text)!;
+            LenientJson.Set(expected, path, new JsonArray(1.25, -7, 0.5));
+            Assert.True(JsonNode.DeepEquals(expected, LenientJson.Parse(changed)), entity.Path);
 
             string[] before = text.Split('\n');
             string[] added = [.. changed.Split('\n').Except(before)];
@@ -76,19 +67,11 @@ public class SampleSceneTests
 
     private static string Crypt() => Path.Combine(Repository.Sample, "content", "scenes", "crypt.json");
 
-    private static JsonObject Parse(string text) => JsonNode.Parse(text, documentOptions: Lenient)!.AsObject();
-
-    private static List<SceneEntity> Entities(string text)
+    private static SceneEntity[] Entities(string text)
     {
-        var all = new List<SceneEntity>();
-        var left = new Queue<SceneEntity>(SceneReader.Read(text).Scene!.Entities);
-        while (left.TryDequeue(out var entity))
-        {
-            all.Add(entity);
-            entity.Children.ToList().ForEach(left.Enqueue);
-        }
+        return [.. AllIn(SceneReader.Read(text).Scene!.Entities)];
 
-        return all;
+        static IEnumerable<SceneEntity> AllIn(IEnumerable<SceneEntity> entities) => entities.SelectMany(entity => AllIn(entity.Children).Prepend(entity));
     }
 
     /// <summary>The keys to an entity in its file, such as entities, door, children, handle for <c>door/handle</c>.</summary>

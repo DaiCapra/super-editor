@@ -7,22 +7,13 @@ namespace SuperEditor.Commands;
 /// The tree of entities in a scene's file, as the scene commands read and change it. An entity is named by its path, such
 /// as <c>door/handle</c>.
 /// </summary>
-public sealed class SceneTree
+/// <param name="name">The scene's name, such as <c>crypt</c>.</param>
+/// <param name="file">What the project calls the scene's file, such as <c>content/scenes/crypt.json</c>.</param>
+public sealed class SceneTree(RecordedValues values, string name, string file)
 {
-    private readonly IProjectValues _values;
+    public string Name { get; } = name;
 
-    private SceneTree(IProjectValues values, string name, string file)
-    {
-        _values = values;
-        Name = name;
-        File = file;
-    }
-
-    /// <summary>The scene's name, such as <c>crypt</c>.</summary>
-    public string Name { get; }
-
-    /// <summary>What the project calls the scene's file, such as <c>content/scenes/crypt.json</c>.</summary>
-    public string File { get; }
+    public string File { get; } = file;
 
     /// <summary>Takes the argument that names a scene, and refuses one that isn't there.</summary>
     public static SceneTree Next(CommandCall call) => Of(call, call.Arguments.Next());
@@ -40,7 +31,7 @@ public sealed class SceneTree
     }
 
     /// <summary>The scene as it reads now, with what this command has changed so far.</summary>
-    public Scene? Read() => _values.Get(File, []) is { } text ? SceneReader.Read(text).Scene : null;
+    public Scene? Read() => values.Get(File, []) is { } text ? SceneReader.Read(text).Scene : null;
 
     /// <summary>Where the file has an entity: <c>door/handle</c> is at entities, door, children, handle. One that isn't there is refused.</summary>
     public string[] At(string entity)
@@ -54,11 +45,11 @@ public sealed class SceneTree
                 at.Add(SceneReader.ChildrenKey);
             }
 
-            var siblings = JsonValues.Keys(_values.Get(File, at));
+            var siblings = JsonValues.Keys(values.Get(File, at));
             if (!siblings.Contains(name))
             {
                 // What shows under an entity that places a scene is that scene's, and is changed in its file.
-                if (parent.Length > 0 && JsonValues.TextOf(_values.Get(File, [.. at[..^1], SceneReader.SceneKey])) is { } placed)
+                if (parent.Length > 0 && JsonValues.TextOf(values.Get(File, [.. at[..^1], SceneReader.SceneKey])) is { } placed)
                 {
                     string inPlaced = entity[(parent.Length + 1)..];
                     throw new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {inPlaced}.");
@@ -86,8 +77,8 @@ public sealed class SceneTree
         string name = Names(entity)[^1];
         string[] holder = Holder(ScenePath.ParentOf(entity));
         CheckFree(holder, entity, name);
-        var after = JsonValues.Keys(_values.Get(File, holder)).Where(sibling => EntityNames.Compare(sibling, name) > 0);
-        _values.Set(File, [.. holder, name], json, [name, .. after], notes);
+        var after = JsonValues.Keys(values.Get(File, holder)).Where(sibling => EntityNames.Compare(sibling, name) > 0);
+        values.Set(File, [.. holder, name], json, [name, .. after], notes);
     }
 
     /// <summary>
@@ -97,12 +88,12 @@ public sealed class SceneTree
     public void Remove(string entity)
     {
         string[] at = At(entity);
-        bool alone = at[^2] == SceneReader.ChildrenKey && at.Length > 2 && JsonValues.Keys(_values.Get(File, at[..^1])).Count == 1;
-        _values.Remove(File, alone ? at[..^1] : at, above: true);
+        bool alone = at[^2] == SceneReader.ChildrenKey && at.Length > 2 && JsonValues.Keys(values.Get(File, at[..^1])).Count == 1;
+        values.Remove(File, alone ? at[..^1] : at, above: true);
     }
 
-    /// <summary>Calls an entity something else. It stays where it is in the file.</summary>
-    public void Rename(string entity, string name)
+    /// <summary>Calls an entity something else, and gives its new path. It stays where it is in the file.</summary>
+    public string Rename(string entity, string name)
     {
         string[] at = At(entity);
         string path = ScenePath.Join(ScenePath.ParentOf(entity) ?? "", name);
@@ -114,15 +105,16 @@ public sealed class SceneTree
         }
 
         CheckFree(at[..^1], path, name);
-        _values.Rename(File, at, name);
+        values.Rename(File, at, name);
+        return path;
     }
 
     /// <summary>Takes an entity from where it is, with everything under it and its comments, to another path.</summary>
     public void Move(string entity, string to)
     {
         string[] at = At(entity);
-        string json = _values.Get(File, at)!;
-        var notes = _values.Notes(File, at);
+        string json = values.Get(File, at)!;
+        var notes = values.Notes(File, at);
         Remove(entity);
         Add(to, json, notes);
     }
@@ -133,7 +125,7 @@ public sealed class SceneTree
     /// </summary>
     public void Copy(string entity, string to)
     {
-        Add(to, _values.Get(File, At(entity))!);
+        Add(to, values.Get(File, At(entity))!);
         ChangeTexts(new EntityMove(Name, entity, to).Moved, to);
     }
 
@@ -147,13 +139,13 @@ public sealed class SceneTree
         var changed = new List<string>();
         foreach (var value in SceneTexts.In(Read(), text => change(text) is not null))
         {
-            if (within is not null && value.Entity != within && !ScenePath.IsUnder(value.Entity, within))
+            if (within is not null && !ScenePath.IsWithin(value.Entity, within))
             {
                 continue;
             }
 
             string[] at = [.. At(value.Entity), .. value.Keys];
-            _values.Set(File, at, JsonText.ChangeTexts(_values.Get(File, at)!, change));
+            values.Set(File, at, JsonText.ChangeTexts(values.Get(File, at)!, change));
             changed.Add(value.Name);
         }
 
@@ -174,7 +166,7 @@ public sealed class SceneTree
 
     private void CheckFree(string[] holder, string entity, string name)
     {
-        if (JsonValues.Keys(_values.Get(File, holder)).Contains(name))
+        if (JsonValues.Keys(values.Get(File, holder)).Contains(name))
         {
             throw new CommandRefused($"{Name} has an entity {entity} already. Give this one another name.");
         }

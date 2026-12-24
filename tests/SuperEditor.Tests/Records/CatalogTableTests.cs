@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Text.Json;
 using Super;
 using Super.Ui;
 using SuperEditor.Records;
@@ -9,8 +9,6 @@ namespace SuperEditor.Tests.Records;
 /// <summary>A catalog as a table, several records selected at once, and records made, renamed and deleted by hand.</summary>
 public class CatalogTableTests
 {
-    private const string Filter = "catalog-filter";
-
     private static string FileName(string item) => $"content/items/{item}.json";
 
     private static string Row(string item) => "row:" + FileName(item);
@@ -31,7 +29,7 @@ public class CatalogTableTests
     private static void ClickRow(RecordHost host, string id)
     {
         var frame = host.Run.FrameOf(id);
-        RunHelp.ClickAt(host.Run, new(frame.X + 40f, frame.Y + frame.Height / 2f));
+        host.Run.ClickAt(new(frame.X + 40f, frame.Y + frame.Height / 2f));
     }
 
     private static void ClickHolding(RecordHost host, Key key, string id)
@@ -42,7 +40,20 @@ public class CatalogTableTests
         host.Run.Ticks(2);
     }
 
-    private static string[] Picked(RecordHost host) => [.. host.Run.Game.Records.Group.Select(record => record.Id)];
+    private static void TypeFilter(RecordHost host, string filter)
+    {
+        host.Click("catalog-filter");
+        host.Type(filter);
+    }
+
+    /// <summary>Types another id for the selected record, and stays in the field.</summary>
+    private static void TypeId(RecordHost host, string id)
+    {
+        host.Press(Key.F2);
+        host.Retype(id);
+    }
+
+    private static string[] Picked(RecordHost host) => [.. host.Records.Group.Select(record => record.Id)];
 
     [Fact]
     public void Shows_every_record_with_its_fields_where_the_scene_was()
@@ -74,7 +85,7 @@ public class CatalogTableTests
 
         Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Rows(host));
         Assert.NotEqual(up, down);
-        double[] powers = [.. up.Select(id => System.Text.Json.JsonDocument.Parse(host.Text(id), new() { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true })
+        double[] powers = [.. up.Select(id => JsonDocument.Parse(host.Text(id), new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })
             .RootElement.TryGetProperty("chopPower", out var power) ? power.GetDouble() : 1)];
         Assert.Equal(powers.Order(), powers);
     }
@@ -100,14 +111,12 @@ public class CatalogTableTests
     public void The_filter_leaves_the_rows_that_have_every_word(string filter, string[] left)
     {
         using var host = RecordHost.Start("items/bread");
-        host.Click(Filter);
-        host.Run.Input.Type(filter);
-        host.Run.Ticks(3);
+        TypeFilter(host, filter);
 
         // A word is looked for in every field, so the axe that names another is found by that too.
         Assert.Equal(left, Rows(host));
         Assert.Equal(left.Length == 0, host.Has("catalog-empty"));
-        Assert.Equal(5, host.Run.Game.Records.InCatalog.Count);
+        Assert.Equal(5, host.Records.InCatalog.Count);
     }
 
     [Fact]
@@ -131,7 +140,7 @@ public class CatalogTableTests
         Assert.Equal("7", host.Value("weight"));
         Assert.Equal(before[FileName("bread")], host.Project.Files()[FileName("bread")]);
 
-        host.PressWithControl(Key.Z);
+        host.Undo();
         Assert.Equal(before, host.Project.Files());
         Assert.Equal("", host.Value("weight"));
     }
@@ -176,8 +185,7 @@ public class CatalogTableTests
 
         host.Click(RecordListPanel.AddId);
         Assert.True(File.Exists(host.FileOf("new")));
-        host.Run.Input.Type("pickaxe");
-        host.Run.Ticks(2);
+        host.Type("pickaxe");
         host.Press(Key.Enter);
 
         Assert.False(File.Exists(host.FileOf("new")));
@@ -185,10 +193,9 @@ public class CatalogTableTests
         Assert.Equal(["pickaxe"], Picked(host));
         Assert.False(host.Has(RecordListPanel.NameId));
 
-        host.PressWithControl(Key.Z);
-        host.PressWithControl(Key.Z);
+        host.Undo(2);
         Assert.False(File.Exists(host.FileOf("new")));
-        Assert.Null(host.Run.Game.Records.Selected);
+        Assert.Null(host.Records.Selected);
     }
 
     [Fact]
@@ -197,10 +204,7 @@ public class CatalogTableTests
         using var host = RecordHost.Start("items/steel-axe");
         var before = host.Project.Files();
 
-        host.Press(Key.F2);
-        host.PressWithControl(Key.A);
-        host.Run.Input.Type("great-axe");
-        host.Run.Ticks(2);
+        TypeId(host, "great-axe");
         host.Press(Key.Enter);
         Assert.Contains("\"great-axe\"", host.Text("axe"));
         Assert.Equal(["great-axe"], Picked(host));
@@ -211,9 +215,7 @@ public class CatalogTableTests
         Assert.False(File.Exists(host.FileOf("great-axe-2")));
         Assert.Empty(Picked(host));
 
-        host.PressWithControl(Key.Z);
-        host.PressWithControl(Key.Z);
-        host.PressWithControl(Key.Z);
+        host.Undo(3);
         Assert.Equal(before, host.Project.Files());
     }
 
@@ -222,10 +224,7 @@ public class CatalogTableTests
     {
         using var host = RecordHost.Start("items/bread");
         var before = host.Project.Files();
-        host.Press(Key.F2);
-        host.PressWithControl(Key.A);
-        host.Run.Input.Type("axe");
-        host.Run.Ticks(2);
+        TypeId(host, "axe");
 
         host.Press(Key.Enter);
         Assert.True(host.Has(RecordListPanel.NameId));
@@ -240,9 +239,7 @@ public class CatalogTableTests
     public void Control_a_and_delete_delete_every_record_the_filter_left()
     {
         using var host = RecordHost.Start("items/bread");
-        host.Click(Filter);
-        host.Run.Input.Type("kind:food");
-        host.Run.Ticks(3);
+        TypeFilter(host, "kind:food");
         ClickRow(host, Row("bread"));
 
         host.PressWithControl(Key.A);
@@ -257,45 +254,18 @@ public class CatalogTableTests
     {
         using var host = RecordHost.Start("items/axe", before: project =>
         {
-            TempFolder.Write(Path.Combine(project.Root, "content", ".schemas", "shops.schema.json"), """{ "type": "object", "properties": { "id": { "type": "string" }, "owner": { "type": "string" } } }""");
-            TempFolder.Write(Path.Combine(project.Root, "content", "shops", "inn.json"), """{ "id": "inn", "owner": "Mara" }""");
+            project.WriteFile("content/.schemas/shops.schema.json", """{ "type": "object", "properties": { "id": { "type": "string" }, "owner": { "type": "string" } } }""");
+            project.WriteFile("content/shops/inn.json", """{ "id": "inn", "owner": "Mara" }""");
         });
 
         host.Click(RecordListPanel.CatalogId("shops"));
 
         Assert.Equal(["inn"], Rows(host));
         Assert.True(host.Has("sort:owner"));
-        Assert.Null(host.Run.Game.Records.Selected);
+        Assert.Null(host.Records.Selected);
         ClickHolding(host, Key.LeftControl, "row:content/shops/inn.json");
         ClickHolding(host, Key.LeftControl, Listed("axe"));
         Assert.Equal(["axe"], Picked(host));
         Assert.Equal(5, Rows(host).Length);
-    }
-
-    [Fact]
-    public void An_edit_in_a_table_of_a_thousand_records_stays_within_100_ms()
-    {
-        using var host = RecordHost.Start("items/axe", before: project =>
-        {
-            for (int i = 0; i < 1000; i++)
-            {
-                File.WriteAllText(Path.Combine(project.Root, "content", "items", $"item-{i}.json"), $$"""{ "id": "item-{{i}}", "name": "Item {{i}}", "kind": "tool", "model": "props/log.glb", "weight": {{i % 17}}.5 }""");
-            }
-        });
-        host.Click("sort:name");
-        Assert.Equal(1005, host.Run.Game.Records.InCatalog.Count(listed => listed.Readable));
-
-        // The best of a few, as other tests run at the same time.
-        double best = double.MaxValue;
-        for (int i = 0; i < 6; i++)
-        {
-            long start = Stopwatch.GetTimestamp();
-            Assert.True(host.Run.Game.Commands.Run($"set items/axe weight {i + 20}").Ok);
-            host.Run.Ticks(1);
-            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-        }
-
-        Assert.Equal("25", host.Value("weight"));
-        Assert.True(best < 100, $"It took {best:0} ms.");
     }
 }

@@ -43,7 +43,7 @@ public sealed partial class FormFolds(FoldedParts? kept = null, Action? save = n
     [GeneratedRegex(@"\[\d+\]")]
     private static partial Regex Places();
 
-    /// <summary>The id of a record between the field that names it and the field in it, as in <see cref="ReferredForm.PrefixOf"/>.</summary>
+    /// <summary>The id of a record between the field that names it and the field in it, as <see cref="ReferredForm"/> writes it.</summary>
     [GeneratedRegex(">.*>")]
     private static partial Regex Named();
 }

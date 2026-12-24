@@ -2,9 +2,18 @@ using SuperEditor.Play;
 
 namespace SuperEditor.Tests.Play;
 
-public class GamePlayTests
+public sealed class GamePlayTests : IDisposable
 {
-    private static void Until(GamePlay play, Func<bool> done, string what) => TempGame.Until(play, done, what);
+    private readonly TempGame _game = new();
+    private readonly GamePlay _play;
+
+    public GamePlayTests() => _play = _game.Play;
+
+    public void Dispose() => _game.Dispose();
+
+    private void Until(Func<bool> done, string what) => TempGame.Until(_play, done, what);
+
+    private void Until(PlayState state, string what) => Until(() => _play.State == state, what);
 
     [Fact]
     public void Has_no_game_to_play_for_a_folder_with_no_launcher_file_and_says_so()
@@ -39,12 +48,11 @@ public class GamePlayTests
     [Fact]
     public void Finds_the_game_from_a_scene_file_inside_the_project_and_says_what_is_wrong_with_a_bad_launcher_file()
     {
-        using var game = new TempGame();
-        game.Write("content/scenes/yard.json", "{}");
+        _game.WriteFile("content/scenes/yard.json", "{}");
         using var broken = new TempGame("{ \"name\": \"Demo\" }");
 
-        Assert.Equal("Demo", GamePlay.For(game.Path_("content/scenes/yard.json"), game.Programs).Profile?.Name);
-        Assert.Equal("Demo", GamePlay.For(game.Path_("content/scenes"), game.Programs).Profile?.Name);
+        Assert.Equal("Demo", GamePlay.For(_game.Path_("content/scenes/yard.json"), _game.Programs).Profile?.Name);
+        Assert.Equal("Demo", GamePlay.For(_game.Path_("content/scenes"), _game.Programs).Profile?.Name);
 
         var play = GamePlay.For(broken.Root, broken.Programs);
         Assert.Null(play.Profile);
@@ -54,273 +62,245 @@ public class GamePlayTests
     [Fact]
     public void Builds_the_game_and_starts_it_the_way_the_launcher_file_says()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        Assert.True(play.CanPlay);
-        Assert.Equal("", play.Status);
+        Assert.True(_play.CanPlay);
+        Assert.Equal("", _play.Status);
 
-        play.Play();
-        Assert.Equal(PlayState.Building, play.State);
-        Assert.True(play.CanStop);
-        Assert.False(play.CanPlay);
-        Until(play, () => game.Programs.Started.Count == 1, "the build to start");
+        _play.Play();
+        Assert.Equal(PlayState.Building, _play.State);
+        Assert.True(_play.CanStop);
+        Assert.False(_play.CanPlay);
+        Until(() => _game.Programs.Started.Count == 1, "the build to start");
 
-        var build = game.Programs.Last.Command;
+        var build = _game.Programs.Last.Command;
         Assert.Equal("dotnet", build.FileName);
-        Assert.Equal(["build", game.Path_("src/Demo/Demo.csproj"), "-c", "Debug", "-p:SuperWebShaders=false", "-nologo", "-v:q"], build.Arguments);
-        Assert.Equal(game.Root, build.WorkingDirectory);
-        Assert.Equal("Building Demo…", play.Status);
+        Assert.Equal(["build", _game.Path_("src/Demo/Demo.csproj"), "-c", "Debug", "-p:SuperWebShaders=false", "-nologo", "-v:q"], build.Arguments);
+        Assert.Equal(_game.Root, build.WorkingDirectory);
+        Assert.Equal("Building Demo…", _play.Status);
 
-        game.MakeExe();
-        game.Programs.Last.Exit(0);
-        Until(play, () => play.State == PlayState.Playing, "the game to start");
+        _game.MakeExe();
+        _game.Programs.Last.Exit(0);
+        Until(PlayState.Playing, "the game to start");
 
-        var started = game.Programs.Last.Command;
-        Assert.Equal(2, game.Programs.Started.Count);
-        Assert.Equal(game.Exe, started.FileName);
+        var started = _game.Programs.Last.Command;
+        Assert.Equal(2, _game.Programs.Started.Count);
+        Assert.Equal(_game.Exe, started.FileName);
         Assert.Equal(["--quick", "--seed", "7"], started.Arguments);
-        Assert.Equal(game.Root, started.WorkingDirectory);
-        Assert.Equal(game.Marker, started.Environment[GameRecording.EnvironmentVariable]);
-        Assert.Equal("Playing Demo", play.Status);
-        Assert.True(play.CanPlay);
-        Assert.True(play.CanStop);
-        Assert.Empty(play.Problems);
+        Assert.Equal(_game.Root, started.WorkingDirectory);
+        Assert.Equal(_game.Marker, started.Environment[GameRecording.EnvironmentVariable]);
+        Assert.Equal("Playing Demo", _play.Status);
+        Assert.True(_play.CanPlay);
+        Assert.True(_play.CanStop);
+        Assert.Empty(_play.Problems);
     }
 
     [Fact]
     public void Plays_at_once_when_nothing_changed_since_its_last_build_and_builds_again_when_something_did()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var first = game.PlayThroughBuild();
-        play.Stop();
-        Until(play, () => play.State == PlayState.Stopped, "the game to stop");
+        var first = _game.PlayThroughBuild();
+        _play.Stop();
+        Until(PlayState.Stopped, "the game to stop");
         Assert.True(first.Killed);
 
-        play.Play();
-        Until(play, () => play.State == PlayState.Playing, "the game to start again");
-        Assert.Equal(3, game.Programs.Started.Count);
-        Assert.Equal(game.Exe, game.Programs.Last.Command.FileName);
+        _play.Play();
+        Until(PlayState.Playing, "the game to start again");
+        Assert.Equal(3, _game.Programs.Started.Count);
+        Assert.Equal(_game.Exe, _game.Programs.Last.Command.FileName);
 
-        play.Stop();
-        Until(play, () => play.State == PlayState.Stopped, "the game to stop again");
-        game.Write("src/Demo/Program.cs", "// the game, changed");
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 4, "a build after the change");
-        Assert.Equal("dotnet", game.Programs.Last.Command.FileName);
+        _play.Stop();
+        Until(PlayState.Stopped, "the game to stop again");
+        _game.WriteFile("src/Demo/Program.cs", "// the game, changed");
+        _play.Play();
+        Until(() => _game.Programs.Started.Count == 4, "a build after the change");
+        Assert.Equal("dotnet", _game.Programs.Last.Command.FileName);
     }
 
     [Fact]
     public void Builds_again_when_the_last_build_is_gone_though_nothing_changed()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        game.PlayThroughBuild();
-        play.Stop();
-        Until(play, () => play.State == PlayState.Stopped, "the game to stop");
+        _game.PlayThroughBuild();
+        _play.Stop();
+        Until(PlayState.Stopped, "the game to stop");
 
-        File.Delete(game.Exe);
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 3, "a build");
+        File.Delete(_game.Exe);
+        _play.Play();
+        Until(() => _game.Programs.Started.Count == 3, "a build");
 
-        Assert.Equal("dotnet", game.Programs.Last.Command.FileName);
+        Assert.Equal("dotnet", _game.Programs.Last.Command.FileName);
     }
 
     [Fact]
     public void Shows_a_failed_builds_errors_once_each_and_starts_no_game()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var build = game.StartBuild();
-        string source = game.Path_("src/Demo/Program.cs");
-        string project = game.Path_("src/Demo/Demo.csproj");
+        var build = _game.StartBuild();
+        string source = _game.Path_("src/Demo/Program.cs");
+        string project = _game.Path_("src/Demo/Demo.csproj");
 
         build.Say($"{source}(12,5): warning CS0168: The variable 'error' is declared but never used [{project}]");
         build.Say($"{source}(14,9): error CS1002: ; expected [{project}]");
         build.Say($"{source}(14,9): error CS1002: ; expected [{project}]");
         build.Say("MSBUILD : error MSB1009: Project file does not exist.");
         build.Exit(1);
-        Until(play, () => play.State == PlayState.Stopped, "the build to fail");
+        Until(PlayState.Stopped, "the build to fail");
 
-        Assert.Equal("The build failed.", play.Status);
+        Assert.Equal("The build failed.", _play.Status);
         Assert.Equal(
             [Path.Combine("src", "Demo", "Program.cs") + "(14,9): error CS1002: ; expected", "MSBUILD : error MSB1009: Project file does not exist."],
-            play.Problems);
-        Assert.Single(game.Programs.Started);
-        Assert.True(play.CanPlay);
+            _play.Problems);
+        Assert.Single(_game.Programs.Started);
+        Assert.True(_play.CanPlay);
 
         // The next Play starts clean.
-        play.Play();
-        Assert.Empty(play.Problems);
+        _play.Play();
+        Assert.Empty(_play.Problems);
     }
 
     [Fact]
     public void Shows_the_last_a_failed_build_said_when_it_named_no_error()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var build = game.StartBuild();
+        var build = _game.StartBuild();
 
         build.Say("The build stopped unexpectedly.");
         build.Say("");
         build.Exit(1);
-        Until(play, () => play.State == PlayState.Stopped, "the build to fail");
+        Until(PlayState.Stopped, "the build to fail");
 
-        Assert.Equal(["The build stopped unexpectedly."], play.Problems);
+        Assert.Equal(["The build stopped unexpectedly."], _play.Problems);
     }
 
     [Fact]
     public void Says_so_when_a_build_that_succeeded_left_no_game_where_the_launcher_file_says()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        game.StartBuild().Exit(0);
-        Until(play, () => play.State == PlayState.Stopped, "the start to fail");
+        _game.StartBuild().Exit(0);
+        Until(PlayState.Stopped, "the start to fail");
 
-        Assert.Equal("The build made no game.", play.Status);
-        Assert.Contains("src/Demo/bin/Debug/net10.0/Demo", Assert.Single(play.Problems));
+        Assert.Equal("The build made no game.", _play.Status);
+        Assert.Contains("src/Demo/bin/Debug/net10.0/Demo", Assert.Single(_play.Problems));
     }
 
     [Fact]
     public void Says_so_when_the_build_cant_be_started_at_all()
     {
-        using var game = new TempGame();
-        game.Programs.Missing = "dotnet";
-        var play = game.Play;
+        _game.Programs.Missing = "dotnet";
 
-        play.Play();
-        Until(play, () => play.State == PlayState.Stopped, "the build to fail to start");
+        _play.Play();
+        Until(PlayState.Stopped, "the build to fail to start");
 
-        Assert.Equal("Couldn't start dotnet.", play.Status);
-        Assert.Single(play.Problems);
+        Assert.Equal("Couldn't start dotnet.", _play.Status);
+        Assert.Single(_play.Problems);
     }
 
     [Fact]
     public void Stops_a_build_that_is_running()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        game.StartBuild();
+        _game.StartBuild();
 
-        play.Stop();
-        Until(play, () => play.State == PlayState.Stopped, "the build to stop");
+        _play.Stop();
+        Until(PlayState.Stopped, "the build to stop");
 
-        Assert.True(game.Programs.Last.Killed);
-        Assert.Equal("Stopped.", play.Status);
-        Assert.Single(game.Programs.Started);
-        Assert.Empty(play.Problems);
+        Assert.True(_game.Programs.Last.Killed);
+        Assert.Equal("Stopped.", _play.Status);
+        Assert.Single(_game.Programs.Started);
+        Assert.Empty(_play.Problems);
     }
 
     [Fact]
     public void Stops_before_anything_was_started_when_stop_comes_at_once()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-
-        play.Play();
-        play.Stop();
-        Until(play, () => play.State == PlayState.Stopped, "it to stop");
+        _play.Play();
+        _play.Stop();
+        Until(PlayState.Stopped, "it to stop");
         Thread.Sleep(50);
-        play.Update();
+        _play.Update();
 
-        Assert.Empty(game.Programs.Started);
-        Assert.Equal("Stopped.", play.Status);
+        Assert.Empty(_game.Programs.Started);
+        Assert.Equal("Stopped.", _play.Status);
     }
 
     [Fact]
     public void Stops_the_game()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var running = game.PlayThroughBuild();
+        var running = _game.PlayThroughBuild();
 
-        play.Stop();
-        Assert.False(play.CanStop);
-        Until(play, () => play.State == PlayState.Stopped, "the game to stop");
+        _play.Stop();
+        Assert.False(_play.CanStop);
+        Until(PlayState.Stopped, "the game to stop");
 
         Assert.True(running.Killed);
-        Assert.Equal("Stopped.", play.Status);
+        Assert.Equal("Stopped.", _play.Status);
     }
 
     [Fact]
     public void Stops_the_game_and_starts_it_again_when_play_is_pressed_while_it_plays()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var first = game.PlayThroughBuild();
+        var first = _game.PlayThroughBuild();
 
-        play.Play();
-        Until(play, () => game.Programs.Started.Count == 3 && play.State == PlayState.Playing, "the game to start again");
+        _play.Play();
+        Until(() => _game.Programs.Started.Count == 3 && _play.State == PlayState.Playing, "the game to start again");
 
         Assert.True(first.Killed);
-        Assert.False(game.Programs.Last.Killed);
-        Assert.Equal(game.Exe, game.Programs.Last.Command.FileName);
-        Assert.Equal("Playing Demo", play.Status);
+        Assert.False(_game.Programs.Last.Killed);
+        Assert.Equal(_game.Exe, _game.Programs.Last.Command.FileName);
+        Assert.Equal("Playing Demo", _play.Status);
     }
 
     [Fact]
     public void Notices_when_the_game_is_closed_and_shows_what_it_last_said_when_it_failed()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var closed = game.PlayThroughBuild();
+        var closed = _game.PlayThroughBuild();
 
         closed.Say("Loaded 3 catalogs.");
         closed.Exit(0);
-        Until(play, () => play.State == PlayState.Stopped, "the editor to notice");
-        Assert.Equal("Demo was closed.", play.Status);
-        Assert.Empty(play.Problems);
+        Until(PlayState.Stopped, "the editor to notice");
+        Assert.Equal("Demo was closed.", _play.Status);
+        Assert.Empty(_play.Problems);
 
-        play.Play();
-        Until(play, () => play.State == PlayState.Playing, "the game to start again");
-        var crashed = game.Programs.Last;
+        _play.Play();
+        Until(PlayState.Playing, "the game to start again");
+        var crashed = _game.Programs.Last;
         crashed.Say("Loaded 3 catalogs.");
         crashed.Say("Unhandled exception. System.InvalidOperationException: No world.");
         crashed.Say("   at Demo.Program.Main()");
         crashed.Exit(134);
-        Until(play, () => play.State == PlayState.Stopped, "the editor to notice");
+        Until(PlayState.Stopped, "the editor to notice");
 
-        Assert.Equal("Demo stopped with exit code 134.", play.Status);
-        Assert.Equal(["Loaded 3 catalogs.", "Unhandled exception. System.InvalidOperationException: No world.", "at Demo.Program.Main()"], play.Problems);
+        Assert.Equal("Demo stopped with exit code 134.", _play.Status);
+        Assert.Equal(["Loaded 3 catalogs.", "Unhandled exception. System.InvalidOperationException: No world.", "at Demo.Program.Main()"], _play.Problems);
     }
 
     [Fact]
     public void Records_by_naming_a_video_in_the_marker_the_game_watches_and_ends_by_taking_it_away()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        Assert.Equal("Play the game to record it.", play.CantRecord);
-        play.ToggleRecording();
-        Assert.False(File.Exists(game.Marker));
+        Assert.Equal("Play the game to record it.", _play.CantRecord);
+        _play.ToggleRecording();
+        Assert.False(File.Exists(_game.Marker));
 
-        game.PlayThroughBuild();
-        Assert.Null(play.CantRecord);
-        play.ToggleRecording();
+        _game.PlayThroughBuild();
+        Assert.Null(_play.CantRecord);
+        _play.ToggleRecording();
 
-        string video = game.Path_("out/recordings/2026-12-22_14-03-10.mp4");
-        Assert.True(play.Recording);
-        Assert.Equal([video, "60", "0"], File.ReadAllLines(game.Marker));
-        Assert.Equal("Recording out/recordings/2026-12-22_14-03-10.mp4", play.Status);
+        string video = _game.Path_("out/recordings/2026-12-22_14-03-10.mp4");
+        Assert.True(_play.Recording);
+        Assert.Equal([video, "60", "0"], File.ReadAllLines(_game.Marker));
+        Assert.Equal("Recording out/recordings/2026-12-22_14-03-10.mp4", _play.Status);
 
-        play.ToggleRecording();
+        _play.ToggleRecording();
 
-        Assert.False(play.Recording);
-        Assert.False(File.Exists(game.Marker));
-        Assert.Equal("Recorded out/recordings/2026-12-22_14-03-10.mp4", play.Status);
-        Assert.Equal(PlayState.Playing, play.State);
+        Assert.False(_play.Recording);
+        Assert.False(File.Exists(_game.Marker));
+        Assert.Equal("Recorded out/recordings/2026-12-22_14-03-10.mp4", _play.Status);
+        Assert.Equal(PlayState.Playing, _play.State);
     }
 
     [Fact]
     public void Does_not_record_without_ffmpeg_and_says_how_to_get_it()
     {
-        using var game = new TempGame();
-        var play = game.Open(ffmpeg: false);
-        game.PlayThroughBuild(play);
+        var play = _game.Open(ffmpeg: false);
+        _game.PlayThroughBuild(play);
 
         play.ToggleRecording();
 
         Assert.False(play.Recording);
-        Assert.False(File.Exists(game.Marker));
+        Assert.False(File.Exists(_game.Marker));
         Assert.Contains("ffmpeg", play.Status);
     }
 
@@ -341,74 +321,67 @@ public class GamePlayTests
     [Fact]
     public void Lets_a_recording_game_finish_its_video_before_it_stops_it()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        var running = game.PlayThroughBuild();
-        play.ToggleRecording();
+        var running = _game.PlayThroughBuild();
+        _play.ToggleRecording();
 
         // The game keeps this file for as long as it has the video open.
-        File.WriteAllText(game.Marker + ".open", "");
-        play.Stop();
+        File.WriteAllText(_game.Marker + ".open", "");
+        _play.Stop();
         for (int i = 0; i < 20; i++)
         {
-            play.Update();
+            _play.Update();
             Thread.Sleep(2);
         }
 
-        Assert.Equal(PlayState.Stopping, play.State);
+        Assert.Equal(PlayState.Stopping, _play.State);
         Assert.False(running.Killed, "The game should still be finishing its video.");
-        Assert.False(File.Exists(game.Marker), "The marker goes at once, which is what tells the game to finish.");
+        Assert.False(File.Exists(_game.Marker), "The marker goes at once, which is what tells the game to finish.");
 
-        File.Delete(game.Marker + ".open");
-        Until(play, () => play.State == PlayState.Stopped, "the game to stop");
+        File.Delete(_game.Marker + ".open");
+        Until(PlayState.Stopped, "the game to stop");
 
         Assert.True(running.Killed);
-        Assert.False(play.Recording);
+        Assert.False(_play.Recording);
     }
 
     [Fact]
     public void Notices_when_the_game_ends_the_recording_by_itself()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        game.PlayThroughBuild();
-        play.ToggleRecording();
+        _game.PlayThroughBuild();
+        _play.ToggleRecording();
 
-        File.Delete(game.Marker);
-        play.Update();
+        File.Delete(_game.Marker);
+        _play.Update();
 
-        Assert.False(play.Recording);
-        Assert.StartsWith("The game ended the recording", play.Status);
-        Assert.EndsWith("out/recordings/2026-12-22_14-03-10.mp4", play.Status);
-        Assert.Equal(PlayState.Playing, play.State);
+        Assert.False(_play.Recording);
+        Assert.StartsWith("The game ended the recording", _play.Status);
+        Assert.EndsWith("out/recordings/2026-12-22_14-03-10.mp4", _play.Status);
+        Assert.Equal(PlayState.Playing, _play.State);
     }
 
     [Fact]
     public void Clears_a_marker_left_behind_before_it_starts_the_game_and_ends_a_recording_when_the_game_goes()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        Directory.CreateDirectory(Path.GetDirectoryName(game.Marker)!);
-        File.WriteAllText(game.Marker, "left behind by an editor that was closed mid-video");
+        Directory.CreateDirectory(Path.GetDirectoryName(_game.Marker)!);
+        File.WriteAllText(_game.Marker, "left behind by an editor that was closed mid-video");
 
-        var running = game.PlayThroughBuild();
-        Assert.False(File.Exists(game.Marker));
+        var running = _game.PlayThroughBuild();
+        Assert.False(File.Exists(_game.Marker));
 
-        play.ToggleRecording();
+        _play.ToggleRecording();
         running.Exit(0);
-        Until(play, () => play.State == PlayState.Stopped, "the editor to notice");
+        Until(PlayState.Stopped, "the editor to notice");
 
-        Assert.False(play.Recording);
-        Assert.False(File.Exists(game.Marker));
+        Assert.False(_play.Recording);
+        Assert.False(File.Exists(_game.Marker));
     }
 
     [Fact]
     public void Ends_the_game_with_the_editor()
     {
-        using var game = new TempGame();
-        var running = game.PlayThroughBuild();
+        var running = _game.PlayThroughBuild();
 
-        game.Play.Dispose();
+        _play.Dispose();
 
         Assert.True(running.Killed);
     }
@@ -416,18 +389,16 @@ public class GamePlayTests
     [Fact]
     public void Tells_a_view_to_look_again_whenever_what_it_shows_changes()
     {
-        using var game = new TempGame();
-        var play = game.Play;
-        int before = play.Revision;
+        int before = _play.Revision;
 
-        play.Play();
-        Assert.True(play.Revision > before);
+        _play.Play();
+        Assert.True(_play.Revision > before);
 
-        before = play.Revision;
-        play.Update();
-        play.Update();
-        int idle = play.Revision;
-        Until(play, () => game.Programs.Started.Count == 1, "the build to start");
-        Assert.True(play.Revision >= idle);
+        before = _play.Revision;
+        _play.Update();
+        _play.Update();
+        int idle = _play.Revision;
+        Until(() => _game.Programs.Started.Count == 1, "the build to start");
+        Assert.True(_play.Revision >= idle);
     }
 }

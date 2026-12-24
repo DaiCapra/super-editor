@@ -14,10 +14,10 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Lists_the_folders_that_have_a_schema_in_ordinal_order()
     {
-        Write("content/items/axe.json", """{ "id": "axe" }""");
-        Write("content/enemies/bosses/ogre.json", """{ "id": "ogre" }""");
-        Write("content/Zones/yard.json", """{ "id": "yard" }""");
-        Write("content/models/axe.glb", "");
+        _folder.WriteFile("content/items/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/enemies/bosses/ogre.json", """{ "id": "ogre" }""");
+        _folder.WriteFile("content/Zones/yard.json", """{ "id": "yard" }""");
+        _folder.WriteFile("content/models/axe.glb", "");
         Schemas("items", "enemies-bosses", "Zones", "gone");
 
         Assert.Equal(["Zones", "enemies/bosses", "items"], Records.Catalogs());
@@ -26,8 +26,8 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Counts_both_folders_that_one_schema_name_could_mean()
     {
-        Write("content/a-b/one.json", """{ "id": "one" }""");
-        Write("content/a/b/two.json", """{ "id": "two" }""");
+        _folder.WriteFile("content/a-b/one.json", """{ "id": "one" }""");
+        _folder.WriteFile("content/a/b/two.json", """{ "id": "two" }""");
         Schemas("a-b");
 
         Assert.Equal(["a-b", "a/b"], Records.Catalogs());
@@ -37,9 +37,9 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Skips_the_scenes_and_folders_that_start_with_a_dot()
     {
-        Write("content/scenes/props/torch.json", "{}");
-        Write("content/.old/items/axe.json", """{ "id": "axe" }""");
-        Write("content/items/scenes/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/scenes/props/torch.json", "{}");
+        _folder.WriteFile("content/.old/items/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/scenes/axe.json", """{ "id": "axe" }""");
         Schemas("scenes", "scenes-props", ".old", ".old-items", ".schemas", "items-scenes");
 
         Assert.Equal(["items/scenes"], Records.Catalogs());
@@ -48,7 +48,7 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Takes_a_folder_and_a_schema_whose_names_differ_in_case_for_different_ones()
     {
-        Write("content/Items/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/Items/axe.json", """{ "id": "axe" }""");
         Schemas("items");
 
         Assert.Empty(Records.Catalogs());
@@ -63,7 +63,7 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Finds_a_record_by_its_id_at_any_depth_whatever_its_file_is_called()
     {
-        Write("content/items/tools/a1.json", """
+        _folder.WriteFile("content/items/tools/a1.json", """
             // A tool.
             { "chopPower": 3, "id": "axe", }
             """);
@@ -78,7 +78,7 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Finds_an_id_with_slashes_in_it()
     {
-        Write("content/items/axe.json", """{ "id": "tools/axe" }""");
+        _folder.WriteFile("content/items/axe.json", """{ "id": "tools/axe" }""");
         Schemas("items");
 
         Assert.Equal("content/items/axe.json", Records.Find("items/tools/axe").File);
@@ -87,9 +87,9 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Looks_in_the_longest_catalog_first_and_then_in_the_shorter_ones()
     {
-        Write("content/enemies/named.json", """{ "id": "bosses/ogre" }""");
-        Write("content/enemies/other.json", """{ "id": "bosses/troll" }""");
-        Write("content/enemies/bosses/ogre.json", """{ "id": "ogre" }""");
+        _folder.WriteFile("content/enemies/named.json", """{ "id": "bosses/ogre" }""");
+        _folder.WriteFile("content/enemies/other.json", """{ "id": "bosses/troll" }""");
+        _folder.WriteFile("content/enemies/bosses/ogre.json", """{ "id": "ogre" }""");
         Schemas("enemies", "enemies-bosses");
 
         Assert.Equal("content/enemies/bosses/ogre.json", Records.Find("enemies/bosses/ogre").File);
@@ -113,12 +113,12 @@ public sealed class RecordFolderTests : IDisposable
     [InlineData("", "\"\" doesn't name a record. A record is named by its catalog and its id, such as items/axe. The project has enemies and items.")]
     public void Refuses_a_name_that_is_no_record_with_why_and_what_there_is(string name, string why)
     {
-        Write("content/items/rope.json", """{ "id": "rope" }""");
-        Write("content/items/tools/axe.json", """{ "id": "axe" }""");
-        Write("content/items/bread.json", """{ "id": "bread" }""");
-        Write("content/enemies/notes.txt", "None yet.");
-        Write("content/quests/first.json", """{ "id": "first" }""");
-        Write("outside/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/rope.json", """{ "id": "rope" }""");
+        _folder.WriteFile("content/items/tools/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/bread.json", """{ "id": "bread" }""");
+        _folder.WriteFile("content/enemies/notes.txt", "None yet.");
+        _folder.WriteFile("content/quests/first.json", """{ "id": "first" }""");
+        _folder.WriteFile("outside/axe.json", """{ "id": "axe" }""");
         Schemas("items", "enemies");
 
         Assert.Equal(why, Refusal(name));
@@ -138,9 +138,9 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Refuses_an_id_that_two_files_have_but_finds_the_others()
     {
-        Write("content/items/axe.json", """{ "id": "axe" }""");
-        Write("content/items/hatchet.json", """{ "id": "axe" }""");
-        Write("content/items/rope.json", """{ "id": "rope" }""");
+        _folder.WriteFile("content/items/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/hatchet.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/rope.json", """{ "id": "rope" }""");
         Schemas("items");
 
         Assert.Equal(
@@ -159,9 +159,9 @@ public sealed class RecordFolderTests : IDisposable
     [InlineData("""{ "id": "\ud800" }""")]
     public void Skips_a_file_it_cannot_read_an_id_from_and_names_the_first_when_the_record_is_not_found(string json)
     {
-        Write("content/items/axe.json", """{ "id": "axe" }""");
-        Write("content/items/broken.json", json);
-        Write("content/items/worse.json", "");
+        _folder.WriteFile("content/items/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/broken.json", json);
+        _folder.WriteFile("content/items/worse.json", "");
         Schemas("items");
 
         Assert.Equal("content/items/axe.json", Records.Find("items/axe").File);
@@ -171,7 +171,7 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Does_not_say_a_catalog_has_no_records_when_it_could_not_read_them()
     {
-        Write("content/items/axe.json", "{");
+        _folder.WriteFile("content/items/axe.json", "{");
         Schemas("items");
 
         Assert.Equal("items has no axe. content/items/axe.json couldn't be read, so its id isn't known.", Refusal("items/axe"));
@@ -180,10 +180,10 @@ public sealed class RecordFolderTests : IDisposable
     [Fact]
     public void Skips_the_files_the_engine_does_not_take_for_records()
     {
-        Write("content/items/cook.json", "{}");
-        Write("content/items/axe.glb.cook.json", "{}");
-        Write("content/items/.axe.json", """{ "id": "axe" }""");
-        Write("content/items/.old/axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/cook.json", "{}");
+        _folder.WriteFile("content/items/axe.glb.cook.json", "{}");
+        _folder.WriteFile("content/items/.axe.json", """{ "id": "axe" }""");
+        _folder.WriteFile("content/items/.old/axe.json", """{ "id": "axe" }""");
         Schemas("items");
 
         Assert.Equal("items has no axe. It has no records yet.", Refusal("items/axe"));
@@ -191,13 +191,11 @@ public sealed class RecordFolderTests : IDisposable
 
     private string Refusal(string name) => Assert.Throws<CommandRefused>(() => Records.Find(name)).Message;
 
-    private void Write(string file, string text) => TempFolder.Write(Path.Combine(_folder.Root, file), text);
-
     private void Schemas(params string[] names)
     {
         foreach (string name in names)
         {
-            Write($"content/.schemas/{name}.schema.json", "{}");
+            _folder.WriteFile($"content/.schemas/{name}.schema.json", "{}");
         }
     }
 }

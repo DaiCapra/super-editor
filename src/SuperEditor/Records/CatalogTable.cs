@@ -1,8 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SuperEditor.Commands;
+using SuperEditor.Files;
 using SuperEditor.Forms;
+using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Records;
 
@@ -13,17 +14,9 @@ public sealed record CatalogColumn(string Path, string Title, FieldSchema? Schem
     /// <summary>Whether it has numbers, which read best along the right.</summary>
     public bool IsNumber => Schema?.IsOnly("integer", "number") == true;
 
-    /// <summary>What a record has for it: what its file says or else the default, and which of the two it is.</summary>
-    public (JsonElement? Value, bool IsDefault) Of(JsonElement record)
-    {
-        JsonElement? at = record;
-        foreach (string name in Path.Split('.'))
-        {
-            at = at is { ValueKind: JsonValueKind.Object } holder && holder.TryGetProperty(name, out var inside) ? inside : null;
-        }
-
-        return at is null ? (Schema?.Default, true) : (at, false);
-    }
+    /// <summary>What a record has for it: what its file says or else the default, and which of the two it is. One whose values can't be shown has nothing.</summary>
+    public (JsonElement? Value, bool IsDefault) Of(ListedRecord record) =>
+        !record.HasValues ? (null, false) : RecordSubject.At(record.Values, Path) is { } set ? (set, false) : (Schema?.Default, true);
 
     /// <summary>The text a cell shows for a value, which is empty for none.</summary>
     public static string Text(JsonElement? value) => value switch
@@ -59,24 +52,13 @@ public sealed partial class CatalogTable(RecordSession records)
 
     public bool Descending { get; private set; }
 
-    public IReadOnlyList<CatalogColumn> Columns
-    {
-        get
-        {
-            Make();
-            return _columns;
-        }
-    }
+    public IReadOnlyList<CatalogColumn> Columns => Made().Columns;
 
     /// <summary>The rows that fit the filter, in the order they show.</summary>
-    public IReadOnlyList<ListedRecord> Rows
-    {
-        get
-        {
-            Make();
-            return _rows;
-        }
-    }
+    public IReadOnlyList<ListedRecord> Rows => Made().Rows;
+
+    /// <summary>The files of the rows, in the order they show.</summary>
+    public string[] Files => [.. Rows.Select(row => row.Record.File)];
 
     /// <summary>Sorts by a column, or the other way round when it's sorted by that already, and by id after that.</summary>
     public void SortBy(string path)
@@ -84,12 +66,12 @@ public sealed partial class CatalogTable(RecordSession records)
         (Sorted, Descending) = Sorted != path ? (path, false) : Descending ? (null, false) : (path, true);
     }
 
-    private void Make()
+    private (IReadOnlyList<CatalogColumn> Columns, IReadOnlyList<ListedRecord> Rows) Made()
     {
         var wanted = (records.ListRevision, records.Catalog, Filter, Sorted, Descending);
         if (wanted == _made)
         {
-            return;
+            return (_columns, _rows);
         }
 
         var schema = records.CatalogSchema;
@@ -99,25 +81,22 @@ public sealed partial class CatalogTable(RecordSession records)
             _columns = [new CatalogColumn("id", "Id", null), .. schema is null ? [] : ColumnsOf(schema, "", "", 1)];
         }
 
-        // What was sorted by in one catalog may be no column of another.
-        var sorted = _columns.FirstOrDefault(column => column.Path == Sorted);
-        IEnumerable<ListedRecord> rows = records.InCatalog;
-        foreach (var fits in Filter.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Test))
-        {
-            rows = rows.Where(row => row.Values.ValueKind == JsonValueKind.Object && fits(row.Values));
-        }
+        var tests = Filter.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Test).ToList();
+        var rows = records.InCatalog.Where(row => tests.All(fits => row.HasValues && fits(row)));
 
-        if (sorted is not null)
+        // What was sorted by in one catalog may be no column of another.
+        if (_columns.FirstOrDefault(column => column.Path == Sorted) is { } sorted)
         {
-            var keyed = rows.Select(row => (Row: row, Key: row.Values.ValueKind == JsonValueKind.Object ? sorted.Of(row.Values).Value : null)).ToList();
+            JsonElement? Key(ListedRecord row) => sorted.Of(row).Value;
 
             // A record with no value comes last whichever way it goes.
-            var order = keyed.OrderBy(row => CatalogColumn.Text(row.Key).Length == 0);
-            rows = (Descending ? order.ThenByDescending(row => row.Key, ByValue.Instance) : order.ThenBy(row => row.Key, ByValue.Instance)).Select(row => row.Row);
+            var order = rows.OrderBy(row => CatalogColumn.Text(Key(row)).Length == 0);
+            rows = Descending ? order.ThenByDescending(Key, ByValue) : order.ThenBy(Key, ByValue);
         }
 
         _rows = [.. rows];
         _made = wanted;
+        return (_columns, _rows);
     }
 
     private static IEnumerable<CatalogColumn> ColumnsOf(FieldSchema schema, string holder, string title, int depth)
@@ -125,7 +104,7 @@ public sealed partial class CatalogTable(RecordSession records)
         foreach (string name in schema.Names.Where(name => (depth > 1 || name != "id") && !name.Contains('.')))
         {
             var field = schema.Field(name)!;
-            string label = field.Title ?? FieldForm.Spoken(name);
+            string label = FieldForm.LabelOf(name, field);
             label = title.Length == 0 ? label : $"{title} {char.ToLowerInvariant(label[0])}{label[1..]}";
             if (depth < Deepest && field.IsOnly("object") && field.Names.Count > 0)
             {
@@ -142,7 +121,7 @@ public sealed partial class CatalogTable(RecordSession records)
     }
 
     /// <summary>What a word of the filter asks of a record.</summary>
-    private Func<JsonElement, bool> Test(string word)
+    private Func<ListedRecord, bool> Test(string word)
     {
         if (Comparison().Match(word) is { Success: true } asked && Named(asked.Groups[1].Value) is { } column)
         {
@@ -178,16 +157,11 @@ public sealed partial class CatalogTable(RecordSession records)
     private static partial Regex Comparison();
 
     /// <summary>Numbers by size and anything else as people order names, with the numbers first where a file mixes them.</summary>
-    private sealed class ByValue : IComparer<JsonElement?>
+    private static readonly Comparer<JsonElement?> ByValue = Comparer<JsonElement?>.Create((one, other) => (one, other) switch
     {
-        public static ByValue Instance { get; } = new();
-
-        public int Compare(JsonElement? one, JsonElement? other) => (one, other) switch
-        {
-            ({ ValueKind: JsonValueKind.Number } first, { ValueKind: JsonValueKind.Number } second) => first.GetDouble().CompareTo(second.GetDouble()),
-            ({ ValueKind: JsonValueKind.Number }, _) => -1,
-            (_, { ValueKind: JsonValueKind.Number }) => 1,
-            _ => RecordSession.ById.Compare(CatalogColumn.Text(one), CatalogColumn.Text(other)),
-        };
-    }
+        ({ ValueKind: JsonValueKind.Number } first, { ValueKind: JsonValueKind.Number } second) => first.GetDouble().CompareTo(second.GetDouble()),
+        ({ ValueKind: JsonValueKind.Number }, _) => -1,
+        (_, { ValueKind: JsonValueKind.Number }) => 1,
+        _ => HierarchyRows.ByName.Compare(CatalogColumn.Text(one), CatalogColumn.Text(other)),
+    });
 }

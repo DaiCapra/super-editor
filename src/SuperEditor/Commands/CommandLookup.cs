@@ -16,12 +16,7 @@ public static class CommandLookup
             return (two, afterSecond);
         }
 
-        if (commands.FirstOrDefault(command => command.Name == first) is { } one)
-        {
-            return (one, afterFirst);
-        }
-
-        return null;
+        return commands.FirstOrDefault(command => command.Name == first) is { } one ? (one, afterFirst) : null;
     }
 
     private static (string Word, string After) Word(string text)

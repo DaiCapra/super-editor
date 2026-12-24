@@ -19,7 +19,8 @@
     "model": {
       "type": "string",
       "x-super": {
-        "kind": "modelRef"
+        "kind": "modelRef",
+        "group": "Looks"
       }
     },
     "chopPower": {
@@ -30,7 +31,14 @@
       "minimum": 0,
       "maximum": 10,
       "x-super": {
-        "unit": "hp"
+        "unit": "hp",
+        "showIf": {
+          "field": "kind",
+          "is": [
+            "tool",
+            "weapon"
+          ]
+        }
       }
     },
     "weight": {
@@ -57,7 +65,8 @@
       "maxItems": 3,
       "default": null,
       "x-super": {
-        "kind": "vector"
+        "kind": "vector",
+        "group": "Looks"
       }
     },
     "upgradesTo": {

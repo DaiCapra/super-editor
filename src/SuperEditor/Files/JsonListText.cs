@@ -39,6 +39,11 @@ public static class JsonListText
             last++;
         }
 
+        if (Moved(was, now, first, was.Length - last) is { } move)
+        {
+            return Move(text, places, move.From, move.To);
+        }
+
         // An object's members are what JsonText changes with all that's round them, so the list is one for a while.
         string members = AsObject(text, places);
         int wasEnd = was.Length - last;
@@ -62,6 +67,40 @@ public static class JsonListText
         }
 
         return AsList(members);
+    }
+
+    /// <summary>Where one item went when that's all that changed, or null when it's not.</summary>
+    /// <param name="first">The first item that's another one now.</param>
+    /// <param name="end">The one after the last that is.</param>
+    private static (int From, int To)? Moved(string[] was, string[] now, int first, int end)
+    {
+        if (was.Length != now.Length || end - first < 2)
+        {
+            return null;
+        }
+
+        return Is(end - 1, first) ? (end - 1, first) : Is(first, end - 1) ? (first, end - 1) : null;
+
+        bool Is(int from, int to)
+        {
+            var moved = was.ToList();
+            moved.RemoveAt(from);
+            moved.Insert(to, was[from]);
+            return Enumerable.Range(first, end - first).All(i => JsonValues.Same(moved[i], now[i]));
+        }
+    }
+
+    /// <summary>The list with an item in another place. Its comments go with it, and every other line stays.</summary>
+    private static string Move(string text, IReadOnlyList<(int Start, int End)> places, int from, int to)
+    {
+        string members = AsObject(text, places);
+        var notes = JsonText.Notes(members, [Key(from)]);
+        string item = JsonText.Get(members, [Key(from)])!;
+
+        // The item that's to come after it, once it's out of its old place.
+        int next = to < from ? to : to + 1;
+        string without = JsonText.Cut(members, [Key(from)], above: true).Text;
+        return AsList(JsonText.Set(without, ["moved"], item, ["moved", .. Enumerable.Range(next, places.Count - next).Select(Key)], notes));
     }
 
     /// <summary>The new value of something in the list, with the lines and comments of the old one where that's written over several.</summary>

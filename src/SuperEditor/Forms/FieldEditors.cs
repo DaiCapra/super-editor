@@ -23,6 +23,9 @@ public interface IFieldEditor
     /// <summary>Whether the control can show that several things differ, and set one value for them all.</summary>
     bool EditsMixed => false;
 
+    /// <summary>Whether what's under the label can be folded away.</summary>
+    bool Folds => false;
+
     /// <summary>Whether the control shows a value, which is quieter for a default. A button that adds one isn't.</summary>
     bool ShowsValue(FormField field) => true;
 }

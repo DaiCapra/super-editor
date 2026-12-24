@@ -7,8 +7,9 @@ using SuperEditor.Records;
 namespace SuperEditor.Forms;
 
 /// <summary>
-/// The fields of an object, one row each in the schema's order. After them comes what the file has that the schema
-/// doesn't, so nothing in a file is invisible.
+/// The fields of an object, one row each in the schema's order, and then the ones that go under a heading. A field that
+/// doesn't apply is left out. After them comes what the file has that the schema doesn't, and the values of the fields
+/// that were left out, so nothing in a file is invisible.
 /// </summary>
 /// <param name="Holder">The field the object is in, or null for a record itself.</param>
 internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonElement Values, FormLook Look, FormField? Holder = null) : UiView
@@ -16,9 +17,14 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
     /// <summary>The keys that are a record's own and no field: what it's called, which shows over the form, and its schema.</summary>
     private static readonly string[] NotFields = ["id", "$schema"];
 
+    /// <summary>The id of the line over the fields that have a value and don't apply.</summary>
+    private const string UnusedId = "unused";
+
     protected override UiView Build()
     {
         var form = new VStack(HorizontalAlignment.Leading, 6f);
+        var groups = new List<(string Name, List<(FormField Field, UiView Row)> Fields)>();
+        var unused = new List<UiView>();
         foreach (string name in Schema.Names.Where(IsShown))
         {
             if (Schema.Field(name) is { } schema)
@@ -32,8 +38,42 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 
                 // A dot goes between the names of a path, so a command can't reach a field with one in its own.
                 bool canSet = part is not null || !name.Contains('.');
-                form.Add(new FieldRow(Edits, field, Look, canSet, CanClear: canSet && !field.Required && (mixed || set is not null)).Id(FieldLook.RowId(field.Path)));
+                bool applies = Applies(field);
+                var row = new FieldRow(Edits, field, Look, canSet && applies, CanClear: canSet && !field.Required && (mixed || set is not null)).Id(FieldLook.RowId(field.Path));
+                if (!applies)
+                {
+                    if (mixed || set is not null)
+                    {
+                        unused.Add(row);
+                    }
+                }
+                else if (schema.Group is { } group)
+                {
+                    int at = groups.FindIndex(known => known.Name == group);
+                    if (at < 0)
+                    {
+                        at = groups.Count;
+                        groups.Add((group, []));
+                    }
+
+                    groups[at].Fields.Add((field, row));
+                }
+                else
+                {
+                    form.Add(row);
+                }
             }
+        }
+
+        foreach (var (name, fields) in groups)
+        {
+            form.Add(new FieldGroup(
+                Edits,
+                name,
+                PathOf("/" + name),
+                [.. fields.Select(field => field.Row)],
+                [.. fields.Select(field => field.Field.Path)],
+                fields.Any(field => field.Field is { Required: true, Set: null, Mixed: false })));
         }
 
         foreach (string name in Values.EnumerateObject().Select(member => member.Name).Distinct().Where(IsShown).Except(Schema.Names))
@@ -41,7 +81,31 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
             form.Add(new RawField(name, Values.GetProperty(name), Look).Id(FieldLook.RowId(PathOf(name))));
         }
 
+        if (unused.Count > 0)
+        {
+            form.Add(new Text("Set in the file, but these don't apply now.").FontSize(12f).Foreground(Tone.Muted).Id(Holder is null ? UnusedId : $"{UnusedId}:{Holder.Path}"));
+            foreach (var row in unused)
+            {
+                form.Add(row);
+            }
+        }
+
         return form;
+    }
+
+    /// <summary>
+    /// Whether a field means something with what the others are now. While there's no telling, it does, and one that has
+    /// to be set always does.
+    /// </summary>
+    private bool Applies(FormField field)
+    {
+        if (field.Required || field.Schema.ShowIf is not { } condition || (Holder is not { Part: not null } && Edits.Mixed(PathOf(condition.Field))))
+        {
+            return true;
+        }
+
+        var value = Values.TryGetProperty(condition.Field, out var set) ? set : Schema.Field(condition.Field)?.Default;
+        return value is null || condition.Holds(value.Value);
     }
 
     /// <summary>A field's name as a person would write it, such as <c>Upgrades to</c> for <c>upgradesTo</c>.</summary>
@@ -90,6 +154,8 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
     {
         string? refused = Use(() => Edits.Refused(Field.Path));
         bool typed = Use(() => Edits.Typed(Field.Path) is not null);
+        string? inside = Use(() => Edits.RefusedIn([Field.Path]));
+        bool folds = Use(() => Edits.Folded(Field.Path));
         var editor = CanSet ? FieldEditors.For(Field.Schema) : null;
         if (Field.Mixed && editor?.EditsMixed != true)
         {
@@ -100,10 +166,21 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         float opacity = editor?.ShowsValue(Field) == true && Field.Set is null && !typed ? Quiet : 1f;
         var control = editor?.Of(Field, Edits, Look).Opacity(opacity) ?? (Field.Mixed ? FieldLook.Mixed() : RawField.Value(Field.Value));
         var under = editor?.Under(Field, Edits, Look);
+
+        // What an item is shows as its fields, and folding one would fold them all.
+        bool canFold = under is not null && !IsItem && editor!.Folds;
+        if (canFold && folds)
+        {
+            // The whole of it on one line says more than how many there are, and what's wrong in it is said here too.
+            control = RawField.Value(Field.Value);
+            under = null;
+            refused = inside;
+        }
+
         var line = new HStack(VerticalAlignment.Center, 6f)
         {
             // An item with nothing under it has the whole line, as its place in the list says which it is.
-            IsItem && under is null ? null : Label(),
+            IsItem && under is null ? null : Label(canFold, folds),
             control.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
             Reset(),
         };
@@ -122,9 +199,20 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         return row;
     }
 
-    private UiView Label()
+    /// <summary>The id of the label that folds a field away.</summary>
+    public static string FoldId(string path) => "fold:" + path;
+
+    private UiView Label(bool canFold, bool folded)
     {
-        var label = new Text(Field.Label).FontSize(12f).Foreground(Tone.Muted).LineLimit(1).Frame(width: Look.LabelWidth, alignment: Alignment.Leading);
+        var name = new Text(Field.Label).FontSize(12f).Foreground(Tone.Muted).LineLimit(1);
+        var label = canFold
+            ? new FoldButton(Field.Label, folded, () => Edits.Fold(Field.Path), look => new HStack(VerticalAlignment.Center, 4f)
+            {
+                name,
+                FoldButton.Arrow(folded, look, Environment.Theme.Colors),
+            }
+            .Frame(width: Look.LabelWidth, height: FieldLook.Height, alignment: Alignment.Leading)).Id(FoldId(Field.Path))
+            : name.Frame(width: Look.LabelWidth, alignment: Alignment.Leading);
         return About() is { } about ? label.Tooltip(EditorLook.Tip(about, Environment.Theme.Colors, TipWidth)) : label;
     }
 

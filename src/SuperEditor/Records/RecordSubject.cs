@@ -32,6 +32,8 @@ public sealed class RecordSubject(RecordSession records) : IFormSubject
         }
     }
 
+    public string Kind => records.Open?.Record.SchemaFile ?? (records.Group.Count > 0 ? records.Group[0].SchemaFile : "");
+
     /// <summary>Always, as the command says it best when the record is gone.</summary>
     public bool Holds(object shown, string path) => true;
 

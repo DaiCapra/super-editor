@@ -34,6 +34,34 @@ public class JsonListTextTests
     }
 
     [Theory]
+    [InlineData(0, 2)]
+    [InlineData(2, 0)]
+    [InlineData(1, 0)]
+    [InlineData(1, 2)]
+    public void Moves_an_item_with_its_comments(int from, int to)
+    {
+        string[] items =
+        [
+            "    // Warm.\n    { \"kind\": \"glow\", \"power\": 2 }, // Not too bright.\n",
+            "    {\n      \"kind\": \"smoke\",\n      // Thin.\n      \"power\": 1\n    },\n",
+            "    { \"kind\": \"spark\" }, // Now and then.\n",
+        ];
+        string[] values = ["""{"kind":"glow","power":2}""", """{"kind":"smoke","power":1}""", """{"kind":"spark"}"""];
+
+        Assert.Equal(List(Moved(items)), JsonListText.Change(List(items), $"[{string.Join(", ", Moved(values))}]"));
+
+        static string List(string[] items) => $"[\n{string.Concat(items)}  ]";
+
+        string[] Moved(string[] all)
+        {
+            var moved = all.ToList();
+            moved.RemoveAt(from);
+            moved.Insert(to, all[from]);
+            return [.. moved];
+        }
+    }
+
+    [Theory]
     [InlineData("[1, 2]", "[1, 3]")]
     [InlineData("[\n1\n]", "null")]
     [InlineData("{\n}", "[1]")]
@@ -53,7 +81,18 @@ public class JsonListTextTests
 
             var items = Some();
             string text = "[" + Gap() + string.Concat(items.Select((item, i) => item + (i < items.Length - 1 || random.Next(2) == 0 ? "," : "") + Gap())) + "\n]";
-            string to = JsonSerializer.Serialize(JsonNode.Parse($"[{string.Join(",", Some())}]", null, options));
+            var next = Some();
+            if (items.Length > 1 && random.Next(3) == 0)
+            {
+                // The same items with one of them in another place.
+                var moved = items.ToList();
+                string item = moved[random.Next(moved.Count)];
+                moved.Remove(item);
+                moved.Insert(random.Next(moved.Count + 1), item);
+                next = [.. moved];
+            }
+
+            string to = JsonSerializer.Serialize(JsonNode.Parse($"[{string.Join(",\n", next)}]", null, options));
 
             string changed = JsonListText.Change(text, to);
 

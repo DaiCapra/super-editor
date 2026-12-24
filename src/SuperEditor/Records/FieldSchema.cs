@@ -46,6 +46,21 @@ public sealed class FieldSchema
     /// <summary>What it's measured in, such as <c>kg</c>, or null when the schema doesn't say.</summary>
     public string? Unit => JsonValues.TextOf(Member(First("x-super"), "unit")?.GetRawText());
 
+    /// <summary>The heading it goes under with others, or null when it has none.</summary>
+    public string? Group => JsonValues.TextOf(Member(First("x-super"), "group")?.GetRawText()) is { } name && !string.IsNullOrWhiteSpace(name) ? name : null;
+
+    /// <summary>When it applies, or null when it always does or the schema says it in a way this doesn't know.</summary>
+    public FieldCondition? ShowIf
+    {
+        get
+        {
+            var condition = Member(First("x-super"), "showIf");
+            return JsonValues.TextOf(Member(condition, "field")?.GetRawText()) is { } name && Member(condition, "is") is { ValueKind: JsonValueKind.Array } values
+                ? new FieldCondition(name, [.. values.EnumerateArray()])
+                : null;
+        }
+    }
+
     /// <summary>What it holds when its type alone doesn't say, such as <c>modelRef</c>, or null. The engine has the list, and it may grow.</summary>
     public string? Kind => JsonValues.TextOf(Member(First("x-super"), "kind")?.GetRawText());
 
@@ -288,4 +303,11 @@ public sealed class FieldSchema
             return null;
         }
     }
+}
+
+/// <summary>That a field only means something while another field beside it has one of these values.</summary>
+public sealed record FieldCondition(string Field, IReadOnlyList<JsonElement> Values)
+{
+    /// <summary>Whether a value of the other field is one of them.</summary>
+    public bool Holds(JsonElement value) => Values.Any(known => JsonValues.Same(known.GetRawText(), value.GetRawText()));
 }

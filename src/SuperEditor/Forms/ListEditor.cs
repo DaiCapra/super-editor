@@ -40,12 +40,13 @@ internal sealed class ListEditor : IFieldEditor
         var rows = new VStack(HorizontalAlignment.Leading, 4f);
         for (int i = 0; i < count; i++)
         {
-            var item = field.Item(i);
-            rows.Add(new FieldRow(edits, item, look, CanSet: true, CanClear: count > field.Schema.MinItems).Id(FieldLook.RowId(item.Path)));
+            rows.Add(new ListItem(edits, field, field.Item(i), look, i, count));
         }
 
         return rows;
     }
+
+    public bool Folds => true;
 
     public bool ShowsValue(FormField field) => Count(field) > 0;
 
@@ -64,6 +65,8 @@ internal sealed class ObjectEditor : IFieldEditor
 
     public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
         field.Value is { ValueKind: JsonValueKind.Object } values ? new FieldForm(edits, field.Schema, values, look, field) : null;
+
+    public bool Folds => true;
 
     public bool ShowsValue(FormField field) => !field.IsNull;
 }

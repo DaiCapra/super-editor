@@ -85,7 +85,7 @@ public sealed class EditorGame : IGame
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
         Records = records ?? new RecordSession(session);
-        _recordEdits = new FieldEdits(new RecordSubject(Records), Commands);
+        _recordEdits = new FieldEdits(new RecordSubject(Records), Commands, Folds(userData, session));
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
         _table = new CatalogTable(Records);
         _recordNames = new RecordNames(Records, Commands);
@@ -220,6 +220,10 @@ public sealed class EditorGame : IGame
             _session.FrameAll();
         }
     }
+
+    /// <summary>What's folded in the forms of the session's project, kept in the person's own folder.</summary>
+    private static FormFolds Folds(UserData userData, SceneSession session) =>
+        new(userData.Get<FoldedParts>(), userData.Save<FoldedParts>, session.Folder is { } scenes ? ProjectFolder.Of(scenes).Root : "");
 
     /// <summary>Has the records keep up with the scene and the commands, whoever ran those.</summary>
     private void FollowRecords()

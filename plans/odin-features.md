@@ -52,7 +52,7 @@ public record Item(
 
 ### 1. Fields that know what they are
 
-This stage is done, but for the preview in the model picker, which [record-form.md](record-form.md) plans. The engine's part is merged in `super` (#530). The editor has the sample catalog, the commands `set` and `unset`, the list of records, and one form for records and the transform, with fields for numbers, text, toggles, enums, vectors, models and references. Lists came early: items can be added, edited and removed, and stage 3 adds dragging, folding and tables. Dictionaries still show as raw JSON. A list is sent whole, so no command needs a position, and the items that stay keep their lines and comments. `Group` and `ShowIf` come with stage 3.
+This stage is done, but for the preview in the model picker, which [record-form.md](record-form.md) plans. The engine's part is merged in `super` (#530). The editor has the sample catalog, the commands `set` and `unset`, the list of records, and one form for records and the transform, with fields for numbers, text, toggles, enums, vectors, models and references. Lists came early: items can be added, edited and removed. Dictionaries still show as raw JSON. A list is sent whole, so no command needs a position, and the items that stay keep their lines and comments.
 
 - Engine: hints for `ModelRef`, `Rig`, `Ref<T>`, `Curve`, `Spline` and `Vector3`. Today the first three are written as a plain `string`.
 - Engine: read attributes when writing a schema. A record's attributes can sit on the property or on the constructor parameter, so both are read.
@@ -71,6 +71,8 @@ This stage is done. While the records show, the catalog is a table in the middle
 - New, duplicate, rename and delete a record. Rename uses the `rename` command from [content-browser.md](content-browser.md), so references follow. It lists the lines of code and scenes that still say the old id, and `remove` refuses while another record names the one to delete.
 
 ### 3. Forms that are quick to read
+
+Partly done. The form has groups, `ShowIf`, folding of groups, lists and objects, and lists whose items move by dragging or from a menu, with their comments. What's folded is kept in the person's own folder, for a whole catalog at once. The engine's `Group` and `ShowIf` are written, and the sample's schema has both by hand. Still open: a list of small records as a table, and a reference that unfolds to edit its record.
 
 - `ShowIf` hides a field but never deletes its value. A hidden field with a value in the file is noted at the bottom of the form, so nothing in a file is invisible.
 - A field with `ShowIf` must have a default, or a file could miss a required field the form doesn't show. Writing the schema fails with a clear message otherwise.

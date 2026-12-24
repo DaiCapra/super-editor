@@ -10,13 +10,15 @@ namespace SuperEditor.Forms;
 /// The form keeps this and not the fields, so an edit isn't lost when its field goes away, as it does when something
 /// else is selected.
 /// </summary>
-public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
+public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, FormFolds? folds = null)
 {
     /// <summary>
     /// How many ticks a slider rests before where it is becomes a command. The interface keeps the mouse's button to
     /// itself while it drags a slider, so there's no telling when that lets go.
     /// </summary>
     private const int SliderRest = 24;
+
+    private readonly FormFolds _folds = folds ?? new FormFolds();
 
     private Edit? _edit;
 
@@ -50,6 +52,22 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
 
     /// <summary>Why the last edit on a field's row came to nothing, or null when there's nothing to say about it.</summary>
     public string? Refused(string path) => _refused?.Path == path ? _refused.Text : null;
+
+    /// <summary>Why the last edit came to nothing when it was on one of these fields, or on something inside one.</summary>
+    public string? RefusedIn(IEnumerable<string> paths) =>
+        _refused is { } refused && paths.Any(path => refused.Path == path || refused.Path.StartsWith(path + ".", StringComparison.Ordinal) || refused.Path.StartsWith(path + "[", StringComparison.Ordinal))
+            ? refused.Text
+            : null;
+
+    /// <summary>Whether a group, or a field with others inside it, is folded away.</summary>
+    public bool Folded(string part) => _folds.Folded(subject.Kind, part);
+
+    /// <summary>Folds a part away or opens it again. What's being typed is finished first, as its field may go.</summary>
+    public void Fold(string part)
+    {
+        Finish();
+        _folds.Toggle(subject.Kind, part);
+    }
 
     /// <summary>Whether a field is to have the keyboard when it appears, as the one for an item that was just added is.</summary>
     public bool Wants(string path) => _wanted == path;
@@ -131,6 +149,23 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands)
             var item = list.Item(count);
             Send(shown, item, json);
             _wanted = _refused is null ? item.Path : null;
+        }
+    }
+
+    /// <summary>Puts an item of a list in another place, and the ones between the two move along by one.</summary>
+    public void Move(FormField list, int from, int to)
+    {
+        Finish();
+        if (subject.Shown is { } shown && (Now(shown, list) ?? list.Schema.Default) is { ValueKind: JsonValueKind.Array } now)
+        {
+            List<string> items = [.. now.EnumerateArray().Select(JsonValues.Spaced)];
+            if (from >= 0 && from < items.Count && to >= 0 && to < items.Count)
+            {
+                string moved = items[from];
+                items.RemoveAt(from);
+                items.Insert(to, moved);
+                Send(shown, list, JsonValues.List(items));
+            }
         }
     }
 

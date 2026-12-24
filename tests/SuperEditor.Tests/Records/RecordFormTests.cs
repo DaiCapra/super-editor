@@ -12,17 +12,18 @@ public class RecordFormTests
     public void Shows_what_the_file_has_and_the_defaults_of_the_rest()
     {
         using var host = RecordHost.Start("items/crypt-key", new NotingRunner());
-        Assert.Equal("1", host.Value("chopPower"));
+        Assert.Equal("1", host.Value("weight"));
         Assert.Equal("key", host.Value("kind"));
-        Assert.True(host.Shows("Chop power"));
         Assert.True(host.Shows("Upgrades to"));
-        Assert.True(host.Shows("hp"));
+        Assert.True(host.Shows("kg"));
         Assert.False(host.Has("field:id"));
         Assert.False(host.Has("field:$schema"));
 
         host.Run.Game.Records.Reveal("items/axe");
         host.Run.Ticks(2);
         Assert.Equal("Woodcutter's axe", host.Value("name"));
+        Assert.True(host.Shows("Chop power"));
+        Assert.True(host.Shows("hp"));
         Assert.Equal("3", host.Value("chopPower"));
         Assert.Equal("models/axe.glb", host.Value("model"));
         Assert.Equal("wood", host.Value("tags[0]"));
@@ -218,13 +219,13 @@ public class RecordFormTests
     {
         using var host = RecordHost.Start("items/odd", new NotingRunner(), project =>
             File.WriteAllText(Path.Combine(project.Root, "content", "items", "odd.json"),
-                """{ "id": "odd", "kind": "hat", "chopPower": "many", "colour": "red", "healing": {}, "model": 5 }"""));
+                """{ "id": "odd", "kind": "hat", "weight": "many", "colour": "red", "healing": {}, "model": 5 }"""));
 
         Assert.True(host.Has("refused:name"));
         Assert.True(host.Has("refused:healing.amount"));
         Assert.True(host.Has("field:colour"));
         Assert.Equal("hat", host.Value("kind"));
-        Assert.Equal("\"many\"", host.Value("chopPower"));
+        Assert.Equal("\"many\"", host.Value("weight"));
         Assert.Equal("5", host.Value("model"));
     }
 

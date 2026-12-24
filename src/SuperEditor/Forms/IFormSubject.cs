@@ -15,6 +15,9 @@ public interface IFormSubject
     /// </summary>
     object? Shown { get; }
 
+    /// <summary>What kind of thing shows, such as a catalog's schema. What's folded in one is folded in all of a kind.</summary>
+    string Kind => "";
+
     /// <summary>Whether a field with this path can still be written, which it can't when what it's in is gone.</summary>
     bool Holds(object shown, string path);
 

@@ -60,11 +60,12 @@ internal static class JsonOutline
             throw new JsonTextException("The text is empty. A JSON file with nothing in it yet is written {}.");
         }
 
-        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(text), JsonFiles.ReaderOptions);
+        byte[] utf8 = Encoding.UTF8.GetBytes(text);
+        var reader = new Utf8JsonReader(utf8, JsonFiles.ReaderOptions);
         try
         {
             reader.Read();
-            var top = ReadValue(ref reader, text, new Characters(text));
+            var top = ReadValue(ref reader, text, new Characters(utf8));
 
             // Anything after the value is a mistake, and reading on is what finds it.
             reader.Read();
@@ -93,16 +94,16 @@ internal static class JsonOutline
                 {
                     // A key whose escapes spell no text is known by how it's written.
                     key = Spelled(ref reader) ?? Encoding.UTF8.GetString(reader.ValueSpan);
-                    keyEnd = characters.At(TokenEnd(ref reader));
+                    keyEnd = characters.At(reader.TokenStartIndex + reader.ValueSpan.Length + 2);
                     reader.Read();
                 }
 
                 var value = ReadValue(ref reader, text, characters);
-                members.Add(new JsonMember(key, memberStart, keyEnd, value, CommaAfter(text, value.End)));
+                members.Add(new JsonMember(key, memberStart, keyEnd, value, JsonSpace.CommaAfter(text, value.End)));
             }
         }
 
-        return new JsonPlace(start, characters.At(TokenEnd(ref reader)), members, said);
+        return new JsonPlace(start, characters.At(reader.BytesConsumed), members, said);
     }
 
     /// <summary>The text of the key or the value the reader is on, or null when its escapes spell none.</summary>
@@ -118,42 +119,19 @@ internal static class JsonOutline
         }
     }
 
-    /// <summary>The byte after the reader's token. The reader leaves the quotes out of what it gives for a text.</summary>
-    private static long TokenEnd(ref Utf8JsonReader reader)
-    {
-        int quotes = reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName ? 2 : 0;
-        return reader.TokenStartIndex + reader.ValueSpan.Length + quotes;
-    }
-
-    /// <summary>Where the comma after a value is, past any space and comments, or -1 when something else comes next.</summary>
-    private static int CommaAfter(string text, int at)
-    {
-        while (at < text.Length && (char.IsWhiteSpace(text[at]) || text[at] == '/'))
-        {
-            at = text[at] == '/' ? JsonSpace.CommentEnd(text, at) : at + 1;
-        }
-
-        return at < text.Length && text[at] == ',' ? at : -1;
-    }
-
     /// <summary>
     /// Turns the reader's positions, which count UTF-8 bytes, into positions in the text, which count characters. It's
     /// asked for them from the front to the back, so it goes through the text once.
     /// </summary>
-    private sealed class Characters(string text)
+    private sealed class Characters(byte[] utf8)
     {
-        private long _byte;
+        private int _byte;
         private int _character;
 
         public int At(long target)
         {
-            while (_byte < target)
-            {
-                Rune.DecodeFromUtf16(text.AsSpan(_character), out var rune, out int length);
-                _byte += rune.Utf8SequenceLength;
-                _character += length;
-            }
-
+            _character += Encoding.UTF8.GetCharCount(utf8, _byte, (int)target - _byte);
+            _byte = (int)target;
             return _character;
         }
     }

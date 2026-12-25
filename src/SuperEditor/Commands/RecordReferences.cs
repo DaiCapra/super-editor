@@ -4,12 +4,6 @@ using SuperEditor.Records;
 
 namespace SuperEditor.Commands;
 
-/// <summary>A place in a record that names another.</summary>
-/// <param name="Record">The record that does.</param>
-/// <param name="Field">The field it does it in.</param>
-/// <param name="Id">The id of the one it names.</param>
-internal sealed record RecordUse(RecordFile Record, string Field, string Id);
-
 /// <summary>Finds the records that name others, which the schemas say they do, and changes the names in them.</summary>
 internal static class RecordReferences
 {
@@ -19,12 +13,12 @@ internal static class RecordReferences
     /// <summary>Folders with nothing in them that a person wrote.</summary>
     private static readonly string[] Built = ["bin", "obj", "node_modules"];
 
-    /// <summary>Every place in the project's records that names one of these.</summary>
-    public static IReadOnlyList<RecordUse> To(CommandCall call, string catalog, IReadOnlySet<string> ids) =>
-    [
-        .. Look(call, catalog, ids).SelectMany(place =>
-            Ids(place.Value, place.Schema, catalog).Where(ids.Contains).Select(id => new RecordUse(place.Record, place.Field, id))),
-    ];
+    /// <summary>Every place in the project's records that names one of these: the record, its field and the id of the one it names.</summary>
+    public static IEnumerable<(RecordFile Record, string Field, string Id)> To(CommandCall call, string catalog, IReadOnlySet<string> ids) =>
+        from place in Look(call, catalog, ids)
+        from id in Ids(place.Value, place.Schema, catalog)
+        where ids.Contains(id)
+        select (place.Record, place.Field, id);
 
     /// <summary>Whether a value has this record's name anywhere in it.</summary>
     public static bool Names(JsonElement value, FieldSchema schema, RecordFile record) => Ids(value, schema, record.Catalog).Contains(record.Id);
@@ -164,12 +158,9 @@ internal static class RecordReferences
             schema = items;
         }
 
-        foreach (string other in schema.To.Where(other => other != record.Catalog))
+        if (schema.To.FirstOrDefault(to => to != record.Catalog && call.Records.Records(to).Any(listed => listed.Record.Id == record.Id)) is { } other)
         {
-            if (call.Records.Records(other).Any(listed => listed.Record.Id == record.Id))
-            {
-                throw new CommandRefused($"{user.Name} names {record.Id} in {field}, which could be {record.Name} or {other}/{record.Id}. Change that by hand first.");
-            }
+            throw new CommandRefused($"{user.Name} names {record.Id} in {field}, which could be {record.Name} or {other}/{record.Id}. Change that by hand first.");
         }
     }
 

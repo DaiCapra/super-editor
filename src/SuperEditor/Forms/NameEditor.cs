@@ -9,29 +9,17 @@ namespace SuperEditor.Forms;
 /// The name of a model or of a record. It can be typed, as the thing may not be made yet, or picked from the ones the
 /// project has.
 /// </summary>
-internal sealed class NameEditor : IFieldEditor
+internal sealed record NameEditor(FormField Field, FieldEdits Edits) : UiView
 {
-    public bool Edits(FieldSchema schema) => schema.NamesSomething;
-
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NameControl(field, edits);
-
-    public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
-        edits.Referred(field) is { } record ? new ReferredForm(edits, field, record, look) : null;
-
-    public bool StartsFolded => true;
-
-    private sealed record NameControl(FormField Field, FieldEdits Edits) : UiView
+    protected override UiView Build()
     {
-        protected override UiView Build()
+        var open = UseState(false);
+        return new HStack(VerticalAlignment.Center, 2f)
         {
-            var open = UseState(false);
-            return new HStack(VerticalAlignment.Center, 2f)
-            {
-                new TextEditor().Of(Field, Edits, FormLook.Wide).Frame(maxWidth: UiExtensions.Infinity),
-                EditorLook.IconButton(IconName.ChevronDown, 12f, 20f, FieldLook.Height, $"Pick {Field.Label}", Environment.Theme.Colors, () => open.Value = true).Id("pick:" + Field.Path),
-            }
-            .Popover(open.Value, () => open.Value = false, new NamePicker(Edits, Field.Schema, open, json => Edits.Set(Field, json)));
+            FieldEditors.Text(Field, Edits).Frame(maxWidth: UiExtensions.Infinity),
+            EditorLook.IconButton(IconName.ChevronDown, 12f, 20f, FieldLook.Height, $"Pick {Field.Label}", Environment.Theme.Colors, () => open.Value = true).Id("pick:" + Field.Path),
         }
+        .Popover(open.Value, () => open.Value = false, new NamePicker(Edits, Field.Schema, open, json => Edits.Set(Field, json)));
     }
 }
 

@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text.Json;
 using SuperEditor.Files;
 using SuperEditor.Records;
+using static System.FormattableString;
 
 namespace SuperEditor.Forms;
 
@@ -46,18 +46,16 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
         get
         {
             string unit = Schema.Unit is { } measured ? " " + measured : "";
-            string? limits = (Number(Schema.Minimum), Number(Schema.Maximum)) switch
+            string? limits = (Schema.Minimum, Schema.Maximum) switch
             {
-                ({ } least, { } most) => $"From {least} to {most}{unit}.",
-                ({ } least, null) => $"At least {least}{unit}.",
-                (null, { } most) => $"At most {most}{unit}.",
+                ({ } least, { } most) => Invariant($"From {least} to {most}{unit}."),
+                ({ } least, null) => Invariant($"At least {least}{unit}."),
+                (null, { } most) => Invariant($"At most {most}{unit}."),
                 _ => null,
             };
             string? normal = Schema.Default is { ValueKind: not JsonValueKind.Null } value ? $"Default: {JsonValues.OneLine(value)}" : null;
             string about = string.Join('\n', new[] { Schema.Description, limits, normal }.OfType<string>());
             return about.Length > 0 ? about : null;
-
-            static string? Number(double? number) => number?.ToString(CultureInfo.InvariantCulture);
         }
     }
 
@@ -121,14 +119,21 @@ public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
     /// The holder's value with this for the part, or without the part for null. It's null when the part has no place
     /// there any more.
     /// </summary>
-    public string? With(JsonElement? whole, string? json) => Key is null ? InList(whole, json) : InObject(whole, Key, json);
-
-    private string? InList(JsonElement? whole, string? json)
+    public string? With(JsonElement? whole, string? json)
     {
-        string[] items = whole is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray().Select(JsonValues.Spaced)] : [];
+        if (Key is not null)
+        {
+            return InObject(whole, Key, json);
+        }
+
+        var items = ItemsOf(whole);
         string[] put = json is null ? [] : [json];
-        return Index < items.Length + put.Length ? JsonValues.List([.. items.Take(Index), .. put, .. items.Skip(Index + 1)]) : null;
+        return Index < items.Count + put.Length ? JsonValues.List([.. items.Take(Index), .. put, .. items.Skip(Index + 1)]) : null;
     }
+
+    /// <summary>The items of a list as JSON, or none for anything else.</summary>
+    internal static List<string> ItemsOf(JsonElement? whole) =>
+        whole is { ValueKind: JsonValueKind.Array } list ? [.. list.EnumerateArray().Select(JsonValues.Spaced)] : [];
 
     private string? InObject(JsonElement? whole, string key, string? json)
     {
@@ -147,13 +152,12 @@ public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
         {
             // A new one goes where the schema has it among the others.
             var later = Holder.Schema.Names.SkipWhile(name => name != key).ToHashSet(StringComparer.Ordinal);
-            int next = members.FindIndex(member => later.Contains(member.Name));
-            at = next < 0 ? members.Count : next;
+            at = members.FindIndex(member => later.Contains(member.Name));
         }
 
         if (json is not null)
         {
-            members.Insert(at, (key, json));
+            members.Insert(at < 0 ? members.Count : at, (key, json));
         }
 
         return JsonValues.Object(members);

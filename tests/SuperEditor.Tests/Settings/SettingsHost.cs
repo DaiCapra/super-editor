@@ -27,12 +27,6 @@ internal sealed class SettingsHost(SettingsStore store, SettingsWindowState stat
     /// <summary>How often the game saw the left button go down, which it does only where the interface has nothing.</summary>
     public int Presses { get; private set; }
 
-    /// <summary>How far the game saw the wheel turn.</summary>
-    public float Turned { get; private set; }
-
-    /// <summary>Whether the interface had the mouse in the last tick, which the scene view asks before it moves the camera.</summary>
-    public bool OverUi { get; private set; }
-
     /// <summary>How often the game saw Escape go down, which it doesn't while a text field takes it.</summary>
     public int Escapes { get; private set; }
 
@@ -59,8 +53,6 @@ internal sealed class SettingsHost(SettingsStore store, SettingsWindowState stat
     public void Update(GameTime time)
     {
         Presses += input.Pressed(MouseButton.Left) ? 1 : 0;
-        Turned += input.Mouse.Scroll;
-        OverUi = input.Mouse.OverUi;
         Escapes += input.Pressed(Key.Escape) ? 1 : 0;
     }
 

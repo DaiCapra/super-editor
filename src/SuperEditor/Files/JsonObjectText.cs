@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace SuperEditor.Files;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace SuperEditor.Files;
 /// that go with it. Both treat the comma after a last member the same way, so that one undoes the other. A list's items
 /// are its members here.
 /// </summary>
-internal static class JsonObjectText
+internal static partial class JsonObjectText
 {
     /// <summary>
     /// Adds a member to the last object of <paramref name="way"/>, in front of the one at <paramref name="next"/>, or last
@@ -188,18 +190,10 @@ internal static class JsonObjectText
     private static int EndBefore(JsonPlace inside, int index) => index == 0 ? inside.Start + 1 : inside.Members[index - 1].End;
 
     /// <summary>A text as JSON writes it. Only what JSON needs escaped is, so a name reads the same in any language.</summary>
-    public static string Quoted(string text)
-    {
-        return $"\"{string.Concat(text.Select(Written))}\"";
+    public static string Quoted(string text) =>
+        $"\"{Escaped().Replace(text, found => found.Value is "\"" or "\\" ? $"\\{found}" : $"\\u{(int)found.Value[0]:x4}")}\"";
 
-        string Written(char c, int i) => c switch
-        {
-            '"' or '\\' => $"\\{c}",
-            < ' ' => $"\\u{(int)c:x4}",
-            _ when char.IsSurrogate(c) && !IsPair(i) && !IsPair(i - 1) => $"\\u{(int)c:x4}",
-            _ => c.ToString(),
-        };
-
-        bool IsPair(int i) => i >= 0 && char.IsSurrogatePair(text, i);
-    }
+    /// <summary>What JSON can't have in a text as it is: its own marks, control characters, and half of a letter that needs two.</summary>
+    [GeneratedRegex(@"[""\\\0-\x1f]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]")]
+    private static partial Regex Escaped();
 }

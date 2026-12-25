@@ -50,6 +50,45 @@ public class CommandListTests
     }
 
     [Fact]
+    public void Every_command_that_runs_the_game_has_it_run_and_leaves_the_files_and_the_history_alone()
+    {
+        foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.Game))
+        {
+            using var project = CommandProject.Sample();
+            var before = project.Files();
+            var game = new NotingGame();
+
+            // A check can take minutes, and meanwhile others can go on.
+            using (new StateFolder(new ProjectFolder(project.Root)).Lock())
+            {
+                Assert.Equal(new CommandResult(true, "Ran."), EditorCommands.For(project.Open(), game: game).Run(command.Example));
+            }
+
+            Assert.Equal(1, game.Runs);
+            Assert.False(EditorCommands.For(project.Open(), game: game).Run(command.Name + " axe").Ok);
+            Assert.False(EditorCommands.For(project.Open()).Run(command.Name).Ok);
+            Assert.Equal(1, game.Runs);
+            Assert.Equal(before, project.Files());
+        }
+    }
+
+    /// <summary>Counts how often the game was to look at its content.</summary>
+    private sealed class NotingGame : IGameRuns
+    {
+        public int Runs { get; private set; }
+
+        public CommandResult Check() => Run();
+
+        public CommandResult RefreshSchemas() => Run();
+
+        private CommandResult Run()
+        {
+            Runs++;
+            return new CommandResult(true, "Ran.");
+        }
+    }
+
+    [Fact]
     public void The_same_commands_on_two_copies_of_a_project_write_the_same_bytes_and_the_same_history()
     {
         using var one = CommandProject.Sample();

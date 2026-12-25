@@ -10,10 +10,12 @@ namespace SuperEditor.Commands;
 /// <param name="Records">The project's records. Whoever runs many commands passes the same one, which knows the files it has read.</param>
 /// <param name="Values">What it reads and changes values in files through. A command never writes a file itself.</param>
 /// <param name="History">What was done before, for undo and redo.</param>
+/// <param name="Game">What builds the project's game and has it look at its content, or null where nothing can.</param>
 public sealed record CommandCall(
     CommandArguments Arguments,
     SceneFolder Scenes,
     ProjectFolder Project,
     RecordFolder Records,
     RecordedValues Values,
-    CommandHistory History);
+    CommandHistory History,
+    IGameRuns? Game);

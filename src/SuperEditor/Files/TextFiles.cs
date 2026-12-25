@@ -106,17 +106,17 @@ public static class TextFiles
 
     private static void MoveIntoPlace(string temporary, string file)
     {
-        for (int tries = 1; ; tries++)
+        for (int tries = 1; tries < Tries; tries++)
         {
-            try
+            if (Try(() => File.Move(temporary, file, overwrite: true)))
             {
-                File.Move(temporary, file, overwrite: true);
                 return;
             }
-            catch (Exception e) when (IsFailure(e) && tries < Tries)
-            {
-                Thread.Sleep(BetweenTries);
-            }
+
+            Thread.Sleep(BetweenTries);
         }
+
+        // The last try says why it failed.
+        File.Move(temporary, file, overwrite: true);
     }
 }

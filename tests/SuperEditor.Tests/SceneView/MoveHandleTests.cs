@@ -52,15 +52,17 @@ public class MoveHandleTests
 
         var crate = PlaceOf(session, "crate")!.Value;
         AssertNear(new Vector3(1f, 2f, 3f), crate.Origin);
-        AssertNear(Vector3.UnitX, MoveHandle.Direction(crate.Parent, MoveAxis.X));
-        AssertNear(Vector3.UnitY, MoveHandle.Direction(crate.Parent, MoveAxis.Y));
-        AssertNear(Vector3.UnitZ, MoveHandle.Direction(crate.Parent, MoveAxis.Z));
+        AssertNear(Vector3.UnitX, crate.Unit(0));
+        AssertNear(Vector3.UnitY, crate.Unit(1));
+        AssertNear(Vector3.UnitZ, crate.Unit(2));
 
-        // The cart is turned a quarter to the left, so what's x to the lamp on it is away from the camera.
+        // The cart is turned a quarter to the left and twice its size, so one x to the lamp on it is two units away from
+        // the camera.
         var lamp = PlaceOf(session, "cart/lamp")!.Value;
         AssertNear(new Vector3(4f, 0f, -2f), lamp.Origin);
-        AssertNear(-Vector3.UnitZ, MoveHandle.Direction(lamp.Parent, MoveAxis.X));
-        AssertNear(Vector3.UnitX, MoveHandle.Direction(lamp.Parent, MoveAxis.Z));
+        AssertNear(-2f * Vector3.UnitZ, lamp.Unit(0));
+        AssertNear(2f * Vector3.UnitY, lamp.Unit(1));
+        AssertNear(2f * Vector3.UnitX, lamp.Unit(2));
     }
 
     [Theory]
@@ -89,7 +91,7 @@ public class MoveHandleTests
         // Level with the entity and straight in front of it, so x is seen exactly from its side.
         var camera = new Camera(new Vector3(0f, 0f, distance), Vector3.Zero, 1f);
 
-        var (from, to) = MoveHandle.Arrow(camera, Screen.Y, AtOrigin, MoveAxis.X)!.Value;
+        var (from, to) = MoveHandle.Arrow(camera, Screen.Y, AtOrigin, 0)!.Value;
 
         Assert.Equal(MoveHandle.ArrowLength, Vector2.Distance(camera.Pixel(from, Screen)!.Value, camera.Pixel(to, Screen)!.Value), 1);
     }
@@ -99,20 +101,20 @@ public class MoveHandleTests
     {
         var camera = new Camera(new Vector3(0f, 0.5f, 10f), Vector3.Zero, 1f);
 
-        Assert.Null(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, MoveAxis.Z));
-        Assert.NotNull(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, MoveAxis.X));
-        Assert.NotNull(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, MoveAxis.Y));
+        Assert.Null(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, 2));
+        Assert.NotNull(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, 0));
+        Assert.NotNull(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, 1));
 
         var behind = AtOrigin with { Origin = new Vector3(0f, 0f, 20f) };
-        Assert.Null(MoveHandle.Arrow(camera, Screen.Y, behind, MoveAxis.X));
+        Assert.Null(MoveHandle.Arrow(camera, Screen.Y, behind, 0));
         Assert.Null(MoveHandle.At(camera, Screen, behind, Screen / 2f));
     }
 
     [Theory]
-    [InlineData(MoveAxis.X)]
-    [InlineData(MoveAxis.Y)]
-    [InlineData(MoveAxis.Z)]
-    public void Finds_the_arrow_a_point_is_on_and_none_a_little_further_off(MoveAxis axis)
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Finds_the_arrow_a_point_is_on_and_none_a_little_further_off(int axis)
     {
         var (from, to) = MoveHandle.Arrow(Camera, Screen.Y, AtOrigin, axis)!.Value;
         var middle = Pixel(Vector3.Lerp(from, to, 0.6f));
@@ -166,16 +168,5 @@ public class MoveHandleTests
                 Assert.InRange(along, -far, far);
             }
         }
-    }
-
-    [Fact]
-    public void Counts_a_place_in_the_world_from_a_parent()
-    {
-        var parent = Matrix4x4.CreateScale(2f) * Matrix4x4.CreateRotationY(MathF.PI / 2f) * Matrix4x4.CreateTranslation(4f, 0f, 0f);
-
-        AssertNear(new Vector3(1f, 0f, 0f), MoveHandle.CountedFrom(parent, new Vector3(4f, 0f, -2f))!.Value);
-        AssertNear(new Vector3(0f, 3f, 0.5f), MoveHandle.CountedFrom(parent, new Vector3(5f, 6f, 0f))!.Value);
-        AssertNear(new Vector3(1f, 2f, 3f), MoveHandle.CountedFrom(Matrix4x4.Identity, new Vector3(1f, 2f, 3f))!.Value);
-        Assert.Null(MoveHandle.CountedFrom(Matrix4x4.CreateScale(1f, 0f, 1f), Vector3.One));
     }
 }

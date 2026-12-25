@@ -11,7 +11,7 @@ internal sealed class SceneFiles
 {
     private readonly SceneFolder _folder;
     private readonly string _name;
-    private readonly Dictionary<string, ReadScene> _read = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (FileStamp Stamp, SceneReading Reading)> _read = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Reads the scene of this name. While its file can't be read as one, it's <paramref name="last"/> that's laid
@@ -22,17 +22,16 @@ internal sealed class SceneFiles
         _folder = folder;
         _name = name;
         var problems = new List<string>();
-        var open = Read(name);
-        if (open.Missing)
+        Scene = Read(name).Scene ?? last;
+        if (IsMissing(name))
         {
             problems.Add($"{FileName(name)}: there's no such file in {folder.Root}.");
         }
 
-        Scene = open.Scene ?? last;
         Placed = Scene is null ? [] : ScenePlacement.Of(Scene, name, placed => Read(placed).Scene, unplaced => problems.Add(Describe(unplaced)));
         foreach (var (file, read) in _read.OrderBy(pair => pair.Key != name).ThenBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            problems.AddRange(read.Problems.Select(problem => $"{FileName(file)}:{problem.Line}: {problem.Message}"));
+            problems.AddRange(read.Reading.Problems.Select(problem => $"{FileName(file)}:{problem.Line}: {problem.Message}"));
         }
 
         Problems = problems;
@@ -51,7 +50,7 @@ internal sealed class SceneFiles
     public bool Changed() => _read.Any(file => FileStamp.Of(_folder.FileOf(file.Key)) != file.Value.Stamp);
 
     /// <summary>What a scene's file holds, read only the first time it's asked for.</summary>
-    private ReadScene Read(string name)
+    private SceneReading Read(string name)
     {
         if (!_read.TryGetValue(name, out var read))
         {
@@ -59,21 +58,23 @@ internal sealed class SceneFiles
             _read[name] = read;
         }
 
-        return read;
+        return read.Reading;
     }
 
-    private static ReadScene ReadFile(string file)
+    /// <summary>Whether a scene that was read had no file.</summary>
+    private bool IsMissing(string name) => _read[name].Stamp == FileStamp.Missing;
+
+    private static (FileStamp Stamp, SceneReading Reading) ReadFile(string file)
     {
         try
         {
             // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
             var stamp = FileStamp.Of(file);
-            var reading = stamp == FileStamp.Missing ? new SceneReading(null, []) : SceneReader.Read(File.ReadAllBytes(file));
-            return new ReadScene(stamp, reading.Scene, reading.Problems);
+            return (stamp, stamp == FileStamp.Missing ? new SceneReading(null, []) : SceneReader.Read(File.ReadAllBytes(file)));
         }
         catch (Exception e) when (TextFiles.IsFailure(e))
         {
-            return new ReadScene(FileStamp.Unread, null, [new SceneProblem(1, $"The file couldn't be read: {e.Message}")]);
+            return (FileStamp.Unread, new SceneReading(null, [new SceneProblem(1, $"The file couldn't be read: {e.Message}")]));
         }
     }
 
@@ -82,7 +83,7 @@ internal sealed class SceneFiles
         string placed = unplaced.Entity.PlacedScene!;
         string why = unplaced.Loops
             ? $"places {placed}, which is the scene it's in, so it would never end."
-            : Read(placed).Missing ? $"places {placed}, which isn't among the scenes." : $"places {placed}, which couldn't be read.";
+            : IsMissing(placed) ? $"places {placed}, which isn't among the scenes." : $"places {placed}, which couldn't be read.";
 
         // An entity inside a placed scene is in another file, which its key says and a line of this file wouldn't.
         return unplaced.Key == unplaced.Entity.Path
@@ -91,9 +92,4 @@ internal sealed class SceneFiles
     }
 
     private static string FileName(string scene) => scene + SceneFolder.Extension;
-
-    private sealed record ReadScene(FileStamp Stamp, Scene? Scene, IReadOnlyList<SceneProblem> Problems)
-    {
-        public bool Missing => Stamp == FileStamp.Missing;
-    }
 }

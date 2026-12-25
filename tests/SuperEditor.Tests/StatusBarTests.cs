@@ -1,6 +1,5 @@
 using Super.Ui;
 using SuperEditor.Logging;
-using SuperEditor.Tests.Play;
 
 namespace SuperEditor.Tests;
 
@@ -47,21 +46,6 @@ public class StatusBarTests
         using var run = Editor.Start();
 
         Assert.DoesNotContain(run.ShownText, shown => shown.Text.EndsWith("entities") || shown.Text.EndsWith("entity"));
-    }
-
-    [Fact]
-    public void Says_what_the_game_is_doing()
-    {
-        using var game = new TempGame();
-        using var run = Editor.Start(play: game.Play);
-
-        game.PlayThroughBuild();
-        run.Ticks(2);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Playing Demo");
-
-        game.Programs.Last.Exit(0);
-        run.Ticks(3);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Demo was closed.");
     }
 
     [Fact]

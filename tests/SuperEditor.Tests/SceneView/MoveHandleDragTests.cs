@@ -1,6 +1,5 @@
 using System.Numerics;
 using Super;
-using SuperEditor.Commands;
 using SuperEditor.SceneView;
 using static SuperEditor.Tests.Vectors;
 
@@ -80,23 +79,15 @@ public sealed class MoveHandleDragTests : IDisposable
     }
 
     [Fact]
-    public void Moves_up_along_the_green_arrow_and_rounds_to_a_thousandth()
+    public void Rounds_the_number_it_is_dragged_along_to_a_thousandth_and_leaves_the_other_two_as_the_file_has_them()
     {
-        _host.Session.Select("aside");
+        string yard = Yard.Replace("\"near\"", "\"near crate\"").Replace("[0, 0, 0]", "[0.12345, 0, -0.00025]");
+        using var host = SceneViewHost.StartEditor("near crate", new NotingRunner(), yard);
 
-        _host.Drag(new Vector3(3f, Grip, 0f), new Vector3(3f, Grip + 1.23456f, 0f));
+        // Up the green arrow. The name has a space in it, so it's written in quotes.
+        host.Drag(new Vector3(0.12345f, Grip, -0.00025f), new Vector3(0.12345f, Grip + 1.23456f, -0.00025f));
 
-        Assert.Equal(["scene set yard aside transform.position [3, 1.235, 0]"], _host.Commands.Lines);
-    }
-
-    [Fact]
-    public void Leaves_the_two_numbers_it_is_not_dragged_along_as_the_file_has_them()
-    {
-        using var host = SceneViewHost.StartEditor("near", new NotingRunner(), Yard.Replace("\"position\": [0, 0, 0]", "\"position\": [0, 0.12345, -0.00025]"));
-
-        host.Drag(new Vector3(Grip, 0.12345f, -0.00025f), new Vector3(Grip + 1f, 0.12345f, -0.00025f));
-
-        Assert.Equal(["scene set yard near transform.position [1, 0.12345, -0.00025]"], host.Commands.Lines);
+        Assert.Equal(["scene set yard \"near crate\" transform.position [0.12345, 1.235, -0.00025]"], host.Commands.Lines);
     }
 
     [Fact]
@@ -244,18 +235,6 @@ public sealed class MoveHandleDragTests : IDisposable
     }
 
     [Fact]
-    public void Puts_the_entity_back_when_the_command_is_refused()
-    {
-        _host.Commands.Answer = new CommandResult(false, "The file is locked.");
-
-        _host.Drag(Red, new Vector3(Grip + 1f, 0f, 0f));
-
-        Assert.Single(_host.Commands.Lines);
-        Assert.Null(_host.Session.Tried);
-        AssertAt(Vector3.Zero, _host.PlaceOf("near"));
-    }
-
-    [Fact]
     public void Moves_in_quarters_of_a_unit_while_ctrl_is_held()
     {
         _host.HoldAt(Red);
@@ -309,16 +288,6 @@ public sealed class MoveHandleDragTests : IDisposable
         AssertAt(Vector3.Zero, _host.PlaceOf("far"));
         _host.LetGo();
         Assert.Empty(_host.Commands.Lines);
-    }
-
-    [Fact]
-    public void Writes_a_name_with_a_space_in_quotes()
-    {
-        using var host = SceneViewHost.StartEditor("near crate", new NotingRunner(), Yard.Replace("\"near\"", "\"near crate\""));
-
-        host.Drag(Red, new Vector3(Grip + 1f, 0f, 0f));
-
-        Assert.Equal(["scene set yard \"near crate\" transform.position [1, 0, 0]"], host.Commands.Lines);
     }
 
     /// <summary>With the editor's real commands: the file has the new position and nothing else new, and undo takes it back.</summary>

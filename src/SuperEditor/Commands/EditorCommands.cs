@@ -12,7 +12,8 @@ namespace SuperEditor.Commands;
 /// <param name="commands">The commands that can be run, such as <see cref="CommandList.All"/>.</param>
 /// <param name="log">Where each command and its answer is noted, or null for nowhere.</param>
 /// <param name="author">Who the commands are run for, a person or an agent. Without one, it's whoever is signed in.</param>
-public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCommand> commands, EditorLog? log = null, string? author = null)
+/// <param name="game">What builds the project's game and has it look at its content, or null where nothing can.</param>
+public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCommand> commands, EditorLog? log = null, string? author = null, IGameRuns? game = null)
     : ICommandRunner
 {
     /// <summary>The records of the project the last command ran on.</summary>
@@ -26,8 +27,9 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
 
     /// <summary>The commands for the project a session has open, which say what they did in a log when given one.</summary>
     /// <param name="author">Who the commands are run for, a person or an agent. Without one, it's whoever is signed in.</param>
-    public static EditorCommands For(SceneSession session, EditorLog? log = null, string? author = null) =>
-        new(session, CommandList.All, log, author);
+    /// <param name="game">What builds the project's game and has it look at its content, or null where nothing can.</param>
+    public static EditorCommands For(SceneSession session, EditorLog? log = null, string? author = null, IGameRuns? game = null) =>
+        new(session, CommandList.All, log, author, game);
 
     public CommandResult Run(string command)
     {
@@ -67,10 +69,11 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
 
         var project = ProjectFolder.Of(scenes);
         var state = new StateFolder(project);
-        using (state.Lock())
+        bool runsGame = command.Effect == CommandEffect.Game;
+        using (runsGame ? null : state.Lock())
         {
             var journal = new CommandJournal(state.JournalFile);
-            var entries = journal.Read();
+            var entries = runsGame ? [] : journal.Read();
             var values = new RecordedValues(project);
             var history = new CommandHistory(entries, _author, values);
             if (_records?.Root != project.Root)
@@ -79,13 +82,13 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
             }
 
             var records = _records.Value.Folder;
-            var result = command.Run(new CommandCall(arguments, scenes, project, records, values, history));
+            var result = command.Run(new CommandCall(arguments, scenes, project, records, values, history, game));
             if (!result.Ok || values.Changes.Count == 0)
             {
                 return result;
             }
 
-            if (command.Effect == CommandEffect.None)
+            if (command.Effect is CommandEffect.None or CommandEffect.Game)
             {
                 throw new CommandRefused($"{command.Name} is listed as changing nothing, so what it changed wasn't written.");
             }

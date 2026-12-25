@@ -32,13 +32,21 @@ public sealed class StateFolder(ProjectFolder project)
         bool isNew = !Directory.Exists(_folder);
         Directory.CreateDirectory(_folder);
         var held = Hold();
-        if (isNew)
+        try
         {
-            // Only once it's held, as another command can be making the folder at the same moment.
-            LeaveOutOfGit(held);
-        }
+            if (isNew)
+            {
+                // Only once it's held, as another command can be making the folder at the same moment.
+                File.WriteAllText(Path.Combine(_folder, ".gitignore"), "*\n");
+            }
 
-        return held;
+            return held;
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Opens the file that's held while a command runs, as soon as no other command has it.</summary>
@@ -61,19 +69,6 @@ public sealed class StateFolder(ProjectFolder project)
 
                 Thread.Sleep(BetweenTries);
             }
-        }
-    }
-
-    private void LeaveOutOfGit(FileStream held)
-    {
-        try
-        {
-            File.WriteAllText(Path.Combine(_folder, ".gitignore"), "*\n");
-        }
-        catch
-        {
-            held.Dispose();
-            throw;
         }
     }
 }

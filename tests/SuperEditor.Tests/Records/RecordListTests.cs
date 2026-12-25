@@ -1,5 +1,4 @@
 using Super;
-using Super.Ui;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
 
@@ -9,26 +8,31 @@ public class RecordListTests
 {
     private static string Row(string item) => RecordListPanel.RowId($"content/items/{item}.json");
 
-    private static string[] Listed(RecordHost host) =>
-        [.. host.Run.Elements.Where(element => element.Role == UiRole.Option && element.Frame.X < host.Run.FrameOf("records").X + 100f).OrderBy(element => element.Frame.Y).Select(element => element.Label)];
+    private static string[] Listed(RecordHost host) => host.Ids("records");
 
     [Fact]
-    public void The_tabs_choose_between_the_hierarchy_and_the_records()
+    public void The_tabs_choose_between_the_scene_and_the_records()
     {
         using var host = RecordHost.Start();
         Assert.True(host.Has("hierarchy"));
         Assert.False(host.Has("records"));
+        Assert.False(host.Has("catalog"));
         var left = host.Run.FrameOf("hierarchy");
 
         host.Click(SideTabs.RecordsId);
 
         Assert.False(host.Has("hierarchy"));
+        Assert.False(host.Has("scene-view"));
         Assert.Equal(left, host.Run.FrameOf("records"));
         Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Listed(host));
+        Assert.Equal(Listed(host), host.Ids("catalog"));
+        Assert.True(host.Has("sort:weight"));
+        Assert.True(host.Has("sort:healing.amount"));
         Assert.True(host.Has("record-note"));
 
         host.Click(SideTabs.HierarchyId);
         Assert.True(host.Has("hierarchy"));
+        Assert.True(host.Has("scene-view"));
         Assert.False(host.Has("records"));
     }
 

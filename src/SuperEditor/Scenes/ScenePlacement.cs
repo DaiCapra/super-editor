@@ -62,6 +62,10 @@ public static class ScenePlacement
 {
     private const string InnerSeparator = "//";
 
+    /// <summary>The corners of the unit cube that an entity's box is, before the box moves them.</summary>
+    private static readonly Vector3[] Corners =
+        [.. Enumerable.Range(0, 8).Select(i => new Vector3(i & 1, (i >> 1) & 1, i >> 2) - new Vector3(0.5f))];
+
     /// <summary>
     /// Everything in <paramref name="scene"/>, parents before their children. <paramref name="find"/> gives a placed
     /// scene by its name, or null when there's none. A scene placed inside itself, straight away or through others,
@@ -149,20 +153,16 @@ public static class ScenePlacement
     /// </summary>
     public static (Vector3 Center, float Radius)? Bounds(IReadOnlyList<PlacedEntity> placed, Func<PlacedEntity, bool> belongs)
     {
-        var min = new Vector3(float.PositiveInfinity);
-        var max = new Vector3(float.NegativeInfinity);
-        foreach (var box in placed.Where(belongs).Select(entity => entity.Box).OfType<Matrix4x4>())
+        var boxes = placed.Where(belongs).Select(entity => entity.Box).OfType<Matrix4x4>();
+        Vector3[] points = [.. boxes.SelectMany(box => Corners.Select(corner => Vector3.Transform(corner, box)))];
+        if (points.Length == 0)
         {
-            for (int corner = 0; corner < 8; corner++)
-            {
-                var unit = new Vector3((corner & 1) - 0.5f, ((corner >> 1) & 1) - 0.5f, ((corner >> 2) & 1) - 0.5f);
-                var point = Vector3.Transform(unit, box);
-                min = Vector3.Min(min, point);
-                max = Vector3.Max(max, point);
-            }
+            return null;
         }
 
-        return min.X > max.X ? null : ((min + max) * 0.5f, Vector3.Distance(min, max) * 0.5f);
+        var min = points.Aggregate(Vector3.Min);
+        var max = points.Aggregate(Vector3.Max);
+        return ((min + max) * 0.5f, Vector3.Distance(min, max) * 0.5f);
     }
 
     /// <summary>
@@ -188,28 +188,15 @@ public static class ScenePlacement
 
         var origin = Vector3.Transform(ray.Origin, inverse);
         var direction = Vector3.TransformNormal(ray.Direction, inverse);
-        float enter = float.NegativeInfinity;
-        float leave = float.PositiveInfinity;
         for (int axis = 0; axis < 3; axis++)
         {
-            float from = origin[axis];
-            float along = direction[axis];
-            if (MathF.Abs(along) < 1e-12f)
+            // A ray along two of the faces stays between them, also when it lies in one, which the engine calls a miss.
+            if (MathF.Abs(direction[axis]) < 1e-12f && MathF.Abs(origin[axis]) <= 0.5f)
             {
-                if (MathF.Abs(from) > 0.5f)
-                {
-                    return null;
-                }
-
-                continue;
+                origin[axis] = 0f;
             }
-
-            float first = (-0.5f - from) / along;
-            float second = (0.5f - from) / along;
-            enter = MathF.Max(enter, MathF.Min(first, second));
-            leave = MathF.Min(leave, MathF.Max(first, second));
         }
 
-        return enter > leave || leave < 0f ? null : MathF.Max(enter, 0f);
+        return new Ray(origin, direction).HitsBox(new Vector3(-0.5f), new Vector3(0.5f));
     }
 }

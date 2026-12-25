@@ -13,53 +13,41 @@ namespace SuperEditor.Commands;
 /// <param name="values">What the files are looked at and changed through.</param>
 public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string author, RecordedValues values)
 {
-    /// <summary>The number of the command that <see cref="Undo"/> took back, or null when it hasn't.</summary>
-    private int? _undone;
-
-    /// <summary>The number of the command that <see cref="Redo"/> did again, or null when it hasn't.</summary>
-    private int? _redone;
+    /// <summary>The number of the command that was taken back, or else done again. Null before either.</summary>
+    private (int Number, bool Undo)? _went;
 
     /// <summary>Takes back the author's last command that still stands, and gives what the journal has of it.</summary>
-    public JournalEntry Undo()
-    {
-        var command = Mine().Standing.LastOrDefault()
-            ?? throw new CommandRefused($"There's no command by {author} to undo.");
-        foreach (var change in Changes(command).Reverse())
-        {
-            Make(command, change, undo: true);
-        }
-
-        _undone = command.Number;
-        return command;
-    }
+    public JournalEntry Undo() =>
+        Go(Mine().Standing.LastOrDefault() ?? throw new CommandRefused($"There's no command by {author} to undo."), undo: true);
 
     /// <summary>Does the command the author last undid again, and gives what the journal has of it.</summary>
-    public JournalEntry Redo()
-    {
-        var command = Mine().Undone.LastOrDefault()
-            ?? throw new CommandRefused($"There's no undone command by {author} to do again.");
-        foreach (var change in Changes(command))
-        {
-            Make(command, change, undo: false);
-        }
-
-        _redone = command.Number;
-        return command;
-    }
+    public JournalEntry Redo() =>
+        Go(Mine().Undone.LastOrDefault() ?? throw new CommandRefused($"There's no undone command by {author} to do again."), undo: false);
 
     /// <summary>What the journal is to say of the command that was just run.</summary>
     /// <param name="changes">What it changed. After an undo or a redo the entry leaves it out: the command it was of has it.</param>
     /// <param name="moved">The entity it gave another path, which an entry of those leaves out too.</param>
-    public JournalEntry NextEntry(string command, IReadOnlyList<ValueChange> changes, EntityMove? moved = null)
+    public JournalEntry NextEntry(string command, IReadOnlyList<ValueChange> changes, EntityMove? moved)
     {
-        bool ran = _undone is null && _redone is null;
-        return new JournalEntry(entries.Count == 0 ? 1 : entries[^1].Number + 1, author, command)
+        var entry = new JournalEntry(entries.Count == 0 ? 1 : entries[^1].Number + 1, author, command);
+        return _went switch
         {
-            Changes = ran ? changes : null,
-            Moved = ran ? moved : null,
-            Undoes = _undone,
-            Redoes = _redone,
+            null => entry with { Changes = changes, Moved = moved },
+            (var number, true) => entry with { Undoes = number },
+            (var number, false) => entry with { Redoes = number },
         };
+    }
+
+    /// <summary>Takes everything a command changed back, the last first, or makes it again.</summary>
+    private JournalEntry Go(JournalEntry command, bool undo)
+    {
+        foreach (var change in undo ? Changes(command).Reverse() : Changes(command))
+        {
+            Make(command, change, undo);
+        }
+
+        _went = (command.Number, undo);
+        return command;
     }
 
     /// <summary>
@@ -169,16 +157,11 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
     /// </summary>
     private JournalEntry? ChangedBy(JournalEntry command, ValueChange change)
     {
-        for (int i = entries.Count - 1; i >= 0; i--)
+        // The author's own later commands have all been undone, or one of them would be the last.
+        var since = entries.Reverse().TakeWhile(entry => entry != command && entry.Undoes != command.Number && entry.Redoes != command.Number);
+        foreach (var entry in since.Where(entry => entry.Author != author))
         {
-            var entry = entries[i];
-            if (entry == command || entry.Undoes == command.Number || entry.Redoes == command.Number)
-            {
-                return null;
-            }
-
-            // The author's own later commands have all been undone, or one of them would be the last.
-            var touching = entry.Author == author ? [] : Results(entry).Where(result => Touch(result.Change, change)).ToList();
+            var touching = Results(entry).Where(result => Touch(result.Change, change)).ToList();
             if (touching.Count > 0)
             {
                 return touching.Any(result => IsNow(result.Change, result.Value)) ? entry : null;

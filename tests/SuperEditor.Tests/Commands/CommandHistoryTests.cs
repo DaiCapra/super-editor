@@ -76,27 +76,19 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
         Assert.Equal(before, Project.Files(withState: true));
     }
 
-    [Fact]
-    public void Undo_goes_ahead_when_something_else_in_the_file_was_changed_by_hand_and_keeps_that()
+    [Theory]
+    [InlineData("\"opens-with\": \"lever\"", "\"opens-with\": \"spell\"")]
+    [InlineData("[1, 0, 0]", "[1.0,0,0]")]
+    public void Undo_goes_ahead_when_something_else_was_changed_by_hand_or_the_value_is_only_written_another_way(string from, string to)
     {
+        string before = Project.Read("crypt");
         Project.Commands().Does(MoveTo1);
-        ByHand("\"opens-with\": \"lever\"", "\"opens-with\": \"spell\"");
+        ByHand(from, to);
 
         Project.Commands().Does("undo");
 
         Assert.Equal("[0, 0, 4.5]", PositionOf());
-        Assert.Contains("\"spell\"", Project.Read("crypt"));
-    }
-
-    [Fact]
-    public void Undo_goes_ahead_when_the_value_is_only_written_another_way()
-    {
-        Project.Commands().Does(MoveTo1);
-        ByHand("[1, 0, 0]", "[1.0,0,0]");
-
-        Project.Commands().Does("undo");
-
-        Assert.Equal("[0, 0, 4.5]", PositionOf());
+        Assert.Equal(before.Replace(from, to), Project.Read("crypt"));
     }
 
     [Fact]
@@ -115,14 +107,16 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
         Assert.Equal("[0, 0, 4.5]", PositionOf());
     }
 
-    [Fact]
-    public void Undo_says_who_changed_a_value_inside_the_one_it_would_put_back()
+    [Theory]
+    [InlineData("scene set crypt door transform {\"position\": [1, 0, 0]}", "scene set crypt door transform.scale 2", "entities.door.transform")]
+    [InlineData("scene set crypt spawn model \"grass.glb\"", "scene rename crypt spawn field", "entities.spawn.model")]
+    public void Undo_says_who_changed_a_value_inside_the_one_it_would_put_back_or_renamed_its_entity(string command, string later, string value)
     {
-        Project.Commands("daniel").Does("scene set crypt door transform {\"position\": [1, 0, 0]}");
-        Project.Commands("claude").Does("scene set crypt door transform.scale 2");
+        Project.Commands("daniel").Does(command);
+        Project.Commands("claude").Does(later);
 
         Assert.Equal(
-            "Can't undo scene set crypt door transform {\"position\": [1, 0, 0]}: entities.door.transform in content/scenes/crypt.json was changed since, by claude with scene set crypt door transform.scale 2.",
+            $"Can't undo {command}: {value} in content/scenes/crypt.json was changed since, by claude with {later}.",
             Project.Commands("daniel").Refuses("undo"));
     }
 

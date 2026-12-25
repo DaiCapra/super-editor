@@ -1,0 +1,64 @@
+using System.Text.RegularExpressions;
+using SuperEditor.Records;
+
+namespace SuperEditor.Checking;
+
+/// <summary>One mistake in the project's content, as the game or its build words it.</summary>
+/// <param name="File">The file it's in, by its path from the project's folder, or null when it's in none.</param>
+/// <param name="Line">The line of the file, or null when that isn't known.</param>
+public sealed partial record ContentProblem(string? File, int? Line, string Text)
+{
+    /// <summary>
+    /// The path of the field it's about, such as <c>healing.amount</c>, or null when it names none. The game begins a
+    /// mistake with the field. When it begins another way this can be a word that's no field, which
+    /// <see cref="ShowsIn"/> tells.
+    /// </summary>
+    public string? Field { get; init; }
+
+    /// <summary>Reads a line the game prints for a mistake: <c>items/axe.json:4: chopPower must be a number</c>. Null for any other line.</summary>
+    /// <param name="nameOf">What the project calls a file the game names from its content folder.</param>
+    public static ContentProblem? FromGame(string line, Func<string, string> nameOf) =>
+        Game().Match(line) is { Success: true } match ? Read(match, nameOf(match.Groups["file"].Value)) : null;
+
+    /// <summary>Reads an error of the build in a content file, <c>content/items/axe.json(4): error SUPER001: …</c>. Null for any other.</summary>
+    public static ContentProblem? FromBuild(string line) =>
+        Build().Match(line) is { Success: true } match ? Read(match, match.Groups["file"].Value.Replace('\\', '/')) : null;
+
+    /// <summary>Whether a form of a record with this schema has a field to show it beside. The id and what the schema doesn't know have none.</summary>
+    public bool ShowsIn(FieldSchema schema)
+    {
+        FieldSchema? at = Field is null or "id" ? null : schema;
+        foreach (Match step in Steps().Matches(Field ?? ""))
+        {
+            at = step.Value[0] == '[' ? at?.Items : at?.Field(step.Value);
+        }
+
+        return at is not null;
+    }
+
+    /// <summary>The problem on one line, as compilers print theirs, which editors and agents can go to.</summary>
+    public override string ToString() => File is null ? Text : Line is null ? $"{File}: {Text}" : $"{File}:{Line}: {Text}";
+
+    private static ContentProblem Read(Match match, string file)
+    {
+        string text = match.Groups["text"].Value;
+        return new ContentProblem(file, match.Groups["line"] is { Success: true } line ? int.Parse(line.Value) : null, text)
+        {
+            Field = FieldPath().Match(text) is { Success: true } field ? field.Groups[1].Value : null,
+        };
+    }
+
+    [GeneratedRegex(@"^(?<file>[^:]+\.json|content/[^:]+)(:(?<line>\d{1,9}))?: (?<text>.+)$", RegexOptions.ExplicitCapture)]
+    private static partial Regex Game();
+
+    /// <summary>The place at the end is the reader's own, and the line is known already.</summary>
+    [GeneratedRegex(@"^(?<file>[^()]+\.json)\((?<line>\d{1,9})(,\d+)?\): error( \w+)?: (?<text>.+?)( LineNumber: .*)?$", RegexOptions.ExplicitCapture)]
+    private static partial Regex Build();
+
+    [GeneratedRegex(@"\[\d+\]|[^.\[\]]+")]
+    private static partial Regex Steps();
+
+    /// <summary>What may be a path at the start of a sentence, as in <c>tags[1] must be text</c>. Words of a sentence can look the same.</summary>
+    [GeneratedRegex(@"^([a-z_]\w*(?:\.[^\s.\[\]]+|\[\d+\])*) ")]
+    private static partial Regex FieldPath();
+}

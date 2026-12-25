@@ -20,6 +20,8 @@ public static class CommandList
         new RecordCopyCommand(),
         new RecordRenameCommand(),
         new RecordRemoveCommand(),
+        new CheckCommand(),
+        new SchemasRefreshCommand(),
         new UndoCommand(),
         new RedoCommand(),
     ];

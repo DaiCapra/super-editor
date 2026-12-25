@@ -9,6 +9,12 @@ public enum CommandEffect
     /// <summary>It changes files. That goes into the history, and undo takes it back.</summary>
     Edit,
 
+    /// <summary>
+    /// It builds and runs the project's game and changes none of the editor's values. That can take minutes, so it
+    /// doesn't keep other commands waiting, and it stays out of the history.
+    /// </summary>
+    Game,
+
     /// <summary>It goes back or forward through the history, as undo and redo do.</summary>
     History,
 }

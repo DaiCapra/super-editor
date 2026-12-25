@@ -6,45 +6,27 @@ namespace SuperEditor.Files;
 /// What stands between the values of a JSON text: spaces, line breaks, comments and commas. It answers which line
 /// something is on and which key a comment was written for. The ranges it's asked about hold none of the values.
 /// </summary>
-internal static class JsonSpace
+internal static partial class JsonSpace
 {
-    /// <summary>The character after a comment, which for one that runs to the end of its line is the line break.</summary>
-    public static int CommentEnd(string text, int start) =>
-        text[start + 1] == '*' ? text.IndexOf("*/", start + 2, StringComparison.Ordinal) + 2 : LineEnd(text, start);
+    /// <summary>A comment: to the end of its line, or between its two marks.</summary>
+    private const string Comment = @"//[^\r\n]*|/\*.*?\*/";
 
     /// <summary>The comments in a range, in order.</summary>
-    public static List<(int Start, int End)> Comments(string text, int from, int to)
-    {
-        var comments = new List<(int, int)>();
-        for (int at = from; at < to; at++)
-        {
-            if (text[at] == '/')
-            {
-                int end = CommentEnd(text, at);
-                comments.Add((at, end));
-                at = end - 1;
-            }
-        }
+    public static List<(int Start, int End)> Comments(string text, int from, int to) =>
+        [.. AnyComment().Matches(text[from..to]).Select(found => (from + found.Index, from + found.Index + found.Length))];
 
-        return comments;
-    }
+    /// <summary>Where the comma after a value is, past any space and comments, or -1 when something else comes next.</summary>
+    public static int CommaAfter(string text, int at) =>
+        text.AsSpan(at) is [',', ..] ? at // Nearly always so, and much faster than a match.
+        : ToComma().Match(text, at) is { Success: true } found ? found.Index + found.Length - 1 : -1;
 
     /// <summary>
     /// Comments with an end that something can follow on the same line. One that runs to the end of its line would hide
     /// that.
     /// </summary>
-    public static string Closed(string comments)
-    {
-        foreach (var (start, end) in Comments(comments, 0, comments.Length))
-        {
-            if (comments[start + 1] == '/')
-            {
-                return $"{comments[..start]}/*{comments[(start + 2)..end].Replace("*/", "* /").TrimEnd()} */{comments[end..]}";
-            }
-        }
-
-        return comments;
-    }
+    public static string Closed(string comments) => AnyComment().Replace(
+        comments,
+        found => found.Value[1] == '/' ? $"/*{found.Value[2..].Replace("*/", "* /").TrimEnd()} */" : found.Value);
 
     /// <summary>How many lines end in a range. A carriage return and the line feed after it end one.</summary>
     public static int Breaks(string text, int from, int to) =>
@@ -129,4 +111,11 @@ internal static class JsonSpace
 
         return start;
     }
+
+    [GeneratedRegex(Comment, RegexOptions.Singleline)]
+    private static partial Regex AnyComment();
+
+    /// <summary>Atomic, so that a value with no comma after it isn't given one from behind a later comment.</summary>
+    [GeneratedRegex($@"\G(?>(?:\s|{Comment})*),", RegexOptions.Singleline)]
+    private static partial Regex ToComma();
 }

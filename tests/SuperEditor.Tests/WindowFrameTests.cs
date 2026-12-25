@@ -13,6 +13,7 @@ public class WindowFrameTests
     [InlineData(WindowEdges.Top | WindowEdges.Left, -40, -25, 60, 25, 1100, 750)]
     [InlineData(WindowEdges.Top | WindowEdges.Right, 40, -25, 100, 25, 1140, 750)]
     [InlineData(WindowEdges.Bottom | WindowEdges.Left, 40, 25, 140, 50, 1100, 775)]
+    [InlineData(WindowEdges.None, 40, 25, 100, 50, 1100, 750)]
     public void Moves_only_the_edges_that_are_dragged(WindowEdges edges, int right, int down, int left, int top, int farRight, int bottom)
     {
         Assert.Equal(new WindowBounds(left, top, farRight, bottom), WindowFrame.Resized(Start, edges, right, down, 300, 200));
@@ -27,12 +28,6 @@ public class WindowFrameTests
         Assert.Equal(new WindowBounds(100, 50, 400, 250), fromRight);
         Assert.Equal(new WindowBounds(800, 550, 1100, 750), fromLeft);
         Assert.Equal((300, 200), (fromLeft.Width, fromLeft.Height));
-    }
-
-    [Fact]
-    public void Leaves_a_window_alone_when_nothing_is_dragged()
-    {
-        Assert.Equal(Start, WindowFrame.Resized(Start, WindowEdges.None, 40, 25, 300, 200));
     }
 
     /// <summary>The numbers are Windows' own for the parts of a window's frame, from HTLEFT to HTBOTTOMRIGHT.</summary>

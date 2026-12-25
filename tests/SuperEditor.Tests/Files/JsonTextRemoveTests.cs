@@ -4,24 +4,48 @@ namespace SuperEditor.Tests.Files;
 
 public class JsonTextRemoveTests
 {
-    [Fact]
-    public void Takes_the_lines_of_a_member_that_has_them_to_itself()
+    private const string Room = """
+        {
+          // The way in.
+          "door": {
+            "model": "models/door.glb",
+          }, // from the shop
+
+          // Under the table.
+          "rug": {},
+          "table": 1
+        }
+        """;
+
+    private const string Shared = """
+        {
+          "a": 1, "b": 2, // both
+          "c": 3, "d": 4
+        }
+        """;
+
+    private const string Braces = """
+        { "a": 1, // one
+          "b": 2 }
+        """;
+
+    [Theory]
+    // A member that has its lines to itself goes with them.
+    [InlineData(Room, "door", "  \"door\": {\n    \"model\": \"models/door.glb\",\n  }, // from the shop\n", "")]
+    [InlineData(Room, "table", "{},\n  \"table\": 1", "{}")]
+    // One that shares its line leaves the others on it.
+    [InlineData(Shared, "a", "\"a\": 1, ", "")]
+    [InlineData(Shared, "b", " \"b\": 2, // both", "")]
+    [InlineData(Shared, "d", ", \"d\": 4", "")]
+    // It can share it with a brace.
+    [InlineData(Braces, "a", " \"a\": 1, // one", "")]
+    [InlineData(Braces, "b", "1, // one\n  \"b\": 2 }", "1 // one\n }")]
+    // A key that's written twice goes both times.
+    [InlineData("""{ "a": 1, "b": 2, "a": 3 }""", "a", """{ "a": 1, "b": 2, "a": 3 }""", """{ "b": 2 }""")]
+    public void Takes_a_member_and_what_is_its_own(string text, string key, string was, string now)
     {
-        const string text = """
-            {
-              // The way in.
-              "door": {
-                "model": "models/door.glb",
-              }, // from the shop
-
-              // Under the table.
-              "rug": {},
-              "table": 1
-            }
-            """;
-
-        Assert.Equal(text.Replace("  \"door\": {\n    \"model\": \"models/door.glb\",\n  }, // from the shop\n", ""), JsonText.Remove(text, ["door"]));
-        Assert.Equal(text.Replace("{},\n  \"table\": 1", "{}"), JsonText.Remove(text, ["table"]));
+        Assert.Contains(was, text);
+        Assert.Equal(text.Replace(was, now), JsonText.Remove(text, [key]));
     }
 
     [Theory]
@@ -41,24 +65,16 @@ public class JsonTextRemoveTests
     }
 
     [Theory]
-    [InlineData("{\n  \"a\": 1,\n  \"b\": 2\n}\n")]
-    [InlineData("{\n  \"a\": 1,\n  \"b\": 2,\n}\n")]
-    [InlineData("{ \"a\": 1, \"b\": 2 }")]
-    [InlineData("{ \"a\": 1, \"b\": 2, }")]
-    public void Gives_the_text_back_when_a_last_key_that_was_taken_is_set_again(string text)
+    [InlineData("{\n  \"a\": 1,\n  \"b\": 2\n}\n", "b", "{\n  \"a\": 1\n}\n")]
+    [InlineData("{\n  \"a\": 1,\n  \"b\": 2,\n}\n", "b", "{\n  \"a\": 1,\n}\n")]
+    [InlineData("{ \"a\": 1, \"b\": 2 }", "b", "{ \"a\": 1 }")]
+    [InlineData("{ \"a\": 1, \"b\": 2, }", "b", "{ \"a\": 1, }")]
+    // An object over several lines stays open when its only member goes.
+    [InlineData("{\r\n\t\"a\": {\r\n\t\t\"b\": 2,\r\n\t},\r\n}\r\n", "a.b", "{\r\n\t\"a\": {\r\n\t},\r\n}\r\n")]
+    public void Gives_the_text_back_when_a_last_key_that_was_taken_is_set_again(string text, string path, string without)
     {
-        Assert.Equal(text, JsonText.Set(JsonText.Remove(text, ["b"]), ["b"], "2"));
-    }
-
-    [Fact]
-    public void Leaves_an_object_over_several_lines_open_when_its_only_member_goes()
-    {
-        const string text = "{\r\n\t\"door\": {\r\n\t\t\"model\": 1,\r\n\t},\r\n}\r\n";
-
-        string without = JsonText.Remove(text, ["door", "model"]);
-
-        Assert.Equal("{\r\n\t\"door\": {\r\n\t},\r\n}\r\n", without);
-        Assert.Equal(text, JsonText.Set(without, ["door", "model"], "1"));
+        Assert.Equal(without, JsonText.Remove(text, path.Split('.')));
+        Assert.Equal(text, JsonText.Set(without, path.Split('.'), "2"));
     }
 
     [Theory]
@@ -73,62 +89,6 @@ public class JsonTextRemoveTests
         Assert.Equal(withoutB, JsonText.Remove(text, ["b"]));
         Assert.Equal("{}", JsonText.Remove(withoutA, ["b"]));
         Assert.Equal("{}", JsonText.Remove(withoutB, ["a"]));
-    }
-
-    [Fact]
-    public void Takes_one_of_two_members_that_share_a_line()
-    {
-        const string text = """
-            {
-              "a": 1, "b": 2, // both
-              "c": 3, "d": 4
-            }
-            """;
-
-        Assert.Equal(
-            """
-            {
-              "b": 2, // both
-              "c": 3, "d": 4
-            }
-            """,
-            JsonText.Remove(text, ["a"]));
-        Assert.Equal(
-            """
-            {
-              "a": 1,
-              "c": 3
-            }
-            """,
-            JsonText.Remove(JsonText.Remove(text, ["b"]), ["d"]));
-    }
-
-    [Fact]
-    public void Takes_a_member_that_shares_its_line_with_a_brace()
-    {
-        const string text = """
-            { "a": 1, // one
-              "b": 2 }
-            """;
-
-        Assert.Equal(
-            """
-            {
-              "b": 2 }
-            """,
-            JsonText.Remove(text, ["a"]));
-        Assert.Equal(
-            """
-            { "a": 1 // one
-             }
-            """,
-            JsonText.Remove(text, ["b"]));
-    }
-
-    [Fact]
-    public void Takes_a_key_that_is_written_twice_both_times()
-    {
-        Assert.Equal("""{ "b": 2 }""", JsonText.Remove("""{ "a": 1, "b": 2, "a": 3 }""", ["a"]));
     }
 
     [Theory]

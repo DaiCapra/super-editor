@@ -125,20 +125,6 @@ public sealed class SettingsInEditorTests : IDisposable
     }
 
     [Fact]
-    public void Closes_with_escape_and_leaves_the_selection_which_the_next_escape_clears()
-    {
-        Session.Select("aside");
-        Run.Click("open-settings");
-
-        Run.Press(Key.Escape);
-        Assert.False(Window.Open);
-        Assert.Equal("aside", Session.Selected);
-
-        Run.Press(Key.Escape);
-        Assert.Null(Session.Selected);
-    }
-
-    [Fact]
     public void Keeps_the_keys_from_the_hierarchy_and_the_camera_while_it_is_open()
     {
         Session.Select("aside");
@@ -151,11 +137,16 @@ public sealed class SettingsInEditorTests : IDisposable
             Assert.Equal((Near, 10f), (Session.Camera.Pivot, Session.Camera.Distance));
         }
 
-        Run.PressWith(Key.LeftControl, Key.Comma);
+        // The Escape that closes it is only for the window. After that the keys are the others' again.
+        Run.Press(Key.Escape);
+        Assert.False(Window.Open);
+        Assert.Equal("aside", Session.Selected);
         Run.Press(Key.F);
         Assert.Equal(Aside, Session.Camera.Pivot);
         Run.Press(Key.Down);
         Assert.Equal("far-above", Session.Selected);
+        Run.Press(Key.Escape);
+        Assert.Null(Session.Selected);
     }
 
     [Fact]
@@ -189,20 +180,10 @@ public sealed class SettingsInEditorTests : IDisposable
     }
 
     [Fact]
-    public void Changes_the_settings_the_scene_view_reads()
+    public void Changes_a_setting_the_scene_view_reads_and_puts_it_back_with_a_right_click_that_leaves_the_camera()
     {
-        Assert.True(Run.Game.Viewport.Settings.ShowGrid);
-
-        OpenSettings("scene-view");
-        Run.ClickControl("Grid");
-
-        Assert.False(Run.Game.Viewport.Settings.ShowGrid);
         Assert.Same(Settings.Values, Run.Game.Viewport.Settings);
-    }
-
-    [Fact]
-    public void Puts_a_setting_back_with_a_right_click_and_leaves_the_camera_where_it_was()
-    {
+        Assert.True(Settings.Values.ShowGrid);
         OpenSettings("scene-view");
         Run.ClickControl("Grid");
         Assert.False(Run.Game.Viewport.Settings.ShowGrid);
@@ -307,30 +288,24 @@ public sealed class SettingsInEditorTests : IDisposable
         Assert.True(Saved().InvertLook);
     }
 
-    [Fact]
-    public void Saves_a_change_while_the_command_palette_is_open_over_the_window()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Saves_a_change_while_the_window_is_open_also_with_the_command_palette_over_it(bool palette)
     {
         Run.Click("open-settings");
-        Run.Press(Key.F1);
+        if (palette)
+        {
+            Run.Press(Key.F1);
+        }
 
         Settings.Change(settings => settings.InvertLook = true);
         Run.Ticks(UntilSaved);
 
-        Assert.True(Run.Game.Palette.Open);
+        Assert.True(Window.Open);
+        Assert.Equal(palette, Run.Game.Palette.Open);
         Assert.False(Settings.Unsaved);
         Assert.True(Saved().InvertLook);
-    }
-
-    [Fact]
-    public void Keeps_a_change_when_the_editor_is_quit_with_the_window_open()
-    {
-        OpenSettings("scene-view");
-        Run.ClickControl("Grid");
-        Run.Ticks(UntilSaved);
-        Assert.True(Window.Open);
-
-        using var next = StartAgain();
-        Assert.False(next.Game.Settings.Values.ShowGrid);
     }
 
     [Fact]

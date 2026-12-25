@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Super.Ui;
 using SuperEditor.Records;
@@ -19,43 +18,32 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 
     protected override UiView Build()
     {
-        var form = new VStack(HorizontalAlignment.Leading, 6f);
-        var grouped = new List<(FormField Field, UiView Row)>();
-        var unused = new List<UiView>();
-        foreach (string name in Schema.Names.Where(IsShown))
+        var fields = Schema.Names.Where(IsShown).Select(Shown).ToList();
+        var groups = fields.Where(field => field.Applies).ToLookup(field => field.Field.Schema.Group, field => (field.Field, field.Row));
+        UiView[] unused = [.. fields.Where(field => !field.Applies && field.IsSet).Select(field => field.Row)];
+        return new VStack(HorizontalAlignment.Leading, 6f)
         {
-            var field = FieldOf(name);
+            groups[null].Select(field => field.Row),
+            groups.Where(group => group.Key is not null).Select(group => new FieldGroup(Edits, group.Key!, PathOf("/" + group.Key), [.. group])),
+            Values.EnumerateObject().Select(member => member.Name).Distinct().Where(IsShown).Except(Schema.Names).Select(Unknown),
+            unused.Length == 0 ? null : EditorLook.Note("Set in the file, but these don't apply now.").Id((Holder?.Path ?? Of?.Prefix) is { } inside ? "unused:" + inside : "unused"),
+            unused,
+        };
+    }
 
-            // A dot goes between the names of a path, so a command can't reach a field with one in its own.
-            bool canSet = field.Part is not null || !name.Contains('.');
-            bool isSet = field.Set is not null || field.Mixed;
+    /// <summary>A field with its row, whether it applies, and whether the file has a value for it.</summary>
+    private (FormField Field, UiView Row, bool Applies, bool IsSet) Shown(string name)
+    {
+        var field = FieldOf(name);
 
-            // While what decides it differs between the things the form is of, there's no telling, so it applies.
-            bool applies = Applies(field, Schema, Values) || Edits.Mixed(PathOf(field.Schema.ShowIf!.Field));
-            var row = new FieldRow(Edits, field, Look, canSet && applies, CanClear: canSet && isSet && !field.Required).Id(FieldLook.RowId(field.Path));
-            if (applies && field.Schema.Group is null)
-            {
-                form.Add(row);
-            }
-            else if (applies)
-            {
-                grouped.Add((field, row));
-            }
-            else if (isSet)
-            {
-                unused.Add(row);
-            }
-        }
+        // A dot goes between the names of a path, so a command can't reach a field with one in its own.
+        bool canSet = field.Part is not null || !name.Contains('.');
+        bool isSet = field.Set is not null || field.Mixed;
 
-        form.Add(grouped.GroupBy(field => field.Field.Schema.Group!).Select(group => new FieldGroup(Edits, group.Key, PathOf("/" + group.Key), [.. group])));
-        form.Add(Values.EnumerateObject().Select(member => member.Name).Distinct().Where(IsShown).Except(Schema.Names).Select(Unknown));
-        if (unused.Count > 0)
-        {
-            form.Add(EditorLook.Note("Set in the file, but these don't apply now.").Id((Holder?.Path ?? Of?.Prefix) is { } inside ? "unused:" + inside : "unused"));
-            form.Add(unused);
-        }
-
-        return form;
+        // While what decides it differs between the things the form is of, there's no telling, so it applies.
+        bool applies = Applies(field, Schema, Values) || Edits.Mixed(PathOf(field.Schema.ShowIf!.Field));
+        var row = new FieldRow(Edits, field, Look, canSet && applies, CanClear: canSet && isSet && !field.Required).Id(FieldLook.RowId(field.Path));
+        return (field, row, applies, isSet);
     }
 
     private FormField FieldOf(string name)
@@ -102,17 +90,10 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
     internal static string LabelOf(string name, FieldSchema schema) => schema.Title ?? Spoken(name);
 
     /// <summary>A field's name as a person would write it, such as <c>Upgrades to</c> for <c>upgradesTo</c>.</summary>
-    private static string Spoken(string name)
-    {
-        var words = new StringBuilder();
-        for (int i = 0; i < name.Length; i++)
-        {
-            bool starts = i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1]);
-            words.Append(starts ? " " : "").Append(i == 0 ? char.ToUpperInvariant(name[i]) : starts ? char.ToLowerInvariant(name[i]) : name[i]);
-        }
-
-        return words.ToString();
-    }
+    private static string Spoken(string name) => string.Concat(name.Select((letter, i) =>
+        i == 0 ? $"{char.ToUpperInvariant(letter)}"
+        : char.IsUpper(letter) && !char.IsUpper(name[i - 1]) ? $" {char.ToLowerInvariant(letter)}"
+        : $"{letter}"));
 
     private bool IsShown(string name) => Holder is not null || !NotFields.Contains(name);
 
@@ -139,26 +120,21 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
 
     protected override UiView Build()
     {
-        var editor = CanSet ? FieldEditors.For(Field.Schema) : null;
-        if (Field.Mixed && editor?.IsOneValue != true)
-        {
-            // Its parts can't be shown, and adding one would replace what each of them has.
-            editor = null;
-        }
-
+        // The parts of several values that differ can't be shown, and adding one would replace what each of them has.
+        var editor = CanSet && FieldEditors.For(Field.Schema) is { } known && (known.IsOneValue || !Field.Mixed) ? known : null;
         bool startsFolded = editor?.StartsFolded == true;
         var under = editor?.Under(Field, Edits, Look);
 
         // What an item is shows as its fields, and folding one would fold them all.
-        bool canFold = under is not null && editor!.Folds && (!Field.IsItem || startsFolded);
+        bool canFold = under is not null && !Field.Schema.IsVector && (!Field.IsItem || startsFolded);
         bool folded = Use(() => startsFolded ? !Edits.Unfolded(Field) : Edits.Folded(Field.Path)) && canFold;
 
         // The record that the field names is made, changed and removed without the field changing.
         Use(() => startsFolded ? Edits.Subject.References : 0);
 
-        // What's wrong in a part that's folded away is said here too.
-        string? refused = Use(() => folded ? Edits.RefusedIn(Field.Path) : Edits.Refused(Field.Path));
-        float opacity = Use(() => Edits.IsDefault(Field)) && editor?.ShowsValue(Field) == true ? Quiet : 1f;
+        // What's wrong in a part that's folded away, or that has no row of its own, is said here too.
+        string? refused = Use(() => folded || under is null ? Edits.RefusedIn(Field.Path) : Edits.Refused(Field.Path));
+        float opacity = Use(() => Edits.IsDefault(Field)) && editor is not null && (editor.IsOneValue || editor.ShowsValue(Field)) ? Quiet : 1f;
 
         // The whole of what's folded away on one line says more than how many there are.
         var control = editor is null || (folded && !startsFolded)

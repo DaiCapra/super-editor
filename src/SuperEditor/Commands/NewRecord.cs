@@ -34,19 +34,15 @@ internal static class NewRecord
         }
     }
 
-    /// <summary>Refuses an id that another record of the catalog has.</summary>
-    public static void CheckFree(CommandCall call, RecordFile record)
-    {
-        if (call.Records.Records(record.Catalog).FirstOrDefault(listed => listed.Readable && listed.Record.Id == record.Id) is { } taken)
-        {
-            throw new CommandRefused($"There's a {record.Name} already, in {taken.Record.File}.");
-        }
-    }
+    /// <summary>The record itself. An id that another record of the catalog has is refused.</summary>
+    public static RecordFile Free(CommandCall call, RecordFile record) =>
+        call.Records.Records(record.Catalog).FirstOrDefault(listed => listed.Readable && listed.Record.Id == record.Id) is { } taken
+            ? throw new CommandRefused($"There's a {record.Name} already, in {taken.Record.File}.")
+            : record;
 
     private static RecordFile Checked(CommandCall call, RecordFile record)
     {
         CheckId(record.Id);
-        CheckFree(call, record);
-        return call.Values.Text(record.File) is null ? record : throw new CommandRefused($"{record.File} is there already, with something else in it.");
+        return call.Values.Text(Free(call, record).File) is null ? record : throw new CommandRefused($"{record.File} is there already, with something else in it.");
     }
 }

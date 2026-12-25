@@ -57,26 +57,17 @@ public class RecordCommandsTests() : ProjectTests(CommandProject.Sample())
         """;
 
     [Theory]
-    [InlineData("chopPower", "/* hp */ 2", "/* hp */ 7", "7")]
-    [InlineData("healing.amount", "40", "55", "55")]
-    [InlineData("name", "\"Pie\"", "\"Old pie\"", "\"Old pie\"")]
-    public void Changes_only_the_line_of_the_value_in_a_file_full_of_comments(string field, string was, string now, string json)
+    [InlineData("set items/pie chopPower 7", "/* hp */ 2", "/* hp */ 7")]
+    [InlineData("set items/pie healing.amount 55", "40", "55")]
+    [InlineData("set items/pie name \"Old pie\"", "\"Pie\"", "\"Old pie\"")]
+    [InlineData("unset items/pie healing.seconds", "    \"seconds\": 9, /* slowly */\n", "")]
+    public void Changes_only_the_line_of_the_value_in_a_file_full_of_comments(string command, string was, string now)
     {
         string file = Project.WriteFile("content/items/pie.json", Commented);
 
-        Project.Commands().Does($"set items/pie {field} {json}");
+        Project.Commands().Does(command);
 
         Assert.Equal(Commented.Replace(was, now), File.ReadAllText(file));
-    }
-
-    [Fact]
-    public void Unsetting_takes_only_the_line_of_the_value_out_of_a_file_full_of_comments()
-    {
-        string file = Project.WriteFile("content/items/pie.json", Commented);
-
-        Project.Commands().Does("unset items/pie healing.seconds");
-
-        Assert.Equal(Commented.Replace("    \"seconds\": 9, /* slowly */\n", ""), File.ReadAllText(file));
     }
 
     [Theory]

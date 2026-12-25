@@ -16,15 +16,12 @@ public sealed record RecordRow(string Catalog, ListedRecord? Listed, int Count, 
 /// its file holds, and whether the records show or the open scene does. The files are the only state of the records
 /// themselves, so they're read again when they change on disk.
 /// </summary>
-public sealed class RecordSession
+public sealed class RecordSession(SceneSession scene)
 {
-    private readonly SceneSession _scene;
-    private readonly ProjectFolder? _project;
-    private readonly RecordFolder? _folder;
-    private readonly SchemaFiles? _schemas;
+    private readonly RecordFolder? _folder = scene.Folder is { } scenes ? new RecordFolder(ProjectFolder.Of(scenes)) : null;
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private IReadOnlyList<(string Name, IReadOnlyList<ListedRecord> Records)> _catalogs = [];
-    private int _sceneReveals;
+    private int _sceneReveals = scene.Reveals;
 
     /// <summary>The files of the selected records. The one that was clicked last is <see cref="Selected"/>.</summary>
     private HashSet<string> _picked = new(StringComparer.Ordinal);
@@ -41,20 +38,8 @@ public sealed class RecordSession
     /// <summary>The files of records that were asked for by a name in the selected ones, which an edit there can change too.</summary>
     private readonly HashSet<string> _referred = new(StringComparer.Ordinal);
 
-    public RecordSession(SceneSession scene)
-    {
-        _scene = scene;
-        _sceneReveals = scene.Reveals;
-        if (scene.Folder is { } scenes)
-        {
-            _project = ProjectFolder.Of(scenes);
-            _folder = new RecordFolder(_project);
-            _schemas = new SchemaFiles(_project);
-        }
-    }
-
     /// <summary>Whether a project is open, which can have records.</summary>
-    public bool HasProject => _project is not null;
+    public bool HasProject => _folder is not null;
 
     /// <summary>Whether the window shows the records in place of the open scene's hierarchy and properties.</summary>
     public bool Showing { get; private set; }
@@ -63,7 +48,7 @@ public sealed class RecordSession
     public IReadOnlyList<RecordRow> Rows { get; private set; } = [];
 
     /// <summary>The file of the selected record, such as <c>content/items/axe.json</c>, or null when none is.</summary>
-    public string? Selected { get; private set; }
+    public string? Selected => Open?.Record.File;
 
     /// <summary>The files of every selected record, all of one catalog. It's another set each time it changes.</summary>
     public IReadOnlySet<string> Picked => _picked;
@@ -87,11 +72,8 @@ public sealed class RecordSession
     /// <summary>Rises each time a record of any catalog is another than it was, or the catalog that shows is.</summary>
     public int ListRevision { get; private set; }
 
-    /// <summary>What the selected record holds, or null when none is selected.</summary>
+    /// <summary>What the selected record holds, or null when none is selected. It's another one each time the record is read.</summary>
     public OpenRecord? Open { get; private set; }
-
-    /// <summary>Rises each time the selected record is read.</summary>
-    public int Revision { get; private set; }
 
     /// <summary>The selected record's file when it was selected other than by a click in the list, which then scrolls to it.</summary>
     public string? Revealed { get; private set; }
@@ -157,22 +139,24 @@ public sealed class RecordSession
     {
         int from = Array.IndexOf(shown, Selected);
         int to = Array.IndexOf(shown, file);
-        if (from < 0 || to < 0 || Listed(Selected) is not { Readable: true } first)
+        if (from < 0 || to < 0 || Listed(Selected) is not { Readable: true })
         {
             Select(file);
             return;
         }
 
-        // The one it began at stays the one that a next click goes from.
-        PickAll(shown[Math.Min(from, to)..(Math.Max(from, to) + 1)], first);
+        PickAll(shown[Math.Min(from, to)..(Math.Max(from, to) + 1)]);
     }
 
-    /// <summary>Selects all of these records that can be read. The one that was clicked last stays that when it's one of them.</summary>
+    /// <summary>
+    /// Selects all of these records that can be read. The one that was clicked last stays the one that a next click goes
+    /// from when it's one of them.
+    /// </summary>
     public void PickAll(string[] files)
     {
         if (files.OrderByDescending(file => file == Selected).Select(Listed).FirstOrDefault(listed => listed is { Readable: true }) is { } first)
         {
-            PickAll(files, first);
+            Pick(first, files.Intersect(Of(first.Record.Catalog).Where(listed => listed.Readable).Select(listed => listed.Record.File)));
         }
     }
 
@@ -226,7 +210,8 @@ public sealed class RecordSession
     {
         if (catalog == Catalog)
         {
-            Toggle(catalog);
+            _collapsed.SymmetricExceptWith([catalog]);
+            MakeRows();
             return;
         }
 
@@ -250,7 +235,18 @@ public sealed class RecordSession
     public void Reveal(string name)
     {
         Show(true);
-        var record = All.FirstOrDefault(listed => listed.Record.Name == name)?.Record;
+        Reveal(All.FirstOrDefault(listed => listed.Record.Name == name)?.Record);
+    }
+
+    /// <summary>The same for the record in a file, such as <c>content/items/axe.json</c>, which doesn't have to be readable.</summary>
+    public void RevealFile(string file)
+    {
+        Show(true);
+        Reveal(Listed(file)?.Record);
+    }
+
+    private void Reveal(RecordFile? record)
+    {
         if (record is not null)
         {
             Unfold(record.Catalog);
@@ -259,33 +255,14 @@ public sealed class RecordSession
         Select(record?.File, reveal: true);
     }
 
-    /// <summary>Shows a catalog's records in the list, or hides them when they show.</summary>
-    public void Toggle(string catalog)
-    {
-        _collapsed.SymmetricExceptWith([catalog]);
-        MakeRows();
-    }
-
-    /// <summary>
-    /// Selects the record this many below the selected one among these files, or above it for a negative number, stopping
-    /// at the ends. With nothing selected it's the first going down and the last going up.
-    /// </summary>
-    public void SelectRow(int step, string[] files)
-    {
-        if (HierarchyRows.Step(files, Selected, step) is { } file)
-        {
-            Select(file, reveal: true);
-        }
-    }
-
     /// <summary>
     /// Goes back to the scene when something in it was picked, such as in the scene view, so that what was picked shows.
     /// </summary>
     public void Follow()
     {
-        if (_scene.Reveals != _sceneReveals)
+        if (scene.Reveals != _sceneReveals)
         {
-            _sceneReveals = _scene.Reveals;
+            _sceneReveals = scene.Reveals;
             Show(false);
         }
     }
@@ -294,7 +271,7 @@ public sealed class RecordSession
     public void Refresh()
     {
         RefreshSchema();
-        if (Open is { } open && open.Changed())
+        if (Open?.Changed() == true)
         {
             Reload();
         }
@@ -314,14 +291,14 @@ public sealed class RecordSession
         RefreshNames();
         if (Open is { } open)
         {
-            Read(open.Record);
+            Open = _folder!.Open(open.Record);
         }
     }
 
     /// <summary>What a record's file has now, whether it's the selected one or not, or null when it can't be read.</summary>
     public JsonElement? Values(RecordFile record)
     {
-        var holds = Open?.Record.File == record.File ? Open : Opened(record);
+        var holds = Open?.Record.File == record.File ? Open : _folder!.Open(record);
         return holds.Problem is null ? holds.Values : null;
     }
 
@@ -360,7 +337,7 @@ public sealed class RecordSession
         SetPicked(left.Append(Selected));
         if (listed.Record != Open?.Record)
         {
-            Read(listed.Record);
+            Open = _folder!.Open(listed.Record);
         }
     }
 
@@ -373,21 +350,17 @@ public sealed class RecordSession
         return found;
     }
 
-    private void PickAll(string[] files, ListedRecord first) =>
-        Pick(first, files.Intersect(Of(first.Record.Catalog).Where(listed => listed.Readable).Select(listed => listed.Record.File)));
-
     /// <summary>Selects a record, along with these others, or nothing for null.</summary>
     private void Pick(ListedRecord? listed, IEnumerable<string> others)
     {
         _referred.Clear();
-        Selected = listed?.Record.File;
         SetPicked(listed is null ? [] : others.Append(listed.Record.File));
+        Open = null;
         if (listed is not null)
         {
             ShowCatalog(listed.Record.Catalog);
+            Open = _folder!.Open(listed.Record);
         }
-
-        Read(listed?.Record);
     }
 
     private void SetPicked(IEnumerable<string> files)
@@ -411,7 +384,7 @@ public sealed class RecordSession
     /// <summary>Reads the schema of the catalog that shows when it's another one or its file changed.</summary>
     private void RefreshSchema()
     {
-        var read = Catalog is { } catalog ? _schemas!.Of(RecordFolder.SchemaOf(catalog)) : null;
+        var read = Catalog is { } catalog ? _folder!.Schema(catalog) : null;
         if (read != _schema)
         {
             _schema = read;
@@ -419,20 +392,12 @@ public sealed class RecordSession
         }
     }
 
-    private FieldSchema? SchemaOf(string catalog) => catalog == Catalog ? CatalogSchema : _schemas!.Of(RecordFolder.SchemaOf(catalog)).Schema;
+    private FieldSchema? SchemaOf(string catalog) => catalog == Catalog ? CatalogSchema : _folder!.Schema(catalog).Schema;
 
     private static IReadOnlyList<ListedRecord> Sorted(IReadOnlyList<ListedRecord> records) =>
         [.. records.OrderBy(listed => listed.Record.Id, HierarchyRows.ByName).ThenBy(listed => listed.Record.File, StringComparer.Ordinal)];
 
     private ListedRecord? Listed(string? file) => All.FirstOrDefault(listed => listed.Record.File == file);
-
-    private void Read(RecordFile? record)
-    {
-        Open = record is null ? null : Opened(record);
-        Revision++;
-    }
-
-    private OpenRecord Opened(RecordFile record) => new(_project!, record, _schemas!.Of(record.SchemaFile, retry: true));
 
     private void MakeRows() => Rows =
     [

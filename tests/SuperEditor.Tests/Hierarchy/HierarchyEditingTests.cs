@@ -187,27 +187,19 @@ public class HierarchyEditingTests
         Assert.Equal("crate-6", host.Session.Selected);
     }
 
-    [Fact]
-    public void Dragging_an_entity_onto_another_puts_it_under_that()
+    [Theory]
+    [InlineData("crate-4", "zone", "zone/crate-4", "door/handle", "door", "door/handle", "zone", "zone/crate-4")]
+    [InlineData("door/handle", null, "handle", "handle", "crate-4", "door", "handle", "zone")]
+    public void Dragging_an_entity_onto_another_puts_it_under_that_and_onto_the_empty_part_at_the_top(
+        string path, string? onto, string moved, string handle, params string[] rows)
     {
         using var host = HierarchyHost.Start();
 
-        host.Drag("crate-4", HierarchyPanel.RowId("zone"));
+        host.Drag(path, onto);
 
-        Assert.Equal(["door", "door/handle", "zone", "zone/crate-4"], host.Rows);
-        Assert.Equal("zone/crate-4", host.Session.Selected);
-    }
-
-    [Fact]
-    public void Dragging_an_entity_onto_the_empty_part_puts_it_at_the_top()
-    {
-        using var host = HierarchyHost.Start();
-
-        host.Drag("door/handle", HierarchyPanel.EmptyId);
-
-        Assert.Equal(["crate-4", "door", "handle", "zone"], host.Rows);
-        Assert.Equal("handle", host.Session.Selected);
-        Assert.Contains("\"opens-with\": \"handle\"", host.Text);
+        Assert.Equal(rows, host.Rows);
+        Assert.Equal(moved, host.Session.Selected);
+        Assert.Contains($"\"opens-with\": \"{handle}\"", host.Text);
     }
 
     [Theory]
@@ -219,7 +211,7 @@ public class HierarchyEditingTests
     {
         using var host = HierarchyHost.Start(commands: new NotingRunner());
 
-        host.Drag(path, parent is null ? HierarchyPanel.EmptyId : HierarchyPanel.RowId(parent));
+        host.Drag(path, parent);
 
         Assert.Empty(host.Commands.Lines);
         Assert.Null(host.Session.Selected);
@@ -230,7 +222,7 @@ public class HierarchyEditingTests
     {
         using var host = HierarchyHost.Start();
 
-        host.Drag("crate-4", HierarchyPanel.RowId("zone"), drop: false);
+        host.Drag("crate-4", "zone", drop: false);
 
         Assert.Equal(2, host.Run.ShownText.Count(shown => shown.Text == "crate-4"));
         Assert.Equal(HierarchyHost.Yard, host.Text);
@@ -246,7 +238,7 @@ public class HierarchyEditingTests
         Assert.InRange(empty.Height, HierarchyPanel.RowHeight - 0.5f, HierarchyPanel.RowHeight + 0.5f);
         Assert.InRange(empty.Bottom, panel.Bottom - 0.5f, panel.Bottom + 0.5f);
 
-        host.Drag("a/b", HierarchyPanel.EmptyId);
+        host.Drag("a/b", onto: null);
 
         Assert.Equal("b", host.Session.Selected);
     }
@@ -371,7 +363,7 @@ public class HierarchyEditingTests
         using var host = HierarchyHost.Start("crate-4", NotingRunner.Refusing("No."));
 
         host.PressWithControl(Key.D);
-        host.Drag("crate-4", HierarchyPanel.RowId("zone"));
+        host.Drag("crate-4", "zone");
         host.Click(HierarchyPanel.AddId);
         host.Run.PickItem("Entity");
 

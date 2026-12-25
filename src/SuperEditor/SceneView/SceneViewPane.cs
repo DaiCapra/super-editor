@@ -32,16 +32,12 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
             view = view.Overlay(new Image(image).Frame(width: pane.Width, height: pane.Height), Alignment.TopLeading);
         }
 
-        if (name is null)
+        view = (name, Session.Folder) switch
         {
-            view = view.Overlay(Session.Folder is { } folder
-                ? Empty("This project has no scenes yet.", $"A scene is a JSON file in {folder.Root}.", colors)
-                : Empty("No scene is open.", "Start the editor with a project's folder or a scene file.", colors));
-        }
-        else
-        {
-            view = view.Overlay(Title(name, colors), Alignment.TopLeading);
-        }
+            ({ } open, _) => view.Overlay(Title(open, colors), Alignment.TopLeading),
+            (_, { } folder) => view.Overlay(Empty("This project has no scenes yet.", $"A scene is a JSON file in {folder.Root}.", colors)),
+            _ => view.Overlay(Empty("No scene is open.", "Start the editor with a project's folder or a scene file.", colors)),
+        };
 
         // The scene's own come first: a build's can be many, and they're only there after a Play that failed.
         string[] problems = [.. Session.Problems, .. Play.Problems];

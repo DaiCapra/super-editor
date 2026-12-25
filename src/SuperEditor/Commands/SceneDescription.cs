@@ -20,30 +20,17 @@ public static class SceneDescription
     /// <param name="problems">What's wrong with the files.</param>
     public static IReadOnlyList<string> Of(string name, Scene? scene, IReadOnlyList<string> problems)
     {
-        var lines = new List<string> { name };
-        if (scene is not null)
-        {
-            // The hierarchy's rows, with nothing folded: the same order a person sees.
-            foreach (var row in HierarchyRows.Of(scene, _ => false))
-            {
-                string components = Components(scene.Find(row.Path)!);
-                lines.Add($"{new string(' ', (row.Depth + 1) * Indent)}{row.Name}{(components.Length == 0 ? "" : ": ")}{components}");
-            }
-        }
-
-        if (problems.Count > 0)
-        {
-            lines.Add("");
-            lines.AddRange(problems);
-        }
-
-        return lines;
+        // The hierarchy's rows, with nothing folded: the same order a person sees.
+        IReadOnlyList<HierarchyRow> rows = scene is null ? [] : HierarchyRows.Of(scene, _ => false);
+        IEnumerable<string> wrong = problems.Count == 0 ? [] : problems.Prepend("");
+        return [name, .. rows.Select(row => Line(row, scene!.Find(row.Path)!)), .. wrong];
     }
 
-    /// <summary>What an entity has, such as <c>transform {"position":[0,1,0]}, model "models/door.glb"</c>.</summary>
-    private static string Components(SceneEntity entity)
+    /// <summary>An entity and what it has, such as <c>door: transform {"position":[0,1,0]}, model "models/door.glb"</c>.</summary>
+    private static string Line(HierarchyRow row, SceneEntity entity)
     {
         var components = entity.Components.Select(component => $"{component.Key} {JsonValues.OneLine(component.Value)}");
-        return string.Join(", ", entity.PlacedScene is { } placed ? components.Prepend($"scene {JsonValues.Text(placed)}") : components);
+        string all = string.Join(", ", entity.PlacedScene is { } placed ? components.Prepend($"scene {JsonValues.Text(placed)}") : components);
+        return $"{new string(' ', (row.Depth + 1) * Indent)}{row.Name}{(all.Length == 0 ? "" : ": ")}{all}";
     }
 }

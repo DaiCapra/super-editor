@@ -27,7 +27,6 @@ public sealed class GamePlay : IDisposable
     /// <summary>How long a game that was told to end its video gets to finish it before it's stopped anyway.</summary>
     private static readonly TimeSpan VideoLimit = TimeSpan.FromSeconds(15);
 
-    private readonly IPrograms _programs;
     private readonly GameRecording? _recording;
     private readonly Func<DateTime> _now;
     private readonly Func<string, bool> _installed;
@@ -62,7 +61,7 @@ public sealed class GamePlay : IDisposable
         Log = log ?? new EditorLog();
         _output = new ProgramOutput(Log, profile?.Root);
         Unavailable = profile is null ? unavailable ?? "Open a project to play its game." : null;
-        _programs = programs ?? new SystemPrograms();
+        Programs = programs ?? new SystemPrograms();
         _now = now ?? (() => DateTime.Now);
         _installed = installed ?? SystemPrograms.OnPath;
         if (profile is { RecordFolder: not null })
@@ -78,6 +77,15 @@ public sealed class GamePlay : IDisposable
 
     /// <summary>Where every line the build and the game print is written, and each <see cref="Status"/> between them.</summary>
     public EditorLog Log { get; }
+
+    /// <summary>What starts the build and the game.</summary>
+    internal IPrograms Programs { get; }
+
+    /// <summary>
+    /// Whether something else builds or runs the game's files now, such as a check of its content. Play waits for that,
+    /// as two builds at once would write the same files.
+    /// </summary>
+    internal Func<bool> Taken { get; set; } = () => false;
 
     /// <summary>Why there's no game to play, or null when there is one.</summary>
     public string? Unavailable { get; }
@@ -198,7 +206,7 @@ public sealed class GamePlay : IDisposable
         _output.Drain();
         switch (State)
         {
-            case PlayState.Building when _stamp is { IsCompleted: true } stamp:
+            case PlayState.Building when _stamp is { IsCompleted: true } stamp && !Taken():
                 _stamp = null;
                 Build(profile, stamp.IsCompletedSuccessfully ? stamp.Result : "");
                 break;
@@ -338,7 +346,7 @@ public sealed class GamePlay : IDisposable
     {
         try
         {
-            _running = _programs.Start(command, line => _output.Add(kind, line));
+            _running = Programs.Start(command, line => _output.Add(kind, line));
         }
         catch (ProgramNotStarted exception)
         {

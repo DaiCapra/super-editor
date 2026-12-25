@@ -13,13 +13,13 @@ namespace SuperEditor.SceneView;
 public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
 {
     /// <summary>How far apart the places are that a drag stops at while it goes in steps, in the numbers of the file.</summary>
-    public const float Step = 0.25f;
+    private const float Step = 0.25f;
 
     /// <summary>How many digits after the point a position is written with, so a file doesn't fill with long tails.</summary>
     private const int Digits = 3;
 
     private Hold? _hold;
-    private MoveAxis? _over;
+    private int? _over;
 
     /// <summary>The size of the scene view's picture in interface units, which the handle is sized against.</summary>
     public Vector2 Screen { get; set; }
@@ -36,19 +36,16 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
     public void Hover(Vector2? at) =>
         _over = at is { } point && Place is { } place ? MoveHandle.At(session.Camera.Current, Screen, place, point) : null;
 
-    /// <summary>Takes hold of the arrow at a point, and says whether there was one.</summary>
-    public bool Take(Vector2 at)
+    /// <summary>Takes hold of the arrow at a point, if there is one.</summary>
+    public void Take(Vector2 at)
     {
         var camera = session.Camera.Current;
-        if (Place is not { } place
-            || MoveHandle.At(camera, Screen, place, at) is not { } axis
-            || MoveHandle.Along(place.Origin, MoveHandle.Direction(place.Parent, axis), camera.Ray(at, Screen)) is not { } along)
+        if (Place is { } place
+            && MoveHandle.At(camera, Screen, place, at) is { } axis
+            && MoveHandle.Along(place.Origin, Vector3.Normalize(place.Unit(axis)), camera.Ray(at, Screen)) is { } along)
         {
-            return false;
+            _hold = new Hold(session.Name!, session.Selected!, axis, along, at);
         }
-
-        _hold = new Hold(session.Name!, session.Selected!, axis, along, at);
-        return true;
     }
 
     /// <summary>
@@ -75,27 +72,23 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
         // Counted from the file and not from the last tick, so nothing adds up over a long drag.
         var start = SceneTransform.Values(session.Scene!.Find(hold.Path)!)!.Value.Position;
         var origin = Vector3.Transform(start, place.Parent);
-        var direction = MoveHandle.Direction(place.Parent, hold.Axis);
-        if (MoveHandle.Along(origin, direction, session.Camera.Current.Ray(at, Screen)) is not { } along
-            || MoveHandle.CountedFrom(place.Parent, origin + direction * (along - hold.Along)) is not { } counted)
+        var unit = place.Unit(hold.Axis);
+        if (MoveHandle.Along(origin, Vector3.Normalize(unit), session.Camera.Current.Ray(at, Screen)) is not { } along)
         {
             return true;
         }
 
-        // Only the arrow's own number is taken, as the other two come back a little off from the way there and back.
-        // It's the only one that's rounded too: the other two stay what the file has, however many digits that is.
-        int axis = (int)hold.Axis;
-        float by = counted[axis] - start[axis];
-        float moved = Rounded(start[axis] + (stepped ? MathF.Round(by / Step) * Step : by));
-        if (moved == Rounded(start[axis]))
+        // Only the arrow's own number is rounded: the other two stay what the file has, however many digits that is.
+        float from = start[hold.Axis];
+        float by = (along - hold.Along) / unit.Length();
+        float moved = Rounded(from + (stepped ? MathF.Round(by / Step) * Step : by));
+        if (moved == Rounded(from))
         {
             session.StopTrying();
         }
         else
         {
-            var position = start;
-            position[axis] = moved;
-            session.Try(hold.Path, position);
+            session.Try(hold.Path, start.WithElement(hold.Axis, moved));
         }
 
         return true;
@@ -132,5 +125,5 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
     private static float Rounded(float number) => (float)Math.Round(number, Digits);
 
     /// <summary>What was taken hold of: an arrow of an entity, how far along it, and where the mouse was.</summary>
-    private sealed record Hold(string Scene, string Path, MoveAxis Axis, float Along, Vector2 From);
+    private sealed record Hold(string Scene, string Path, int Axis, float Along, Vector2 From);
 }

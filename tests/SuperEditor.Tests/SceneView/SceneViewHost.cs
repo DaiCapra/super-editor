@@ -44,7 +44,7 @@ internal static class SceneViewHost
         var project = TempProject.Yard(yard);
         var run = HeadlessGame.Create<BareView>(1, services =>
         {
-            services.AddSingleton(Open(project, selected)).AddSingleton(settings ?? new EditorSettings());
+            services.AddSingleton<SceneViewport>().AddSingleton(Open(project, selected)).AddSingleton(settings ?? new EditorSettings());
             if (commands is not null)
             {
                 services.AddSingleton(commands);

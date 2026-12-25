@@ -328,12 +328,11 @@ public sealed class SceneSessionTests : IDisposable
     [Fact]
     public void Leaves_the_selection_alone_when_an_entity_of_another_scene_is_renamed()
     {
-        using var project = TempProject.With(("crypt", Crypt), ("hall", Crypt), ("props/torch", Torch));
-        var session = project.Open();
-        session.Select("door");
+        _project.Write("hall", Crypt);
+        _session.Select("door");
 
-        Assert.True(EditorCommands.For(session).Run("scene rename hall door gate").Ok);
+        Assert.True(EditorCommands.For(_session).Run("scene rename hall door gate").Ok);
 
-        Assert.Equal("door", session.Selected);
+        Assert.Equal("door", _session.Selected);
     }
 }

@@ -56,12 +56,14 @@ public class LogPanelTests
         run.Wheel(new Vector2(panel.X + 200f, panel.Y + 100f), notches);
     }
 
-    [Fact]
-    public void Shows_and_hides_from_the_status_bar_and_the_scene_view_makes_room()
+    [Theory]
+    [InlineData(Toggle)]
+    [InlineData(LogPanel.CloseId)]
+    public void Shows_from_the_status_bar_while_the_scene_view_makes_room_and_hides_from_there_and_with_its_own_button(string close)
     {
         using var run = Editor.Start();
         var before = run.Game.Viewport.Pane;
-        Assert.Throws<InvalidOperationException>(() => run.FrameOf(LogPanel.PanelId));
+        Assert.False(run.Has(LogPanel.PanelId));
         Assert.False(run.Element(Toggle).Checked);
 
         run.Click(Toggle);
@@ -70,21 +72,10 @@ public class LogPanelTests
         Assert.Equal(before.Height - EditorLayout.LogHeight - EditorLayout.Line, run.Game.Viewport.Pane.Height);
         Assert.True(run.Element(Toggle).Checked);
 
-        run.Click(Toggle);
-        Assert.Throws<InvalidOperationException>(() => run.FrameOf(LogPanel.PanelId));
+        run.Click(close);
+        Assert.False(run.Has(LogPanel.PanelId));
         Assert.Equal(before, run.Game.Viewport.Pane);
         Assert.False(run.Element(Toggle).Checked);
-    }
-
-    [Fact]
-    public void Closes_from_its_own_button()
-    {
-        using var run = Start(0);
-
-        run.Click(LogPanel.CloseId);
-
-        Assert.False(run.Game.Panels.LogOpen);
-        Assert.Throws<InvalidOperationException>(() => run.FrameOf(LogPanel.PanelId));
     }
 
     [Fact]
@@ -260,7 +251,7 @@ public class LogPanelTests
     public void Has_no_bar_while_every_line_fits()
     {
         using var run = Start(3);
-        Assert.Throws<InvalidOperationException>(() => run.FrameOf("log-thumb"));
+        Assert.False(run.Has("log-thumb"));
 
         Scroll(run, 5f);
         Assert.Equal([0, 1, 2], Shown(run));
@@ -321,7 +312,7 @@ public class LogPanelTests
         run.Click(Toggle);
         Assert.False(run.Game.Panels.LogOpen);
         Assert.Null(run.Element(Toggle).Value);
-        Assert.Throws<InvalidOperationException>(() => run.FrameOf(mark));
+        Assert.False(run.Has(mark));
 
         _log.Add(LogKind.Editor, "The build failed.", problem: true);
         run.Ticks(2);

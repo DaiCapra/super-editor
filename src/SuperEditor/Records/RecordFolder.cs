@@ -14,8 +14,8 @@ namespace SuperEditor.Records;
 /// </remarks>
 public sealed class RecordFolder(ProjectFolder project)
 {
-    private const string ContentFolder = "content";
-    private const string SchemasFolder = ContentFolder + "/.schemas";
+    internal const string ContentFolder = "content";
+    internal const string SchemasFolder = ContentFolder + "/.schemas";
 
     /// <summary>The files the engine cooks a model from.</summary>
     private static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
@@ -24,6 +24,8 @@ public sealed class RecordFolder(ProjectFolder project)
 
     /// <summary>What each file had when it was last read, by the file's full path.</summary>
     private readonly Dictionary<string, Known> _known = new(StringComparer.Ordinal);
+
+    private readonly SchemaFiles _schemas = new(project);
 
     /// <summary>How many times a file was read.</summary>
     private int _readings;
@@ -40,15 +42,12 @@ public sealed class RecordFolder(ProjectFolder project)
         var catalogs = CatalogsFor(name);
         foreach (string catalog in catalogs)
         {
-            var found = Records(catalog).Where(listed => listed.Readable && listed.Record.Name == name).Select(listed => listed.Record).ToList();
-            if (found.Count > 1)
+            switch (Records(catalog).Where(listed => listed.Readable && listed.Record.Name == name).Select(listed => listed.Record).ToList())
             {
-                throw new CommandRefused($"{found[0].File} and {found[1].File} both have the id {found[0].Id}, so it isn't clear which is meant. Change one of them by hand first.");
-            }
-
-            if (found.Count == 1)
-            {
-                return found[0];
+                case [var found]:
+                    return found;
+                case [var one, var other, ..]:
+                    throw new CommandRefused($"{one.File} and {other.File} both have the id {one.Id}, so it isn't clear which is meant. Change one of them by hand first.");
             }
         }
 
@@ -79,6 +78,12 @@ public sealed class RecordFolder(ProjectFolder project)
         string catalog = CatalogsFor(name)[0];
         return (catalog, name[(catalog.Length + 1)..], SchemaOf(catalog));
     }
+
+    /// <summary>What a catalog's schema says now, or the problem there is with it.</summary>
+    internal SchemaFile Schema(string catalog) => _schemas.Of(SchemaOf(catalog));
+
+    /// <summary>What a record's file and its schema hold now.</summary>
+    internal OpenRecord Open(RecordFile record) => new(project, record, _schemas.Of(record.SchemaFile, retry: true));
 
     /// <summary>Has a file read again whether it looks changed or not, as two writes close together can leave it looking the same.</summary>
     public void Forget(string file) => _known.Remove(project.FileOf(file));
@@ -113,18 +118,14 @@ public sealed class RecordFolder(ProjectFolder project)
     /// Every model in the content folder by the name the engine has for it, which is its path from there with the
     /// extension, such as <c>props/log.glb</c>.
     /// </summary>
-    public IReadOnlyList<string> Models()
-    {
-        string content = project.FileOf(ContentFolder);
-        return !Directory.Exists(content) ? [] :
-        [
-            .. FoldersFrom(content)
-                .SelectMany(Directory.EnumerateFiles)
-                .Where(file => !Path.GetFileName(file).StartsWith('.') && ModelExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
-                .Select(NameInContent)
-                .Order(StringComparer.OrdinalIgnoreCase),
-        ];
-    }
+    public IReadOnlyList<string> Models() =>
+    [
+        .. FoldersInContent()
+            .SelectMany(Directory.EnumerateFiles)
+            .Where(file => !Path.GetFileName(file).StartsWith('.') && ModelExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            .Select(NameInContent)
+            .Order(StringComparer.OrdinalIgnoreCase),
+    ];
 
     /// <summary>The catalogs that can have a record of this name, the longest first. With none, the name is refused.</summary>
     private IReadOnlyList<string> CatalogsFor(string name)
@@ -180,56 +181,38 @@ public sealed class RecordFolder(ProjectFolder project)
     }
 
     /// <summary>The file with the schema of a catalog.</summary>
-    internal static string SchemaOf(string catalog) => $"{SchemasFolder}/{catalog.Replace('/', '-')}.schema.json";
+    private static string SchemaOf(string catalog) => $"{SchemasFolder}/{catalog.Replace('/', '-')}.schema.json";
 
     /// <summary>Every folder that could be a catalog, by its path from the content folder, in ordinal order.</summary>
-    private IReadOnlyList<string> Folders()
-    {
-        string content = project.FileOf(ContentFolder);
-        return !Directory.Exists(content) ? [] :
-        [
-            .. FoldersFrom(content)
-                .Skip(1)
-                .Select(NameInContent)
-                .Where(folder => folder != "scenes" && !folder.StartsWith("scenes/", StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal),
-        ];
-    }
+    private IReadOnlyList<string> Folders() =>
+    [
+        .. FoldersInContent()
+            .Skip(1)
+            .Select(NameInContent)
+            .Where(folder => folder != "scenes" && !folder.StartsWith("scenes/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal),
+    ];
+
+    /// <summary>The content folder and all the ones in it, or none when the project has no content yet.</summary>
+    private IEnumerable<string> FoldersInContent() => project.FileOf(ContentFolder) is var content && Directory.Exists(content) ? FoldersFrom(content) : [];
 
     private string NameInContent(string path) => project.NameOf(path)[(ContentFolder.Length + 1)..];
 
-    /// <summary>What a file has, which is read only when it changed since it last was.</summary>
+    /// <summary>What a file has, with no id when it can't be read or has none at its top. It's read only when it changed since it last was.</summary>
     private Known Read(FileInfo file)
     {
         // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
         var stamp = new FileStamp(file.LastWriteTimeUtc, file.Length);
-        if (!_known.TryGetValue(file.FullName, out var known) || known.Stamp != stamp)
+        if (_known.TryGetValue(file.FullName, out var known) && known.Stamp == stamp)
         {
-            known = ReadFile(file.FullName, stamp) with { Reading = ++_readings };
-            _known[file.FullName] = known;
+            return known;
         }
 
-        return known;
-    }
-
-    /// <summary>
-    /// Whether the engine takes a file for a record. It skips one whose name starts with a dot, and the settings for how
-    /// content is cooked, which are in a <c>cook.json</c> or beside a file, such as in <c>axe.glb.cook.json</c>.
-    /// </summary>
-    private static bool IsRecord(string name) =>
-        name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-        && !name.StartsWith('.')
-        && name != "cook.json"
-        && !name.EndsWith(".cook.json", StringComparison.Ordinal);
-
-    /// <summary>What's in a file, with no id when it can't be read or has none at its top.</summary>
-    private static Known ReadFile(string file, FileStamp stamp)
-    {
         string? id = null;
         JsonElement values = default;
         try
         {
-            if (JsonFiles.Parse(TextFiles.Read(file)) is { ValueKind: JsonValueKind.Object } record
+            if (JsonFiles.Parse(TextFiles.Read(file.FullName)) is { ValueKind: JsonValueKind.Object } record
                 && record.TryGetProperty("id", out var found)
                 && found.ValueKind == JsonValueKind.String
                 && found.GetString() is { Length: > 0 } text)
@@ -242,7 +225,7 @@ public sealed class RecordFolder(ProjectFolder project)
         catch (Exception e) when (TextFiles.IsFailure(e))
         {
             // Something else may have had it open, so it's read again the next time.
-            return new Known(FileStamp.Unread, null, default);
+            stamp = FileStamp.Unread;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
@@ -250,10 +233,20 @@ public sealed class RecordFolder(ProjectFolder project)
             // with one still has its id.
         }
 
-        return new Known(stamp, id, values);
+        return _known[file.FullName] = new Known(stamp, id, values, ++_readings);
     }
 
-    private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values, int Reading = 0);
+    /// <summary>
+    /// Whether the engine takes a file for a record. It skips one whose name starts with a dot, and the settings for how
+    /// content is cooked, which are in a <c>cook.json</c> or beside a file, such as in <c>axe.glb.cook.json</c>.
+    /// </summary>
+    private static bool IsRecord(string name) =>
+        name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+        && !name.StartsWith('.')
+        && name != "cook.json"
+        && !name.EndsWith(".cook.json", StringComparison.Ordinal);
+
+    private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values, int Reading);
 
     /// <summary>A folder and all the ones under it, but for those whose names start with a dot, which the engine skips too.</summary>
     private static IEnumerable<string> FoldersFrom(string folder) => Directory.EnumerateDirectories(folder)

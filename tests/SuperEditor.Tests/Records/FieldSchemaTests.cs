@@ -69,16 +69,6 @@ public class FieldSchemaTests
     }
 
     [Fact]
-    public void Has_fields_when_it_describes_an_object_or_a_dictionary()
-    {
-        Assert.True(_item.HasFields);
-        Assert.True(_item.Field("blend")!.HasFields);
-        Assert.True(_item.Field("prices")!.HasFields);
-        Assert.False(_item.Field("id")!.HasFields);
-        Assert.False(FieldSchema.Read("""{ "additionalProperties": false }""").HasFields);
-    }
-
-    [Fact]
     public void Follows_a_type_that_holds_itself_as_deep_as_it_is_asked_to()
     {
         var schema = FieldSchema.Read("""{ "properties": { "name": {}, "next": { "$ref": "#", "default": null } }, "required": ["name"] }""");
@@ -88,7 +78,6 @@ public class FieldSchemaTests
             schema = schema.Field("next")!;
         }
 
-        Assert.True(schema.HasFields);
         Assert.Equal(["name", "next"], schema.Names);
         Assert.True(schema.Requires("name"));
     }
@@ -156,7 +145,6 @@ public class FieldSchemaTests
         var schema = FieldSchema.Read(json);
 
         Assert.Empty(schema.Names);
-        Assert.False(schema.HasFields);
         Assert.Null(schema.Field("a"));
         Assert.False(schema.Requires("a"));
     }
@@ -167,7 +155,6 @@ public class FieldSchemaTests
         var schema = FieldSchema.Read("""{ "properties": { "any": true, "\ud800": {}, "last": {} } }""");
 
         Assert.Equal(["any", "last"], schema.Names);
-        Assert.False(schema.Field("any")!.HasFields);
         Assert.Null(schema.Field("any")!.Field("a"));
     }
 

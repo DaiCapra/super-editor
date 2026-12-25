@@ -1,5 +1,6 @@
 using Super;
 using Super.Ui;
+using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
@@ -15,7 +16,7 @@ namespace SuperEditor;
 
 /// <summary>
 /// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
-/// the middle, the selected entity's properties on the right, the log under those three when it shows, and the status bar along the bottom.
+/// the middle, the selected entity's properties on the right, the log or the problems under those three when they show, and the status bar along the bottom.
 /// While the records show, it's their list on the left, a catalog as a table in the middle and the form on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
 /// from it while it's open. The command palette opens under the title bar over all of that, the settings window
 /// included, and then the mouse and keys are the palette's.
@@ -43,6 +44,7 @@ public sealed class EditorGame : IGame
     private readonly RecordClicks _recordClicks;
     private readonly RecordKeys _recordKeys;
     private readonly WindowFrame _window;
+    private int _checked;
     private UiView? _ui;
 
     /// <summary>
@@ -56,6 +58,7 @@ public sealed class EditorGame : IGame
     /// <param name="panels">Which parts show as the editor starts. Without one, the log is put away.</param>
     /// <param name="palette">The command palette as it starts, such as open with a command in it. Without one it starts closed.</param>
     /// <param name="records">The project's records as they start, such as with one selected. Without one, the open scene shows.</param>
+    /// <param name="check">What checks the content of the game. Without one, it's a check of the game that's played.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -67,7 +70,8 @@ public sealed class EditorGame : IGame
         ICommandRunner? commands = null,
         EditorPanels? panels = null,
         CommandPaletteState? palette = null,
-        RecordSession? records = null)
+        RecordSession? records = null,
+        ContentCheck? check = null)
     {
         _display = display;
         _input = input;
@@ -76,7 +80,8 @@ public sealed class EditorGame : IGame
         Panels = panels ?? new EditorPanels();
 
         // What the editor, its commands, the build and the game say goes into one log, which the log panel shows.
-        Commands = commands ?? EditorCommands.For(session, play.Log);
+        Check = check ?? new ContentCheck(play, session);
+        Commands = commands ?? EditorCommands.For(session, play.Log, game: Check);
         Settings = SettingsStore.From(userData);
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
         _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
@@ -85,7 +90,7 @@ public sealed class EditorGame : IGame
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
         Records = records ?? new RecordSession(session);
-        _recordEdits = new FieldEdits(new RecordSubject(Records), Commands, Folds(userData, session));
+        _recordEdits = new FieldEdits(new RecordSubject(Records, Check), Commands, Folds(userData, session));
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
         _table = new CatalogTable(Records);
         _recordNames = new RecordNames(Records, Commands);
@@ -117,6 +122,9 @@ public sealed class EditorGame : IGame
     /// <summary>The project's records, for a test to look at.</summary>
     public RecordSession Records { get; }
 
+    /// <summary>What checks the content of the project's game, for a test to look at.</summary>
+    public ContentCheck Check { get; }
+
     /// <summary>
     /// What runs the editor's commands, for a test to look at. Everything that changes the project's files is one,
     /// whoever asks for it.
@@ -138,6 +146,7 @@ public sealed class EditorGame : IGame
         {
             _session.Refresh();
             Records.Refresh();
+            Check.Refresh();
         }
 
         if (time.Tick % NamesEvery == 0)
@@ -147,6 +156,7 @@ public sealed class EditorGame : IGame
         }
 
         _play.Update();
+        FollowCheck();
         FollowScale();
 
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
@@ -190,16 +200,17 @@ public sealed class EditorGame : IGame
                 new Divider(),
                 new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play)),
                 new Divider(),
-                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
+                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
             }
             .Stretched(),
             new LogPanel(_play.Log, Panels),
+            new ProblemsPanel(Check, Records, Commands, Panels),
         }
         .Stretched()
         .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
         .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
         new Divider(),
-        new StatusBar(_session, Records, _window, _play.Log, Panels),
+        new StatusBar(_session, Records, _window, _play.Log, Panels, Check),
     }
     .Stretched()
     .Theme(Theme.Dark));
@@ -234,6 +245,20 @@ public sealed class EditorGame : IGame
 
         _recordEdits.Follow();
         _transformEdits.Follow();
+    }
+
+    /// <summary>Moves a check on, and shows what it found once it's done.</summary>
+    private void FollowCheck()
+    {
+        Check.Update();
+        if (Check.Finished != _checked)
+        {
+            _checked = Check.Finished;
+            if (Check.Problems.Count > 0)
+            {
+                Panels.ShowProblems(true);
+            }
+        }
     }
 
     /// <summary>Takes the interface scale from the settings when that changes, and leaves one set elsewhere until then.</summary>

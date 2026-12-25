@@ -22,27 +22,38 @@ public static class JsonListText
         string[] now = Items(json);
         int first = AlikeAtStart(was, now);
         int last = AlikeAtStart(was.Skip(first).Reverse(), now.Skip(first).Reverse());
-        int wasEnd = was.Length - last;
-        int nowEnd = now.Length - last;
-        if (Moved(was, now, first, wasEnd) is { } move)
+        was = was[first..^last];
+        now = now[first..^last];
+
+        // One item in another place is all that changed when the rest are the same without it.
+        if (was.Length > 1 && was.Length == now.Length)
         {
-            return Move(text, move.From, move.To);
+            int end = first + was.Length - 1;
+            if (AlikeAtStart([was[^1], .. was[..^1]], now) == now.Length)
+            {
+                return Move(text, end, first);
+            }
+
+            if (AlikeAtStart([.. was[1..], was[0]], now) == now.Length)
+            {
+                return Move(text, first, end);
+            }
         }
 
-        int both = Math.Min(wasEnd, nowEnd);
-        for (int i = first; i < both; i++)
+        int both = Math.Min(was.Length, now.Length);
+        for (int i = 0; i < both; i++)
         {
-            text = JsonOutline.Read(text).Members[i].Value.Replace(text, Merged(was[i], now[i]));
+            text = JsonOutline.Read(text).Members[first + i].Value.Replace(text, Merged(was[i], now[i]));
         }
 
-        for (int i = both; i < wasEnd; i++)
+        for (int i = both; i < was.Length; i++)
         {
-            text = JsonObjectText.Remove(text, JsonOutline.Read(text), both, above: false).Text;
+            text = JsonObjectText.Remove(text, JsonOutline.Read(text), first + both, above: false).Text;
         }
 
-        for (int i = both; i < nowEnd; i++)
+        for (int i = both; i < now.Length; i++)
         {
-            text = Add(text, i, now[i], JsonNotes.None);
+            text = Add(text, first + i, now[i], JsonNotes.None);
         }
 
         return text;
@@ -52,27 +63,6 @@ public static class JsonListText
 
     private static int AlikeAtStart(IEnumerable<string> was, IEnumerable<string> now) =>
         was.Zip(now).TakeWhile(pair => JsonValues.Same(pair.First, pair.Second)).Count();
-
-    /// <summary>Where one item went when that's all that changed, or null when it's not.</summary>
-    /// <param name="first">The first item that's another one now.</param>
-    /// <param name="end">The one after the last that is.</param>
-    private static (int From, int To)? Moved(string[] was, string[] now, int first, int end)
-    {
-        if (was.Length != now.Length || end - first < 2)
-        {
-            return null;
-        }
-
-        return Is(end - 1, first) ? (end - 1, first) : Is(first, end - 1) ? (first, end - 1) : null;
-
-        bool Is(int from, int to)
-        {
-            var moved = was.ToList();
-            moved.RemoveAt(from);
-            moved.Insert(to, was[from]);
-            return Enumerable.Range(first, end - first).All(i => JsonValues.Same(moved[i], now[i]));
-        }
-    }
 
     /// <summary>The list with an item in another place. Its comments go with it, and every other line stays.</summary>
     private static string Move(string text, int from, int to)

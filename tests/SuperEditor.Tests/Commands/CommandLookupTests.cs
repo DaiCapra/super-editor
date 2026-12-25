@@ -16,28 +16,23 @@ public class CommandLookupTests
     [InlineData("play crypt", "play", "crypt")]
     [InlineData("scene set", "scene set", "")]
     [InlineData("scene set crypt [1, 2]", "scene set", "crypt [1, 2]")]
+    // A name of two words comes before one of a single word.
+    [InlineData("play from", "play from", "")]
+    [InlineData("play from crypt", "play from", "crypt")]
+    // Any space can go around the words of a name, and the rest is kept as it is.
+    [InlineData("  scene set crypt", "scene set", "crypt")]
+    [InlineData("scene  set  x", "scene set", "x")]
+    [InlineData("scene\tset\r\nx", "scene set", "x")]
+    [InlineData("scene set   ", "scene set", "")]
+    [InlineData("scene set  a   b ", "scene set", "a   b ")]
+    [InlineData("play  a   b ", "play", "a   b ")]
     public void Finds_the_command_a_line_starts_with_and_what_comes_after_its_name(string line, string name, string after)
     {
-        AssertNamed(name, after, line);
-    }
+        var named = CommandLookup.Named(Commands, line);
 
-    [Theory]
-    [InlineData("play from", "")]
-    [InlineData("play from crypt", "crypt")]
-    public void Takes_a_name_of_two_words_before_one_of_a_single_word(string line, string after)
-    {
-        AssertNamed("play from", after, line);
-    }
-
-    [Theory]
-    [InlineData("  scene set crypt", "crypt")]
-    [InlineData("scene  set  x", "x")]
-    [InlineData("scene\tset\r\nx", "x")]
-    [InlineData("scene set   ", "")]
-    [InlineData("scene set  a   b ", "a   b ")]
-    public void Takes_any_space_around_the_words_of_a_name_and_keeps_the_rest_as_it_is(string line, string after)
-    {
-        AssertNamed("scene set", after, line);
+        Assert.NotNull(named);
+        Assert.Equal(name, named.Value.Command.Name);
+        Assert.Equal(after, named.Value.After);
     }
 
     [Theory]
@@ -62,14 +57,5 @@ public class CommandLookupTests
         {
             Assert.Same(command, CommandLookup.Named(CommandList.All, command.Example)?.Command);
         }
-    }
-
-    private static void AssertNamed(string name, string after, string line)
-    {
-        var named = CommandLookup.Named(Commands, line);
-
-        Assert.NotNull(named);
-        Assert.Equal(name, named.Value.Command.Name);
-        Assert.Equal(after, named.Value.After);
     }
 }

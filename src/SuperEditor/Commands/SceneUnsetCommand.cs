@@ -11,11 +11,8 @@ public sealed class SceneUnsetCommand() : EditorCommand(
     {
         var value = SceneValue.Next(call);
         call.Arguments.End();
-        if (!value.Remove())
-        {
-            throw new CommandRefused($"{value.Name} isn't set, so there's nothing to remove.");
-        }
-
-        return new CommandResult(true, $"{value.Name} is no longer set.");
+        return value.Remove()
+            ? new CommandResult(true, $"{value.Name} is no longer set.")
+            : throw new CommandRefused($"{value.Name} isn't set, so there's nothing to remove.");
     }
 }

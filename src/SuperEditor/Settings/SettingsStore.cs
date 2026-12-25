@@ -6,26 +6,18 @@ namespace SuperEditor.Settings;
 /// The settings the editor runs with. Everything that changes them goes through <see cref="Change"/>, so what shows
 /// them knows to look again. Changing and saving are apart, as a slider changes a value many times on its way.
 /// </summary>
-public sealed class SettingsStore
+/// <param name="values">
+/// What to start with, or null for the defaults. They may come from a file edited by hand, so any that a setting can't
+/// have is put right first.
+/// </param>
+/// <param name="save">Keeps the values for the next run.</param>
+public sealed class SettingsStore(EditorSettings? values = null, Action? save = null)
 {
-    private readonly Action? _save;
-
-    /// <summary>
-    /// Holds <paramref name="values"/>, or the defaults without any, and keeps them with <paramref name="save"/>. The
-    /// values may come from a file edited by hand, so any that a setting can't have is put right first.
-    /// </summary>
-    public SettingsStore(EditorSettings? values = null, Action? save = null)
-    {
-        Values = values ?? new EditorSettings();
-        _save = save;
-        Tidy(Values);
-    }
-
     /// <summary>The store for the settings kept in the person's own folder, which it saves back there.</summary>
     public static SettingsStore From(UserData userData) => new(userData.Get<EditorSettings>(), userData.Save<EditorSettings>);
 
     /// <summary>The settings as they stand. It's the same object for as long as the store lives, so it's safe to hold on to.</summary>
-    public EditorSettings Values { get; }
+    public EditorSettings Values { get; } = Tidied(values ?? new EditorSettings());
 
     /// <summary>Rises with every change, so what shows the settings knows to look again.</summary>
     public int Revision { get; private set; }
@@ -56,33 +48,28 @@ public sealed class SettingsStore
     /// <summary>Keeps the settings for the next run. It does nothing when nothing changed, so it's cheap to call often.</summary>
     public void Save()
     {
-        if (!Unsaved)
+        if (Unsaved)
         {
-            return;
+            // A save that throws leaves them unsaved, so the next one tries again.
+            save?.Invoke();
+            Unsaved = false;
         }
-
-        // A save that throws leaves them unsaved, so the next one tries again.
-        _save?.Invoke();
-        Unsaved = false;
     }
 
     /// <summary>Puts every number where its setting allows it, and leaves the ones that already are.</summary>
-    private static void Tidy(EditorSettings values)
+    private static EditorSettings Tidied(EditorSettings values)
     {
-        foreach (var setting in SettingsCatalog.All)
+        foreach (var setting in SettingsCatalog.All.OfType<Setting<float>>())
         {
-            switch (setting)
+            float value = float.IsFinite(setting.Get(values)) ? setting.Get(values) : setting.Default;
+            setting.Set(values, setting switch
             {
-                case NumberSetting number:
-                    number.Set(values, Math.Clamp(FiniteOr(number.Get(values), number.Default), number.Min, number.Max));
-                    break;
-                case ChoiceSetting choice:
-                    float value = FiniteOr(choice.Get(values), choice.Default);
-                    choice.Set(values, choice.Choices.MinBy(option => MathF.Abs(option - value)));
-                    break;
-            }
+                NumberSetting number => Math.Clamp(value, number.Min, number.Max),
+                ChoiceSetting choice => choice.Choices.MinBy(option => MathF.Abs(option - value)),
+                _ => value,
+            });
         }
-    }
 
-    private static float FiniteOr(float value, float fallback) => float.IsFinite(value) ? value : fallback;
+        return values;
+    }
 }

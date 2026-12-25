@@ -57,28 +57,37 @@ public class RecordFormTests
         Assert.Equal("tool", host.Value("kind"));
     }
 
-    [Fact]
-    public void Sends_one_command_when_a_field_is_left()
+    [Theory]
+    [InlineData("items/bread", "healing.amount", "4", "record-id", "bread")]
+    [InlineData("items/axe", "weight", "9", "record:content/items/torch.json", "torch")]
+    public void Sends_one_command_when_a_field_is_left(string record, string field, string typed, string clicked, string selected)
     {
-        using var host = RecordHost.Start("items/bread", new NotingRunner());
+        using var host = RecordHost.Start(record, new NotingRunner());
 
-        host.Type("healing.amount", "4");
+        host.Type(field, typed);
         Assert.Empty(host.Commands.Lines);
-        host.Click("record-id");
+        host.Click(clicked);
 
-        Assert.Equal(["set items/bread healing.amount 4"], host.Commands.Lines);
+        Assert.Equal([$"set {record} {field} {typed}"], host.Commands.Lines);
+        Assert.Equal($"content/items/{selected}.json", host.Records.Selected);
     }
 
-    [Fact]
-    public void Finishes_an_edit_when_another_record_is_selected()
+    [Theory]
+    [InlineData("items/torch", null, "heldAt.x", "set items/torch heldAt [3, -0.2, 0]")]
+    [InlineData("items/axe", "fold:upgradesTo", "upgradesTo>steel-axe>weight", "set items/steel-axe weight 3")]
+    public void An_edit_goes_to_the_record_it_was_begun_in(string record, string? unfolded, string field, string command)
     {
-        using var host = RecordHost.Start("items/axe", new NotingRunner());
+        using var host = RecordHost.Start(record, new NotingRunner());
+        if (unfolded is not null)
+        {
+            host.Click(unfolded);
+        }
 
-        host.Type("weight", "9");
-        host.Click(RecordListPanel.RowId("content/items/torch.json"));
+        host.Type(field, "3");
+        host.Records.Select("content/items/bread.json");
+        host.Run.Ticks(3);
 
-        Assert.Equal(["set items/axe weight 9"], host.Commands.Lines);
-        Assert.Equal("content/items/torch.json", host.Records.Selected);
+        Assert.Equal([command], host.Commands.Lines);
     }
 
     [Fact]

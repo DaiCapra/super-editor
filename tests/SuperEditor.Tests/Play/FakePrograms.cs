@@ -13,20 +13,20 @@ internal sealed class FakePrograms : IPrograms
 
     public FakeProgram Last => Started[^1];
 
-    public IRunningProgram Start(ProgramCommand command, Action<string> onLine)
+    public IRunningProgram Start(ProgramCommand command, Action<string> onLine, Action<string>? onError = null)
     {
         if (command.FileName == Missing)
         {
             throw new ProgramNotStarted("The system cannot find the file specified.", new FileNotFoundException());
         }
 
-        var program = new FakeProgram(command, onLine);
+        var program = new FakeProgram(command, onLine, onError ?? onLine);
         Started.Add(program);
         return program;
     }
 }
 
-internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine) : IRunningProgram
+internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine, Action<string> onError) : IRunningProgram
 {
     public ProgramCommand Command => command;
 
@@ -38,6 +38,9 @@ internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine)
 
     /// <summary>Writes a line, as the program would to its output.</summary>
     public void Say(string line) => onLine(line);
+
+    /// <summary>Writes a line to its error output.</summary>
+    public void SayError(string line) => onError(line);
 
     public void Exit(int code)
     {

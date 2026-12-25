@@ -9,24 +9,17 @@ public static class CommandLookup
     /// </summary>
     public static (IEditorCommand Command, string After)? Named(IReadOnlyList<IEditorCommand> commands, string line)
     {
-        var (first, afterFirst) = Word(line.TrimStart());
-        var (second, afterSecond) = Word(afterFirst);
-        if (commands.FirstOrDefault(command => command.Name == $"{first} {second}") is { } two)
+        for (int words = 2; words > 0; words--)
         {
-            return (two, afterSecond);
+            // The last part is all that comes after the words, with the spaces in it.
+            string[] parts = line.Split((char[]?)null, words + 1, StringSplitOptions.RemoveEmptyEntries);
+            string name = string.Join(' ', parts.Take(words));
+            if (commands.FirstOrDefault(command => command.Name == name) is { } found)
+            {
+                return (found, parts.ElementAtOrDefault(words) ?? "");
+            }
         }
 
-        return commands.FirstOrDefault(command => command.Name == first) is { } one ? (one, afterFirst) : null;
-    }
-
-    private static (string Word, string After) Word(string text)
-    {
-        int end = 0;
-        while (end < text.Length && !char.IsWhiteSpace(text[end]))
-        {
-            end++;
-        }
-
-        return (text[..end], text[end..].TrimStart());
+        return null;
     }
 }

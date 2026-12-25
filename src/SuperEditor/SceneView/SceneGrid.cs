@@ -17,8 +17,8 @@ public static class SceneGrid
 
     private static readonly Color MinorLine = new(1f, 1f, 1f, 0.07f);
     private static readonly Color MajorLine = new(1f, 1f, 1f, 0.16f);
-    private static readonly Color AxisX = AxisColors.X with { A = 0.75f };
-    private static readonly Color AxisZ = AxisColors.Z with { A = 0.75f };
+    private static readonly Color AxisX = AxisColors.Of(0) with { A = 0.75f };
+    private static readonly Color AxisZ = AxisColors.Of(2) with { A = 0.75f };
     private static readonly DebugLook Look = new(Thickness: 1f);
 
     /// <summary>How far apart the lines are for a camera this far from its pivot: 1 from 3 units away, 10 from 30.</summary>
@@ -42,13 +42,8 @@ public static class SceneGrid
     }
 
     /// <summary>The colour of the line at this place across the grid: an axis where it's the world's zero.</summary>
-    private static Color Shade(float across, float step, int index, Color axis)
-    {
-        if (MathF.Abs(across) < step * 0.5f)
-        {
-            return axis;
-        }
-
-        return index % Major == 0 ? MajorLine : MinorLine;
-    }
+    private static Color Shade(float across, float step, int index, Color axis) =>
+        MathF.Abs(across) < step * 0.5f ? axis
+        : index % Major == 0 ? MajorLine
+        : MinorLine;
 }

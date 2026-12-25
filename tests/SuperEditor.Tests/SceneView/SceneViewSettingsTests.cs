@@ -35,28 +35,23 @@ public class SceneViewSettingsTests
         return host;
     }
 
-    /// <summary>How far a drag turns the camera round its pivot, as its yaw and pitch.</summary>
-    private static Vector2 Orbit(EditorSettings settings, Vector2 by)
-    {
-        using var host = StartWith(settings);
-
-        host.Drag(MouseButton.Right, by);
-
-        Assert.Equal(Pivot, host.Camera.Pivot);
-        return new Vector2(host.Camera.Yaw, host.Camera.Pitch);
-    }
-
-    /// <summary>How far a move of the mouse turns the camera on the spot, as its yaw and pitch.</summary>
-    private static Vector2 Look(EditorSettings settings, Vector2 by)
+    /// <summary>
+    /// How far a drag turns the camera, as its yaw and pitch: round its pivot, or on the spot as a person's head turns,
+    /// which is what Alt makes of it.
+    /// </summary>
+    private static Vector2 Turn(EditorSettings settings, Vector2 by, bool onTheSpot = false)
     {
         using var host = StartWith(settings);
         var eye = host.Camera.Position;
+        if (onTheSpot)
+        {
+            host.Run.Input.Hold(Key.LeftAlt);
+        }
 
-        // Alt makes the right button turn the camera on the spot, as a person's head turns.
-        host.Run.Input.Hold(Key.LeftAlt);
         host.Drag(MouseButton.Right, by);
 
-        Assert.True(Vector3.Distance(eye, host.Camera.Position) < 1e-3f, "Looking round shouldn't move the camera.");
+        Assert.Equal(onTheSpot, host.Camera.Pivot != Pivot);
+        Assert.Equal(onTheSpot, Vector3.Distance(eye, host.Camera.Position) < 1e-3f);
         return new Vector2(host.Camera.Yaw, host.Camera.Pitch);
     }
 
@@ -104,12 +99,11 @@ public class SceneViewSettingsTests
     public void Turns_twice_as_far_at_twice_the_turn_speed(bool onTheSpot)
     {
         var drag = new Vector2(40f, 24f);
-        Func<EditorSettings, Vector2, Vector2> turn = onTheSpot ? Look : Orbit;
 
-        var usual = turn(new EditorSettings(), drag);
+        var usual = Turn(new EditorSettings(), drag, onTheSpot);
         Assert.Equal(-0.2f, usual.X, 4);
         Assert.Equal(0.12f, usual.Y, 4);
-        var fast = turn(new EditorSettings { TurnSpeed = 2f }, drag);
+        var fast = Turn(new EditorSettings { TurnSpeed = 2f }, drag, onTheSpot);
         Assert.Equal(usual.X * 2f, fast.X, 4);
         Assert.Equal(usual.Y * 2f, fast.Y, 4);
     }
@@ -133,10 +127,10 @@ public class SceneViewSettingsTests
         var usual = new EditorSettings();
         var inverted = new EditorSettings { InvertLook = true };
 
-        Assert.Equal(0.2f, Look(usual, Down).Y, 4);
-        Assert.Equal(-0.2f, Look(inverted, Down).Y, 4);
-        Assert.Equal(Look(usual, Across), Look(inverted, Across));
-        Assert.Equal(Orbit(usual, Down + Across), Orbit(inverted, Down + Across));
+        Assert.Equal(0.2f, Turn(usual, Down, onTheSpot: true).Y, 4);
+        Assert.Equal(-0.2f, Turn(inverted, Down, onTheSpot: true).Y, 4);
+        Assert.Equal(Turn(usual, Across, onTheSpot: true), Turn(inverted, Across, onTheSpot: true));
+        Assert.Equal(Turn(usual, Down + Across), Turn(inverted, Down + Across));
     }
 
     [Fact]
@@ -207,8 +201,8 @@ public class SceneViewSettingsTests
         var usual = new EditorSettings { FastFlight = 1f };
         var broken = new EditorSettings { TurnSpeed = speed, ZoomSpeed = speed, FlySpeed = speed, FastFlight = speed };
 
-        Assert.Equal(Orbit(usual, Across), Orbit(broken, Across));
-        Assert.Equal(Look(usual, Down), Look(broken, Down));
+        Assert.Equal(Turn(usual, Across), Turn(broken, Across));
+        Assert.Equal(Turn(usual, Down, onTheSpot: true), Turn(broken, Down, onTheSpot: true));
         Assert.Equal(Zoom(usual), Zoom(broken));
         Assert.Equal(Fly(usual, fast: true), Fly(broken, fast: true));
     }
@@ -268,29 +262,22 @@ public class SceneViewSettingsTests
     }
 
     [Fact]
-    public void Has_the_effects_right_from_the_first_frame_of_a_picture()
+    public void Starts_with_the_settings_it_is_given_and_has_the_effects_right_from_the_first_frame_of_another_picture()
     {
-        using var host = StartBare(settings: new EditorSettings { ContactShadows = false, AmbientOcclusion = false });
-
-        host.ScaleToNewPicture();
-
-        // The new picture was drawn on the tick it was started, before it had played one of its own.
-        Assert.Equal(2, host.Viewport.Pictures);
-        Assert.Equal(0, host.Picture.Time.Tick);
-        Assert.Equal([true, false, false, true], EffectsOf(host.Viewport));
-    }
-
-    [Fact]
-    public void Starts_with_the_settings_it_is_given()
-    {
-        var settings = new EditorSettings { FieldOfView = 70f, SunShadows = false, ShowGrid = false };
+        var settings = new EditorSettings { FieldOfView = 70f, SunShadows = false, AmbientOcclusion = false, ShowGrid = false };
         using var host = StartBare(settings: settings);
 
         Assert.Same(settings, host.Viewport.Settings);
         Assert.Equal(1, host.Viewport.Pictures);
-        Assert.Equal([false, true, true, true], EffectsOf(host.Viewport));
+        Assert.Equal([false, true, false, true], EffectsOf(host.Viewport));
         Assert.Equal(Radians(70f), host.Camera.FieldOfView, 5);
         Assert.True(host.Run.Debug.Lines.Length < GridLines);
+
+        // The new picture is drawn on the tick it's started, before it has played one of its own.
+        host.ScaleToNewPicture();
+        Assert.Equal(2, host.Viewport.Pictures);
+        Assert.Equal(0, host.Picture.Time.Tick);
+        Assert.Equal([false, true, false, true], EffectsOf(host.Viewport));
     }
 
     [Fact]

@@ -8,36 +8,6 @@ using SuperEditor.Records;
 
 namespace SuperEditor.Forms;
 
-/// <summary>What one kind of field is edited with. The form knows them only by this.</summary>
-public interface IFieldEditor
-{
-    /// <summary>Whether it can edit every value a field like this can have.</summary>
-    bool Edits(FieldSchema schema);
-
-    /// <summary>The control for a field, beside its label. It sends what a person does with it to <paramref name="edits"/>.</summary>
-    UiView Of(FormField field, FieldEdits edits, FormLook look);
-
-    /// <summary>What goes under the label, as wide as the form, or null for a field that's all on one line.</summary>
-    UiView? Under(FormField field, FieldEdits edits, FormLook look) => null;
-
-    /// <summary>
-    /// Whether the value is one on a line of its own. The control can then show that several things differ and set one
-    /// value for them all, and it fits in the cell of a table.
-    /// </summary>
-    bool IsOneValue => true;
-
-    /// <summary>Whether what's under the label can be folded away.</summary>
-    bool Folds => true;
-
-    /// <summary>
-    /// Whether what's under the label starts folded, as it's of something else. The control stays as it is either way.
-    /// </summary>
-    bool StartsFolded => false;
-
-    /// <summary>Whether the control shows a value, which is quieter for a default. A button that adds one isn't.</summary>
-    bool ShowsValue(FormField field) => IsOneValue || !field.IsNull;
-}
-
 /// <summary>How a form is laid out.</summary>
 /// <param name="LabelWidth">The room for the labels, so the controls start at the same place.</param>
 /// <param name="VectorsBeside">Whether a vector's numbers fit beside its label. They go under it otherwise.</param>
@@ -53,23 +23,83 @@ public sealed record FormLook(float LabelWidth, bool VectorsBeside)
     public static FormLook Narrow { get; } = new(48f, VectorsBeside: true);
 }
 
+/// <summary>What one kind of field is edited with. The form knows them only by this.</summary>
+/// <param name="Edits">Whether it can edit every value a field like this can have.</param>
+/// <param name="Of">The control for a field, beside its label. It sends what a person does with it to the edits.</param>
+internal sealed record FieldEditor(Func<FieldSchema, bool> Edits, Func<FormField, FieldEdits, FormLook, UiView> Of)
+{
+    /// <summary>What goes under the label, as wide as the form, or null for a field that's all on one line.</summary>
+    public Func<FormField, FieldEdits, FormLook, UiView?> Under { get; init; } = (_, _, _) => null;
+
+    /// <summary>
+    /// Whether the value is one on a line of its own. The control can then show that several things differ and set one
+    /// value for them all, and it fits in the cell of a table.
+    /// </summary>
+    public bool IsOneValue { get; init; } = true;
+
+    /// <summary>
+    /// Whether what's under the label starts folded, as it's of something else. The control stays as it is either way.
+    /// </summary>
+    public bool StartsFolded { get; init; }
+
+    /// <summary>Whether a control for more than one value shows any, which is quieter for a default. A button that adds one isn't.</summary>
+    public Func<FormField, bool> ShowsValue { get; init; } = field => !field.IsNull;
+}
+
 /// <summary>Every field editor there is. The first that can edit a field does.</summary>
 internal static class FieldEditors
 {
-    private static readonly IFieldEditor[] All =
+    private static readonly FieldEditor[] All =
     [
-        new ChoiceEditor(),
-        new ToggleEditor(),
-        new NumberEditor(),
-        new NameEditor(),
-        new TextEditor(),
-        new VectorEditor(),
-        new ListEditor(),
-        new ObjectEditor(),
+        new(schema => schema.Choices.Count > 0 || (schema.IsOnly("boolean") && schema.AllowsNull), (field, edits, _) => new ChoiceEditor(field, edits)),
+        new(schema => schema.IsOnly("boolean"), (field, edits, _) => Toggle(field, edits)),
+        new(schema => schema.IsOnly("integer", "number"), (field, edits, look) => new NumberEditor(field, edits, look.InCell)),
+        new(schema => schema.NamesSomething, (field, edits, _) => new NameEditor(field, edits))
+        {
+            Under = (field, edits, look) => edits.Referred(field) is { } record ? new ReferredForm(edits, field, record, look) : null,
+            StartsFolded = true,
+        },
+        new(schema => schema.IsOnly("string"), (field, edits, _) => Text(field, edits)),
+        new(schema => schema.IsVector, VectorEditor.Beside) { Under = VectorEditor.Under, IsOneValue = false },
+        new(ListEditor.Edits, ListEditor.Beside) { Under = ListEditor.Under, IsOneValue = false, ShowsValue = field => field.Count > 0 },
+
+        // An object with fields of its own, which are a form inside the form.
+        new(schema => schema.IsOnly("object") && schema.Names.Count > 0, (field, edits, _) => OverParts(field, edits, field.Value is { ValueKind: JsonValueKind.Object }))
+        {
+            Under = (field, edits, look) => field.Value is { ValueKind: JsonValueKind.Object } values ? new FieldForm(edits, field.Schema, values, look, field) : null,
+            IsOneValue = false,
+        },
     ];
 
     /// <summary>The editor for a field, or null when there's none and the form can only show it.</summary>
-    public static IFieldEditor? For(FieldSchema schema) => All.FirstOrDefault(editor => editor.Edits(schema));
+    public static FieldEditor? For(FieldSchema schema) => All.FirstOrDefault(editor => editor.Edits(schema));
+
+    /// <summary>Text to type.</summary>
+    public static UiView Text(FormField field, FieldEdits edits) => new FieldText(
+        field,
+        edits,
+        field.IsNull ? "" : JsonValues.TextOf(field.Value) ?? JsonValues.OneLine(field.Value!.Value),
+        ReadText);
+
+    /// <summary>
+    /// What's beside the label of a field whose parts are under it, which is nothing. One that isn't there can be
+    /// added, and a value with other parts than the field has shows as the file has it.
+    /// </summary>
+    public static UiView OverParts(FormField field, FieldEdits edits, bool fits) =>
+        field.IsNull ? AddButton.For(field, edits)
+        : fits ? new Spacer()
+        : FieldLook.Value(field.Value);
+
+    /// <summary>What a typed text is in JSON. An empty one is null in a field that can be that.</summary>
+    private static TypedValue ReadText(FormField field, string text) => new(text.Length == 0 && field.Schema.AllowsNull ? "null" : JsonValues.Text(text));
+
+    /// <summary>On or off.</summary>
+    private static UiView Toggle(FormField field, FieldEdits edits)
+    {
+        var toggle = new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
+            .Id(FieldLook.Id(field.Path));
+        return field.Mixed ? new HStack(VerticalAlignment.Center, 6f) { toggle, FieldLook.Line(FieldLook.Differs) } : toggle;
+    }
 }
 
 /// <summary>What the controls of the form look like, written down once so that they stay alike.</summary>
@@ -116,77 +146,52 @@ internal static class FieldLook
 }
 
 /// <summary>A value from a list, such as an enum's, or a yes or no that can also be neither.</summary>
-internal sealed class ChoiceEditor : IFieldEditor
+internal sealed record ChoiceEditor(FormField Field, FieldEdits Edits) : UiView
 {
-    public bool Edits(FieldSchema schema) => schema.Choices.Count > 0 || (schema.IsOnly("boolean") && schema.AllowsNull);
+    /// <summary>What stands for a value that isn't there, which no JSON is.</summary>
+    private const string Missing = "";
 
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new ChoiceControl(field, edits);
-
-    private sealed record ChoiceControl(FormField Field, FieldEdits Edits) : UiView
+    protected override UiView Build()
     {
-        /// <summary>What stands for a value that isn't there, which no JSON is.</summary>
-        private const string Missing = "";
-
-        protected override UiView Build()
-        {
-            var options = Options();
-            string now = Field.Value is { } value
-                ? options.FirstOrDefault(option => JsonValues.Same(option.Value, value.GetRawText()))?.Value ?? value.GetRawText()
-                : Missing;
-
-            // A value that isn't on the list shows as the file has it, and can be changed for one that is.
-            if (options.All(option => option.Value != now))
-            {
-                options.Insert(0, new PickerOption<string>(Field.Mixed ? FieldLook.Differs : now == Missing ? "Not set" : Label(Field.Value!.Value), now));
-            }
-
-            var picker = new Picker<string>(Field.Label, now, options, Pick) { Style = PickerStyle.Menu };
-            return FieldLook.Small(picker.Id(FieldLook.Id(Field.Path)), Environment.Theme);
-        }
-
-        private List<PickerOption<string>> Options() => Field.Schema.Choices is { Count: > 0 } choices
+        List<PickerOption<string>> options = Field.Schema.Choices is { Count: > 0 } choices
             ? [.. choices.Select(choice => new PickerOption<string>(Label(choice), choice.GetRawText()))]
             : [new(FieldLook.None, "null"), new("Yes", "true"), new("No", "false")];
+        string now = Field.Value is { } value
+            ? options.FirstOrDefault(option => JsonValues.Same(option.Value, value.GetRawText()))?.Value ?? value.GetRawText()
+            : Missing;
 
-        private void Pick(string json)
+        // A value that isn't on the list shows as the file has it, and can be changed for one that is.
+        if (options.All(option => option.Value != now))
         {
-            if (json != Missing)
-            {
-                Edits.Set(Field, json);
-            }
+            options.Insert(0, new PickerOption<string>(Field.Mixed ? FieldLook.Differs : now == Missing ? "Not set" : Label(Field.Value!.Value), now));
         }
 
-        private static string Label(JsonElement value) => value.ValueKind == JsonValueKind.Null
-            ? FieldLook.None
-            : JsonValues.TextOf(value) ?? JsonValues.OneLine(value);
+        var picker = new Picker<string>(Field.Label, now, options, Pick) { Style = PickerStyle.Menu };
+        return FieldLook.Small(picker.Id(FieldLook.Id(Field.Path)), Environment.Theme);
     }
-}
 
-/// <summary>On or off.</summary>
-internal sealed class ToggleEditor : IFieldEditor
-{
-    public bool Edits(FieldSchema schema) => schema.IsOnly("boolean") && !schema.AllowsNull;
-
-    public UiView Of(FormField field, FieldEdits edits, FormLook look)
+    private void Pick(string json)
     {
-        var toggle = new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
-            .Id(FieldLook.Id(field.Path));
-        return field.Mixed ? new HStack(VerticalAlignment.Center, 6f) { toggle, FieldLook.Line(FieldLook.Differs) } : toggle;
+        if (json != Missing)
+        {
+            Edits.Set(Field, json);
+        }
     }
+
+    private static string Label(JsonElement value) => value.ValueKind == JsonValueKind.Null
+        ? FieldLook.None
+        : JsonValues.TextOf(value) ?? JsonValues.OneLine(value);
 }
 
 /// <summary>A number to type, with its unit after it, and a slider before it when it has a least and a most.</summary>
-public sealed class NumberEditor : IFieldEditor
+/// <param name="InCell">Whether it's in a table, which has no room for either.</param>
+public sealed record NumberEditor(FormField Field, FieldEdits Edits, bool InCell) : UiView
 {
     /// <summary>How wide the field is beside a slider.</summary>
     private const float BesideSlider = 48f;
 
     /// <summary>The widest range a slider is any use for: past it, one pixel is many steps.</summary>
     private const double WidestSlider = 10_000;
-
-    public bool Edits(FieldSchema schema) => schema.IsOnly("integer", "number");
-
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) => new NumberControl(field, edits, look.InCell);
 
     /// <summary>
     /// What a typed text is as this field's number, kept between its limits. Many keyboards have a comma on the number
@@ -229,56 +234,38 @@ public sealed class NumberEditor : IFieldEditor
 
     private static bool IsWhole(FieldSchema schema) => schema.IsOnly("integer");
 
-    private sealed record NumberControl(FormField Field, FieldEdits Edits, bool InCell) : UiView
+    protected override UiView Build()
     {
-        protected override UiView Build()
+        var input = new FieldText(Field, Edits, Field.IsNull ? "" : Field.Value!.Value.GetRawText(), Read);
+        var slider = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider
+            ? Slider(low, high)
+            : null;
+        return new HStack(VerticalAlignment.Center, 6f)
         {
-            var input = new FieldText(Field, Edits, Field.IsNull ? "" : Field.Value!.Value.GetRawText(), Read);
-            var slider = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider
-                ? Slider(low, high)
-                : null;
-            return new HStack(VerticalAlignment.Center, 6f)
-            {
-                slider,
-                slider is null ? input.Frame(maxWidth: UiExtensions.Infinity) : input.Frame(width: BesideSlider),
-                !InCell && Field.Schema.Unit is { } unit ? FieldLook.Line(unit).LayoutPriority(1f) : null,
-            };
-        }
-
-        private UiView Slider(double low, double high)
-        {
-            // About a hundred steps from one end to the other, each a number that's short to write.
-            int digits = IsWhole(Field.Schema) ? 0 : Math.Clamp(2 - (int)Math.Floor(Math.Log10(high - low)), 0, 6);
-            string? typed = Use(() => Edits.Typed(Field.Path));
-            double at = double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number
-                : Field.Value is { ValueKind: JsonValueKind.Number } value ? value.GetDouble()
-                : low;
-            var slider = new Slider((float)at, to => Edits.Slide(Field, Rounded(to)), (float)low, (float)high)
-            {
-                Step = MathF.Pow(10f, -digits),
-                Label = Field.Label,
-            };
-            return FieldLook.Small(slider.Frame(maxWidth: UiExtensions.Infinity), Environment.Theme).Id("slide:" + Field.Path);
-
-            // A float has more digits than were meant, such as 0.30000001.
-            string Rounded(float to) => Math.Clamp(Math.Round(to, digits), low, high).ToString(CultureInfo.InvariantCulture);
-        }
-    }
-}
-
-/// <summary>Text to type.</summary>
-internal sealed class TextEditor : IFieldEditor
-{
-    public bool Edits(FieldSchema schema) => schema.IsOnly("string");
-
-    public UiView Of(FormField field, FieldEdits edits, FormLook look)
-    {
-        string shown = field.IsNull ? "" : JsonValues.TextOf(field.Value) ?? JsonValues.OneLine(field.Value!.Value);
-        return new FieldText(field, edits, shown, Read);
+            slider,
+            slider is null ? input.Frame(maxWidth: UiExtensions.Infinity) : input.Frame(width: BesideSlider),
+            !InCell && Field.Schema.Unit is { } unit ? FieldLook.Line(unit).LayoutPriority(1f) : null,
+        };
     }
 
-    /// <summary>What a typed text is in JSON. An empty one is null in a field that can be that.</summary>
-    private static TypedValue Read(FormField field, string text) => new(text.Length == 0 && field.Schema.AllowsNull ? "null" : JsonValues.Text(text));
+    private UiView Slider(double low, double high)
+    {
+        // About a hundred steps from one end to the other, each a number that's short to write.
+        int digits = IsWhole(Field.Schema) ? 0 : Math.Clamp(2 - (int)Math.Floor(Math.Log10(high - low)), 0, 6);
+        string? typed = Use(() => Edits.Typed(Field.Path));
+        double at = double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number
+            : Field.Value is { ValueKind: JsonValueKind.Number } value ? value.GetDouble()
+            : low;
+        var slider = new Slider((float)at, to => Edits.Slide(Field, Rounded(to)), (float)low, (float)high)
+        {
+            Step = MathF.Pow(10f, -digits),
+            Label = Field.Label,
+        };
+        return FieldLook.Small(slider.Frame(maxWidth: UiExtensions.Infinity), Environment.Theme).Id("slide:" + Field.Path);
+
+        // A float has more digits than were meant, such as 0.30000001.
+        string Rounded(float to) => Math.Clamp(Math.Round(to, digits), low, high).ToString(CultureInfo.InvariantCulture);
+    }
 }
 
 /// <summary>A line to type a field's value in.</summary>

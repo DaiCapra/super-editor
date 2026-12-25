@@ -99,38 +99,16 @@ public class SettingsCatalogTests
     }
 
     [Fact]
-    public void Reads_back_what_it_wrote()
-    {
-        var settings = new EditorSettings();
-
-        Assert.All(SettingsCatalog.All, setting => Assert.True(Alter(setting, settings), $"{setting.Id} doesn't read what it writes."));
-    }
-
-    [Fact]
-    public void Knows_whether_a_setting_is_as_the_editor_starts_with_it()
-    {
-        var settings = new EditorSettings();
-
-        Assert.All(SettingsCatalog.All, setting =>
-        {
-            Assert.True(setting.IsDefault(settings), $"{setting.Id} should start as it is to begin with.");
-            Alter(setting, settings);
-            Assert.False(setting.IsDefault(settings), $"{setting.Id} was changed.");
-        });
-    }
-
-    [Fact]
-    public void Puts_one_setting_back_as_the_editor_starts_with_it_and_leaves_the_others()
+    public void Knows_whether_a_setting_was_changed_and_puts_it_back_and_leaves_the_others()
     {
         var defaults = new EditorSettings();
 
         Assert.All(SettingsCatalog.All, setting =>
         {
+            Assert.True(setting.IsDefault(defaults), $"{setting.Id} should start as it is to begin with.");
             var settings = new EditorSettings();
-            foreach (var each in SettingsCatalog.All)
-            {
-                Alter(each, settings);
-            }
+            Assert.All(SettingsCatalog.All, each => Assert.True(Alter(each, settings), $"{each.Id} doesn't read what it writes."));
+            Assert.False(setting.IsDefault(settings), $"{setting.Id} was changed.");
 
             var before = Values.ToDictionary(value => value.Name, value => value.GetValue(settings));
             setting.Reset(settings);

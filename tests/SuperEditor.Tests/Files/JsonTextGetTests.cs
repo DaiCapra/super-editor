@@ -18,61 +18,35 @@ public class JsonTextGetTests
         }
         """;
 
-    [Theory]
-    [InlineData("[0, 0, 4.5]", "entities", "door", "transform", "position")]
-    [InlineData("2", "entities", "door", "transform", "scale")]
-    [InlineData("""{ "position": [0, 0, 4.5] /* the front */, "scale" : 2 }""", "entities", "door", "transform")]
-    [InlineData("\"models/door.glb\"", "entities", "door", "model")]
-    [InlineData("null", "entities", "door", "open")]
-    [InlineData("{}", "entities", "door", "static")]
-    public void Gives_a_value_as_the_text_writes_it(string value, params string[] path)
-    {
-        Assert.Equal(value, JsonText.Get(Door, path));
-    }
+    private const string Letters = """{ /* größe 🚪 */ "tür": "日本 🚪", "🚪": { "größe": [1, 2] }, "after": 3 }""";
 
     [Theory]
-    [InlineData("entities", "window")]
-    [InlineData("entities", "door", "transform", "rotation")]
-    [InlineData("entities", "door", "model", "name")]
-    [InlineData("entities", "door", "transform", "position", "0")]
-    public void Gives_nothing_where_there_is_no_value(params string[] path)
+    [InlineData(Door, "[0, 0, 4.5]", "entities", "door", "transform", "position")]
+    [InlineData(Door, "2", "entities", "door", "transform", "scale")]
+    [InlineData(Door, """{ "position": [0, 0, 4.5] /* the front */, "scale" : 2 }""", "entities", "door", "transform")]
+    [InlineData(Door, "\"models/door.glb\"", "entities", "door", "model")]
+    [InlineData(Door, "null", "entities", "door", "open")]
+    [InlineData(Door, "{}", "entities", "door", "static")]
+    // There's no value here.
+    [InlineData(Door, null, "entities", "window")]
+    [InlineData(Door, null, "entities", "door", "transform", "rotation")]
+    [InlineData(Door, null, "entities", "door", "model", "name")]
+    [InlineData(Door, null, "entities", "door", "transform", "position", "0")]
+    // A path with no keys is the whole value.
+    [InlineData("""/* first */ { "a": 1 } // last""", """{ "a": 1 }""")]
+    // Of a key that's written twice it's the last.
+    [InlineData("""{ "a": { "b": 1, "c": 3 }, "a": { "b": 1, "b": 2 } }""", "2", "a", "b")]
+    [InlineData("""{ "a": { "b": 1, "c": 3 }, "a": { "b": 1 } }""", null, "a", "c")]
+    // Letters can take more than one byte.
+    [InlineData(Letters, "\"日本 🚪\"", "tür")]
+    [InlineData(Letters, "[1, 2]", "🚪", "größe")]
+    [InlineData(Letters, "3", "after")]
+    // A key can be written with escapes, which can also spell no text.
+    [InlineData("""{ "t\u00fcr \"a\"": 1 }""", "1", "tür \"a\"")]
+    [InlineData("""{ "\ud800": 1, "a": 2 }""", "2", "a")]
+    public void Gives_a_value_as_the_text_writes_it_and_nothing_where_there_is_none(string text, string? value, params string[] path)
     {
-        Assert.Null(JsonText.Get(Door, path));
-    }
-
-    [Fact]
-    public void Gives_the_whole_value_for_a_path_with_no_keys()
-    {
-        Assert.Equal("""{ "a": 1 }""", JsonText.Get("""/* first */ { "a": 1 } // last""", []));
-    }
-
-    [Fact]
-    public void Gives_the_last_value_of_a_key_that_is_written_twice()
-    {
-        Assert.Equal("2", JsonText.Get("""{ "a": { "b": 1, "c": 3 }, "a": { "b": 1, "b": 2 } }""", ["a", "b"]));
-        Assert.Null(JsonText.Get("""{ "a": { "b": 1, "c": 3 }, "a": { "b": 1 } }""", ["a", "c"]));
-    }
-
-    [Fact]
-    public void Finds_values_after_letters_that_take_more_than_one_byte()
-    {
-        const string text = """{ /* größe 🚪 */ "tür": "日本 🚪", "🚪": { "größe": [1, 2] }, "after": 3 }""";
-
-        Assert.Equal("\"日本 🚪\"", JsonText.Get(text, ["tür"]));
-        Assert.Equal("[1, 2]", JsonText.Get(text, ["🚪", "größe"]));
-        Assert.Equal("3", JsonText.Get(text, ["after"]));
-    }
-
-    [Fact]
-    public void Finds_a_key_that_is_written_with_escapes()
-    {
-        Assert.Equal("1", JsonText.Get("""{ "t\u00fcr \"a\"": 1 }""", ["tür \"a\""]));
-    }
-
-    [Fact]
-    public void Reads_past_a_key_whose_escapes_spell_no_text()
-    {
-        Assert.Equal("2", JsonText.Get("""{ "\ud800": 1, "a": 2 }""", ["a"]));
+        Assert.Equal(value, JsonText.Get(text, path));
     }
 
     [Theory]

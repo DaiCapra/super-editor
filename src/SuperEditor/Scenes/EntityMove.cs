@@ -13,6 +13,5 @@ public sealed record EntityMove(string Scene, string From, string To)
     public EntityMove Back() => new(Scene, To, From);
 
     /// <summary>The path that an entity has now, or null when it's one that didn't move.</summary>
-    public string? Moved(string path) =>
-        path == From ? To : ScenePath.IsUnder(path, From) ? To + path[From.Length..] : null;
+    public string? Moved(string path) => ScenePath.IsWithin(path, From) ? To + path[From.Length..] : null;
 }

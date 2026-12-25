@@ -26,9 +26,5 @@ internal static class JsonFiles
     public static JsonElement Parse(string text) => JsonElement.Parse(text, DocumentOptions);
 
     /// <summary>What's wrong with a text, without the position the reader's message ends with. The editor's own say the line.</summary>
-    public static string Problem(JsonException e)
-    {
-        int position = e.Message.IndexOf(" LineNumber:", StringComparison.Ordinal);
-        return position < 0 ? e.Message : e.Message[..position];
-    }
+    public static string Problem(JsonException e) => e.Message.Split(" LineNumber:")[0];
 }

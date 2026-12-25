@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Checking;
 using SuperEditor.Forms;
 using SuperEditor.Properties;
 
@@ -9,18 +10,19 @@ namespace SuperEditor.Records;
 /// It changes nothing itself. Each edit is one command, as <see cref="FieldEdits"/> says.
 /// </summary>
 /// <param name="Names">The id that's typed in the list, as the keyboard is that's then.</param>
-public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, RecordNames Names) : UiView
+/// <param name="Check">What was found wrong with the records. What's wrong with a field shows beside that, and the rest over the form.</param>
+public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, RecordNames Names, ContentCheck Check) : UiView
 {
     /// <summary>How many of several records are named over the form.</summary>
     private const int MostNamed = 12;
 
     protected override UiView Build()
     {
-        Use(() => Records.Revision);
+        var open = Use(() => Records.Open);
         Use(() => Records.Group.Count > 1 ? Records.ListRevision : 0);
         var records = Use(() => Records.Group);
         bool naming = Use(() => Names.Renaming is not null);
-        return PropertiesPanel.Framed(records.Count > 1 ? Several(new RecordGroup(records)) : One(naming), Environment.Theme.Colors);
+        return PropertiesPanel.Framed(records.Count > 1 ? Several(new RecordGroup(records)) : One(open, naming), Environment.Theme.Colors);
     }
 
     /// <summary>Several records as one form, which shows what they have in common and sets a field in them all.</summary>
@@ -33,16 +35,16 @@ public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, Record
             : Problem(Records.CatalogProblem ?? "These records can't be read.")).Id(group);
     }
 
-    private UiView One(bool naming)
+    private UiView One(OpenRecord? open, bool naming)
     {
-        if (Records.Open is not { } open)
+        if (open is null)
         {
             return PropertiesPanel.Nothing().Id("record-note");
         }
 
         // Another record's fields are other fields, with nothing left in them of what was typed for this one.
         return Content(open.Record.Id, open.Record.File, 2, open is { Problem: null, Schema: { } schema }
-            ? new FieldForm(Edits, schema, open.Values, FormLook.Wide)
+            ? new VStack(HorizontalAlignment.Leading, 6f) { new RecordProblems(Check, open.Record.File, schema), new FieldForm(Edits, schema, open.Values, FormLook.Wide) }
             : Problem(open.Problem ?? "")).Id((open.Record.File, naming));
     }
 

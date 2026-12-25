@@ -9,11 +9,6 @@ public static class CommandSearch
     public static IReadOnlyList<IEditorCommand> Find(IReadOnlyList<IEditorCommand> commands, string query)
     {
         string[] words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return commands;
-        }
-
         return
         [
             .. from command in commands
@@ -42,17 +37,7 @@ public static class CommandSearch
     private static bool Holds(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether the letters are all in the name in this order, with anything between them, as <c>sst</c> is in <c>scene set</c>.</summary>
-    private static bool HasInOrder(string name, string letters)
-    {
-        int found = 0;
-        foreach (char letter in name)
-        {
-            if (found < letters.Length && char.ToUpperInvariant(letter) == char.ToUpperInvariant(letters[found]))
-            {
-                found++;
-            }
-        }
-
-        return found == letters.Length;
-    }
+    private static bool HasInOrder(string name, string letters) =>
+        letters.Length == name.Aggregate(0, (found, letter) =>
+            found < letters.Length && char.ToUpperInvariant(letter) == char.ToUpperInvariant(letters[found]) ? found + 1 : found);
 }

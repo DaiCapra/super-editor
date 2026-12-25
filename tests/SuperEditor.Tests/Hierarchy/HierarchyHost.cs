@@ -47,6 +47,7 @@ internal sealed class HierarchyHost(TempProject project, HeadlessRun<EditorGame>
         Run.PickItem(item);
     }
 
-    /// <summary>Drags an entity's row to the middle of a view, and lets it go there unless it's told not to.</summary>
-    public void Drag(string path, string to, bool drop = true) => Run.DragOnto(HierarchyPanel.RowId(path), to, drop);
+    /// <summary>Drags an entity's row onto another's, or onto the empty part for null, and lets it go there unless it's told not to.</summary>
+    public void Drag(string path, string? onto, bool drop = true) =>
+        Run.DragOnto(HierarchyPanel.RowId(path), onto is null ? HierarchyPanel.EmptyId : HierarchyPanel.RowId(onto), drop);
 }

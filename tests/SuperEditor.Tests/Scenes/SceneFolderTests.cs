@@ -19,26 +19,17 @@ public class SceneFolderTests() : ProjectTests(new TempProject())
         Assert.Equal(Project.FileOf("props/torch"), folder.FileOf("props/torch"));
     }
 
-    [Fact]
-    public void Finds_the_project_a_scene_file_is_in_so_the_scenes_it_places_are_found_too()
-    {
-        string torch = Project.Write("props/torch", "{}");
-
-        var (folder, scene) = SceneFolder.Locate(torch);
-
-        Assert.Equal("props/torch", scene);
-        Assert.Equal(Project.Scenes, folder.Root);
-    }
-
-    [Fact]
-    public void Finds_a_projects_scenes_from_its_scenes_folder_or_a_folder_inside_that()
+    [Theory]
+    [InlineData("content/scenes/props/torch.json", "props/torch")]
+    [InlineData("content/scenes/props", null)]
+    [InlineData("content/scenes", null)]
+    public void Finds_a_projects_scenes_from_a_scene_file_or_a_folder_among_them(string path, string? scene)
     {
         Project.Write("props/torch", "{}");
 
-        Assert.Equal(Project.Scenes, SceneFolder.Locate(Project.Scenes).Folder.Root);
-        var (folder, scene) = SceneFolder.Locate(Path.Combine(Project.Scenes, "props"));
-        Assert.Equal(Project.Scenes, folder.Root);
-        Assert.Null(scene);
+        var found = SceneFolder.Locate(Path.Combine(Project.Root, path));
+
+        Assert.Equal((Project.Scenes, scene), (found.Folder.Root, found.Scene));
     }
 
     [Fact]

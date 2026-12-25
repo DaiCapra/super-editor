@@ -30,7 +30,8 @@ public interface IPrograms
     /// Starts a program with no console of its own. Each line it writes goes to <paramref name="onLine"/>, on
     /// another thread. It throws <see cref="ProgramNotStarted"/> for one that can't be started.
     /// </summary>
-    IRunningProgram Start(ProgramCommand command, Action<string> onLine);
+    /// <param name="onError">Where the lines of its error output go instead, or null for the same place.</param>
+    IRunningProgram Start(ProgramCommand command, Action<string> onLine, Action<string>? onError = null);
 }
 
 /// <summary>A program couldn't be started, such as one that isn't installed.</summary>
@@ -39,7 +40,7 @@ public sealed class ProgramNotStarted(string message, Exception inner) : Excepti
 /// <summary>Programs run as processes of this machine.</summary>
 public sealed class SystemPrograms : IPrograms
 {
-    public IRunningProgram Start(ProgramCommand command, Action<string> onLine)
+    public IRunningProgram Start(ProgramCommand command, Action<string> onLine, Action<string>? onError = null)
     {
         var start = new ProcessStartInfo(command.FileName, command.Arguments)
         {
@@ -58,20 +59,8 @@ public sealed class SystemPrograms : IPrograms
 
         var process = new Process { StartInfo = start };
         var running = new Running(process);
-        void Send(object _, DataReceivedEventArgs e)
-        {
-            if (e.Data is { } line)
-            {
-                onLine(line);
-            }
-            else
-            {
-                running.StreamEnded();
-            }
-        }
-
-        process.OutputDataReceived += Send;
-        process.ErrorDataReceived += Send;
+        process.OutputDataReceived += SendTo(onLine);
+        process.ErrorDataReceived += SendTo(onError ?? onLine);
         try
         {
             process.Start();
@@ -85,6 +74,18 @@ public sealed class SystemPrograms : IPrograms
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return running;
+
+        DataReceivedEventHandler SendTo(Action<string> send) => (_, e) =>
+        {
+            if (e.Data is { } line)
+            {
+                send(line);
+            }
+            else
+            {
+                running.StreamEnded();
+            }
+        };
     }
 
     /// <summary>Whether a program of this name can be run from anywhere.</summary>

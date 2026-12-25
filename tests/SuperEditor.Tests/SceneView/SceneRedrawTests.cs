@@ -1,5 +1,6 @@
 using System.Numerics;
 using Super;
+using SuperEditor.Scenes;
 using SuperEditor.SceneView;
 
 namespace SuperEditor.Tests.SceneView;
@@ -11,7 +12,8 @@ public class SceneRedrawTests
         Distance: 10f,
         new Shadows(7.5f),
         Revision: 1,
-        Builds: 1,
+        Placed: [],
+        Handle: null,
         Selected: "door",
         Grid: true,
         SunShadows: true,
@@ -28,7 +30,8 @@ public class SceneRedrawTests
         nameof(SceneLook.Distance) => Look with { Distance = 11f },
         nameof(SceneLook.Shadows) => Look with { Shadows = new Shadows(8f) },
         nameof(SceneLook.Revision) => Look with { Revision = 2 },
-        nameof(SceneLook.Builds) => Look with { Builds = 2 },
+        nameof(SceneLook.Placed) => Look with { Placed = new List<PlacedEntity>() },
+        nameof(SceneLook.Handle) => Look with { Handle = new HandleLook(600f, Lit: null) },
         nameof(SceneLook.Selected) => Look with { Selected = null },
         nameof(SceneLook.Grid) => Look with { Grid = false },
         nameof(SceneLook.SunShadows) => Look with { SunShadows = false },
@@ -38,25 +41,25 @@ public class SceneRedrawTests
         _ => throw new ArgumentException($"Say here how a look with another {what} differs."),
     };
 
-    private static void Draw(SceneRedraw redraw, SceneLook look, int frames)
+    /// <summary>Checks that a look wants to be drawn for exactly as many frames as it takes to settle.</summary>
+    private static void AssertSettles(SceneRedraw redraw, SceneLook look)
     {
-        for (int i = 0; i < frames; i++)
+        for (int i = 0; i < SceneRedraw.SettleFrames; i++)
         {
+            Assert.True(redraw.Wants(look));
             redraw.Drew(look);
         }
+
+        Assert.False(redraw.Wants(look));
     }
 
     [Fact]
     public void Wants_a_frame_before_the_first_and_until_the_look_has_been_drawn_long_enough_to_settle()
     {
         var redraw = new SceneRedraw();
-        Assert.True(redraw.Wants(Look));
 
-        Draw(redraw, Look, SceneRedraw.SettleFrames - 1);
-        Assert.True(redraw.Wants(Look));
+        AssertSettles(redraw, Look);
 
-        Draw(redraw, Look, 1);
-        Assert.False(redraw.Wants(Look));
         Assert.Equal(SceneRedraw.SettleFrames, redraw.Frames);
     }
 
@@ -64,30 +67,20 @@ public class SceneRedrawTests
     [MemberData(nameof(Changes))]
     public void Wants_a_frame_when_any_part_of_the_look_changes_and_settles_again_from_there(string what)
     {
-        var changed = Changed(what);
         var redraw = new SceneRedraw();
-        Draw(redraw, Look, SceneRedraw.SettleFrames);
+        AssertSettles(redraw, Look);
 
-        Assert.True(redraw.Wants(changed));
-
-        Draw(redraw, changed, SceneRedraw.SettleFrames - 1);
-        Assert.True(redraw.Wants(changed));
-        Draw(redraw, changed, 1);
-        Assert.False(redraw.Wants(changed));
+        AssertSettles(redraw, Changed(what));
     }
 
     [Fact]
     public void Settles_all_over_again_after_a_single_frame_of_another_look()
     {
         var redraw = new SceneRedraw();
-        Draw(redraw, Look, SceneRedraw.SettleFrames - 1);
-        Draw(redraw, Changed(nameof(SceneLook.Selected)), 1);
+        AssertSettles(redraw, Look);
+        redraw.Drew(Changed(nameof(SceneLook.Selected)));
 
         // The picture shows the other look now, so going back to the first takes as long as any change.
-        Assert.True(redraw.Wants(Look));
-        Draw(redraw, Look, SceneRedraw.SettleFrames - 1);
-        Assert.True(redraw.Wants(Look));
-        Draw(redraw, Look, 1);
-        Assert.False(redraw.Wants(Look));
+        AssertSettles(redraw, Look);
     }
 }

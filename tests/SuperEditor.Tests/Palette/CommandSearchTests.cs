@@ -14,85 +14,51 @@ public class CommandSearchTests
         new ListedCommand("undo", "", "Takes back the last change."),
     ];
 
-    private static IEnumerable<string> Found(string query) => Names(CommandSearch.Find(Commands, query));
-
-    /// <summary>What a search finds in commands with these names, which have nothing else to be found by.</summary>
-    private static IEnumerable<string> Found(string query, params string[] names) =>
-        Names(CommandSearch.Find([.. names.Select(name => new ListedCommand(name))], query));
-
-    private static IEnumerable<string> Names(IEnumerable<IEditorCommand> commands) => commands.Select(command => command.Name);
+    /// <summary>The names of the commands a search finds, with a comma between them.</summary>
+    private static string Found(IReadOnlyList<IEditorCommand> commands, string query) =>
+        string.Join(", ", CommandSearch.Find(commands, query).Select(command => command.Name));
 
     [Theory]
-    [InlineData("")]
-    [InlineData("  \t ")]
-    public void Finds_every_command_in_the_lists_order_for_no_words(string query) =>
-        Assert.Equal(["light add", "scene unset", "scene set", "undo"], Found(query));
-
-    [Theory]
-    [InlineData("aubergine")]
-    [InlineData("scene aubergine")]
-    [InlineData("tes")]
-    public void Finds_nothing_for_words_that_are_nowhere(string query) =>
-        Assert.Empty(Found(query));
-
-    [Fact]
-    public void Puts_a_name_that_starts_with_the_query_first()
-    {
-        Assert.Equal(["set scene", "scene set"], Found("set", "scene set", "set scene"));
-        Assert.Equal(["scene set", "set scene"], Found("scene s", "set scene", "scene set"));
-    }
-
-    [Fact]
-    public void Puts_words_a_name_has_at_the_start_of_its_words_before_ones_inside_them()
-    {
-        Assert.Equal(["scene set", "scene unset"], Found("set", "scene unset", "scene set"));
-        Assert.Equal(["scene set", "scene unset"], Found("set sc", "scene unset", "scene set"));
-    }
-
-    [Fact]
-    public void Puts_words_inside_a_name_before_letters_spread_over_it() =>
-        Assert.Equal(["reset", "scene edit"], Found("set", "scene edit", "reset"));
-
-    [Theory]
-    [InlineData("sst")]
-    [InlineData("s st")]
-    [InlineData("SST")]
-    public void Finds_a_name_by_letters_that_are_in_it_in_order(string query) =>
-        Assert.Equal(["scene set"], Found(query, "scene set", "undo", "toss"));
-
-    [Fact]
-    public void Puts_letters_spread_over_a_name_before_words_that_are_only_in_what_a_command_does()
-    {
-        IReadOnlyList<IEditorCommand> commands = [new ListedCommand("lamp", Summary: "Sets a light."), new ListedCommand("scene edit")];
-
-        Assert.Equal(["scene edit", "lamp"], Names(CommandSearch.Find(commands, "set")));
-    }
-
-    [Theory]
+    [InlineData("", "light add, scene unset, scene set, undo")]
+    [InlineData("  \t ", "light add, scene unset, scene set, undo")]
+    [InlineData("aubergine", "")]
+    [InlineData("scene aubergine", "")]
+    [InlineData("tes", "")]
     [InlineData("lamp", "light add")]
     [InlineData("colour", "light add")]
     [InlineData("json", "scene set")]
     [InlineData("scene removes", "scene unset")]
     [InlineData("back LAST", "undo")]
-    public void Finds_a_command_by_its_arguments_and_by_what_it_does(string query, string expected) =>
-        Assert.Equal([expected], Found(query));
+    [InlineData("scene", "scene unset, scene set, light add")]
+    public void Finds_commands_by_their_name_their_arguments_and_what_they_do(string query, string expected) =>
+        Assert.Equal(expected, Found(Commands, query));
 
-    [Fact]
-    public void Keeps_the_lists_order_for_commands_that_fit_as_well()
-    {
-        Assert.Equal(["scene unset", "scene set"], Found("scene").Take(2));
-        Assert.Equal(["scene set", "scene unset"], Found("scene", "scene set", "scene unset"));
-    }
-
+    /// <summary>The commands here have nothing but their names to be found by.</summary>
     [Theory]
-    [InlineData("UNDO")]
-    [InlineData("Un")]
-    public void Takes_capitals_and_small_letters_as_the_same(string query) =>
-        Assert.Equal("undo", Found(query, "scene unset", "undo").First());
+    // A name that starts with the query comes first.
+    [InlineData("set", "scene set, set scene", "set scene, scene set")]
+    [InlineData("scene s", "set scene, scene set", "scene set, set scene")]
+    // Words at the start of a name's words come before ones inside them.
+    [InlineData("set", "scene unset, scene set", "scene set, scene unset")]
+    [InlineData("set sc", "scene unset, scene set", "scene set, scene unset")]
+    // Words inside a name come before letters spread over it, which have to be in order.
+    [InlineData("set", "scene edit, reset", "reset, scene edit")]
+    [InlineData("sst", "scene set, undo, toss", "scene set")]
+    [InlineData("s st", "scene set, undo, toss", "scene set")]
+    [InlineData("SST", "scene set, undo, toss", "scene set")]
+    // Ones that fit as well keep the list's order.
+    [InlineData("scene", "scene set, scene unset", "scene set, scene unset")]
+    [InlineData("scene", "scene unset, scene set", "scene unset, scene set")]
+    // Capitals and small letters are the same, and so is any space between words.
+    [InlineData("UNDO", "scene unset, undo", "undo")]
+    [InlineData("Un", "scene unset, undo", "undo, scene unset")]
+    [InlineData("  scene \t set ", "scene unset, scene set", "scene set, scene unset")]
+    public void Puts_the_best_name_first(string query, string names, string expected) =>
+        Assert.Equal(expected, Found([.. names.Split(", ").Select(name => new ListedCommand(name))], query));
 
     [Fact]
-    public void Takes_any_space_between_words_as_one() =>
-        Assert.Equal(["scene set", "scene unset"], Found("  scene \t set ", "scene unset", "scene set"));
+    public void Puts_letters_spread_over_a_name_before_words_that_are_only_in_what_a_command_does() =>
+        Assert.Equal("scene edit, lamp", Found([new ListedCommand("lamp", Summary: "Sets a light."), new ListedCommand("scene edit")], "set"));
 
     [Theory]
     [InlineData("undo", "undo")]

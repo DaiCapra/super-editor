@@ -49,14 +49,14 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
             return Nothing().Id("properties-note");
         }
 
-        var others = entity.Components.Where(component => component.Key != SceneTransform.Component).ToArray();
+        UiView[] others = [.. entity.Components.Where(component => component.Key != SceneTransform.Component).Select(component => Row(component.Key, component.Value))];
         var content = new VStack(HorizontalAlignment.Leading, 0f)
         {
             Part(Heading(entity)),
             new Divider(),
             Part(Transform(entity)),
             others.Length > 0 ? new Divider() : null,
-            others.Length > 0 ? Part(Others(others)) : null,
+            others.Length > 0 ? Part(new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title("Other components"), others }) : null,
         };
 
         // Another entity's fields are other fields, with nothing left in them of what was typed for this one. They're
@@ -92,12 +92,6 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
             FieldLook.Refused(refused, SceneTransform.Component, Environment.Theme.Colors),
         };
     }
-
-    private static UiView Others(IEnumerable<KeyValuePair<string, JsonElement>> components) => new VStack(HorizontalAlignment.Leading, 8f)
-    {
-        EditorLook.Title("Other components"),
-        components.Select(component => Row(component.Key, component.Value)),
-    };
 
     /// <summary>A component the panel has no fields for: its name, and its value as the file has it, on one line.</summary>
     private static UiView Row(string name, JsonElement value) => new HStack(VerticalAlignment.Center, 8f)

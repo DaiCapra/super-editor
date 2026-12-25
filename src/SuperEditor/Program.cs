@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Rendition;
 using Super;
 using SuperEditor;
+using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Palette;
 using SuperEditor.Play;
@@ -72,8 +73,15 @@ if (args.Contains("--palette"))
 var panels = new EditorPanels();
 panels.ShowLog(args.Contains("--log"));
 
-// The game of the project that was opened, for Play. It ends with the editor.
+// --problems starts with the problems showing in its place.
+if (args.Contains("--problems"))
+{
+    panels.ShowProblems(true);
+}
+
+// The game of the project that was opened, for Play, and for checking its content. Both end with the editor.
 using var play = GamePlay.For(open);
+using var check = new ContentCheck(play, session);
 
 Game.Run<EditorGame>(
     new GameOptions
@@ -91,6 +99,7 @@ Game.Run<EditorGame>(
     services => services
         .AddSingleton(session)
         .AddSingleton(play)
+        .AddSingleton(check)
         .AddSingleton(settingsWindow)
         .AddSingleton(panels)
         .AddSingleton(palette)

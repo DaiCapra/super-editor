@@ -15,18 +15,14 @@ namespace SuperEditor.Properties;
 /// <param name="names">What's typed in the hierarchy. The keyboard is that's then, so an edit here is finished.</param>
 public sealed class TransformSubject(SceneSession session, HierarchyEdits names) : IFormSubject
 {
-    /// <summary>What an entity can have in it, as far as the form knows.</summary>
-    private static readonly FieldSchema Entity = FieldSchema.Read("""
+    /// <summary>What a transform can have in it, as far as the form knows.</summary>
+    private static readonly FieldSchema Schema = FieldSchema.Read("""
         {
+          "type": "object",
           "properties": {
-            "transform": {
-              "type": "object",
-              "properties": {
-                "position": { "$ref": "#/vector", "default": [0, 0, 0], "description": "Where it is, counted from its parent." },
-                "rotation": { "$ref": "#/vector", "default": [0, 0, 0], "description": "How far it's turned round each axis, in degrees." },
-                "scale": { "$ref": "#/vector", "default": [1, 1, 1], "description": "How many times its size it is along each axis." }
-              }
-            }
+            "position": { "$ref": "#/vector", "default": [0, 0, 0], "description": "Where it is, counted from its parent." },
+            "rotation": { "$ref": "#/vector", "default": [0, 0, 0], "description": "How far it's turned round each axis, in degrees." },
+            "scale": { "$ref": "#/vector", "default": [1, 1, 1], "description": "How many times its size it is along each axis." }
           },
           "vector": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
         }
@@ -36,30 +32,19 @@ public sealed class TransformSubject(SceneSession session, HierarchyEdits names)
 
     /// <summary>The transform of an entity as a field, with its three vectors in it. An entity without one has it unset.</summary>
     public static FormField Field(SceneEntity entity) =>
-        new(SceneTransform.Component, "Transform", Entity.Field(SceneTransform.Component)!, Values(entity), Required: false);
+        new(SceneTransform.Component, "Transform", Schema, Values(entity), Required: false);
 
     public bool Holds(object shown, string path) =>
         Find(shown) is { } entity && (path == SceneTransform.Component || entity.Components.ContainsKey(SceneTransform.Component));
 
-    public JsonElement? Value(object shown, string path)
-    {
-        if (Find(shown) is not { } entity || Values(entity) is not { } values)
-        {
-            return null;
-        }
-
-        string[] at = path.Split('.');
-        return at.Length == 1 ? values : values.TryGetProperty(at[1], out var value) ? value : null;
-    }
+    public JsonElement? Value(object shown, string path) =>
+        Find(shown) is not { } entity || Values(entity) is not { } values ? null
+        : path == SceneTransform.Component ? values
+        : values.TryGetProperty(path[(path.IndexOf('.') + 1)..], out var value) ? value : null;
 
     public string SetCommand(object shown, string path, string json) => SceneValue.SetCommand(((Place)shown).Scene, ((Place)shown).Entity, path, json);
 
     public string UnsetCommand(object shown, string path) => SceneValue.UnsetCommand(((Place)shown).Scene, ((Place)shown).Entity, path);
-
-    /// <summary>Nothing, as the session reads the scene again by itself.</summary>
-    public void Reload()
-    {
-    }
 
     private SceneEntity? Find(object shown) => shown is Place place && place.Scene == session.Name ? session.Scene?.Find(place.Entity) : null;
 

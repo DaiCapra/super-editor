@@ -21,24 +21,20 @@ internal sealed class SchemaFiles(ProjectFolder project)
     {
         // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
         var stamp = FileStamp.Of(project.FileOf(file));
-        if (!_read.TryGetValue(file, out var read) || read.Stamp != stamp || (retry && read.Schema is null))
+        if (_read.TryGetValue(file, out var read) && read.Stamp == stamp && !(retry && read.Schema is null))
         {
-            read = Read(file, stamp);
-            _read[file] = read;
+            return read;
         }
 
-        return read;
-    }
-
-    private SchemaFile Read(string file, FileStamp stamp)
-    {
         try
         {
-            return new SchemaFile(file, stamp, FieldSchema.Read(TextFiles.Read(project.FileOf(file))), null);
+            read = new SchemaFile(file, stamp, FieldSchema.Read(TextFiles.Read(project.FileOf(file))), null);
         }
         catch (Exception e) when (SchemaFile.Unreadable(e))
         {
-            return new SchemaFile(file, stamp, null, e);
+            read = new SchemaFile(file, stamp, null, e);
         }
+
+        return _read[file] = read;
     }
 }

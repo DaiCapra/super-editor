@@ -56,15 +56,20 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// <summary>Whether a field shows its default, as the file has no value for it and none is typed.</summary>
     public bool IsDefault(FormField field) => field.Set is null && Typed(field.Path) is null;
 
-    /// <summary>Why the last edit on a field's row came to nothing, or null when there's nothing to say about it.</summary>
-    public string? Refused(string path) => _refused?.Path == path ? _refused.Text : null;
+    /// <summary>
+    /// What's wrong on a field's row: why the last edit there came to nothing, or else what a check of the content found.
+    /// Null when there's nothing to say about it.
+    /// </summary>
+    public string? Refused(string path) => _refused?.Path == path ? _refused.Text : Found(found => found == path);
 
-    /// <summary>Why the last edit came to nothing when it was on this field, or on something inside it.</summary>
-    public string? RefusedIn(string path) => _refused is { } refused
-        && refused.Path.StartsWith(path, StringComparison.Ordinal)
-        && (refused.Path.Length == path.Length || refused.Path[path.Length] is '.' or '[' or '>')
-            ? refused.Text
-            : null;
+    /// <summary>The same for this field and everything inside it.</summary>
+    public string? RefusedIn(string path) => _refused is { } refused && IsIn(refused.Path, path) ? refused.Text : Found(found => IsIn(found, path));
+
+    private string? Found(Func<string, bool> isIt) =>
+        subject.Problems.Where(problem => isIt(problem.Path)).Select(problem => problem.Text).FirstOrDefault();
+
+    private static bool IsIn(string path, string holder) =>
+        path.StartsWith(holder, StringComparison.Ordinal) && (path.Length == holder.Length || path[holder.Length] is '.' or '[' or '>');
 
     /// <summary>Whether a group, or a field with others inside it, is folded away.</summary>
     public bool Folded(string part) => _folds.Folded(subject.Kind, part);
@@ -116,7 +121,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     public void Type(FormField field, string text, Func<FormField, string, TypedValue> read, bool slid = false)
     {
         // A click in another field and the first key there can come at once, before the first field has said it was left.
-        if (_edit is { } other && other.Field.Path != field.Path)
+        if (_edit?.Field.Path != field.Path)
         {
             Settle();
         }
@@ -124,16 +129,13 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         if (subject.Shown is { } shown)
         {
             _edit = new Edit(shown, field, text, read, slid);
+            _rested = 0;
             _refused = null;
         }
     }
 
     /// <summary>Takes the number a slider is at. It becomes a command once it rests, so one drag is one undo.</summary>
-    public void Slide(FormField field, string json)
-    {
-        _rested = 0;
-        Type(field, json, (_, text) => new TypedValue(text), slid: true);
-    }
+    public void Slide(FormField field, string json) => Type(field, json, (_, text) => new TypedValue(text), slid: true);
 
     /// <summary>Finishes what's being typed or slid now, such as before an undo, which is to take that back first.</summary>
     public void Settle()
@@ -213,8 +215,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         Settle();
         if (subject.Shown is { } shown)
         {
-            int count = Current(shown, list) is { ValueKind: JsonValueKind.Array } items ? items.GetArrayLength() : 0;
-            var item = list.Item(count);
+            var item = list.Item((list with { Set = Now(shown, list) }).Count);
             Send(shown, item, json);
             _wanted = _refused is null ? item.Path : null;
         }
@@ -224,10 +225,10 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     public void Move(FormField list, int from, int to)
     {
         Settle();
-        if (subject.Shown is { } shown && Current(shown, list) is { ValueKind: JsonValueKind.Array } now)
+        if (subject.Shown is { } shown)
         {
-            List<string> items = [.. now.EnumerateArray().Select(JsonValues.Spaced)];
-            if (from >= 0 && from < items.Count && to >= 0 && to < items.Count)
+            var items = FieldPart.ItemsOf(Current(shown, list));
+            if (Math.Min(from, to) >= 0 && Math.Max(from, to) < items.Count)
             {
                 string moved = items[from];
                 items.RemoveAt(from);

@@ -81,7 +81,7 @@ public sealed class SceneViewRestTests : IDisposable
     }
 
     [Fact]
-    public void Draws_when_the_camera_is_moved_from_elsewhere_in_any_way()
+    public void Draws_when_the_camera_is_moved_or_widened_from_elsewhere_in_any_way()
     {
         var camera = _host.Camera;
 
@@ -89,6 +89,7 @@ public sealed class SceneViewRestTests : IDisposable
         AssertWakes(() => camera.Yaw += 0.1f);
         AssertWakes(() => camera.Pitch += 0.1f);
         AssertWakes(() => camera.Distance *= 2f);
+        AssertWakes(() => _host.Run.Game.Settings.Change(values => values.FieldOfView = 80f));
     }
 
     [Fact]
@@ -149,12 +150,6 @@ public sealed class SceneViewRestTests : IDisposable
 
         AssertWakes(Toggle);
         AssertWakes(Toggle);
-    }
-
-    [Fact]
-    public void Draws_when_the_field_of_view_changes()
-    {
-        AssertWakes(() => _host.Run.Game.Settings.Change(values => values.FieldOfView = 80f));
     }
 
     [Fact]

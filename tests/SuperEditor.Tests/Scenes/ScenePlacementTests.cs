@@ -23,25 +23,25 @@ public class ScenePlacementTests
         return reading.Scene!;
     }
 
+    /// <summary>Lays out a scene with these entities, in which nothing can be placed.</summary>
+    private static IReadOnlyList<PlacedEntity> Place(string entities) =>
+        ScenePlacement.Of(Read($$"""{ "entities": {{entities}} }"""), "yard", _ => null);
+
     private static void AssertNear(Vector3 expected, Vector3 actual) => Vectors.AssertNear(expected, actual, within: 1e-4f);
 
     [Fact]
     public void Counts_a_child_from_its_parent_however_that_is_moved_turned_and_sized()
     {
-        var scene = Read("""
+        var placed = Place("""
             {
-              "entities": {
-                "cart": {
-                  "transform": { "position": [10, 0, 0], "rotation": [0, 90, 0], "scale": 2 },
-                  "children": {
-                    "lamp": { "transform": { "position": [1, 0, 0] }, "model": "models/lamp.glb" },
-                  },
+              "cart": {
+                "transform": { "position": [10, 0, 0], "rotation": [0, 90, 0], "scale": 2 },
+                "children": {
+                  "lamp": { "transform": { "position": [1, 0, 0] }, "model": "models/lamp.glb" },
                 },
               },
             }
             """);
-
-        var placed = ScenePlacement.Of(scene, "yard", _ => null);
 
         Assert.Equal(["cart", "cart/lamp"], placed.Select(entity => entity.Key));
         var lamp = placed[1];
@@ -60,17 +60,13 @@ public class ScenePlacementTests
     [Fact]
     public void Shows_a_box_for_a_model_axes_for_a_place_without_one_and_nothing_for_what_has_no_place()
     {
-        var scene = Read("""
+        var placed = Place("""
             {
-              "entities": {
-                "door": { "model": "models/door.glb" },
-                "spawn": { "transform": { "position": [0, 0, 3] } },
-                "rules": { "music": {} },
-              },
+              "door": { "model": "models/door.glb" },
+              "spawn": { "transform": { "position": [0, 0, 3] } },
+              "rules": { "music": {} },
             }
             """);
-
-        var placed = ScenePlacement.Of(scene, "crypt", _ => null);
 
         Assert.Equal([PlacedLook.Model, PlacedLook.Marker, PlacedLook.None], placed.Select(entity => entity.Look));
         Assert.NotNull(placed[0].Box);
@@ -150,16 +146,13 @@ public class ScenePlacementTests
     [Fact]
     public void Picks_the_nearest_thing_a_ray_goes_through()
     {
-        var scene = Read("""
+        var placed = Place("""
             {
-              "entities": {
-                "near": { "transform": { "position": [0, 0, 0] }, "model": "models/crate.glb" },
-                "behind": { "transform": { "position": [0, 0, -5] }, "model": "models/crate.glb" },
-                "aside": { "transform": { "position": [3, 0, 0] }, "model": "models/crate.glb" },
-              },
+              "near": { "transform": { "position": [0, 0, 0] }, "model": "models/crate.glb" },
+              "behind": { "transform": { "position": [0, 0, -5] }, "model": "models/crate.glb" },
+              "aside": { "transform": { "position": [3, 0, 0] }, "model": "models/crate.glb" },
             }
             """);
-        var placed = ScenePlacement.Of(scene, "yard", _ => null);
 
         Assert.Equal("near", ScenePlacement.Pick(placed, new Ray(new Vector3(0f, 0.5f, 10f), -Vector3.UnitZ)));
         Assert.Equal("behind", ScenePlacement.Pick(placed, new Ray(new Vector3(0f, 0.5f, -10f), Vector3.UnitZ)));
@@ -186,16 +179,13 @@ public class ScenePlacementTests
     [Fact]
     public void Bounds_what_it_is_asked_about_and_nothing_when_none_of_it_shows()
     {
-        var scene = Read("""
+        var placed = Place("""
             {
-              "entities": {
-                "left": { "transform": { "position": [-4, 0, 0] }, "model": "models/crate.glb" },
-                "right": { "transform": { "position": [4, 0, 0] }, "model": "models/crate.glb" },
-                "rules": {},
-              },
+              "left": { "transform": { "position": [-4, 0, 0] }, "model": "models/crate.glb" },
+              "right": { "transform": { "position": [4, 0, 0] }, "model": "models/crate.glb" },
+              "rules": {},
             }
             """);
-        var placed = ScenePlacement.Of(scene, "yard", _ => null);
 
         var all = ScenePlacement.Bounds(placed, _ => true)!.Value;
         AssertNear(new Vector3(0f, 0.5f, 0f), all.Center);

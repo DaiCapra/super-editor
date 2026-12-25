@@ -66,19 +66,18 @@ public static class SceneReader
             bool isEntities = reader.ValueTextEquals(EntitiesKey);
             int line = found.LineOf(reader);
             reader.Read();
-            if (!isEntities)
-            {
-                reader.Skip();
-            }
-            else if (entities is not null)
-            {
-                found.Problems.Add(new SceneProblem(line, $"The file has \"{EntitiesKey}\" twice. Only the first is read."));
-                reader.Skip();
-            }
-            else
+            if (isEntities && entities is null)
             {
                 entities = ReadEntities(ref reader, string.Empty, found);
+                continue;
             }
+
+            if (isEntities)
+            {
+                found.Problems.Add(new SceneProblem(line, $"The file has \"{EntitiesKey}\" twice. Only the first is read."));
+            }
+
+            reader.Skip();
         }
 
         return entities ?? [];
@@ -141,14 +140,12 @@ public static class SceneReader
             {
                 placed = reader.GetString();
             }
-            else if (key == SceneKey && placed is null)
-            {
-                found.Problems.Add(new SceneProblem(keyLine, $"\"{SceneKey}\" names the scene placed here, such as \"props/torch\"."));
-                reader.Skip();
-            }
             else if (key is ChildrenKey or SceneKey || !components.TryAdd(key, JsonElement.ParseValue(ref reader)))
             {
-                found.Problems.Add(new SceneProblem(keyLine, $"The entity \"{name}\" has \"{key}\" twice. Only the first is read."));
+                string wrong = key == SceneKey && placed is null
+                    ? $"\"{SceneKey}\" names the scene placed here, such as \"props/torch\"."
+                    : $"The entity \"{name}\" has \"{key}\" twice. Only the first is read.";
+                found.Problems.Add(new SceneProblem(keyLine, wrong));
                 reader.Skip();
             }
         }
@@ -167,16 +164,13 @@ public static class SceneReader
     /// <summary>The problems found so far, and which line of the file each byte is on.</summary>
     private sealed class Found
     {
-        private readonly List<long> _lineStarts = [0];
+        private readonly List<long> _lineStarts = [];
 
         public Found(ReadOnlySpan<byte> utf8)
         {
-            for (int i = 0; i < utf8.Length; i++)
+            foreach (var line in utf8.Split((byte)'\n'))
             {
-                if (utf8[i] == (byte)'\n')
-                {
-                    _lineStarts.Add(i + 1);
-                }
+                _lineStarts.Add(line.Start.Value);
             }
         }
 

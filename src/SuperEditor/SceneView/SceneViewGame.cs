@@ -24,8 +24,8 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     private static readonly Vector3 MissingColor = new(0.85f, 0.2f, 0.6f);
     private static readonly DebugLook Outline = new(Thickness: 2f, OnTop: true);
 
-    /// <summary>The world's entity for each of <see cref="_placed"/>, in the same order.</summary>
-    private readonly List<Entity> _shown = [];
+    /// <summary>The world's entity for each of <see cref="_placed"/>, by its key.</summary>
+    private readonly Dictionary<string, Entity> _shown = new(StringComparer.Ordinal);
     private readonly SceneRedraw _redraw = new();
     private Entity _light;
     private int _revision = -1;
@@ -37,9 +37,6 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     private IReadOnlyList<PlacedEntity> _placed = [];
     private Scenes.Scene? _scene;
     private HandleLook? _handle;
-
-    /// <summary>How many times anything was taken over that the picture is drawn from, for <see cref="SceneLook.Builds"/>.</summary>
-    private int _taken;
 
     /// <summary>How many times the world was built from the scene.</summary>
     public int Builds { get; private set; }
@@ -88,22 +85,11 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
             Move();
         }
 
-        if (_handle != move.Look)
-        {
-            _handle = move.Look;
-            _taken++;
-        }
-
+        _handle = move.Look;
         world.Get<Shadows>(_light) = SunShadows();
-        SetEffects();
-    }
 
-    /// <summary>
-    /// Turns the effects someone can choose on or off as the settings have them, which the next frame follows. What
-    /// <see cref="SceneViewport"/> started the picture with decides the rest.
-    /// </summary>
-    private void SetEffects()
-    {
+        // The effects someone can choose, which the next frame follows. What SceneViewport started the picture with
+        // decides the rest.
         graphics.Shadowing.SunShadows = settings.SunShadows;
         graphics.Shadowing.ContactShadows = settings.ContactShadows;
         graphics.Lighting.AmbientOcclusion = settings.AmbientOcclusion;
@@ -125,7 +111,8 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         session.Camera.Distance,
         world.Get<Shadows>(_light),
         _revision,
-        _taken,
+        _placed,
+        _handle,
         session.Selected,
         settings.ShowGrid,
         graphics.Shadowing.SunShadows,
@@ -170,26 +157,21 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// </summary>
     private void Build()
     {
-        foreach (var entity in _shown)
+        // Destroying a parent takes its children with it.
+        foreach (var entity in _shown.Values.Where(world.IsAlive))
         {
-            // Destroying a parent takes its children with it.
-            if (world.IsAlive(entity))
-            {
-                world.Destroy(entity);
-            }
+            world.Destroy(entity);
         }
 
         _shown.Clear();
         _placed = session.Placed;
         _scene = session.Scene;
-        var byKey = new Dictionary<string, Entity>(_placed.Count, StringComparer.Ordinal);
         foreach (var placed in _placed)
         {
             var entity = placed.Parent is { } parent
-                ? world.Spawn(placed.Local, new Parent(byKey[parent]))
+                ? world.Spawn(placed.Local, new Parent(_shown[parent]))
                 : world.Spawn(placed.Local);
-            byKey[placed.Key] = entity;
-            _shown.Add(entity);
+            _shown.Add(placed.Key, entity);
             if (placed.Look is PlacedLook.Model or PlacedLook.Missing)
             {
                 world.Spawn(PlacedEntity.StandIn, new Model(ModelRef.Cube, ColorOf(placed)), new Parent(entity));
@@ -198,7 +180,6 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
         _revision = session.Revision;
         Builds++;
-        _taken++;
     }
 
     /// <summary>
@@ -208,17 +189,15 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// </summary>
     private void Move()
     {
-        var placed = session.Placed;
-        for (int i = 0; i < placed.Count; i++)
+        foreach (var (was, now) in _placed.Zip(session.Placed))
         {
-            if (placed[i].Local != _placed[i].Local)
+            if (now.Local != was.Local)
             {
-                world.Teleport(_shown[i], placed[i].Local);
+                world.Teleport(_shown[now.Key], now.Local);
             }
         }
 
-        _placed = placed;
-        _taken++;
+        _placed = session.Placed;
     }
 
     /// <summary>
@@ -232,12 +211,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
             return MissingColor;
         }
 
-        uint hash = 2166136261;
-        foreach (char letter in placed.Model ?? string.Empty)
-        {
-            hash = (hash ^ letter) * 16777619;
-        }
-
+        uint hash = (placed.Model ?? "").Aggregate(2166136261, (mixed, letter) => (mixed ^ letter) * 16777619);
         return Color.Oklch(0.74f, 0.045f, hash % 360u).Linear;
     }
 }

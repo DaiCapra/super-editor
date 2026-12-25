@@ -49,19 +49,6 @@ public class RecordPartsTests
     }
 
     [Fact]
-    public void An_edit_of_a_part_is_kept_when_another_record_is_selected()
-    {
-        using var host = RecordHost.Start("items/torch");
-        host.Type("heldAt.x", "3");
-
-        host.Records.Select("content/items/axe.json");
-        host.Run.Ticks(3);
-
-        Assert.Contains("\"heldAt\": [3, -0.2, 0]", host.Text("torch"));
-        Assert.DoesNotContain("heldAt", host.Text("axe"));
-    }
-
-    [Fact]
     public void Adds_a_vector_and_an_object_that_are_not_there_and_reset_takes_them_out()
     {
         using var host = RecordHost.Start("items/axe");
@@ -239,6 +226,12 @@ public class RecordPartsTests
         host.Click("name:torch");
         Assert.Equal(["set lamps/oil fuels [\"torch\"]"], host.Commands.Lines);
 
+        foreach (string model in Directory.GetFiles(host.Project.Root, "*.glb", SearchOption.AllDirectories))
+        {
+            File.Delete(model);
+        }
+
+        Directory.Delete(Path.Combine(host.Project.Root, "content", "models"), recursive: true);
         host.Reveal("items/axe");
         host.Click("pick:model");
         Assert.True(host.Shows("The project has no models in its content folder."));

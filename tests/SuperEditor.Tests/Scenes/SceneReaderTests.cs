@@ -10,6 +10,7 @@ public class SceneReaderTests
         var reading = SceneReader.Read("""
             // A door with a handle, and a torch placed beside it.
             {
+              "$schema": "../.schemas/scene.json",
               "entities": {
                 "door": {
                   "model": "models/door.glb",
@@ -30,7 +31,7 @@ public class SceneReaderTests
         var handle = scene.Find("door/handle")!;
         Assert.Equal("handle", handle.Name);
         Assert.Equal("models/handle.glb", handle.Model);
-        Assert.Equal(7, handle.Line);
+        Assert.Equal(8, handle.Line);
         Assert.Same(handle, Assert.Single(scene.Find("door")!.Children));
 
         var torch = scene.Find("torch")!;
@@ -38,15 +39,6 @@ public class SceneReaderTests
         Assert.True(torch.Has("transform"));
         Assert.False(torch.Has("scene"), "\"scene\" is the format's own word, not a component.");
         Assert.False(torch.HasModel);
-    }
-
-    [Fact]
-    public void Passes_over_keys_beside_the_entities()
-    {
-        var reading = SceneReader.Read("""{ "$schema": "../.schemas/scene.json", "entities": { "floor": {} } }""");
-
-        Assert.Empty(reading.Problems);
-        Assert.NotNull(reading.Scene!.Find("floor"));
     }
 
     [Fact]
@@ -106,31 +98,22 @@ public class SceneReaderTests
 
     [Theory]
     [InlineData("", 1)]
-    [InlineData("[]", 1)]
+    [InlineData("[]", 1, "A scene file is an object")]
     [InlineData("{\n  \"entities\": {\n    \"door\": {\n", 4)]
     [InlineData("{ \"entities\": {} }\n}", 2)]
-    public void Gives_no_scene_for_a_file_that_is_not_a_scene_and_says_where_it_goes_wrong(string text, int line)
+    // A name with half a letter written as an escape.
+    [InlineData("{ \"entities\": { \"do\\ud800or\": {} } }", 1, "\\u")]
+    [InlineData("{ \"entities\": { \"door\": { \"mo\\ud800del\": 1 } } }", 1, "\\u")]
+    [InlineData("{ \"entities\": { \"door\": { \"scene\": \"props\\ud800\" } } }", 1, "\\u")]
+    public void Gives_no_scene_for_a_file_that_is_not_a_scene_and_says_where_it_goes_wrong(string text, int line, string says = "")
     {
         var reading = SceneReader.Read(text);
 
         Assert.Null(reading.Scene);
         var problem = Assert.Single(reading.Problems);
         Assert.Equal(line, problem.Line);
+        Assert.Contains(says, problem.Message);
         Assert.DoesNotContain("LineNumber", problem.Message);
-    }
-
-    [Theory]
-    [InlineData("{ \"entities\": { \"do\\ud800or\": {} } }")]
-    [InlineData("{ \"entities\": { \"door\": { \"mo\\ud800del\": 1 } } }")]
-    [InlineData("{ \"entities\": { \"door\": { \"scene\": \"props\\ud800\" } } }")]
-    public void Gives_no_scene_and_says_so_for_a_name_with_half_a_letter_written_as_an_escape(string text)
-    {
-        var reading = SceneReader.Read(text);
-
-        Assert.Null(reading.Scene);
-        var problem = Assert.Single(reading.Problems);
-        Assert.Equal(1, problem.Line);
-        Assert.Contains("\\u", problem.Message);
     }
 
     [Fact]

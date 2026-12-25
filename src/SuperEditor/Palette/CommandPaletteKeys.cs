@@ -6,7 +6,7 @@ namespace SuperEditor.Palette;
 /// The command palette's keys: what opens and closes it, and what moves through its list. Enter isn't one of them, as
 /// the box takes that itself.
 /// </summary>
-internal sealed class CommandPaletteKeys(Input input, CommandPaletteState palette)
+public sealed class CommandPaletteKeys(Input input, CommandPaletteState palette)
 {
     /// <summary>How many seconds an arrow is held before it moves on by itself.</summary>
     private const float RepeatAfter = 0.4f;

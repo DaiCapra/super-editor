@@ -33,51 +33,18 @@ public class JsonTextSetTests
 
             """;
 
-        string changed = JsonText.Set(text, ["entities", "door", "transform", "position"], "[1, 0, 2]");
-
-        string[] before = text.Split('\n');
-        string[] after = changed.Split('\n');
-        Assert.Equal(before.Length, after.Length);
-        int line = Assert.Single(Enumerable.Range(0, before.Length), i => before[i] != after[i]);
-        Assert.Equal(before[line].Replace("[ 0,0,   4.5 ]", "[1, 0, 2]"), after[line]);
-    }
-
-    [Fact]
-    public void Replaces_a_value_written_over_several_lines()
-    {
-        const string text = """
-            {
-              "path": [
-                1, // one
-                2,
-              ],
-              "loop": true,
-            }
-            """;
-
-        Assert.Equal(
-            """
-            {
-              "path": [],
-              "loop": true,
-            }
-            """,
-            JsonText.Set(text, ["path"], "[]"));
+        Assert.Equal(text.Replace("[ 0,0,   4.5 ]", "[1, 0, 2]"), JsonText.Set(text, ["entities", "door", "transform", "position"], "[1, 0, 2]"));
     }
 
     [Theory]
-    [InlineData("""{ "a": 1 }""", "a", "1")]
-    [InlineData("""{"a":[ 1,2 ,3 ]}""", "a", "[ 1,2 ,3 ]")]
-    [InlineData("""{ "a": { "b": 1, /* two */ }, }""", "a", """{ "b": 1, /* two */ }""")]
-    public void Leaves_the_text_as_it_was_when_the_value_is_the_one_it_has(string text, string key, string value)
+    [InlineData("{\n  \"a\": [\n    1, // one\n    2,\n  ],\n  \"loop\": true,\n}", "[]", "{\n  \"a\": [],\n  \"loop\": true,\n}")]
+    [InlineData("""{ "a": 1, "a": 2 }""", "3", """{ "a": 1, "a": 3 }""")]
+    [InlineData("""{ "a": 1 }""", "1", """{ "a": 1 }""")]
+    [InlineData("""{"a":[ 1,2 ,3 ]}""", "[ 1,2 ,3 ]", """{"a":[ 1,2 ,3 ]}""")]
+    [InlineData("""{ "a": { "b": 1, /* two */ }, }""", """{ "b": 1, /* two */ }""", """{ "a": { "b": 1, /* two */ }, }""")]
+    public void Replaces_the_whole_value_and_the_last_of_a_key_that_is_written_twice(string text, string json, string expected)
     {
-        Assert.Equal(text, JsonText.Set(text, [key], value));
-    }
-
-    [Fact]
-    public void Replaces_the_last_of_a_key_that_is_written_twice()
-    {
-        Assert.Equal("""{ "a": 1, "a": 3 }""", JsonText.Set("""{ "a": 1, "a": 2 }""", ["a"], "3"));
+        Assert.Equal(expected, JsonText.Set(text, ["a"], json));
     }
 
     [Theory]
@@ -99,138 +66,92 @@ public class JsonTextSetTests
         Assert.Equal(expected, JsonText.Set(text, ["rotation"], "[0, 90, 0]", Order));
     }
 
-    [Fact]
-    public void Keeps_an_object_on_one_line_when_one_of_its_values_goes_over_several()
-    {
-        const string text = """
-            { "path": [
-              1,
-            ] }
-            """;
+    [Theory]
+    // An object stays on one line when one of its values goes over several.
+    [InlineData("""
+        { "path": [
+          1,
+        ] }
+        """, "loop", "] }", "], \"loop\": 3 }")]
+    // A key gets a line of its own, above a comment that was written for nothing.
+    [InlineData("""
+        {
+          "door": {
+            "model": "models/door.glb", // from the shop
+            // Nothing else yet.
+          },
+          "rug": {},
+        }
+        """, "door.static", "// Nothing", "\"static\": 3,\n    // Nothing")]
+    // The member before it gets the comma it lacks.
+    [InlineData("""
+        {
+          "a": 1,
+          "b": 2 // two
+        }
+        """, "c", "2 // two", "2, // two\n  \"c\": 3")]
+    // The last member can share its line with the closing brace.
+    [InlineData("""
+        { "a": 1,
+          "b": 2 }
+        """, "c", "2 }", "2,\n  \"c\": 3 }")]
+    // It goes before the first key that comes after it in the order, and before that one's comments.
+    [InlineData("""
+        {
+          "transform": {
+            "other": 0,
+            "position": [0, 0, 0], // on the floor
 
-        Assert.Equal(
-            """
-            { "path": [
-              1,
-            ], "loop": true }
-            """,
-            JsonText.Set(text, ["loop"], "true"));
+            // Twice as big,
+            // as the art is small.
+            "scale": 2,
+          },
+        }
+        """, "transform.rotation", "// Twice", "\"rotation\": 3,\n    // Twice")]
+    // A comment with a blank line under it stays where it is.
+    [InlineData("""
+        {
+          // Where it is and how big.
+
+          "scale": 2,
+        }
+        """, "position", "\"scale\"", "\"position\": 3,\n  \"scale\"")]
+    // The key after it can have a comment in front of it on its line.
+    [InlineData("""
+        { // the whole of it
+          /* twice */ "scale": 2,
+        }
+        """, "position", "/* twice */", "\"position\": 3,\n  /* twice */")]
+    // The first key of an empty object is indented one step of the text's own deeper than the object.
+    [InlineData("""
+        {
+            "door": {
+            },
+        }
+        """, "door.model", "\"door\": {", "\"door\": {\n        \"model\": 3,")]
+    [InlineData("""
+        {
+            "rug": {
+                // Nothing to say about it.
+            },
+        }
+        """, "rug.model", "about it.", "about it.\n        \"model\": 3,")]
+    public void Adds_a_key_to_an_object_over_several_lines(string text, string path, string was, string now)
+    {
+        Assert.Equal(text.Replace(was, now), JsonText.Set(text, path.Split('.'), "3", Order));
     }
 
-    [Fact]
-    public void Adds_a_key_to_an_object_over_several_lines_on_a_line_of_its_own()
+    [Theory]
+    [InlineData("{\n  \"a\": 1,\n}\n", "b", "{\n  \"a\": 1,\n  \"b\": 2,\n}\n")]
+    [InlineData("{\n  \"a\": 1\n}\n", "b", "{\n  \"a\": 1,\n  \"b\": 2\n}\n")]
+    // An object with nothing in it goes by the rest of the text.
+    [InlineData("{\n  \"a\": {\n  },\n  \"b\": 1,\n}\n", "a.c", "{\n  \"a\": {\n    \"c\": 2,\n  },\n  \"b\": 1,\n}\n")]
+    [InlineData("{\n  \"a\": {\n  },\n  \"b\": 1\n}\n", "a.c", "{\n  \"a\": {\n    \"c\": 2\n  },\n  \"b\": 1\n}\n")]
+    // A text that shows no step of its own gets two spaces.
+    [InlineData("{\n}\n", "a", "{\n  \"a\": 2\n}\n")]
+    public void Ends_a_new_last_key_with_a_comma_only_where_the_text_ends_its_last_keys_with_one(string text, string path, string expected)
     {
-        const string text = """
-            {
-              "door": {
-                "model": "models/door.glb", // from the shop
-                // Nothing else yet.
-              },
-              "rug": {},
-            }
-            """;
-
-        Assert.Equal(
-            text.Replace("// Nothing", "\"static\": {},\n    // Nothing"),
-            JsonText.Set(text, ["door", "static"], "{}"));
-    }
-
-    [Fact]
-    public void Gives_the_member_before_a_new_key_the_comma_it_lacks()
-    {
-        const string text = """
-            {
-              "a": 1,
-              "b": 2 // two
-            }
-            """;
-
-        Assert.Equal(
-            text.Replace("2 // two", "2, // two\n  \"c\": 3"),
-            JsonText.Set(text, ["c"], "3"));
-    }
-
-    [Fact]
-    public void Ends_a_new_last_key_with_a_comma_only_where_the_text_ends_its_last_keys_with_one()
-    {
-        Assert.Equal("{\n  \"a\": 1,\n  \"b\": 2,\n}\n", JsonText.Set("{\n  \"a\": 1,\n}\n", ["b"], "2"));
-        Assert.Equal("{\n  \"a\": 1,\n  \"b\": 2\n}\n", JsonText.Set("{\n  \"a\": 1\n}\n", ["b"], "2"));
-
-        // An object with nothing in it goes by the rest of the text.
-        Assert.Equal(
-            "{\n  \"a\": {\n    \"c\": 3,\n  },\n  \"b\": 2,\n}\n",
-            JsonText.Set("{\n  \"a\": {\n  },\n  \"b\": 2,\n}\n", ["a", "c"], "3"));
-        Assert.Equal(
-            "{\n  \"a\": {\n    \"c\": 3\n  },\n  \"b\": 2\n}\n",
-            JsonText.Set("{\n  \"a\": {\n  },\n  \"b\": 2\n}\n", ["a", "c"], "3"));
-    }
-
-    [Fact]
-    public void Adds_a_line_below_a_last_member_that_shares_its_line_with_the_closing_brace()
-    {
-        const string text = """
-            { "a": 1,
-              "b": 2 }
-            """;
-
-        Assert.Equal(
-            """
-            { "a": 1,
-              "b": 2,
-              "c": 3 }
-            """,
-            JsonText.Set(text, ["c"], "3"));
-    }
-
-    [Fact]
-    public void Puts_a_key_before_the_first_one_that_comes_after_it_in_the_order()
-    {
-        const string text = """
-            {
-              "transform": {
-                "other": 0,
-                "position": [0, 0, 0], // on the floor
-
-                // Twice as big,
-                // as the art is small.
-                "scale": 2,
-              },
-            }
-            """;
-
-        Assert.Equal(
-            text.Replace("// Twice", "\"rotation\": [0, 90, 0],\n    // Twice"),
-            JsonText.Set(text, ["transform", "rotation"], "[0, 90, 0]", Order));
-    }
-
-    [Fact]
-    public void Leaves_a_comment_with_a_blank_line_under_it_where_it_is()
-    {
-        const string text = """
-            {
-              // Where it is and how big.
-
-              "scale": 2,
-            }
-            """;
-
-        Assert.Equal(
-            text.Replace("\"scale\"", "\"position\": 1,\n  \"scale\""),
-            JsonText.Set(text, ["position"], "1", Order));
-    }
-
-    [Fact]
-    public void Puts_a_key_before_one_with_a_comment_in_front_of_it_on_its_line()
-    {
-        const string text = """
-            { // the whole of it
-              /* twice */ "scale": 2,
-            }
-            """;
-
-        Assert.Equal(
-            text.Replace("/* twice */", "\"position\": 1,\n  /* twice */"),
-            JsonText.Set(text, ["position"], "1", Order));
+        Assert.Equal(expected, JsonText.Set(text, path.Split('.'), "2"));
     }
 
     [Theory]
@@ -241,46 +162,15 @@ public class JsonTextSetTests
         Assert.Equal($$"""{ "rotation": 1, "position": 2, "{{key}}": 3 }""", JsonText.Set("""{ "rotation": 1, "position": 2 }""", [key], "3", Order));
     }
 
-    [Fact]
-    public void Indents_the_first_key_of_an_empty_object_one_step_deeper_than_the_object()
-    {
-        const string text = """
-            {
-                "door": {
-                },
-                "rug": {
-                    // Nothing to say about it.
-                },
-            }
-            """;
-
-        string changed = JsonText.Set(JsonText.Set(text, ["door", "model"], "1"), ["rug", "model"], "2");
-
-        Assert.Equal(
-            text.Replace("\"door\": {\n", "\"door\": {\n        \"model\": 1,\n").Replace("about it.\n", "about it.\n        \"model\": 2,\n"),
-            changed);
-    }
-
-    [Fact]
-    public void Indents_by_two_spaces_when_the_file_shows_no_step_of_its_own()
-    {
-        Assert.Equal("{\n  \"a\": 1\n}\n", JsonText.Set("{\n}\n", ["a"], "1"));
-    }
-
-    [Fact]
-    public void Writes_tabs_and_windows_line_ends_when_the_file_has_them()
+    [Theory]
+    [InlineData("door.model", "\"door\": {", "\"door\": {\r\n\t\t\"model\": 1")]
+    [InlineData("rug.static", "\"scale\": 2", "\"scale\": 2,\r\n\t\t\"static\": 1")]
+    [InlineData("rug.position", "\"scale\"", "\"position\": 1,\r\n\t\t\"scale\"")]
+    public void Writes_tabs_and_windows_line_ends_when_the_file_has_them(string path, string was, string now)
     {
         const string text = "{\r\n\t\"door\": {\r\n\t},\r\n\t\"rug\": {\r\n\t\t\"scale\": 2\r\n\t}\r\n}\r\n";
 
-        Assert.Equal(
-            "{\r\n\t\"door\": {\r\n\t\t\"model\": 1\r\n\t},\r\n\t\"rug\": {\r\n\t\t\"scale\": 2\r\n\t}\r\n}\r\n",
-            JsonText.Set(text, ["door", "model"], "1"));
-        Assert.Equal(
-            "{\r\n\t\"door\": {\r\n\t},\r\n\t\"rug\": {\r\n\t\t\"scale\": 2,\r\n\t\t\"static\": {}\r\n\t}\r\n}\r\n",
-            JsonText.Set(text, ["rug", "static"], "{}"));
-        Assert.Equal(
-            "{\r\n\t\"door\": {\r\n\t},\r\n\t\"rug\": {\r\n\t\t\"position\": 1,\r\n\t\t\"scale\": 2\r\n\t}\r\n}\r\n",
-            JsonText.Set(text, ["rug", "position"], "1", Order));
+        Assert.Equal(text.Replace(was, now), JsonText.Set(text, path.Split('.'), "1", Order));
     }
 
     [Fact]
@@ -332,25 +222,16 @@ public class JsonTextSetTests
         Assert.Contains("isn't a JSON value. One is written like 4, \"stone\", true, [1, 0, 2] or {}.", problem.Message);
     }
 
-    [Fact]
-    public void Refuses_a_text_that_is_not_json_and_a_path_with_no_keys()
+    [Theory]
+    [InlineData("{\n  a: 1 }", "a", "Line 2 isn't valid JSON")]
+    [InlineData("{}", "", "The path to a value needs at least one key, such as entities/door.")]
+    [InlineData("""{ "door": { "transform": [1, 2] } }""", "door.transform.position", "door/transform is [1, 2], not an object, so position can't be set in it.")]
+    [InlineData("[]", "door", "The file is [], not an object, so door can't be set in it.")]
+    public void Refuses_a_text_that_is_not_json_and_a_path_with_no_keys_or_through_what_is_no_object(string text, string path, string problem)
     {
-        Assert.StartsWith("Line 2 isn't valid JSON:", Assert.Throws<JsonTextException>(() => JsonText.Set("{\n  a: 1 }", ["a"], "1")).Message);
-        Assert.Equal(
-            "The path to a value needs at least one key, such as entities/door.",
-            Assert.Throws<JsonTextException>(() => JsonText.Set("{}", [], "1")).Message);
-    }
+        string[] keys = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
 
-    [Fact]
-    public void Refuses_a_path_through_a_value_that_is_not_an_object()
-    {
-        const string text = """{ "door": { "transform": [1, 2] } }""";
-
-        Assert.Equal(
-            "door/transform is [1, 2], not an object, so position can't be set in it.",
-            Assert.Throws<JsonTextException>(() => JsonText.Set(text, ["door", "transform", "position"], "1")).Message);
-        Assert.Equal(
-            "The file is [], not an object, so door can't be set in it.",
-            Assert.Throws<JsonTextException>(() => JsonText.Set("[]", ["door"], "1")).Message);
+        // What comes after a colon is the JSON reader's own.
+        Assert.Equal(problem, Assert.Throws<JsonTextException>(() => JsonText.Set(text, keys, "1")).Message.Split(':')[0]);
     }
 }

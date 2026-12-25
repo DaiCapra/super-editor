@@ -186,45 +186,23 @@ public class JsonTextInAnyTextTests
     /// </summary>
     private static bool SetIn(JsonObject document, string[] path, string[] order, out List<string> keys, out int depth)
     {
-        keys = [];
-        depth = -1;
         var at = document;
-        for (int i = 0; i < path.Length; i++)
+        for (depth = 0; depth < path.Length - 1 && at[path[depth]] is JsonObject next; depth++)
         {
-            if (!at.ContainsKey(path[i]) && depth < 0)
-            {
-                keys = KeysWith(at, path[i], order);
-                depth = i;
-            }
-
-            if (i == path.Length - 1)
-            {
-                break;
-            }
-
-            if (!at.ContainsKey(path[i]))
-            {
-                at[path[i]] = new JsonObject();
-            }
-
-            if (at[path[i]] is not JsonObject next)
-            {
-                return false;
-            }
-
             at = next;
         }
 
-        at[path[^1]] = new JsonArray(7);
-        return true;
-    }
-
-    private static List<string> KeysWith(JsonObject at, string key, string[] order)
-    {
-        var keys = at.Select(member => member.Key).ToList();
+        string key = path[depth];
+        keys = [.. at.Select(member => member.Key)];
         int before = order.Contains(key) ? keys.FindIndex(there => Array.IndexOf(order, there) > Array.IndexOf(order, key)) : -1;
         keys.Insert(before < 0 ? keys.Count : before, key);
-        return keys;
+        if (depth < path.Length - 1 && at.ContainsKey(key))
+        {
+            return false;
+        }
+
+        LenientJson.Set(document, path, new JsonArray(7));
+        return true;
     }
 
     private static IEnumerable<string> KeysAt(JsonNode document, IEnumerable<string> path) =>

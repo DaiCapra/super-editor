@@ -1,6 +1,5 @@
 using System.Globalization;
 using Super.Ui;
-using SuperEditor.Records;
 using SuperEditor.SceneView;
 
 namespace SuperEditor.Forms;
@@ -9,24 +8,35 @@ namespace SuperEditor.Forms;
 /// A few numbers that belong together, such as a position, with a field for each axis. The file has them as one list, so
 /// one that's typed is sent with the others.
 /// </summary>
-internal sealed class VectorEditor : IFieldEditor
+internal sealed record VectorEditor(FormField Field, FieldEdits Edits) : UiView
 {
     private const string Axes = "xyzw";
+    private const float AxisWidth = 9f;
 
-    public bool Edits(FieldSchema schema) => schema.IsVector;
+    public static UiView Beside(FormField field, FieldEdits edits, FormLook look) =>
+        Fits(field) && IsBeside(field, look) ? new VectorEditor(field, edits) : FieldEditors.OverParts(field, edits, Fits(field));
 
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) =>
-        field.IsNull ? AddButton.For(field, edits)
-        : !Fits(field) ? FieldLook.Value(field.Value)
-        : IsBeside(field, look) ? new Numbers(field, edits)
-        : new Spacer();
+    public static UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
+        Fits(field) && !IsBeside(field, look) ? new VectorEditor(field, edits) : null;
 
-    public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
-        Fits(field) && !IsBeside(field, look) ? new Numbers(field, edits) : null;
+    protected override UiView Build()
+    {
+        // A grid's columns are equal however long the numbers are, so the rows of several vectors line up.
+        var fields = new Grid(Field.Schema.MinItems, 6f);
+        for (int axis = 0; axis < Field.Schema.MinItems; axis++)
+        {
+            string name = Axes[axis].ToString();
+            var number = Field.Item(axis, $"{Field.Path}.{name}", $"{Field.Label} {name.ToUpperInvariant()}");
+            var ink = axis < 3 ? AxisColors.Of(axis) : Environment.Theme.Colors.MutedForeground;
+            fields.Add(new HStack(VerticalAlignment.Center, 3f)
+            {
+                new Text(name.ToUpperInvariant()).FontSize(11f).Weight(FontWeight.SemiBold).Foreground(ink).Frame(width: AxisWidth),
+                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", Read) { Moves = true },
+            });
+        }
 
-    public bool IsOneValue => false;
-
-    public bool Folds => false;
+        return fields.Frame(maxWidth: UiExtensions.Infinity);
+    }
 
     /// <summary>An item of a list has no label to leave room for.</summary>
     private static bool IsBeside(FormField field, FormLook look) => look.VectorsBeside || field.IsItem;
@@ -41,29 +51,5 @@ internal sealed class VectorEditor : IFieldEditor
         return typed.Json is { } json && !float.IsFinite(float.Parse(json, NumberStyles.Float, CultureInfo.InvariantCulture))
             ? new TypedValue(null, $"{text.Trim()} is too big a number.")
             : typed;
-    }
-
-    private sealed record Numbers(FormField Field, FieldEdits Edits) : UiView
-    {
-        private const float AxisWidth = 9f;
-
-        protected override UiView Build()
-        {
-            // A grid's columns are equal however long the numbers are, so the rows of several vectors line up.
-            var fields = new Grid(Field.Schema.MinItems, 6f);
-            for (int axis = 0; axis < Field.Schema.MinItems; axis++)
-            {
-                string name = Axes[axis].ToString();
-                var number = Field.Item(axis, $"{Field.Path}.{name}", $"{Field.Label} {name.ToUpperInvariant()}");
-                var ink = axis < 3 ? AxisColors.Of(axis) : Environment.Theme.Colors.MutedForeground;
-                fields.Add(new HStack(VerticalAlignment.Center, 3f)
-                {
-                    new Text(name.ToUpperInvariant()).FontSize(11f).Weight(FontWeight.SemiBold).Foreground(ink).Frame(width: AxisWidth),
-                    new FieldText(number, Edits, number.Set?.GetRawText() ?? "", Read) { Moves = true },
-                });
-            }
-
-            return fields.Frame(maxWidth: UiExtensions.Infinity);
-        }
     }
 }

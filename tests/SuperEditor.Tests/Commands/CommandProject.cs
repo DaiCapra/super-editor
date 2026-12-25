@@ -13,7 +13,9 @@ internal static class CommandProject
         foreach (string file in Directory.EnumerateFiles(sample, "*", SearchOption.AllDirectories))
         {
             string name = Path.GetRelativePath(sample, file);
-            if (!name.StartsWith(StateFolder.Name, StringComparison.Ordinal))
+
+            // What its game was built into is no part of the project, and there can be a lot of it.
+            if (!name.StartsWith(StateFolder.Name, StringComparison.Ordinal) && !name.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj"))
             {
                 string copy = Path.Combine(project.Root, name);
                 Directory.CreateDirectory(Path.GetDirectoryName(copy)!);

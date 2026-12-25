@@ -2,35 +2,6 @@ using Super.Ui;
 
 namespace SuperEditor.Settings;
 
-/// <summary>The right side of the settings window: a heading over groups of settings, each on a panel of its own.</summary>
-internal sealed record SettingsWindowColumn(SettingsStore Store, UiView Heading, IEnumerable<SettingsSection> Groups) : UiView
-{
-    /// <summary>One page's settings under its title.</summary>
-    public static SettingsWindowColumn Of(SettingsStore store, SettingsPage page) =>
-        new(store, new Text(page.Title).TextStyle(TextStyle.Title3), page.Sections);
-
-    /// <summary>What a search found on every page, under the title of the page each setting is on, or that it found nothing.</summary>
-    public static SettingsWindowColumn Found(SettingsStore store, string query, IReadOnlyList<SettingsMatch> matches)
-    {
-        string said = matches.Count switch
-        {
-            0 => $"No settings match “{query}”.",
-            1 => $"1 setting matches “{query}”",
-            int count => $"{count} settings match “{query}”",
-        };
-
-        // A search can be any length, so it's cut before it pushes the settings away.
-        var note = EditorLook.Note(said, 13f).LineLimit(2).Id(matches.Count == 0 ? "settings-empty" : "settings-found");
-        return new(store, note, matches.GroupBy(match => match.Page, (page, found) => new SettingsSection(page.Title, [.. found.Select(match => match.Setting)])));
-    }
-
-    protected override UiView Build() => new VStack(HorizontalAlignment.Leading, 18f)
-    {
-        Heading,
-        Groups.Select(group => new SettingsWindowGroup(Store, group)),
-    };
-}
-
 /// <summary>Settings that belong together, as rows on a panel with a line between them, under a title.</summary>
 internal sealed record SettingsWindowGroup(SettingsStore Store, SettingsSection Section) : UiView
 {

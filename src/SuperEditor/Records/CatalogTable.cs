@@ -99,26 +99,17 @@ public sealed partial class CatalogTable(RecordSession records)
         return (_columns, _rows);
     }
 
-    private static IEnumerable<CatalogColumn> ColumnsOf(FieldSchema schema, string holder, string title, int depth)
-    {
-        foreach (string name in schema.Names.Where(name => (depth > 1 || name != "id") && !name.Contains('.')))
+    private static IEnumerable<CatalogColumn> ColumnsOf(FieldSchema schema, string holder, string title, int depth) => schema.Names
+        .Where(name => (depth > 1 || name != "id") && !name.Contains('.'))
+        .SelectMany(name =>
         {
             var field = schema.Field(name)!;
             string label = FieldForm.LabelOf(name, field);
             label = title.Length == 0 ? label : $"{title} {char.ToLowerInvariant(label[0])}{label[1..]}";
-            if (depth < Deepest && field.IsOnly("object") && field.Names.Count > 0)
-            {
-                foreach (var inside in ColumnsOf(field, $"{holder}{name}.", label, depth + 1))
-                {
-                    yield return inside;
-                }
-            }
-            else
-            {
-                yield return new CatalogColumn(holder + name, label, field);
-            }
-        }
-    }
+            return depth < Deepest && field.IsOnly("object") && field.Names.Count > 0
+                ? ColumnsOf(field, $"{holder}{name}.", label, depth + 1)
+                : [new CatalogColumn(holder + name, label, field)];
+        });
 
     /// <summary>What a word of the filter asks of a record.</summary>
     private Func<ListedRecord, bool> Test(string word)
@@ -127,21 +118,22 @@ public sealed partial class CatalogTable(RecordSession records)
         {
             string how = asked.Groups[2].Value;
             string what = asked.Groups[3].Value;
-            bool isNumber = double.TryParse(what.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double number);
+            double? wanted = double.TryParse(what.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number : null;
             return record =>
             {
                 var value = column.Of(record).Value;
                 string text = CatalogColumn.Text(value);
                 double? has = value is { ValueKind: JsonValueKind.Number } found ? found.GetDouble() : null;
+
+                // Less and more are only for two numbers, and false when either is none.
                 return how switch
                 {
                     ":" => text.Contains(what, StringComparison.OrdinalIgnoreCase),
-                    "=" => has is not null && isNumber ? has == number : text.Equals(what, StringComparison.OrdinalIgnoreCase),
-                    _ when has is null || !isNumber => false,
-                    "<" => has < number,
-                    ">" => has > number,
-                    "<=" => has <= number,
-                    _ => has >= number,
+                    "=" => has is not null && wanted is not null ? has == wanted : text.Equals(what, StringComparison.OrdinalIgnoreCase),
+                    "<" => has < wanted,
+                    ">" => has > wanted,
+                    "<=" => has <= wanted,
+                    _ => has >= wanted,
                 };
             };
         }

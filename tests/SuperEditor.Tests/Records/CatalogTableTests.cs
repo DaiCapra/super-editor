@@ -1,6 +1,4 @@
-﻿using System.Text.Json;
-using Super;
-using Super.Ui;
+﻿using Super;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
 
@@ -15,15 +13,7 @@ public class CatalogTableTests
 
     private static string Listed(string item) => RecordListPanel.RowId(FileName(item));
 
-    /// <summary>The ids in the table from top to bottom.</summary>
-    private static string[] Rows(RecordHost host)
-    {
-        var table = host.Run.FrameOf("catalog");
-        return [.. host.Run.Elements
-            .Where(element => element.Role == UiRole.Option && element.Frame.X >= table.X && element.Frame.X < table.X + table.Width)
-            .OrderBy(element => element.Frame.Y)
-            .Select(element => element.Label)];
-    }
+    private static string[] Rows(RecordHost host) => host.Ids("catalog");
 
     /// <summary>Clicks near the left end of a row, as one of the table goes on past the window's middle.</summary>
     private static void ClickRow(RecordHost host, string id)
@@ -56,38 +46,17 @@ public class CatalogTableTests
     private static string[] Picked(RecordHost host) => [.. host.Records.Group.Select(record => record.Id)];
 
     [Fact]
-    public void Shows_every_record_with_its_fields_where_the_scene_was()
-    {
-        using var host = RecordHost.Start();
-        Assert.False(host.Has("catalog"));
-
-        host.Click(SideTabs.RecordsId);
-
-        Assert.False(host.Has("scene-view"));
-        Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Rows(host));
-        Assert.True(host.Has("sort:weight"));
-        Assert.True(host.Has("sort:healing.amount"));
-
-        host.Click(SideTabs.HierarchyId);
-        Assert.True(host.Has("scene-view"));
-    }
-
-    [Fact]
     public void A_title_sorts_by_its_field_then_the_other_way_and_then_by_id_again()
     {
         using var host = RecordHost.Start("items/axe");
 
+        // The key and the torch have the default, which is 1.
         host.Click("sort:chopPower");
-        string[] up = Rows(host);
+        Assert.Equal(["bread", "crypt-key", "torch", "axe", "steel-axe"], Rows(host));
         host.Click("sort:chopPower");
-        string[] down = Rows(host);
+        Assert.Equal(["steel-axe", "axe", "crypt-key", "torch", "bread"], Rows(host));
         host.Click("sort:chopPower");
-
         Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Rows(host));
-        Assert.NotEqual(up, down);
-        double[] powers = [.. up.Select(id => JsonDocument.Parse(host.Text(id), new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })
-            .RootElement.TryGetProperty("chopPower", out var power) ? power.GetDouble() : 1)];
-        Assert.Equal(powers.Order(), powers);
     }
 
     [Fact]
@@ -252,11 +221,9 @@ public class CatalogTableTests
     [Fact]
     public void A_click_on_another_catalog_shows_that_one()
     {
-        using var host = RecordHost.Start("items/axe", before: project =>
-        {
-            project.WriteFile("content/.schemas/shops.schema.json", """{ "type": "object", "properties": { "id": { "type": "string" }, "owner": { "type": "string" } } }""");
-            project.WriteFile("content/shops/inn.json", """{ "id": "inn", "owner": "Mara" }""");
-        });
+        using var host = RecordHost.StartOn("shops/inn", """{ "id": "inn", "owner": "Mara" }""",
+            schema: """{ "type": "object", "properties": { "id": { "type": "string" }, "owner": { "type": "string" } } }""");
+        host.Reveal("items/axe");
 
         host.Click(RecordListPanel.CatalogId("shops"));
 

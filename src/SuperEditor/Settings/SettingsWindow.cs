@@ -35,7 +35,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
         var theme = Environment.Theme;
 
         string search = query.Trim();
-        var matches = SettingsSearch.Find(Pages, search);
+        var found = SettingsSearch.Find(Pages, search);
 
         // While searching, what shows is from every page, so none of them is the picked one.
         var page = search.Length > 0 ? null : Pages.FirstOrDefault(page => page.Id == picked) ?? Pages.FirstOrDefault();
@@ -46,11 +46,11 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
             new Divider(),
             new HStack(VerticalAlignment.Top, 0f)
             {
-                Sidebar(query, page, matches),
+                Sidebar(query, page, found),
                 new Divider(),
                 page is null
-                    ? Scrolled("search:" + search, SettingsWindowColumn.Found(Store, search, matches))
-                    : Scrolled("page:" + page.Id, SettingsWindowColumn.Of(Store, page)),
+                    ? Scrolled("search:" + search, Said(search, found), found.Select(on => new SettingsSection(on.Key.Title, [.. on])))
+                    : Scrolled("page:" + page.Id, new Text(page.Title).TextStyle(TextStyle.Title3), page.Sections),
             }
             .Stretched(),
         }
@@ -78,13 +78,13 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
     /// The search field and the tabs, which scroll so any number of pages fits. While searching, the pages with
     /// nothing found are dimmed, so the tabs say where the settings found are.
     /// </summary>
-    private UiView Sidebar(string query, SettingsPage? picked, IReadOnlyList<SettingsMatch> matches) => new VStack(HorizontalAlignment.Leading, 0f)
+    private UiView Sidebar(string query, SettingsPage? picked, ILookup<SettingsPage, Setting> found) => new VStack(HorizontalAlignment.Leading, 0f)
     {
         new SettingsWindowSearch(State, query).Padding(12f, 12f, 8f, 12f),
         new ScrollView
         {
             from page in Pages
-            let dimmed = picked is null && matches.All(match => match.Page != page)
+            let dimmed = picked is null && !found.Contains(page)
             select new SettingsWindowTab(State, page, page == picked, dimmed).Id(TabId(page.Id)),
         }
         .Stretched()
@@ -94,13 +94,27 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
     .Background(Environment.Theme.Colors.Surface)
     .CornerRadius(new CornerRadii(0f, 0f, 0f, InnerRadius));
 
-    /// <summary>
-    /// The right side with <paramref name="column"/> in it. Naming the scroll view after what it shows makes it a new
-    /// one for each page and each search, so each starts at its top.
-    /// </summary>
-    private static UiView Scrolled(string shows, UiView column) => new ScrollView
+    /// <summary>How many settings a search found, or that it found nothing.</summary>
+    private static UiView Said(string query, ILookup<SettingsPage, Setting> found)
     {
-        column
+        string said = found.Sum(page => page.Count()) switch
+        {
+            0 => $"No settings match “{query}”.",
+            1 => $"1 setting matches “{query}”",
+            int count => $"{count} settings match “{query}”",
+        };
+
+        // A search can be any length, so it's cut before it pushes the settings away.
+        return EditorLook.Note(said, 13f).LineLimit(2).Id(found.Count == 0 ? "settings-empty" : "settings-found");
+    }
+
+    /// <summary>
+    /// The right side: a heading over groups of settings, each on a panel of its own. Naming the scroll view after what
+    /// it shows makes it a new one for each page and each search, so each starts at its top.
+    /// </summary>
+    private UiView Scrolled(string shows, UiView heading, IEnumerable<SettingsSection> groups) => new ScrollView
+    {
+        new VStack(HorizontalAlignment.Leading, 18f) { heading, groups.Select(group => new SettingsWindowGroup(Store, group)) }
             .Padding(16f, 20f, 20f, 20f)
             .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading),
     }

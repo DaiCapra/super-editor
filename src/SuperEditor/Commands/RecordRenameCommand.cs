@@ -22,20 +22,11 @@ public sealed class RecordRenameCommand() : EditorCommand(
 
         // The file goes along when it has the record's name. A system that takes Axe for axe has no room for both, so
         // for another case of the same letters it stays.
-        string name = Path.GetFileNameWithoutExtension(record.File);
-        var renamed = record with { Id = id };
-        if (name == record.Id && !id.Equals(record.Id, StringComparison.OrdinalIgnoreCase))
-        {
-            renamed = NewRecord.Beside(call, record, id);
-        }
-        else
-        {
-            NewRecord.CheckFree(call, renamed);
-        }
-
+        bool along = Path.GetFileNameWithoutExtension(record.File) == record.Id && !id.Equals(record.Id, StringComparison.OrdinalIgnoreCase);
+        var renamed = along ? NewRecord.Beside(call, record, id) : NewRecord.Free(call, record with { Id = id });
         int changed = RecordReferences.Rename(call, record, id);
         call.Values.Set(record.File, ["id"], JsonValues.Text(id));
-        if (renamed.File != record.File)
+        if (along)
         {
             string text = call.Values.Text(record.File)!;
             call.Values.SetText(record.File, null);

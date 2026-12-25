@@ -8,17 +8,8 @@ namespace SuperEditor.SceneView;
 /// </summary>
 public static class AxisColors
 {
-    public static Color X { get; } = Color.Hex("#EB5454");
-
-    public static Color Y { get; } = Color.Hex("#7CBF5A");
-
-    public static Color Z { get; } = Color.Hex("#5485F2");
+    private static readonly Color[] Colors = [Color.Hex("#EB5454"), Color.Hex("#7CBF5A"), Color.Hex("#5485F2")];
 
     /// <summary>The colour of an axis by its number: 0 for x, 1 for y and 2 for z.</summary>
-    public static Color Of(int axis) => axis switch
-    {
-        0 => X,
-        1 => Y,
-        _ => Z,
-    };
+    public static Color Of(int axis) => Colors[axis];
 }

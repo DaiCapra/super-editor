@@ -34,10 +34,8 @@ public sealed record JournalEntry(int Number, string Author, string Command)
 /// editor, and the running editor and a run with no window both read and write it.
 /// </summary>
 /// <param name="capacity">How many entries are kept before the oldest are dropped, as every command reads them all.</param>
-public sealed class CommandJournal(string file, int capacity = CommandJournal.Capacity)
+public sealed class CommandJournal(string file, int capacity = 5000)
 {
-    public const int Capacity = 5000;
-
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

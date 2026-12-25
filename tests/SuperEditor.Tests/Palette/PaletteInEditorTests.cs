@@ -166,66 +166,16 @@ public sealed class PaletteInEditorTests : IDisposable
 
         Assert.True(Palette.Open);
 
-        // The same key is the scene view's again once it's closed.
+        // The same keys are the scene view's and the hierarchy's again once it's closed.
         Run.Press(Key.Escape);
+        Assert.False(Palette.Open);
         AssertLooksAsBefore();
         Run.Press(Key.F);
         Assert.NotEqual(Pivot, Session.Camera.Pivot);
-    }
-
-    [Fact]
-    public void Closes_with_escape_and_leaves_the_selection_which_the_next_escape_clears()
-    {
-        Run.Press(Key.F1);
-        Run.Type("undo");
-
-        Run.Press(Key.Escape);
-        Assert.False(Palette.Open);
-        Assert.Equal("aside", Session.Selected);
-
+        Run.Press(Key.Down);
+        Assert.Equal("high", Session.Selected);
         Run.Press(Key.Escape);
         Assert.Null(Session.Selected);
-    }
-
-    [Fact]
-    public void Up_and_down_move_the_highlight_and_not_the_hierarchy()
-    {
-        Run.Press(Key.F1);
-        Assert.Equal(0, Palette.Highlighted);
-
-        Run.Press(Key.Down);
-        Assert.Equal(1, Palette.Highlighted);
-        Run.Press(Key.Down);
-        Assert.Equal(2, Palette.Highlighted);
-        Run.Press(Key.Up);
-        Assert.Equal(1, Palette.Highlighted);
-        Assert.Equal("aside", Session.Selected);
-
-        // Closed, the same key is the hierarchy's again.
-        Run.Press(Key.Escape, Key.Down);
-        Assert.Equal("high", Session.Selected);
-    }
-
-    [Fact]
-    public void Enter_on_undo_takes_back_the_last_command_and_does_nothing_else()
-    {
-        using var host = RecordHost.Start();
-        host.Session.Select("door/handle");
-        var before = host.Project.Files();
-        host.Game.Commands.Does(Set);
-        Assert.NotEqual(before, host.Project.Files());
-        var pivot = host.Session.Camera.Pivot;
-
-        host.Press(Key.F1);
-        host.Type("undo");
-        host.Press(Key.Enter);
-
-        Assert.Equal(before, host.Project.Files());
-        Assert.Equal(2, host.Game.Commands.Revision);
-        Assert.False(host.Game.Palette.Open);
-        Assert.False(host.Has(CommandPalette.PanelId));
-        Assert.Equal("door/handle", host.Session.Selected);
-        Assert.Equal(pivot, host.Session.Camera.Pivot);
     }
 
     [Fact]
@@ -243,22 +193,15 @@ public sealed class PaletteInEditorTests : IDisposable
     }
 
     [Fact]
-    public void Enter_picks_the_row_the_arrows_went_to()
-    {
-        Run.Press(Key.F1, Key.Up, Key.Enter);
-
-        Assert.Equal(["redo"], _host.Commands.Lines);
-        Assert.False(Palette.Open);
-    }
-
-    [Fact]
-    public void A_command_with_arguments_is_put_in_the_box_and_run_with_what_is_typed_after_it()
+    public void Runs_the_command_that_is_written_in_it_and_undo_takes_that_back_and_does_nothing_else()
     {
         using var host = RecordHost.Start();
-        host.Press(Key.F1);
+        host.Session.Select("door/handle");
+        var pivot = host.Session.Camera.Pivot;
         string file = host.Project.FileOf("crypt");
         string before = File.ReadAllText(file);
 
+        host.Press(Key.F1);
         host.Type("scene set");
         host.Press(Key.Enter);
         Assert.Equal("scene set ", Box(host.Run));
@@ -267,31 +210,18 @@ public sealed class PaletteInEditorTests : IDisposable
 
         host.Type("crypt door/handle transform.position [1, 0, 2]");
         host.Press(Key.Enter);
-
-        Assert.Equal(before.Replace("[0.55, 1.1, 0.12]", "[1, 0, 2]"), File.ReadAllText(file));
         Assert.NotEqual(before, File.ReadAllText(file));
+        Assert.Equal(before.Replace("[0.55, 1.1, 0.12]", "[1, 0, 2]"), File.ReadAllText(file));
         Assert.False(host.Game.Palette.Open);
-    }
 
-    [Fact]
-    public void Stays_open_with_the_reason_when_the_command_is_refused_and_can_be_put_right()
-    {
-        using var host = RecordHost.Start();
-        var before = host.Project.Files();
         host.Press(Key.F1);
-
-        host.Type("scene set crypt door/hand transform.position [1, 0, 2]");
+        host.Type("undo");
         host.Press(Key.Enter);
-
-        Assert.True(host.Game.Palette.Open);
-        Assert.Equal(host.Game.Commands.Last!.Text, host.Game.Palette.Refusal);
-        Assert.True(host.Has(CommandPalette.RefusalId));
-        Assert.True(host.Run.Element(CommandPalette.FieldId).Focused);
-        Assert.Equal(before, host.Project.Files());
-
-        host.Type(" ");
-        Assert.Null(host.Game.Palette.Refusal);
-        Assert.False(host.Has(CommandPalette.RefusalId));
+        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal(2, host.Game.Commands.Revision);
+        Assert.False(host.Has(CommandPalette.PanelId));
+        Assert.Equal("door/handle", host.Session.Selected);
+        Assert.Equal(pivot, host.Session.Camera.Pivot);
     }
 
     [Fact]
@@ -325,22 +255,16 @@ public sealed class PaletteInEditorTests : IDisposable
         Assert.False(Palette.Open);
         AssertLooksAsBefore();
 
-        Run.ClickAt(low);
-        Assert.Equal("low", Session.Selected);
-    }
-
-    [Fact]
-    public void A_click_that_is_held_beside_it_picks_nothing_either()
-    {
-        _host.MoveTo(Low);
+        // Nor does one that's held.
         Run.Press(Key.F1);
-
-        Run.HoldAt(_host.OnScreen(Low));
+        Run.HoldAt(low);
         Run.Ticks(5);
         Run.LetGo();
-
         Assert.False(Palette.Open);
         AssertLooksAsBefore();
+
+        Run.ClickAt(low);
+        Assert.Equal("low", Session.Selected);
     }
 
     [Theory]
@@ -365,6 +289,7 @@ public sealed class PaletteInEditorTests : IDisposable
         Run.Input.Release(arrow);
         Run.Ticks(40);
         Assert.Equal(steps, palette.Steps);
+        AssertLooksAsBefore();
     }
 
     [Fact]

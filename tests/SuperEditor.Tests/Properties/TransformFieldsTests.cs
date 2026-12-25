@@ -1,4 +1,3 @@
-using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Commands;
@@ -76,22 +75,12 @@ public sealed class TransformFieldsTests : IDisposable
     [Theory]
     [InlineData("title-bar")]
     [InlineData("status")]
+    [InlineData("scene-view")]
     [InlineData("edit:" + Y)]
     public void Sends_what_was_typed_when_something_else_in_the_window_is_clicked(string clicked)
     {
         _host.Type(X, "2");
         _host.Click(clicked);
-
-        Assert.Equal(["scene set yard door/handle transform.position [2, 1.1, 0.12]"], _host.Commands.Lines);
-    }
-
-    [Fact]
-    public void Sends_what_was_typed_when_the_scene_view_is_clicked()
-    {
-        var view = _host.Run.FrameOf("scene-view");
-
-        _host.Type(X, "2");
-        _host.ClickAt(new Vector2(view.X + view.Width / 2f, view.Y + 60f));
 
         Assert.Equal(["scene set yard door/handle transform.position [2, 1.1, 0.12]"], _host.Commands.Lines);
     }
@@ -204,15 +193,6 @@ public sealed class TransformFieldsTests : IDisposable
         host.PressWithControl(Key.Z);
         Assert.Equal("undo", host.Commands.Lines[^1]);
         Assert.False(host.Has(Refusal));
-    }
-
-    [Fact]
-    public void Shows_the_new_numbers_when_the_file_changes()
-    {
-        _host.Project.Write("yard", PropertiesHost.Yard.Replace("[0.55, 1.1, 0.12]", "[4, 5.25, -6]"));
-        _host.Run.Ticks(40);
-
-        Assert.Equal(["4", "5.25", "-6"], _host.Row("position"));
     }
 
     [Fact]

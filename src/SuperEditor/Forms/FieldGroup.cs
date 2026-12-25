@@ -15,7 +15,7 @@ internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IR
         string? refused = Use(() => Fields.Select(field => Edits.RefusedIn(field.Field.Path)).FirstOrDefault(problem => problem is not null));
         string? missing = Fields.Any(field => field.Field.IsMissing) ? "Something in here has to be set." : null;
         var colors = Environment.Theme.Colors;
-        var form = new VStack(HorizontalAlignment.Leading, 6f)
+        return new VStack(HorizontalAlignment.Leading, 6f)
         {
             new FoldButton(Name, folded, () => Edits.Fold(Part), look => new HStack(VerticalAlignment.Center, 4f)
             {
@@ -24,17 +24,9 @@ internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IR
                 folded ? FieldLook.Line($"{Fields.Count}") : null,
             }
             .Frame(height: FieldLook.Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)).Id("group:" + Part),
+            folded ? FieldLook.Refused(refused ?? missing, Part, colors) : null,
+            folded ? [] : Fields.Select(field => field.Row),
         };
-        if (folded)
-        {
-            form.Add(FieldLook.Refused(refused ?? missing, Part, colors));
-        }
-        else
-        {
-            form.Add(Fields.Select(field => field.Row));
-        }
-
-        return form;
     }
 }
 

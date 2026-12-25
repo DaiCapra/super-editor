@@ -13,21 +13,15 @@ public sealed record RecordFile(string Catalog, string Id, string File, string S
     public string Name => $"{Catalog}/{Id}";
 }
 
-/// <summary>A file in a catalog, as a list of them has it.</summary>
+/// <summary>
+/// A file in a catalog, as a list of them has it. Two from the same reading of a file are equal, and two from different
+/// readings aren't, whatever they hold.
+/// </summary>
 /// <param name="Readable">Whether it could be read as a record. One that couldn't has its file's name for an id.</param>
 /// <param name="Values">What's in it, which is undefined when that can't be shown.</param>
 /// <param name="Reading">Which reading of a file this is from. It's another number each time the file is read.</param>
-public sealed record ListedRecord(RecordFile Record, bool Readable, JsonElement Values = default, int Reading = 0)
+public sealed record ListedRecord(RecordFile Record, bool Readable, JsonElement Values, int Reading)
 {
     /// <summary>Whether its values can be shown.</summary>
     public bool HasValues => Values.ValueKind == JsonValueKind.Object;
-
-    /// <summary>Whether two are the same reading of the same record, which has the same values without looking at them.</summary>
-    public bool Equals(ListedRecord? other) =>
-        ReferenceEquals(this, other) || (other is not null && Reading == other.Reading && Readable == other.Readable && Record == other.Record);
-
-    public override int GetHashCode() => HashCode.Combine(Record.File, Reading);
-
-    /// <summary>Its name alone, as its values can be long.</summary>
-    public override string ToString() => Record.Name;
 }

@@ -8,27 +8,16 @@ namespace SuperEditor.Forms;
 /// A list of values: one row for each, which edits it as a field of that kind and can take it out, and a button that
 /// adds one. Small objects are the rows of a table, as <see cref="ListTable"/> says. The list is sent whole, as commands name nothing by its position.
 /// </summary>
-internal sealed class ListEditor : IFieldEditor
+internal static class ListEditor
 {
     /// <summary>A curve or a spline is a list to the file, but as rows of numbers it would say nothing to anyone.</summary>
-    public bool Edits(FieldSchema schema) =>
+    public static bool Edits(FieldSchema schema) =>
         schema is { IsVector: false, Kind: null, Items: { } items } && FieldEditors.For(items) is not null;
 
-    public UiView Of(FormField field, FieldEdits edits, FormLook look)
-    {
-        if (!field.IsNull && field.Value is not { ValueKind: JsonValueKind.Array })
-        {
-            return FieldLook.Value(field.Value);
-        }
+    public static UiView Beside(FormField field, FieldEdits edits, FormLook look) =>
+        field.IsNull || field.Value is { ValueKind: JsonValueKind.Array } ? AddButton.For(field, edits, toList: true) : FieldLook.Value(field.Value);
 
-        return new HStack(VerticalAlignment.Center, 6f)
-        {
-            field.Count > 0 ? null : EditorLook.Note(field.IsNull ? FieldLook.None : "Empty"),
-            field.Count >= field.Schema.MaxItems ? null : new AddButton(field, edits, ToList: true),
-        };
-    }
-
-    public UiView? Under(FormField field, FieldEdits edits, FormLook look)
+    public static UiView? Under(FormField field, FieldEdits edits, FormLook look)
     {
         if (field.Count == 0)
         {
@@ -42,26 +31,6 @@ internal sealed class ListEditor : IFieldEditor
             Enumerable.Range(0, field.Count).Select(i => new ListItem(edits, field, look, i, inTable)),
         };
     }
-
-    public bool IsOneValue => false;
-
-    public bool ShowsValue(FormField field) => field.Count > 0;
-}
-
-/// <summary>An object with fields of its own, which are a form inside the form. One that isn't there can be added.</summary>
-internal sealed class ObjectEditor : IFieldEditor
-{
-    public bool Edits(FieldSchema schema) => schema.IsOnly("object") && schema.Names.Count > 0;
-
-    public UiView Of(FormField field, FieldEdits edits, FormLook look) =>
-        field.IsNull ? AddButton.For(field, edits)
-        : field.Value is { ValueKind: JsonValueKind.Object } ? new Spacer()
-        : FieldLook.Value(field.Value);
-
-    public UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
-        field.Value is { ValueKind: JsonValueKind.Object } values ? new FieldForm(edits, field.Schema, values, look, field) : null;
-
-    public bool IsOneValue => false;
 }
 
 /// <summary>
@@ -69,13 +38,13 @@ internal sealed class ObjectEditor : IFieldEditor
 /// name of something.
 /// </summary>
 /// <param name="Field">The field that gets the value, or the list that gets an item.</param>
-internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList = false) : UiView
+internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList) : UiView
 {
-    /// <summary>What a field that's null shows: that it is, and the button.</summary>
-    public static UiView For(FormField field, FieldEdits edits) => new HStack(VerticalAlignment.Center, 6f)
+    /// <summary>The button, after a word that says so when there's nothing yet. A list that's full has none.</summary>
+    public static UiView For(FormField field, FieldEdits edits, bool toList = false) => new HStack(VerticalAlignment.Center, 6f)
     {
-        EditorLook.Note(FieldLook.None),
-        new AddButton(field, edits),
+        field.Count > 0 ? null : EditorLook.Note(field.IsNull ? FieldLook.None : "Empty"),
+        toList && field.Count >= field.Schema.MaxItems ? null : new AddButton(field, edits, toList),
     };
 
     protected override UiView Build()

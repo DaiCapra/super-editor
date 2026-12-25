@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using Super.Testing;
+using Super.Ui;
 using SuperEditor.Commands;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
@@ -49,6 +50,16 @@ internal sealed class RecordHost(TempProject project, HeadlessRun<EditorGame> ru
         Assert.Contains(was, text);
         Project.WriteFile(FileOf(record), text.Replace(was, now));
         Run.Ticks(130);
+    }
+
+    /// <summary>The ids in the list, called <c>records</c>, or in the table, called <c>catalog</c>, from top to bottom.</summary>
+    public string[] Ids(string panel)
+    {
+        var frame = Run.FrameOf(panel);
+        return [.. Run.Elements
+            .Where(element => element.Role == UiRole.Option && element.Frame.X >= frame.X && element.Frame.X < frame.X + frame.Width)
+            .OrderBy(element => element.Frame.Y)
+            .Select(element => element.Label)];
     }
 
     /// <summary>Shows a record's form.</summary>

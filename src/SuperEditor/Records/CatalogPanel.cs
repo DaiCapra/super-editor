@@ -10,18 +10,8 @@ namespace SuperEditor.Records;
 /// </summary>
 internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, RecordNames Names, RecordClicks Clicks) : UiView
 {
-    public const string PanelId = "catalog";
-    public const string FilterId = "catalog-filter";
-    public const string CountId = "catalog-count";
-
     private const float FilterWidth = 260f;
     private const float Inset = 12f;
-
-    /// <summary>The id of a column's title.</summary>
-    public static string TitleId(string path) => "sort:" + path;
-
-    /// <summary>The id of a record's row.</summary>
-    public static string RowId(string file) => "row:" + file;
 
     protected override UiView Build()
     {
@@ -32,34 +22,25 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
         int all = Use(() => Records.InCatalog.Count);
         bool naming = Use(() => Names.Renaming is not null);
         var theme = Environment.Theme;
-        var panel = new VStack(HorizontalAlignment.Leading, 0f);
-        if (catalog is null)
-        {
-            panel.Add(EditorLook.Note("There's no catalog to show.", 13f).Padding(Inset));
-        }
-        else
+        UiView content = catalog is null ? EditorLook.Note("There's no catalog to show.", 13f).Padding(Inset) : new VStack(HorizontalAlignment.Leading, 0f)
         {
             // The filter gives the keyboard to an id that's to be typed in the list, as another one.
-            panel.Add(new HStack(VerticalAlignment.Center, 10f)
+            new HStack(VerticalAlignment.Center, 10f)
             {
                 new Text(catalog).FontSize(13f).Weight(FontWeight.SemiBold).LineLimit(1),
-                EditorLook.Note(rows.Count == all ? $"{all}" : $"{rows.Count} of {all}").Id(CountId),
+                EditorLook.Note(rows.Count == all ? $"{all}" : $"{rows.Count} of {all}").Id("catalog-count"),
                 new Spacer(),
-                FieldLook.Small(new TextField("Filter, such as axe or weight>2", filter, typed => Table.Filter = typed).Id(FilterId), theme).Frame(width: FilterWidth),
+                FieldLook.Small(new TextField("Filter, such as axe or weight>2", filter, typed => Table.Filter = typed).Id("catalog-filter"), theme).Frame(width: FilterWidth),
             }
             .AsHeader()
             .Background(theme.Colors.Surface)
-            .Id(naming));
-            panel.Add(new Divider());
-            panel.Add(Records.CatalogProblem is { } problem
+            .Id(naming),
+            new Divider(),
+            Records.CatalogProblem is { } problem
                 ? new Text(problem).FontSize(12f).Foreground(theme.Colors.Warning).Padding(Inset).Id("catalog-problem")
-                : new CatalogRows(Records, Table, Clicks, columns, rows).Id(catalog));
-        }
-
-        return panel
-            .Stretched()
-            .Background(theme.Colors.Background)
-            .Id(PanelId);
+                : new CatalogRows(Records, Table, Clicks, columns, rows).Id(catalog),
+        };
+        return content.Stretched().Background(theme.Colors.Background).Id("catalog");
     }
 }
 
@@ -74,7 +55,6 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
 
     public static float WidthOf(CatalogColumn column) => column.Schema switch
     {
-        null => 130f,
         _ when column.IsNumber => 92f,
         { } schema when schema.IsOnly("boolean") || schema.Choices.Count > 0 => 84f,
         { IsVector: true } => 110f,
@@ -113,7 +93,7 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
         },
         () => Table.SortBy(column.Path))
     .Semantics(UiRole.Button, column.Title, down switch { true => "Descending", false => "Ascending", null => null })
-    .Id(CatalogPanel.TitleId(column.Path));
+    .Id("sort:" + column.Path);
 }
 
 /// <summary>One record of the table. A default is quieter than a value the record's file has.</summary>
@@ -133,7 +113,7 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
             () => Clicks.Click(Listed.Record, Table.Files))
         .Semantics(UiRole.Option, Listed.Record.Id, isChecked: picked)
         .ContextMenu(Clicks.Menu(Listed))
-        .Id(CatalogPanel.RowId(file));
+        .Id("row:" + file);
     }
 
     private UiView Cell(CatalogColumn column, bool picked, ThemeColors colors)

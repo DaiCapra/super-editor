@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using SuperEditor.Files;
@@ -24,14 +25,18 @@ public sealed class FieldSchema
     /// <summary>What the schema says under each word. What it says itself goes before what it refers to says.</summary>
     private readonly Dictionary<string, JsonElement> _words = new(StringComparer.Ordinal);
 
-    /// <summary>The schemas of the fields that were asked for, so that each stays the same object.</summary>
-    private readonly Dictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The schemas of the fields that were asked for, so that each stays the same object. The transform's schema is one
+    /// for the whole program, so several threads can ask at once, as tests do.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
 
-    private FieldSchema? _items;
+    private readonly Lazy<FieldSchema?> _items;
 
     private FieldSchema(JsonElement file, JsonElement schema)
     {
         _file = file;
+        _items = new(() => IsOnly("array") && Says("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(file, items) : null);
         _parts = Follow(file, schema);
         foreach (var (word, value) in _parts.SelectMany(part => Members(part)))
         {
@@ -74,7 +79,7 @@ public sealed class FieldSchema
     public bool IsModel => Kind is "modelRef" or "rig";
 
     /// <summary>What each item of a list is, or null when it's no list or the schema doesn't say.</summary>
-    public FieldSchema? Items => _items ??= IsOnly("array") && Says("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(_file, items) : null;
+    public FieldSchema? Items => _items.Value;
 
     /// <summary>The fewest items a list can have.</summary>
     public int MinItems => (int)Math.Clamp(Number("minItems") ?? 0, 0, int.MaxValue);
@@ -103,10 +108,6 @@ public sealed class FieldSchema
     /// <summary>The kinds of value it can be, as JSON Schema calls them, such as <c>integer</c>. It's empty when the schema doesn't say.</summary>
     private IReadOnlyList<string> Types => TextOf(Says("type")) is { } type ? [type] : TextsIn(Says("type"));
 
-    /// <summary>Whether it describes an object, with fields of its own or with the values of a dictionary.</summary>
-    public bool HasFields => _parts.Any(part =>
-        Member(part, "properties") is { ValueKind: JsonValueKind.Object } || Member(part, "additionalProperties") is { ValueKind: JsonValueKind.Object });
-
     /// <summary>Whether it's one of these kinds of value, or null when it can be, and never anything else.</summary>
     public bool IsOnly(params ReadOnlySpan<string> types)
     {
@@ -128,28 +129,14 @@ public sealed class FieldSchema
             throw new JsonException($"The schema isn't JSON: {JsonFiles.Problem(e)}", e.Path, e.LineNumber, e.BytePositionInLine, e);
         }
 
-        if (file.ValueKind != JsonValueKind.Object)
-        {
-            throw new JsonException("The schema isn't an object.");
-        }
-
-        return new FieldSchema(file, file);
+        return file.ValueKind == JsonValueKind.Object ? new FieldSchema(file, file) : throw new JsonException("The schema isn't an object.");
     }
 
     /// <summary>
     /// The schema of a field, or of a dictionary's value under any name. Null when there can't be one of that name. It's
     /// made only when it's asked for, since a type that holds itself has no end.
     /// </summary>
-    public FieldSchema? Field(string name)
-    {
-        if (!_fields.TryGetValue(name, out var field))
-        {
-            field = Make(name);
-            _fields[name] = field;
-        }
-
-        return field;
-    }
+    public FieldSchema? Field(string name) => _fields.GetOrAdd(name, Make);
 
     private FieldSchema? Make(string name)
     {
@@ -186,28 +173,15 @@ public sealed class FieldSchema
     }
 
     /// <summary>What a reference such as <c>#/properties/children/items</c> points at, or null when that isn't in the file.</summary>
-    private static JsonElement? Find(JsonElement file, string reference)
-    {
-        if (reference == "#")
-        {
-            return file;
-        }
-
-        if (!reference.StartsWith("#/", StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        JsonElement? found = file;
-        foreach (string step in Uri.UnescapeDataString(reference[2..]).Split('/'))
+    private static JsonElement? Find(JsonElement file, string reference) =>
+        reference == "#" ? file
+        : !reference.StartsWith("#/", StringComparison.Ordinal) ? null
+        : Uri.UnescapeDataString(reference[2..]).Split('/').Aggregate((JsonElement?)file, (found, step) =>
         {
             // In this order, as "~01" is how "~1" itself is written.
             string key = step.Replace("~1", "/").Replace("~0", "~");
-            found = found is { ValueKind: JsonValueKind.Array } list ? Item(list, key) : Member(found, key);
-        }
-
-        return found;
-    }
+            return found is { ValueKind: JsonValueKind.Array } list ? Item(list, key) : Member(found, key);
+        });
 
     private static JsonElement? Item(JsonElement list, string key) =>
         int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && index < list.GetArrayLength() ? list[index] : null;
@@ -225,21 +199,9 @@ public sealed class FieldSchema
     private static IReadOnlyList<string> TextsIn(JsonElement? value) => [.. ItemsIn(value).Select(item => TextOf(item)).OfType<string>()];
 
     /// <summary>What's in an object, or nothing for anything else.</summary>
-    private static IEnumerable<(string Name, JsonElement Value)> Members(JsonElement? value)
-    {
-        if (value is not { ValueKind: JsonValueKind.Object } known)
-        {
-            yield break;
-        }
-
-        foreach (var property in known.EnumerateObject())
-        {
-            if (NameOf(property) is { } name)
-            {
-                yield return (name, property.Value);
-            }
-        }
-    }
+    private static IEnumerable<(string Name, JsonElement Value)> Members(JsonElement? value) => value is { ValueKind: JsonValueKind.Object } known
+        ? known.EnumerateObject().Select(member => (Name: NameOf(member)!, member.Value)).Where(member => member.Name is not null)
+        : [];
 
     /// <summary>A property's name, or null when it has escapes in it that spell no text, such as <c>\ud800</c>.</summary>
     private static string? NameOf(JsonProperty property)

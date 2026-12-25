@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SuperEditor.Files;
 
 namespace SuperEditor.Commands;
@@ -9,7 +10,7 @@ namespace SuperEditor.Commands;
 /// in it is written in double quotes, as a JSON string is.
 /// </summary>
 /// <param name="command">The command they're for, which a refusal says how to write.</param>
-public sealed class CommandArguments(IEditorCommand command, string text)
+public sealed partial class CommandArguments(IEditorCommand command, string text)
 {
     private string _left = text.Trim();
 
@@ -26,19 +27,9 @@ public sealed class CommandArguments(IEditorCommand command, string text)
     /// <summary>The next argument. A command that has none left is refused.</summary>
     public string Next()
     {
-        if (_left.Length == 0)
-        {
-            throw Missing();
-        }
-
-        int end = _left[0] == '"' ? QuotedLength(_left) : 0;
-        while (end < _left.Length && !char.IsWhiteSpace(_left[end]))
-        {
-            end++;
-        }
-
-        string argument = _left[..end];
-        _left = _left[end..].TrimStart();
+        string left = Rest();
+        string argument = Argument().Match(left).Value;
+        _left = left[argument.Length..].TrimStart();
         return argument[0] == '"' ? Unquoted(argument) : argument;
     }
 
@@ -54,12 +45,12 @@ public sealed class CommandArguments(IEditorCommand command, string text)
 
         try
         {
-            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(_left));
-            using var list = JsonDocument.ParseValue(ref reader);
-            string[] names = [.. list.RootElement.EnumerateArray().Select(name => name.GetString()!).Distinct()];
+            byte[] left = Encoding.UTF8.GetBytes(_left);
+            var reader = new Utf8JsonReader(left);
+            string[] names = [.. JsonElement.ParseValue(ref reader).EnumerateArray().Select(name => name.GetString()!).Distinct()];
             if (names.Length > 0 && !names.Contains(null))
             {
-                _left = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(_left).AsSpan((int)reader.BytesConsumed)).TrimStart();
+                _left = Encoding.UTF8.GetString(left.AsSpan((int)reader.BytesConsumed)).TrimStart();
                 return names;
             }
         }
@@ -80,7 +71,7 @@ public sealed class CommandArguments(IEditorCommand command, string text)
     {
         if (_left.Length == 0)
         {
-            throw Missing();
+            throw new CommandRefused($"{command.Name} needs more after it. It's written {command.Usage}, such as {command.Example}.");
         }
 
         string rest = _left;
@@ -108,26 +99,9 @@ public sealed class CommandArguments(IEditorCommand command, string text)
         }
     }
 
-    private CommandRefused Missing() =>
-        new($"{command.Name} needs more after it. It's written {command.Usage}, such as {command.Example}.");
-
-    /// <summary>How long the quoted text at the start is with both its quotes, or all of it when the last quote is missing.</summary>
-    private static int QuotedLength(string text)
-    {
-        for (int i = 1; i < text.Length; i++)
-        {
-            if (text[i] == '\\')
-            {
-                i++;
-            }
-            else if (text[i] == '"')
-            {
-                return i + 1;
-            }
-        }
-
-        return text.Length;
-    }
+    /// <summary>What's up to the first space that isn't in quotes. Without a last quote that's everything.</summary>
+    [GeneratedRegex("""^("(\\.|[^"\\])*"?)?\S*""", RegexOptions.Singleline | RegexOptions.ExplicitCapture)]
+    private static partial Regex Argument();
 
     private static string Unquoted(string argument)
     {

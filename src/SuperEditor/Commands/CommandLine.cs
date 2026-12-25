@@ -1,3 +1,6 @@
+using SuperEditor.Checking;
+using SuperEditor.Play;
+
 namespace SuperEditor.Commands;
 
 /// <summary>
@@ -10,7 +13,8 @@ public static class CommandLine
     /// Does what the arguments ask for and gives the exit code: 0, or 1 when something couldn't be done. It's null when
     /// they ask for none of this, and then the window should open.
     /// </summary>
-    public static int? Run(IReadOnlyList<string> args, TextWriter output)
+    /// <param name="programs">What starts the build and the game for a command that needs them. Without one, it's the system.</param>
+    public static int? Run(IReadOnlyList<string> args, TextWriter output, IPrograms? programs = null)
     {
         var commands = new List<string>();
         string? author = null;
@@ -57,12 +61,15 @@ public static class CommandLine
             return Fail(output, $"There's no file or folder {args[0]}.");
         }
 
-        return Run(SceneSession.Start(args[0]), commands, author, describe, output);
+        var session = SceneSession.Start(args[0]);
+        using var play = GamePlay.For(args[0], programs);
+        using var check = new ContentCheck(play, session);
+        return Run(session, new WaitingCheck(check), commands, author, describe, output);
     }
 
-    private static int Run(SceneSession session, List<string> commands, string? author, bool describe, TextWriter output)
+    private static int Run(SceneSession session, IGameRuns game, List<string> commands, string? author, bool describe, TextWriter output)
     {
-        var runner = EditorCommands.For(session, author: author);
+        var runner = EditorCommands.For(session, author: author, game: game);
         foreach (string command in commands)
         {
             var result = runner.Run(command);

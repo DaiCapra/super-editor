@@ -38,19 +38,16 @@ public sealed record RecordListPanel(RecordSession Records, RecordNames Names, R
         return EditorLook.Panel(EditorLayout.HierarchyWidth, Header(catalog).Id(naming), content, Environment.Theme.Colors).Id("records");
     }
 
-    private UiView Header(string? catalog)
+    private UiView Header(string? catalog) => new HStack(VerticalAlignment.Center, 8f)
     {
-        var row = new HStack(VerticalAlignment.Center, 8f) { new SideTabs(Records), new Spacer() };
-        if (catalog is not null)
-        {
-            row.Add(new Button("Add", () => Names.Add(catalog)) { Style = ButtonStyle.Secondary }
-                .ControlSize(ControlSize.Small)
-                .Tooltip(EditorLook.Tip($"Add a record to {catalog}", Environment.Theme.Colors))
-                .Id(AddId));
-        }
-
-        return row.AsHeader();
+        new SideTabs(Records),
+        new Spacer(),
+        catalog is null ? null : new Button("Add", () => Names.Add(catalog)) { Style = ButtonStyle.Secondary }
+            .ControlSize(ControlSize.Small)
+            .Tooltip(EditorLook.Tip($"Add a record to {catalog}", Environment.Theme.Colors))
+            .Id(AddId),
     }
+    .AsHeader();
 
     private UiView Note()
     {

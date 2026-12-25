@@ -72,8 +72,14 @@ public sealed class SceneViewport(
     {
         float scale = display.UiScale * display.PixelsPerPoint;
         var screen = input.ScreenSize / scale;
-        Pane = EditorLayout.SceneView(screen.X, screen.Y, panels is { LogOpen: true });
-        session.Camera.FieldOfView = Angle(Settings.FieldOfView, session.Camera.FieldOfView);
+        Pane = EditorLayout.SceneView(screen.X, screen.Y, panels is { BottomOpen: true });
+
+        // Kept to what a camera can show. One that isn't a number leaves the camera's as it is.
+        if (!float.IsNaN(Settings.FieldOfView))
+        {
+            session.Camera.FieldOfView = float.DegreesToRadians(Math.Clamp(Settings.FieldOfView, NarrowestView, WidestView));
+        }
+
         Fit(scale);
 
         Moving = _controls.Handle.Holds;
@@ -94,13 +100,6 @@ public sealed class SceneViewport(
             game.Hidden = !WantsFrame;
         }
     }
-
-    /// <summary>
-    /// The camera's angle in radians for one set in degrees, kept to what a camera can show, or
-    /// <paramref name="current"/> for one that isn't a number.
-    /// </summary>
-    private static float Angle(float degrees, float current) =>
-        float.IsNaN(degrees) ? current : float.DegreesToRadians(Math.Clamp(degrees, NarrowestView, WidestView));
 
     /// <summary>Starts the picture at the view's size in pixels, and again once the view has kept another size for a while.</summary>
     private void Fit(float scale)

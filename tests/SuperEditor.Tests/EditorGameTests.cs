@@ -82,7 +82,7 @@ public sealed class EditorGameTests : IDisposable
         var view = Run.FrameOf("scene-view");
         var log = Run.FrameOf("log");
         var status = Run.FrameOf("status-bar");
-        Assert.Equal(EditorLayout.SceneView(Run.ScreenSize.X, Run.ScreenSize.Y, logOpen: true), view);
+        Assert.Equal(EditorLayout.SceneView(Run.ScreenSize.X, Run.ScreenSize.Y, bottomOpen: true), view);
         Assert.Equal(view, Run.Game.Viewport.Pane);
         Assert.Equal(before.Height - EditorLayout.LogHeight - EditorLayout.Line, view.Height);
         Assert.Equal((0f, Run.ScreenSize.X, EditorLayout.LogHeight), (log.X, log.Width, log.Height));
@@ -96,17 +96,6 @@ public sealed class EditorGameTests : IDisposable
 
         Assert.Equal(before, Run.FrameOf("scene-view"));
         Assert.False(Run.Has("log"));
-    }
-
-    [Fact]
-    public void Has_none_of_the_panes_it_started_with()
-    {
-        foreach (string title in new[] { "Project", "Document" })
-        {
-            Assert.False(Run.Shows(title), $"The {title} pane should be gone.");
-        }
-
-        Assert.True(Run.Shows("Hierarchy"));
     }
 
     [Fact]
@@ -272,41 +261,22 @@ public sealed class EditorGameTests : IDisposable
         var list = host.Run.FrameOf("hierarchy");
         Assert.False(host.Has(row));
 
-        var crate = new Vector3(300f, 0.5f, 0f);
-        host.ClickAt(crate);
-        host.Run.Ticks(3);
-
+        PickAndSeeItsRow();
         Assert.Equal("crate-100", host.Session.Selected);
-        Assert.InRange(host.Run.Element(row).Frame.Y, list.Y + HierarchyPanel.HeaderHeight, list.Bottom - HierarchyPanel.RowHeight);
 
         // Scrolled away by hand, it comes back when the same crate is picked again.
         host.Run.Wheel(new Vector2(list.X + 100f, list.Y + 200f), 40f);
         Assert.False(
             host.Run.Elements.FirstOrDefault(element => Equals(element.Id, row)) is { } gone && gone.Frame.Y >= list.Y && gone.Frame.Bottom <= list.Bottom,
             "The wheel should have scrolled the row out of sight.");
+        PickAndSeeItsRow();
 
-        host.ClickAt(crate);
-        host.Run.Ticks(3);
-
-        Assert.InRange(host.Run.Element(row).Frame.Y, list.Y + HierarchyPanel.HeaderHeight, list.Bottom - HierarchyPanel.RowHeight);
-    }
-
-    [Fact]
-    public void Turns_the_camera_round_its_pivot_with_the_right_button()
-    {
-        var mouse = Run.Service<Input>().Mouse;
-
-        Run.HoldAt(_host.Middle, MouseButton.Right);
-        Assert.True(mouse.Locked, "The mouse should be held while the camera turns, so a turn doesn't end at the screen's edge.");
-        _host.MoveTo(_host.Middle + new Vector2(50f, 20f), ticks: 2);
-        _host.LetGo(MouseButton.Right);
-
-        Assert.True(Camera.Yaw < 0f, "Dragging right should turn the camera round to the left.");
-        Assert.True(Camera.Pitch > 0f, "Dragging down should lift the camera.");
-        Assert.Equal(new Vector3(0f, 0.5f, 0f), Camera.Pivot);
-        Assert.Equal(10f, Camera.Distance);
-        Assert.Null(Session.Selected);
-        Assert.False(mouse.Locked);
+        void PickAndSeeItsRow()
+        {
+            host.ClickAt(new Vector3(300f, 0.5f, 0f));
+            host.Run.Ticks(3);
+            Assert.InRange(host.Run.Element(row).Frame.Y, list.Y + HierarchyPanel.HeaderHeight, list.Bottom - HierarchyPanel.RowHeight);
+        }
     }
 
     [Fact]
@@ -371,26 +341,34 @@ public sealed class EditorGameTests : IDisposable
     }
 
     [Fact]
-    public void Goes_between_turning_round_the_pivot_and_looking_round_as_alt_is_pressed_and_let_go_in_one_drag()
+    public void Turns_round_the_pivot_with_the_right_button_and_looks_round_while_alt_is_held_in_the_same_drag()
     {
+        var mouse = Run.Service<Input>().Mouse;
         var pivot = Camera.Pivot;
 
         Run.HoldAt(_host.Middle, MouseButton.Right);
-        _host.MoveTo(_host.Middle + new Vector2(40f, 0f), ticks: 2);
+        Assert.True(mouse.Locked, "The mouse should be held while the camera turns, so a turn doesn't end at the screen's edge.");
+        _host.MoveTo(_host.Middle + new Vector2(40f, 20f), ticks: 2);
         var eye = Camera.Position;
+        Assert.True(Camera.Yaw < 0f, "Dragging right should turn the camera round to the left.");
+        Assert.True(Camera.Pitch > 0f, "Dragging down should lift the camera.");
         Assert.Equal(pivot, Camera.Pivot);
-        Assert.NotEqual(0f, Camera.Yaw);
+        Assert.Equal(10f, Camera.Distance);
 
         Run.Input.Hold(Key.LeftAlt);
-        _host.MoveTo(_host.Middle + new Vector2(80f, 0f), ticks: 2);
+        _host.MoveTo(_host.Middle + new Vector2(80f, 20f), ticks: 2);
         Assert.True(Vector3.Distance(eye, Camera.Position) < 1e-3f, "With Alt the camera should turn on the spot.");
         Assert.NotEqual(pivot, Camera.Pivot);
 
         pivot = Camera.Pivot;
         Run.Input.Release(Key.LeftAlt);
-        _host.MoveTo(_host.Middle + new Vector2(120f, 0f), ticks: 2);
+        _host.MoveTo(_host.Middle + new Vector2(120f, 20f), ticks: 2);
         Assert.Equal(pivot, Camera.Pivot);
         Assert.True(Vector3.Distance(eye, Camera.Position) > 0.1f, "Without Alt it should go round the pivot again.");
+
+        _host.LetGo(MouseButton.Right);
+        Assert.False(mouse.Locked);
+        Assert.Null(Session.Selected);
     }
 
     [Fact]

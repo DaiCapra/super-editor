@@ -10,24 +10,15 @@ public sealed class SettingsStoreTests : IDisposable
     public void Dispose() => _folder.Dispose();
 
     [Fact]
-    public void Starts_with_the_defaults_and_nothing_to_save()
-    {
-        var store = new SettingsStore();
-
-        Assert.Equal(50f, store.Values.FieldOfView);
-        Assert.Equal(0, store.Revision);
-        Assert.False(store.Unsaved);
-    }
-
-    [Fact]
-    public void Tells_what_shows_the_settings_about_every_change()
+    public void Starts_with_nothing_to_save_and_tells_what_shows_the_settings_about_every_change()
     {
         var store = new SettingsStore();
         var values = store.Values;
+        Assert.Equal(50f, values.FieldOfView);
+        Assert.Equal((0, false), (store.Revision, store.Unsaved));
 
         store.Change(settings => settings.ShowGrid = false);
-        Assert.Equal(1, store.Revision);
-        Assert.True(store.Unsaved);
+        Assert.Equal((1, true), (store.Revision, store.Unsaved));
 
         store.Change(settings => settings.TurnSpeed = 2f);
         Assert.Equal(2, store.Revision);
@@ -98,50 +89,33 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(store.Unsaved);
     }
 
-    [Fact]
-    public void Puts_values_no_setting_can_have_right_without_calling_it_a_change()
+    [Theory]
+    [InlineData("camera.field-of-view", 400f, 100f)]
+    [InlineData("camera.turn-speed", -2f, 0.25f)]
+    [InlineData("camera.zoom-speed", float.NaN, 1f)]
+    [InlineData("camera.fly-speed", float.PositiveInfinity, 1f)]
+    [InlineData("camera.fast-flight", float.NegativeInfinity, 3f)]
+    // A choice takes the nearest there is.
+    [InlineData("interface.scale", 1.3f, 1.25f)]
+    [InlineData("interface.scale", 0f, 0.75f)]
+    [InlineData("interface.scale", 9f, 2f)]
+    [InlineData("interface.scale", float.NaN, 1f)]
+    // Between two steps of the slider is no reason to move it.
+    [InlineData("camera.field-of-view", 52.5f, 52.5f)]
+    public void Puts_a_value_a_setting_cant_have_right_without_calling_it_a_change(string id, float given, float expected)
     {
         int saves = 0;
-        var values = new EditorSettings
-        {
-            FieldOfView = 400f,
-            TurnSpeed = -2f,
-            ZoomSpeed = float.NaN,
-            FlySpeed = float.PositiveInfinity,
-            FastFlight = float.NegativeInfinity,
-            InterfaceScale = 1.3f,
-        };
+        var values = new EditorSettings { SunShadows = false };
+        var setting = SettingsCatalog.All.OfType<Setting<float>>().Single(setting => setting.Id == id);
+        setting.Set(values, given);
 
         var store = new SettingsStore(values, () => saves++);
+        store.Save();
 
         Assert.Same(values, store.Values);
-        Assert.Equal(100f, values.FieldOfView);
-        Assert.Equal(0.25f, values.TurnSpeed);
-        Assert.Equal(1f, values.ZoomSpeed);
-        Assert.Equal(1f, values.FlySpeed);
-        Assert.Equal(3f, values.FastFlight);
-        Assert.Equal(1.25f, values.InterfaceScale);
-        Assert.Equal(0, store.Revision);
-        Assert.False(store.Unsaved);
-
-        store.Save();
-        Assert.Equal(0, saves);
-    }
-
-    [Theory]
-    [InlineData(0f, 0.75f)]
-    [InlineData(9f, 2f)]
-    [InlineData(float.NaN, 1f)]
-    public void Takes_the_nearest_choice_to_a_value_that_is_not_one(float scale, float expected) =>
-        Assert.Equal(expected, new SettingsStore(new EditorSettings { InterfaceScale = scale }).Values.InterfaceScale);
-
-    [Fact]
-    public void Leaves_a_value_between_two_steps_as_it_is()
-    {
-        var store = new SettingsStore(new EditorSettings { FieldOfView = 52.5f, SunShadows = false });
-
-        Assert.Equal(52.5f, store.Values.FieldOfView);
-        Assert.False(store.Values.SunShadows);
+        Assert.Equal(expected, setting.Get(values));
+        Assert.False(values.SunShadows);
+        Assert.Equal((0, false, 0), (store.Revision, store.Unsaved, saves));
     }
 
     [Fact]

@@ -80,30 +80,6 @@ public sealed class SettingsWindowTests : IDisposable
         // Beside the button there's only the game, as there is under the editor's scene view.
         run.ClickAt(new Vector2(40f, 40f));
         Assert.Equal(1, run.Game.Presses);
-        Assert.False(run.Game.OverUi);
-        run.Wheel(new Vector2(40f, 40f), -2f);
-        Assert.Equal(-2f, run.Game.Turned);
-    }
-
-    [Fact]
-    public void Open_it_keeps_the_mouse_and_the_wheel_from_what_is_under_it()
-    {
-        // The button is under the window's middle, and the corner is under the scrim.
-        _run.Click(SettingsHost.Under);
-        _run.Wheel(_run.FrameOf("settings-window").Middle, -2f);
-        _run.Wheel(new Vector2(40f, 40f), -2f);
-        Assert.True(_run.Game.OverUi);
-        Assert.True(_run.Game.State.Open);
-        _run.ClickAt(new Vector2(40f, 40f));
-
-        Assert.Equal(0, _run.Game.Clicks);
-        Assert.Equal(0, _run.Game.Presses);
-        Assert.Equal(0f, _run.Game.Turned);
-
-        // Closed again, the button is within reach again.
-        Assert.False(_run.Game.State.Open);
-        _run.Click(SettingsHost.Under);
-        Assert.Equal(1, _run.Game.Clicks);
     }
 
     [Fact]
@@ -152,8 +128,12 @@ public sealed class SettingsWindowTests : IDisposable
     [Fact]
     public void Opens_on_the_page_it_was_left_on_with_an_empty_search_or_on_the_page_it_is_told()
     {
+        // A tab ends a search too.
         var state = _run.Game.State;
+        Search(_run, "shadow");
         _run.Click(SettingsWindow.TabId("camera"));
+        Assert.Equal("", _run.Element("settings-search").Value);
+        AssertShows(_run, "camera");
         Search(_run, "shadow");
 
         state.Toggle();
@@ -269,22 +249,23 @@ public sealed class SettingsWindowTests : IDisposable
         Search(_run, query);
 
         var found = SettingsSearch.Find(SettingsCatalog.Pages, query);
-        Assert.True(found.Count < SettingsCatalog.All.Count(), "The search should leave something out, or it shows nothing here.");
-        Assert.True(found.Select(match => match.Page).Distinct().Count() > 1, "The search should find settings on more than one page.");
+        var settings = found.SelectMany(page => page).ToList();
+        Assert.True(settings.Count < SettingsCatalog.All.Count(), "The search should leave something out, or it shows nothing here.");
+        Assert.True(found.Count > 1, "The search should find settings on more than one page.");
         Assert.Equal(query, _run.Element("settings-search").Value);
-        Assert.Equal(found.Select(match => match.Setting.Label), Controls(_run));
-        Assert.Contains(Content(_run), text => text.Text == $"{found.Count} settings match “{query}”");
+        Assert.Equal(settings.Select(setting => setting.Label), Controls(_run));
+        Assert.Contains(Content(_run), text => text.Text == $"{settings.Count} settings match “{query}”");
 
         // Each page's title is above the first of its settings and under the last of the page before.
         float above = _run.FrameOf("settings-found").Bottom;
-        foreach (var page in found.GroupBy(match => match.Page))
+        foreach (var page in found)
         {
             var title = Content(_run).Single(text => text.Text == page.Key.Title).Frame;
             Assert.True(title.Y >= above, $"{page.Key.Title} should come after what's found on the pages before it.");
-            foreach (var match in page)
+            foreach (var setting in page)
             {
-                var row = Row(_run, match.Setting.Id);
-                Assert.True(row.Y >= title.Bottom, $"{match.Setting.Label} should be under {page.Key.Title}.");
+                var row = Row(_run, setting.Id);
+                Assert.True(row.Y >= title.Bottom, $"{setting.Label} should be under {page.Key.Title}.");
                 above = row.Bottom;
             }
         }
@@ -359,32 +340,6 @@ public sealed class SettingsWindowTests : IDisposable
     }
 
     [Fact]
-    public void Leaves_the_search_for_the_page_whose_tab_is_clicked()
-    {
-        Search(_run, "shadow");
-
-        _run.Click(SettingsWindow.TabId("camera"));
-
-        Assert.Equal("", _run.Game.State.Query);
-        Assert.Equal("", _run.Element("settings-search").Value);
-        AssertShows(_run, "camera");
-    }
-
-    [Fact]
-    public void Changes_a_setting_that_is_on_or_off()
-    {
-        using var run = SettingsHost.StartOpen(page: "scene-view");
-        var store = run.Game.Store;
-        Assert.True(run.Control("Grid").Checked);
-
-        run.ClickControl("Grid");
-
-        Assert.False(store.Values.ShowGrid);
-        Assert.Equal(1, store.Revision);
-        Assert.False(run.Control("Grid").Checked);
-    }
-
-    [Fact]
     public void Changes_a_setting_with_a_slider_and_says_its_value()
     {
         using var run = SettingsHost.StartOpen(page: "camera");
@@ -445,39 +400,25 @@ public sealed class SettingsWindowTests : IDisposable
         Assert.Equal("contact", run.Game.State.Query);
     }
 
-    [Fact]
-    public void Puts_a_setting_back_as_it_started_with_a_right_click_on_its_control()
+    [Theory]
+    [InlineData("camera.field-of-view", "80", "50")]
+    [InlineData("camera.invert-look", "True", "False")]
+    [InlineData("interface.scale", "150%", "100%")]
+    public void Puts_a_setting_back_as_it_started_with_a_right_click_on_its_control(string id, string changed, string started)
     {
-        var store = new SettingsStore(new EditorSettings { FieldOfView = 80f, InvertLook = true });
-        using var run = SettingsHost.StartOpen(store: store, page: "camera");
-        Assert.Equal("80", run.Control("Field of view").Value);
+        var store = new SettingsStore(new EditorSettings { FieldOfView = 80f, InvertLook = true, InterfaceScale = 1.5f });
+        var setting = SettingsCatalog.All.Single(setting => setting.Id == id);
+        using var run = SettingsHost.StartOpen(store: store, page: id.Split('.')[0]);
+        string? Shown() => run.Control(setting.Label).Value ?? run.Control(setting.Label).Checked.ToString();
+        Assert.Equal(changed, Shown());
 
-        run.ClickControl("Field of view", MouseButton.Right);
+        run.ClickControl(setting.Label, MouseButton.Right);
 
-        Assert.Equal(50f, store.Values.FieldOfView);
-        Assert.Equal("50", run.Control("Field of view").Value);
-        Assert.Contains(Content(run), text => text.Text == "50°");
-        Assert.True(store.Values.InvertLook, "A right click on one setting should leave the others.");
-
-        run.ClickControl("Invert vertical look", MouseButton.Right);
-
-        Assert.False(store.Values.InvertLook);
-        Assert.False(run.Control("Invert vertical look").Checked);
-        Assert.Equal(2, store.Revision);
+        Assert.Equal(started, Shown());
+        Assert.True(setting.IsDefault(store.Values));
+        Assert.Equal(1, store.Revision);
+        Assert.Equal(2, SettingsCatalog.All.Count(each => !each.IsDefault(store.Values)));
         Assert.True(run.Game.State.Open);
-    }
-
-    [Fact]
-    public void Puts_a_choice_back_with_a_right_click_and_opens_no_menu()
-    {
-        var store = new SettingsStore(new EditorSettings { InterfaceScale = 1.5f });
-        using var run = SettingsHost.StartOpen(store: store);
-        Assert.Equal("150%", run.Control("Interface scale").Value);
-
-        run.ClickControl("Interface scale", MouseButton.Right);
-
-        Assert.Equal(1f, store.Values.InterfaceScale);
-        Assert.Equal("100%", run.Control("Interface scale").Value);
         Assert.DoesNotContain(run.Elements, element => element.Role == UiRole.MenuItem);
     }
 
@@ -549,7 +490,8 @@ public sealed class SettingsWindowTests : IDisposable
         var tabs = _run.FrameOf("settings-tabs");
         var content = _run.FrameOf("settings-content");
 
-        // The header, the room under the tabs, the room under the settings, and the window's very edge.
+        // Over the button under it, the header, the room under the tabs and under the settings, and the window's very edge.
+        _run.Click(SettingsHost.Under);
         _run.ClickAt(new Vector2(window.X + window.Width / 2f, window.Y + 12f));
         _run.ClickAt(new Vector2(tabs.X + 40f, tabs.Bottom - 20f));
         _run.ClickAt(new Vector2(content.X + 40f, content.Bottom - 20f));
@@ -567,6 +509,10 @@ public sealed class SettingsWindowTests : IDisposable
         Assert.False(state.Open);
         Assert.Equal(0, _run.Game.Clicks);
         Assert.Equal(0, _run.Game.Presses);
+
+        // Closed again, the button is within reach again.
+        _run.Click(SettingsHost.Under);
+        Assert.Equal(1, _run.Game.Clicks);
     }
 
     [Fact]

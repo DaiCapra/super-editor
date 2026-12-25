@@ -1,30 +1,20 @@
 using System.Text.Json;
+using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Forms;
 
 namespace SuperEditor.Records;
 
 /// <summary>The selected record, or several as one, for the form that edits them. It's a <see cref="RecordFile"/> or a <see cref="RecordGroup"/>.</summary>
-public sealed class RecordSubject(RecordSession records) : IFormSubject
+/// <param name="check">What was found wrong with the records, or null for nothing.</param>
+public sealed class RecordSubject(RecordSession records, ContentCheck? check = null) : IFormSubject
 {
-    public object? Shown
+    public object? Shown => records switch
     {
-        get
-        {
-            if (!records.Showing)
-            {
-                return null;
-            }
-
-            if (records.Group.Count < 2)
-            {
-                return records.Open is { Problem: null } open ? open.Record : null;
-            }
-
-            var group = new RecordGroup(records.Group);
-            return records.Common(group) is null ? null : group;
-        }
-    }
+        { Showing: false } => null,
+        { Group.Count: > 1 } => new RecordGroup(records.Group) is var group && records.Common(group) is not null ? group : null,
+        _ => records.Open is { Problem: null } open ? open.Record : null,
+    };
 
     public string Kind => records.Open?.Record.SchemaFile ?? "";
 
@@ -32,6 +22,10 @@ public sealed class RecordSubject(RecordSession records) : IFormSubject
     public bool Holds(object shown, string path) => true;
 
     public bool Mixed(object shown, string path) => shown is RecordGroup group && records.Common(group)?.Mixed.Contains(path) == true;
+
+    public IEnumerable<(string Path, string Text)> Problems => check is not null && records.Group.Count < 2 && records.Open is { } open
+        ? check.Of(open.Record.File).Where(problem => problem.Field is not null).Select(problem => (problem.Field!, problem.Text))
+        : [];
 
     public JsonElement? Value(object shown, string path) => At(shown is RecordGroup group ? records.Common(group)?.Values : records.Values((RecordFile)shown), path);
 

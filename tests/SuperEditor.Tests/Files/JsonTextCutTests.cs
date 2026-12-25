@@ -74,35 +74,26 @@ public class JsonTextCutTests
     [Fact]
     public void Sets_a_key_with_its_comments_and_indents_it_as_the_place_it_lands_in()
     {
-        string moved = JsonText.Set(
-            """
+        const string farm = """
             {
                 "farm": {
                     "barn": 1,
                     "zoo": 2
                 }
             }
-            """,
-            ["farm", "well"],
-            JsonText.Get(Yard, ["well"])!,
-            order: ["well", "zoo"],
-            JsonText.Notes(Yard, ["well"]));
-
-        Assert.Equal(
-            """
-            {
-                "farm": {
-                    "barn": 1,
+            """;
+        const string well = """
                     // The old well.
                     // It's dry.
                     "well": {
                       "depth": 9, // metres
                     }, // to be filled in
-                    "zoo": 2
-                }
-            }
-            """,
-            moved);
+                    "zoo"
+            """;
+
+        string moved = JsonText.Set(farm, ["farm", "well"], JsonText.Get(Yard, ["well"])!, ["well", "zoo"], JsonText.Notes(Yard, ["well"]));
+
+        Assert.Equal(farm.Replace("        \"zoo\"", well), moved);
     }
 
     [Fact]

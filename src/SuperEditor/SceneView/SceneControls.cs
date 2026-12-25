@@ -8,8 +8,10 @@ using SuperEditor.Settings;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// What the mouse and keys do over the scene view: they move its camera, pick what's clicked and drag the selected
-/// entity by its handle. The settings are read every tick, so a change to them shows without anyone passing it on.
+/// What the mouse and keys do over the scene view. The right button turns its camera: round its pivot, or on the spot as
+/// a person's head turns while Alt is held. The middle one slides the camera sideways, and the left one drags the
+/// selected entity by its handle, or picks when it's let go where it went down. The settings are read every tick, so a
+/// change to them shows without anyone passing it on.
 /// </summary>
 /// <param name="commands">What changes the scene's files when an entity is moved. Without one there's no handle.</param>
 internal sealed class SceneControls(Input input, SceneSession session, EditorSettings settings, ICommandRunner? commands)
@@ -20,28 +22,9 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
     /// <summary>The slowest the camera flies, in units a second, however near its pivot is.</summary>
     private const float SlowestFlight = 2f;
 
-    private Drag _drag;
+    /// <summary>The button that went down over the view, for as long as what it does goes on.</summary>
+    private MouseButton? _button;
     private Vector2 _pressedAt;
-
-    private enum Drag
-    {
-        None,
-
-        /// <summary>The left button, which picks when it's let go where it went down.</summary>
-        Click,
-
-        /// <summary>The left button on an arrow of the move handle, which moves the entity along it.</summary>
-        Move,
-
-        /// <summary>
-        /// The right button, which turns the camera: round its pivot, or on the spot as a person's head turns while
-        /// Alt is held.
-        /// </summary>
-        Turn,
-
-        /// <summary>The middle button, which slides the camera sideways.</summary>
-        Pan,
-    }
 
     public EditorSettings Settings => settings;
 
@@ -51,14 +34,14 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
     /// <summary>Ends what the mouse was doing with nothing picked or moved, and gives back a mouse held for turning.</summary>
     public void LetGo()
     {
-        if (_drag == Drag.Turn)
+        if (_button == MouseButton.Right)
         {
             input.Mouse.Locked = false;
         }
 
         Handle.GiveUp();
         Handle.Hover(null);
-        _drag = Drag.None;
+        _button = null;
     }
 
     /// <summary>Does what the mouse and keys ask for this tick.</summary>
@@ -77,73 +60,69 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
         // A press or a turn of the wheel on the interface, such as on a menu open over the view, never gets here: Super
         // keeps those from the game.
         bool over = pane.Contains(at.X, at.Y);
-        bool began = over && _drag == Drag.None && Begin(point);
+        bool began = over && _button is null && Begin(point);
 
         // The tick a button goes down, the mouse has only moved on its way there, which is no part of the drag. That
         // tick is also when a mouse that has just been locked reports a jump from wherever it was.
         var moved = began ? Vector2.Zero : mouse.Delta;
-        switch (_drag)
+        switch (_button)
         {
-            case Drag.Turn when input.Down(MouseButton.Right):
+            case MouseButton.Right when input.Down(MouseButton.Right):
                 Turn(moved);
                 Fly(time);
                 break;
-            case Drag.Pan when input.Down(MouseButton.Middle):
+            case MouseButton.Middle when input.Down(MouseButton.Middle):
                 camera.Pan(moved, pane.Height * scale);
                 break;
-            case Drag.Move when !input.Pressed(Key.Escape):
+            case MouseButton.Left when Handle.Holds && !input.Pressed(Key.Escape):
                 Move(point);
                 break;
-            case Drag.Click when input.Down(MouseButton.Left):
+            case MouseButton.Left when !Handle.Holds && input.Down(MouseButton.Left):
                 break;
-            case Drag.Click:
+            case MouseButton.Left when !Handle.Holds:
                 // A view with no room, or with no picture yet, has nothing in it to pick.
                 if (Vector2.Distance(mouse.Position, _pressedAt) <= ClickSlack * scale
                     && pane is { Width: > 0f, Height: > 0f } && Handle.Screen != Vector2.Zero)
                 {
-                    Pick(point);
+                    session.Select(ScenePlacement.Pick(session.Placed, camera.Current.Ray(point, Handle.Screen)), reveal: true);
                 }
 
-                _drag = Drag.None;
+                _button = null;
                 break;
             default:
                 LetGo();
                 break;
         }
 
-        if (over && mouse.Scroll != 0f && _drag is Drag.None or Drag.Click)
+        if (over && mouse.Scroll != 0f && !Handle.Holds && _button is null or MouseButton.Left)
         {
             camera.Zoom(mouse.Scroll * Times(settings.ZoomSpeed));
         }
 
         // The camera stays where it is while something is dragged past it.
-        if (input.Pressed(Key.F) && _drag != Drag.Move)
+        if (input.Pressed(Key.F) && !Handle.Holds)
         {
             session.FrameSelection();
         }
 
         // Last, so the arrow that lights is the one a press would take hold of from where the camera is now.
-        Handle.Hover(over && _drag == Drag.None ? point : null);
+        Handle.Hover(over && _button is null ? point : null);
     }
 
     /// <summary>Starts what a button that went down at a point of the picture does, and says whether one did.</summary>
     private bool Begin(Vector2 point)
     {
-        if (input.Pressed(MouseButton.Right))
+        _button = input.Pressed(MouseButton.Right) ? MouseButton.Right
+            : input.Pressed(MouseButton.Middle) ? MouseButton.Middle
+            : input.Pressed(MouseButton.Left) ? MouseButton.Left
+            : null;
+        if (_button == MouseButton.Left)
         {
-            _drag = Drag.Turn;
-        }
-        else if (input.Pressed(MouseButton.Middle))
-        {
-            _drag = Drag.Pan;
-        }
-        else if (input.Pressed(MouseButton.Left))
-        {
-            _drag = Handle.Take(point) ? Drag.Move : Drag.Click;
             _pressedAt = input.Mouse.Position;
+            Handle.Take(point);
         }
 
-        return _drag != Drag.None;
+        return _button is not null;
     }
 
     /// <summary>
@@ -197,25 +176,17 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
     /// </summary>
     private void Move(Vector2 point)
     {
-        if (!Handle.To(point, stepped: input.Ctrl()))
+        bool moves = Handle.To(point, stepped: input.Ctrl());
+        if (moves && input.Down(MouseButton.Left))
         {
-            _drag = Drag.None;
+            return;
         }
-        else if (!input.Down(MouseButton.Left))
+
+        if (moves && !Handle.Drop())
         {
-            if (!Handle.Drop())
-            {
-                session.Select(session.Selected, reveal: true);
-            }
-
-            _drag = Drag.None;
+            session.Select(session.Selected, reveal: true);
         }
-    }
 
-    /// <summary>Selects what's under a point of the picture, or nothing when nothing is.</summary>
-    private void Pick(Vector2 point)
-    {
-        var ray = session.Camera.Current.Ray(point, Handle.Screen);
-        session.Select(ScenePlacement.Pick(session.Placed, ray), reveal: true);
+        _button = null;
     }
 }

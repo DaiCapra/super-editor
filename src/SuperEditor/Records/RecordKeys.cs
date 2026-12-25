@@ -1,5 +1,6 @@
 using Super;
 using SuperEditor.Forms;
+using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Records;
 
@@ -54,5 +55,11 @@ internal sealed class RecordKeys(Input input, RecordSession records, FieldEdits 
     }
 
     /// <summary>Goes through the table when that has its rows in an order of its own, and through the list otherwise.</summary>
-    private void Step(int step) => records.SelectRow(step, table.Sorted is not null || table.Filter.Length > 0 ? table.Files : records.Files);
+    private void Step(int step)
+    {
+        if (HierarchyRows.Step(table.Sorted is not null || table.Filter.Length > 0 ? table.Files : records.Files, records.Selected, step) is { } file)
+        {
+            records.Select(file, reveal: true);
+        }
+    }
 }

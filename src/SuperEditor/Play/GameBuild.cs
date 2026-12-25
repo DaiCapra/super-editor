@@ -26,18 +26,16 @@ public static class GameBuild
     /// <summary>Keeps the stamp of what was just built. An empty one, for sources that couldn't be listed, isn't kept.</summary>
     public static void KeepStamp(GameProfile profile, string stamp)
     {
-        if (stamp.Length == 0)
-        {
-            return;
-        }
-
         // Without it the next Play builds again, which is slower and no worse.
         string file = StampFile(profile);
-        TextFiles.Try(() =>
+        if (stamp.Length > 0)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, stamp);
-        });
+            TextFiles.Try(() =>
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, stamp);
+            });
+        }
     }
 
     /// <summary>The stamp the last build left, or nothing when there's none to read.</summary>

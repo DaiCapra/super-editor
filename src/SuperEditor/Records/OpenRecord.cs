@@ -24,17 +24,20 @@ public sealed class OpenRecord
         _file = Stamp(record.File);
         try
         {
-            Values = ReadValues(record.File);
+            var values = JsonFiles.Parse(TextFiles.Read(project.FileOf(record.File)));
+            if (values.ValueKind != JsonValueKind.Object)
+            {
+                throw new JsonException("A record is an object, written in { }.");
+            }
+
+            // Whatever shows a value can count on its text after this.
+            JsonValues.ReadTexts(values);
+            Values = values;
+            Problem = schema.Problem is { } problem ? $"{record.SchemaFile} can't be read, so the record's fields aren't known. {Why(problem)}" : null;
         }
         catch (Exception e) when (SchemaFile.Unreadable(e))
         {
             Problem = $"{record.File} can't be read. {Why(e)}";
-            return;
-        }
-
-        if (schema.Problem is { } problem)
-        {
-            Problem = $"{record.SchemaFile} can't be read, so the record's fields aren't known. {Why(problem)}";
         }
     }
 
@@ -53,19 +56,6 @@ public sealed class OpenRecord
     public bool Changed() => Stamp(Record.File) != _file || Stamp(Record.SchemaFile) != _schema.Stamp;
 
     private FileStamp Stamp(string file) => FileStamp.Of(_project.FileOf(file));
-
-    private JsonElement ReadValues(string file)
-    {
-        var values = JsonFiles.Parse(TextFiles.Read(_project.FileOf(file)));
-        if (values.ValueKind != JsonValueKind.Object)
-        {
-            throw new JsonException("A record is an object, written in { }.");
-        }
-
-        // Whatever shows a value can count on its text after this.
-        JsonValues.ReadTexts(values);
-        return values;
-    }
 
     private static string Why(Exception e) => e switch
     {

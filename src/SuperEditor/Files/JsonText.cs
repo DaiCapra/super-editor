@@ -228,8 +228,7 @@ public static class JsonText
     {
         try
         {
-            var value = JsonOutline.Read(json);
-            if (JsonSpace.IsBlank(json, 0, value.Start) && JsonSpace.IsBlank(json, value.End, json.Length))
+            if (JsonOutline.Read(json).In(json) == json.Trim())
             {
                 return;
             }

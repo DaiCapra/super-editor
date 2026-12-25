@@ -1,17 +1,18 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Checking;
 using SuperEditor.Logging;
 using SuperEditor.Records;
 
 namespace SuperEditor;
 
 /// <summary>
-/// The thin bar along the window's bottom edge: on the left the toggle that shows the log and the last thing the editor
-/// or a command said, on the right what's selected, and in the corner a grip that resizes the window.
+/// The thin bar along the window's bottom edge: on the left the toggles that show the log and the problems, and the last
+/// thing the editor or a command said, on the right what's selected, and in the corner a grip that resizes the window.
 /// <see cref="WindowFrame"/> makes the grip work, as it makes the title bar move the window.
 /// </summary>
-public sealed record StatusBar(SceneSession Session, RecordSession Records, WindowFrame Window, EditorLog Log, EditorPanels Panels) : UiView
+public sealed record StatusBar(SceneSession Session, RecordSession Records, WindowFrame Window, EditorLog Log, EditorPanels Panels, ContentCheck Check) : UiView
 {
     public const float Height = 24f;
 
@@ -36,7 +37,7 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
 
         var row = new HStack(VerticalAlignment.Center, 12f)
         {
-            new LogToggle(Log, Panels),
+            new HStack(VerticalAlignment.Center, 0f) { new LogToggle(Log, Panels), new ProblemsToggle(Check, Panels) },
             new Text(said?.OneLine ?? "")
                 .FontSize(12f)
                 .Foreground(said is { Problem: true } ? colors.Warning : colors.MutedForeground)

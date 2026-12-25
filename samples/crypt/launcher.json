@@ -1,0 +1,7 @@
+{
+  "name": "Crypt",
+  "gameProject": "src/Crypt/Crypt.csproj",
+  "sourceFolders": ["content"],
+  // Super's source, beside the editor's own folder. The game needs it until a release has what its records use.
+  "engineFolder": "../../../super",
+}

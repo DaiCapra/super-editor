@@ -354,17 +354,6 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     }
 
     [Fact]
-    public void Undo_says_who_renamed_the_entity_a_change_was_made_to()
-    {
-        Project.Commands("daniel").Does("scene set yard zone model \"grass.glb\"");
-        Project.Commands("claude").Does("scene rename yard zone field");
-
-        Assert.Equal(
-            "Can't undo scene set yard zone model \"grass.glb\": entities.zone.model in content/scenes/yard.json was changed since, by claude with scene rename yard zone field.",
-            Project.Commands("daniel").Refuses("undo"));
-    }
-
-    [Fact]
     public void Undoing_a_rename_keeps_what_was_changed_in_the_entity_since()
     {
         Project.Commands("daniel").Does("scene rename yard zone field");

@@ -75,7 +75,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
     public void Add(string entity, string json, JsonNotes? notes = null)
     {
         string name = Names(entity)[^1];
-        string[] holder = Holder(ScenePath.ParentOf(entity));
+        string[] holder = ScenePath.ParentOf(entity) is { } parent ? [.. At(parent), SceneReader.ChildrenKey] : [SceneReader.EntitiesKey];
         CheckFree(holder, entity, name);
         var after = JsonValues.Keys(values.Get(File, holder)).Where(sibling => EntityNames.Compare(sibling, name) > 0);
         values.Set(File, [.. holder, name], json, [name, .. after], notes);
@@ -136,20 +136,18 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
     /// <param name="within">The entity to change them in, with what's under it. Without one, it's every entity.</param>
     public IReadOnlyList<string> ChangeTexts(Func<string, string?> change, string? within = null)
     {
-        var changed = new List<string>();
-        foreach (var value in SceneTexts.In(Read(), text => change(text) is not null))
+        SceneText[] wanted =
+        [
+            .. SceneTexts.In(Read(), text => change(text) is not null)
+                .Where(value => within is null || ScenePath.IsWithin(value.Entity, within)),
+        ];
+        foreach (var value in wanted)
         {
-            if (within is not null && !ScenePath.IsWithin(value.Entity, within))
-            {
-                continue;
-            }
-
             string[] at = [.. At(value.Entity), .. value.Keys];
             values.Set(File, at, JsonText.ChangeTexts(values.Get(File, at)!, change));
-            changed.Add(value.Name);
         }
 
-        return changed;
+        return [.. wanted.Select(value => value.Name)];
     }
 
     /// <summary>The names in an entity's path. One with an empty name in it is refused.</summary>
@@ -160,9 +158,6 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
             ? throw new CommandRefused($"{CommandArguments.Written(entity)} isn't an entity's path, which is names with a slash between them, such as door/handle.")
             : names;
     }
-
-    /// <summary>Where the file has the entities under a parent, or at the top for null. A parent that isn't there is refused.</summary>
-    private string[] Holder(string? parent) => parent is null ? [SceneReader.EntitiesKey] : [.. At(parent), SceneReader.ChildrenKey];
 
     private void CheckFree(string[] holder, string entity, string name)
     {

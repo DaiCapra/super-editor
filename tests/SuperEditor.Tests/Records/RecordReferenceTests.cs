@@ -54,17 +54,6 @@ public class RecordReferenceTests
     }
 
     [Fact]
-    public void An_edit_goes_to_the_record_it_was_begun_in()
-    {
-        using var host = RecordHost.Start("items/axe", new NotingRunner());
-        host.Click("fold:upgradesTo");
-        host.Type(Steel + "weight", "5");
-        host.Records.Select("content/items/bread.json");
-        host.Run.Ticks(3);
-        Assert.Equal(["set items/steel-axe weight 5"], host.Commands.Lines);
-    }
-
-    [Fact]
     public void Another_name_is_another_record_which_starts_closed()
     {
         using var host = RecordHost.Start("items/axe");

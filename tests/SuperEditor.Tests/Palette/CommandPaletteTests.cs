@@ -151,46 +151,32 @@ public sealed class CommandPaletteTests : IDisposable
         Assert.False(_run.Has(CommandPalette.PanelId));
     }
 
-    [Fact]
-    public void A_click_on_a_command_without_arguments_runs_it_and_closes()
-    {
-        _run.Click(CommandPalette.RowId("redo"));
-
-        Assert.Equal(["redo"], _run.Game.Runner.Lines);
-        Assert.False(_run.Game.State.Open);
-        Assert.False(_run.Has(CommandPalette.PanelId));
-        Assert.Equal(0, _run.Game.Clicks);
-    }
-
-    [Fact]
-    public void A_click_on_a_command_with_arguments_puts_it_in_the_box_and_typing_carries_on_after_it()
-    {
-        _run.Click(CommandPalette.RowId("scene set"));
-
-        Assert.Empty(_run.Game.Runner.Lines);
-        Assert.Equal("scene set ", Box(_run));
-        Assert.True(HasKeyboard(_run));
-
-        _run.Type("crypt door light.intensity 2");
-        Assert.Equal("scene set crypt door light.intensity 2", Box(_run));
-
-        _run.Press(Key.Enter);
-        Assert.Equal(["scene set crypt door light.intensity 2"], _run.Game.Runner.Lines);
-        Assert.False(_run.Game.State.Open);
-    }
-
-    [Fact]
-    public void Enter_on_a_command_with_arguments_puts_it_in_the_box_in_place_of_what_was_typed()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_command_with_arguments_is_put_in_the_box_and_typing_carries_on_after_it(bool clicked)
     {
         _run.Type("uns");
 
-        _run.Press(Key.Enter);
+        if (clicked)
+        {
+            _run.Click(CommandPalette.RowId("scene unset"));
+        }
+        else
+        {
+            _run.Press(Key.Enter);
+        }
+
+        Assert.Empty(_run.Game.Runner.Lines);
         Assert.Equal("scene unset ", Box(_run));
         Assert.True(HasKeyboard(_run));
 
-        _run.Type("crypt");
-        Assert.Equal("scene unset crypt", Box(_run));
-        Assert.Empty(_run.Game.Runner.Lines);
+        _run.Type("crypt door light");
+        Assert.Equal("scene unset crypt door light", Box(_run));
+
+        _run.Press(Key.Enter);
+        Assert.Equal(["scene unset crypt door light"], _run.Game.Runner.Lines);
+        Assert.False(_run.Game.State.Open);
     }
 
     [Fact]
@@ -211,13 +197,10 @@ public sealed class CommandPaletteTests : IDisposable
         run.Type(" door");
         Assert.Equal("scene set crypt door", Box(run));
         Assert.Empty(run.Game.Runner.Lines);
-    }
 
-    [Fact]
-    public void Gives_no_example_that_says_the_same_as_the_usage()
-    {
-        using var run = PaletteHost.StartOpen(query: "undo ");
-
+        // An example that says the same as the usage is left out.
+        run.Game.State.Search("undo ");
+        run.Ticks(2);
         Assert.Contains("undo", Shown(run));
         Assert.DoesNotContain(Shown(run), text => text.StartsWith("Such as"));
     }
@@ -264,7 +247,7 @@ public sealed class CommandPaletteTests : IDisposable
     }
 
     [Fact]
-    public void Shows_eight_rows_of_a_long_list_and_moves_them_no_more_than_the_highlight_needs()
+    public void Shows_eight_rows_of_a_long_list_and_moves_them_no_more_than_the_highlight_needs_round_both_ends()
     {
         using var run = PaletteHost.StartOpen(PaletteHost.Many);
         int last = PaletteHost.Many.Count - 1;
@@ -278,6 +261,13 @@ public sealed class CommandPaletteTests : IDisposable
             Assert.Equal(Enumerable.Range(Math.Max(at - MostRows + 1, 0), MostRows), InSight(run));
         }
 
+        // Round to the first, and back to the last.
+        run.Press(Key.Down);
+        Assert.Equal(0, run.Game.State.Highlighted);
+        Assert.Equal(Enumerable.Range(0, MostRows), InSight(run));
+        run.Press(Key.Up);
+        Assert.Equal(last, run.Game.State.Highlighted);
+
         // Back up nothing moves until the highlight is at the top.
         for (int at = last - 1; at > last - MostRows; at--)
         {
@@ -287,21 +277,6 @@ public sealed class CommandPaletteTests : IDisposable
 
         run.Press(Key.Up);
         Assert.Equal(last - MostRows, InSight(run)[0]);
-    }
-
-    [Fact]
-    public void Goes_round_from_one_end_of_a_long_list_to_the_other()
-    {
-        using var run = PaletteHost.StartOpen(PaletteHost.Many);
-        int last = PaletteHost.Many.Count - 1;
-
-        run.Press(Key.Up);
-        Assert.Equal(last, run.Game.State.Highlighted);
-        Assert.Equal(Enumerable.Range(last - MostRows + 1, MostRows), InSight(run));
-
-        run.Press(Key.Down);
-        Assert.Equal(0, run.Game.State.Highlighted);
-        Assert.Equal(Enumerable.Range(0, MostRows), InSight(run));
     }
 
     [Fact]
@@ -373,38 +348,19 @@ public sealed class CommandPaletteTests : IDisposable
     }
 
     [Fact]
-    public void Takes_the_keyboard_from_another_field_and_gives_it_back()
-    {
-        using var run = PaletteHost.Start();
-        run.Click(PaletteHost.Elsewhere);
-        run.Type("ab");
-
-        run.Game.State.Show();
-        run.Ticks(3);
-        Assert.True(HasKeyboard(run));
-        Assert.False(run.Element(PaletteHost.Elsewhere).Focused);
-        run.Type("red");
-        Assert.Equal("red", Box(run));
-        Assert.Equal("ab", run.Game.Text);
-
-        run.Press(Key.Escape);
-        Assert.False(run.Game.State.Open);
-        Assert.True(run.Element(PaletteHost.Elsewhere).Focused);
-        run.Type("c");
-        Assert.Equal("abc", run.Game.Text);
-    }
-
-    [Fact]
-    public void Gives_the_keyboard_back_after_a_click_on_a_row_as_well()
+    public void A_click_on_a_command_without_arguments_runs_it_closes_and_gives_the_keyboard_back()
     {
         using var run = PaletteHost.Start();
         run.Click(PaletteHost.Elsewhere);
         run.Game.State.Show();
         run.Ticks(10);
 
-        run.Click(CommandPalette.RowId("undo"));
+        run.Click(CommandPalette.RowId("redo"));
 
+        Assert.Equal(["redo"], run.Game.Runner.Lines);
         Assert.False(run.Game.State.Open);
+        Assert.False(run.Has(CommandPalette.PanelId));
+        Assert.Equal(0, run.Game.Clicks);
         Assert.True(run.Element(PaletteHost.Elsewhere).Focused);
     }
 

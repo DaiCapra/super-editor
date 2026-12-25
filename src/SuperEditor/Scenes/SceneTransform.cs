@@ -11,8 +11,6 @@ namespace SuperEditor.Scenes;
 /// </summary>
 public readonly record struct TransformValues(Vector3 Position, Vector3 Rotation, Vector3 Scale)
 {
-    public static TransformValues Identity { get; } = new(Vector3.Zero, Vector3.Zero, Vector3.One);
-
     /// <summary>One of the three, by the name it has in the file.</summary>
     public Vector3 Named(string name) => name switch
     {
@@ -39,20 +37,9 @@ public static class SceneTransform
     public static IReadOnlyList<string> Order { get; } = [Position, Rotation, Scale];
 
     /// <summary>The numbers an entity's file has for its transform, or null for an entity with no transform.</summary>
-    public static TransformValues? Values(SceneEntity entity)
-    {
-        if (!entity.Components.TryGetValue(Component, out var json))
-        {
-            return null;
-        }
-
-        if (json.ValueKind != JsonValueKind.Object)
-        {
-            return TransformValues.Identity;
-        }
-
-        return new TransformValues(Vector(json, Position) ?? Vector3.Zero, Vector(json, Rotation) ?? Vector3.Zero, Sizes(json) ?? Vector3.One);
-    }
+    public static TransformValues? Values(SceneEntity entity) => entity.Components.TryGetValue(Component, out var json)
+        ? new TransformValues(Vector(json, Position) ?? Vector3.Zero, Vector(json, Rotation) ?? Vector3.Zero, Sizes(json) ?? Vector3.One)
+        : null;
 
     /// <summary>Three numbers as a scene file writes them, such as <c>[0, 0.5, -2]</c>.</summary>
     public static string Json(Vector3 value) => $"[{Number(value.X)}, {Number(value.Y)}, {Number(value.Z)}]";
@@ -72,18 +59,15 @@ public static class SceneTransform
         Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(degrees.Y), float.DegreesToRadians(degrees.X), float.DegreesToRadians(degrees.Z));
 
     private static Vector3? Sizes(JsonElement transform) =>
-        transform.TryGetProperty(Scale, out var scale) && Number(scale) is { } all ? new Vector3(all) : Vector(transform, Scale);
+        Number(Written(transform, Scale)) is { } all ? new Vector3(all) : Vector(transform, Scale);
 
-    private static Vector3? Vector(JsonElement transform, string name)
-    {
-        if (!transform.TryGetProperty(name, out var value) || value.ValueKind != JsonValueKind.Array || value.GetArrayLength() != 3)
-        {
-            return null;
-        }
+    private static Vector3? Vector(JsonElement transform, string name) =>
+        Written(transform, name) is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 3
+            && (Number(list[0]), Number(list[1]), Number(list[2])) is ({ } x, { } y, { } z) ? new Vector3(x, y, z) : null;
 
-        return (Number(value[0]), Number(value[1]), Number(value[2])) is ({ } x, { } y, { } z) ? new Vector3(x, y, z) : null;
-    }
+    private static JsonElement? Written(JsonElement transform, string name) =>
+        transform.ValueKind == JsonValueKind.Object && transform.TryGetProperty(name, out var value) ? value : null;
 
-    private static float? Number(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Number && value.TryGetSingle(out float number) && float.IsFinite(number) ? number : null;
+    private static float? Number(JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Number } written && written.TryGetSingle(out float number) && float.IsFinite(number) ? number : null;
 }

@@ -33,8 +33,13 @@ public interface IFormSubject
     /// <summary>The command that takes the value at a path out, so that its default holds again.</summary>
     string UnsetCommand(object shown, string path);
 
-    /// <summary>Reads what shows again, as a command has just run.</summary>
-    void Reload();
+    /// <summary>What was found wrong with the fields of what shows, each with the path of its field.</summary>
+    IEnumerable<(string Path, string Text)> Problems => [];
+
+    /// <summary>Reads what shows again, as a command has just run. One that keeps up by itself has nothing to do.</summary>
+    void Reload()
+    {
+    }
 
     /// <summary>Every name a field that names something can have, such as the project's models.</summary>
     IReadOnlyList<string> Names(FieldSchema schema) => [];

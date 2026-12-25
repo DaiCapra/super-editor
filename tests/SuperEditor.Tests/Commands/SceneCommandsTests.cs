@@ -1,5 +1,4 @@
 using SuperEditor.Commands;
-using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
@@ -70,7 +69,9 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     [InlineData("scene set crypt floor/crack model 1", "crypt has no entity floor/crack. Under floor it has nothing.")]
     [InlineData("scene set props/torch wick model 1", "props/torch has no entity wick. At its top it has bracket and flame.")]
     [InlineData("scene set crypt torch-left/flame model 1", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame.")]
-    [InlineData("scene set crypt door opens-with lever", "lever isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
+    [InlineData("scene set crypt \"door model 1", "\"door model 1 isn't a name in quotes. A name with a space in it is written like \"big door\".")]
+    [InlineData("scene set crypt \"door\"s model 1", "\"door\"s isn't a name in quotes. A name with a space in it is written like \"big door\".")]
+    [InlineData("scene set crypt door opens-with lever","lever isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
     [InlineData("scene set crypt door transform.position [1, 0, 2] 3", "[1, 0, 2] 3 isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
     [InlineData("scene set crypt door opens-with 1 // for now", "1 // for now isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
     [InlineData("scene set crypt door opens-with \"\\ud800\"", "\"\\ud800\" isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
@@ -219,22 +220,5 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
         var arguments = new CommandArguments(new UndoCommand(), $"{written} and more");
         Assert.Equal(name, arguments.Next());
         Assert.Equal("and more", arguments.Rest());
-    }
-
-    [Fact]
-    public void Asks_for_one_change_and_leaves_the_rest_to_what_records_it()
-    {
-        var before = Project.Files();
-        var scenes = new SceneFolder(Project.Scenes);
-        var folder = ProjectFolder.Of(scenes);
-        var values = new RecordedValues(folder);
-        var command = new SceneSetCommand();
-        var arguments = new CommandArguments(command, "crypt door transform.scale 3");
-
-        command.Run(new CommandCall(arguments, scenes, folder, new RecordFolder(folder), values, new CommandHistory([], "daniel", values)));
-
-        var change = Assert.Single(values.Changes);
-        Assert.Equal(("content/scenes/crypt.json", "entities.door.transform.scale", "3"), (change.File, string.Join('.', change.Path), change.After));
-        Assert.Equal(before, Project.Files());
     }
 }

@@ -1,0 +1,11 @@
+namespace SuperEditor.Commands;
+
+/// <summary>Builds the project's game when it needs it and has it look at its own content, without a window.</summary>
+public interface IGameRuns
+{
+    /// <summary>Finds the mistakes in the content. The answer is what was found, or that it has begun where a window shows what comes of it.</summary>
+    CommandResult Check();
+
+    /// <summary>Has the game write a schema for each of its catalogs. It answers as <see cref="Check"/> does.</summary>
+    CommandResult RefreshSchemas();
+}

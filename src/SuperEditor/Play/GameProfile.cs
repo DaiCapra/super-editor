@@ -7,41 +7,30 @@ namespace SuperEditor.Play;
 /// What a project says about its game in <c>launcher.json</c>, at the project's root: the file the launcher reads
 /// too, so a game that plays from there plays from here. Only what the editor uses is read. Every path is a full one.
 /// </summary>
-public sealed class GameProfile
+/// <param name="Root">The project's folder, which holds the file.</param>
+/// <param name="Name">What the game is called.</param>
+/// <param name="Project">The project file that builds the game.</param>
+/// <param name="ExeName">The program's name without an extension.</param>
+/// <param name="Libraries">The project files of what the game is built from besides itself.</param>
+/// <param name="SourceFolders">Folders besides the projects' own whose files go into a build, such as the game's data.</param>
+/// <param name="SourceExcludes">Folders inside those that no build reads.</param>
+/// <param name="EngineFolder">The Super checkout the game builds against, or null when it uses a package.</param>
+/// <param name="StartArguments">What the game is started with to go straight into play, past any menu it has.</param>
+/// <param name="RecordFolder">Where the game saves the videos it records of itself, or null for a game that records none.</param>
+public sealed record GameProfile(
+    string Root,
+    string Name,
+    string Project,
+    string ExeName,
+    string TargetFramework,
+    IReadOnlyList<string> Libraries,
+    IReadOnlyList<string> SourceFolders,
+    IReadOnlyList<string> SourceExcludes,
+    string? EngineFolder,
+    IReadOnlyList<string> StartArguments,
+    string? RecordFolder)
 {
     public const string FileName = "launcher.json";
-
-    /// <summary>The project's folder, which holds the file.</summary>
-    public required string Root { get; init; }
-
-    /// <summary>What the game is called.</summary>
-    public required string Name { get; init; }
-
-    /// <summary>The project file that builds the game.</summary>
-    public required string Project { get; init; }
-
-    /// <summary>The program's name without an extension.</summary>
-    public required string ExeName { get; init; }
-
-    public required string TargetFramework { get; init; }
-
-    /// <summary>The project files of what the game is built from besides itself.</summary>
-    public IReadOnlyList<string> Libraries { get; init; } = [];
-
-    /// <summary>Folders besides the projects' own whose files go into a build, such as the game's data.</summary>
-    public IReadOnlyList<string> SourceFolders { get; init; } = [];
-
-    /// <summary>Folders inside those that no build reads.</summary>
-    public IReadOnlyList<string> SourceExcludes { get; init; } = [];
-
-    /// <summary>The Super checkout the game builds against, or null when it uses a package.</summary>
-    public string? EngineFolder { get; init; }
-
-    /// <summary>What the game is started with to go straight into play, past any menu it has.</summary>
-    public IReadOnlyList<string> StartArguments { get; init; } = [];
-
-    /// <summary>Where the game saves the videos it records of itself, or null for a game that records none.</summary>
-    public string? RecordFolder { get; init; }
 
     /// <summary>The folder the game's project is in.</summary>
     public string GameFolder => Path.GetDirectoryName(Project)!;
@@ -83,20 +72,18 @@ public sealed class GameProfile
             string?[] libraries = [Text(json, "libraryProject"), .. Texts(json, "libraryProjects")];
             string engine = Text(json, "engineFolder") ?? "../super";
             string? records = Text(json, "gameRecordFolder");
-            return (new GameProfile
-            {
-                Root = Path.GetFullPath(root),
-                Name = name,
-                Project = Full(project),
-                ExeName = Text(json, "exeName") is { Length: > 0 } exe ? exe : Path.GetFileNameWithoutExtension(project),
-                TargetFramework = Text(json, "targetFramework") is { Length: > 0 } framework ? framework : "net10.0",
-                Libraries = [.. libraries.OfType<string>().Distinct().Select(Full)],
-                SourceFolders = [.. Texts(json, "sourceFolders").Select(Full)],
-                SourceExcludes = [.. Texts(json, "sourceExcludes").Select(Full)],
-                EngineFolder = engine.Length > 0 ? Full(engine) : null,
-                StartArguments = [.. Starts(json)],
-                RecordFolder = string.IsNullOrWhiteSpace(records) ? null : Full(records),
-            }, null);
+            return (new GameProfile(
+                Root: Path.GetFullPath(root),
+                Name: name,
+                Project: Full(project),
+                ExeName: Text(json, "exeName") is { Length: > 0 } exe ? exe : Path.GetFileNameWithoutExtension(project),
+                TargetFramework: Text(json, "targetFramework") is { Length: > 0 } framework ? framework : "net10.0",
+                Libraries: [.. libraries.OfType<string>().Distinct().Select(Full)],
+                SourceFolders: [.. Texts(json, "sourceFolders").Select(Full)],
+                SourceExcludes: [.. Texts(json, "sourceExcludes").Select(Full)],
+                EngineFolder: engine.Length > 0 ? Full(engine) : null,
+                StartArguments: [.. Starts(json)],
+                RecordFolder: string.IsNullOrWhiteSpace(records) ? null : Full(records)), null);
         }
         catch (JsonException exception)
         {

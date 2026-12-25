@@ -7,18 +7,12 @@ namespace SuperEditor.Scenes;
 /// A scene as its file has it: a tree of entities. An entity is known by its name, which none of its siblings share,
 /// and by its path from the top, such as <c>door/handle</c>. See plans/scenes.md for the format.
 /// </summary>
-public sealed class Scene
+public sealed class Scene(IReadOnlyList<SceneEntity> entities)
 {
-    private readonly Dictionary<string, SceneEntity> _byPath = new(StringComparer.Ordinal);
-
-    public Scene(IReadOnlyList<SceneEntity> entities)
-    {
-        Entities = entities;
-        Index(entities);
-    }
+    private readonly Dictionary<string, SceneEntity> _byPath = AllIn(entities).ToDictionary(entity => entity.Path, StringComparer.Ordinal);
 
     /// <summary>The entities at the top of the tree, in the file's order, which means nothing.</summary>
-    public IReadOnlyList<SceneEntity> Entities { get; }
+    public IReadOnlyList<SceneEntity> Entities { get; } = entities;
 
     /// <summary>How many entities the scene has, at every depth.</summary>
     public int Count => _byPath.Count;
@@ -26,14 +20,8 @@ public sealed class Scene
     /// <summary>The entity at a path, such as <c>door/handle</c>, or null when the scene has none there.</summary>
     public SceneEntity? Find(string path) => _byPath.GetValueOrDefault(path);
 
-    private void Index(IReadOnlyList<SceneEntity> entities)
-    {
-        foreach (var entity in entities)
-        {
-            _byPath[entity.Path] = entity;
-            Index(entity.Children);
-        }
-    }
+    private static IEnumerable<SceneEntity> AllIn(IReadOnlyList<SceneEntity> entities) =>
+        entities.SelectMany(entity => AllIn(entity.Children).Prepend(entity));
 }
 
 /// <summary>One entity of a <see cref="Scene"/>: its components as the file writes them, and its children.</summary>
@@ -83,11 +71,7 @@ public static class ScenePath
     public static string Join(string parent, string name) => parent.Length == 0 ? name : $"{parent}{Separator}{name}";
 
     /// <summary>The path of the entity's parent, or null for an entity at the top.</summary>
-    public static string? ParentOf(string path)
-    {
-        int slash = path.LastIndexOf(Separator);
-        return slash < 0 ? null : path[..slash];
-    }
+    public static string? ParentOf(string path) => path.LastIndexOf(Separator) is >= 0 and var slash ? path[..slash] : null;
 
     /// <summary>The last name in a path, of an entity or of a scene.</summary>
     public static string NameOf(string path) => path[(path.LastIndexOf(Separator) + 1)..];

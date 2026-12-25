@@ -25,7 +25,7 @@ public class ScenePlacementTests
 
     /// <summary>Lays out a scene with these entities, in which nothing can be placed.</summary>
     private static IReadOnlyList<PlacedEntity> Place(string entities) =>
-        ScenePlacement.Of(Read($$"""{ "entities": {{entities}} }"""), "yard", _ => null);
+        ScenePlacement.Of(new WholeScene("yard", Read($$"""{ "entities": {{entities}} }"""), _ => null));
 
     private static void AssertNear(Vector3 expected, Vector3 actual) => Vectors.AssertNear(expected, actual, within: 1e-4f);
 
@@ -88,12 +88,11 @@ public class ScenePlacementTests
               },
             }
             """);
-        var torch = Read(Torch);
-        var missing = new List<Unplaced>();
+        var whole = new WholeScene("crypt", scene, name => name == "props/torch" ? SceneReader.Read(Torch) : null);
 
-        var placed = ScenePlacement.Of(scene, "crypt", name => name == "props/torch" ? torch : null, missing.Add);
+        var placed = ScenePlacement.Of(whole);
 
-        Assert.Empty(missing);
+        Assert.Empty(whole.Unplaced);
         Assert.Equal(["torch-left", "torch-left//bracket", "torch-left//flame", "torch-left/soot"], placed.Select(entity => entity.Key));
         Assert.Equal(PlacedLook.None, placed[0].Look);
 
@@ -109,38 +108,32 @@ public class ScenePlacementTests
     public void Stops_at_a_scene_that_places_itself_through_another_and_says_so()
     {
         var crypt = Read("""{ "entities": { "side-room": { "scene": "room" } } }""");
-        var room = Read("""{ "entities": { "way-back": { "scene": "crypt", "transform": {} } } }""");
         var asked = new List<string>();
-        var unplaced = new List<Unplaced>();
 
-        var placed = ScenePlacement.Of(
-            crypt,
-            "crypt",
-            name =>
-            {
-                asked.Add(name);
-                return name == "room" ? room : crypt;
-            },
-            unplaced.Add);
+        var whole = new WholeScene("crypt", crypt, name =>
+        {
+            asked.Add(name);
+            return SceneReader.Read("""{ "entities": { "way-back": { "scene": "crypt", "transform": {} } } }""");
+        });
 
         Assert.Equal(["room"], asked);
-        Assert.Equal(["side-room", "side-room//way-back"], placed.Select(entity => entity.Key));
-        Assert.Equal(PlacedLook.Missing, placed[1].Look);
-        var loop = Assert.Single(unplaced);
+
+        // The room has one entity at its top, whose place the side room takes, and it's that one that places the crypt.
+        var placed = Assert.Single(ScenePlacement.Of(whole));
+        Assert.Equal(("side-room", PlacedLook.Missing), (placed.Key, placed.Look));
+        var loop = Assert.Single(whole.Unplaced);
         Assert.True(loop.Loops);
-        Assert.Equal("side-room//way-back", loop.Key);
+        Assert.Equal(("side-room//way-back", "side-room"), (loop.Way, loop.Owner));
     }
 
     [Fact]
     public void Shows_a_placed_scene_that_is_not_there_as_missing()
     {
         var scene = Read("""{ "entities": { "ghost": { "scene": "props/ghost", "transform": {} } } }""");
-        var unplaced = new List<Unplaced>();
+        var whole = new WholeScene("crypt", scene, _ => null);
 
-        var placed = ScenePlacement.Of(scene, "crypt", _ => null, unplaced.Add);
-
-        Assert.Equal(PlacedLook.Missing, Assert.Single(placed).Look);
-        Assert.False(Assert.Single(unplaced).Loops);
+        Assert.Equal(PlacedLook.Missing, Assert.Single(ScenePlacement.Of(whole)).Look);
+        Assert.False(Assert.Single(whole.Unplaced).Loops);
     }
 
     [Fact]

@@ -29,7 +29,7 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
     /// <summary>How the handle shows, on an entity that can be moved.</summary>
     public HandleLook Look => new(Screen.Y, _hold?.Axis ?? _over);
 
-    private HandlePlace? Place => MoveHandle.Of(session.Scene, session.Placed, session.Selected);
+    private HandlePlace? Place => MoveHandle.Of(session.Whole, session.Placed, session.Selected);
 
     /// <summary>Lights the arrow under the mouse, or none for a mouse that isn't over the view or is doing something else.</summary>
     public void Hover(Vector2? at) =>
@@ -61,15 +61,15 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
             return false;
         }
 
-        // A mouse that is back where it went down leaves the entity exactly where its file has it.
+        // A mouse that is back where it went down leaves the entity exactly where the files have it.
         if (at == hold.From)
         {
             session.StopTrying();
             return true;
         }
 
-        // Counted from the file and not from the last tick, so nothing adds up over a long drag.
-        var start = SceneTransform.Values(session.Scene!.Find(hold.Path)!)!.Value.Position;
+        // Counted from the files and not from the last tick, so nothing adds up over a long drag.
+        var start = SceneTransform.Values(session.Whole!.Scene.Find(hold.Path)!)!.Value.Position;
         var origin = Vector3.Transform(start, place.Parent);
         var unit = place.Unit(hold.Axis);
         if (MoveHandle.Along(origin, Vector3.Normalize(unit), session.Camera.Current.Ray(at, Screen)) is not { } along)

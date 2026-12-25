@@ -118,6 +118,7 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
         string file = Listed.Record.File;
         bool picked = Use(() => Records.Picked.Contains(file));
         bool alone = Use(() => Records.Picked.Count == 1) && picked;
+        Use(() => Table.Edits.EditorsStamp);
         var colors = Environment.Theme.Colors;
         var cells = new HStack(VerticalAlignment.Center, CatalogRows.Gap) { Columns.Select(column => Cell(column, picked, alone, colors)) }.Padding(CatalogRows.Inset, 0f);
         return EditorLook.Clickable(
@@ -130,7 +131,7 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
 
     private UiView Cell(CatalogColumn column, bool picked, bool alone, ThemeColors colors)
     {
-        if (alone && column.Field(Listed) is { } field)
+        if (alone && column.Field(Listed, Table.Edits.Editors) is { } field)
         {
             return new CatalogCell(Table.Edits, field).Frame(width: CatalogRows.WidthOf(column), alignment: Alignment.Leading);
         }
@@ -154,7 +155,8 @@ internal sealed record CatalogCell(FieldEdits Edits, FormField Field) : UiView
 {
     protected override UiView Build()
     {
+        Use(() => Edits.EditorsStamp);
         bool isDefault = Use(() => Edits.IsDefault(Field));
-        return FieldEditors.For(Field.Schema)!.Of(Field, Edits, ListTable.Look).Opacity(isDefault ? FieldRow.Quiet : 1f);
+        return ListTable.Control(Field, Edits).Opacity(isDefault ? FieldRow.Quiet : 1f);
     }
 }

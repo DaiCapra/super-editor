@@ -20,6 +20,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// itself while it drags a slider, so there's no telling when that lets go.
     /// </summary>
     private const int SliderRest = 24;
+    private int _editorsSet;
 
     private readonly FormFolds _folds = folds ?? new FormFolds();
 
@@ -96,6 +97,26 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     /// <summary>What the form is of, for what the fields that name something ask of it.</summary>
     public IFormSubject Subject => subject;
+
+    /// <summary>
+    /// What the fields are edited with. Without the ones of a project, it's the editor's own. They change when the
+    /// project's own have been built again.
+    /// </summary>
+    public FieldEditors Editors
+    {
+        get;
+        set
+        {
+            field = value;
+            _editorsSet++;
+        }
+    } = FieldEditors.Own;
+
+    /// <summary>
+    /// Changes when a field may have another editor than before: when the editors were set, and when one of a project's
+    /// threw at a field. A view that asks for a field's editor reads this too, so that it asks again.
+    /// </summary>
+    public (int Set, int Failures) EditorsStamp => (_editorsSet, Editors.Failures);
 
     /// <summary>What shows a model that can be picked, or null for names alone.</summary>
     public ModelPreview? Preview { get; init; }
@@ -350,12 +371,13 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     /// <summary>
     /// Sends a value the field doesn't have already. A part is sent with the rest of its holder as the file has it now,
-    /// so a change to that since the form last showed it is kept.
+    /// so a change to that since the form last showed it is kept. What a project's own editor sends may not be JSON, which
+    /// the command then refuses.
     /// </summary>
     /// <param name="json">The value, or null to take it out.</param>
     private void Send(object shown, FormField field, string? json)
     {
-        if (json is not null && !IsMixed(shown, field) && JsonValues.Same(Current(shown, field)?.GetRawText(), json))
+        if (json is not null && !IsMixed(shown, field) && JsonValues.IsValue(json) && JsonValues.Same(Current(shown, field)?.GetRawText(), json))
         {
             return;
         }

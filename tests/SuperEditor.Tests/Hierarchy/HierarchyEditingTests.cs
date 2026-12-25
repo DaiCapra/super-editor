@@ -23,7 +23,7 @@ public class HierarchyEditingTests
         Assert.False(host.Naming);
         Assert.Equal(["archway", "archway/handle", "crate-4", "zone"], host.Rows);
         Assert.Equal("archway", host.Session.Selected);
-        Assert.Contains("\"opens-with\": \"archway/handle\"", host.Text);
+        Assert.Contains("\"opensWith\": \"archway/handle\"", host.Text);
 
         // The field has let go of the keyboard, so Ctrl+Z is the scene's again.
         host.PressWithControl(Key.Z);
@@ -182,6 +182,23 @@ public class HierarchyEditingTests
         Assert.Equal("crate-6", host.Session.Selected);
     }
 
+    [Fact]
+    public void A_new_entity_beside_a_placed_scene_gets_a_name_that_is_free_there_too()
+    {
+        using var host = HierarchyHost.Start(yard: """{ "entities": { "flame": {}, "torch": { "scene": "props/torch" } } }""");
+        host.Project.Write("props/torch", """{ "entities": { "entity": {}, "entity-2": {}, "flame": {} } }""");
+        host.Run.Ticks(40);
+
+        host.Pick("torch", "Add an entity under it");
+        host.Press(Key.Escape);
+        Assert.Equal(["flame", "torch", "torch/entity-3"], host.Rows);
+
+        // What can't be put there stays where it is, and the status bar says why.
+        host.Drag("flame", "torch");
+        Assert.Equal(["flame", "torch", "torch/entity-3"], host.Rows);
+        Assert.Contains(host.Run.ShownText, shown => shown.Text.Contains("which has an entity flame there already", StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("crate-4", "zone", "zone/crate-4", "door/handle", "door", "door/handle", "zone", "zone/crate-4")]
     [InlineData("door/handle", null, "handle", "handle", "crate-4", "door", "handle", "zone")]
@@ -194,7 +211,7 @@ public class HierarchyEditingTests
 
         Assert.Equal(rows, host.Rows);
         Assert.Equal(moved, host.Session.Selected);
-        Assert.Contains($"\"opens-with\": \"{handle}\"", host.Text);
+        Assert.Contains($"\"opensWith\": \"{handle}\"", host.Text);
     }
 
     [Theory]

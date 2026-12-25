@@ -53,6 +53,44 @@ public class PropertiesPanelTests
     }
 
     [Fact]
+    public void Shows_what_an_entity_has_from_the_scene_it_places_and_writes_only_what_is_typed()
+    {
+        using var host = PropertiesHost.Start("big door");
+        host.Project.Write("props/lamp", TempProject.Lamp);
+        host.Project.Write("yard", """{ "entities": { "lamp": { "scene": "props/lamp", "flame/pointLight": { "range": 9 } } } }""");
+        host.Run.Ticks(40);
+        host.Session.Select("lamp");
+        host.Run.Ticks(2);
+
+        // Its transform is there to change, as it has one already.
+        Assert.False(host.Has("add-transform"));
+        Assert.Equal(["0", "2", "0"], host.Row("position"));
+        Assert.Equal(["0", "90", "0"], host.Row("rotation"));
+        Assert.True(host.Has("component:flame/pointLight"));
+        Assert.True(host.Shows("From props/lamp"));
+        Assert.True(host.Has("given:model"));
+        Assert.False(host.Has("given:transform"));
+        Assert.False(host.Has("component:model"));
+
+        host.Enter("transform.position.x", "4");
+        host.Run.Ticks(20);
+
+        Assert.Equal(
+            """{ "entities": { "lamp": { "scene": "props/lamp", "flame/pointLight": { "range": 9 }, "transform": { "position": [4, 2, 0] } } } }""",
+            host.Project.Read("yard"));
+        Assert.Equal(["4", "2", "0"], host.Row("position"));
+        Assert.Equal(["0", "90", "0"], host.Row("rotation"));
+
+        // An entity that holds a scene with several entities at its top has nothing from that.
+        host.Project.Write("yard", """{ "entities": { "torch": { "scene": "props/torch" } } }""");
+        host.Run.Ticks(40);
+        host.Session.Select("torch");
+        host.Run.Ticks(2);
+        Assert.False(host.Shows("From props/torch"));
+        Assert.True(host.Has("add-transform"));
+    }
+
+    [Fact]
     public void Offers_a_transform_to_an_entity_with_none()
     {
         using var host = PropertiesHost.Noting("rules");

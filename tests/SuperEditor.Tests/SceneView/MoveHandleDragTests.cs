@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using SuperEditor.SceneView;
+using SuperEditor.Scenes;
 using static SuperEditor.Tests.Vectors;
 
 namespace SuperEditor.Tests.SceneView;
@@ -191,6 +192,26 @@ public sealed class MoveHandleDragTests : IDisposable
         _host.ClickAt(new Vector3(3f, 0.5f, 0f));
         Assert.Equal("aside", _host.Session.Selected);
         Assert.Empty(_host.Commands.Lines);
+    }
+
+    [Fact]
+    public void Drags_an_entity_from_where_the_scene_it_places_has_it()
+    {
+        using var host = SceneViewHost.StartEditor(yard: """{ "entities": { "lamp": { "scene": "props/lamp" } } }""");
+        host.Project.Write("props/lamp", TempProject.Lamp);
+        host.Run.Ticks(SceneViewHost.LongEnough);
+        host.Session.Select("lamp");
+
+        host.HoldAt(new Vector3(Grip, 2f, 0f));
+        host.MoveTo(new Vector3(Grip + 0.5f, 2f, 0f));
+        AssertAt(new Vector3(0.5f, 2f, 0f), host.PlaceOf("lamp"));
+        AssertAt(new Vector3(0.5f, 3f, 0f), host.PlaceOf("lamp//flame"));
+        host.LetGo();
+
+        // Only its position is written, so it's still turned as its scene has it.
+        Assert.Equal("""{ "entities": { "lamp": { "scene": "props/lamp", "transform": { "position": [0.5, 2, 0] } } } }""", host.Project.Read("yard"));
+        AssertAt(new Vector3(0.5f, 2f, 0f), host.PlaceOf("lamp"));
+        Assert.Equal(new Vector3(0f, 90f, 0f), SceneTransform.Values(host.Session.Whole!.Scene.Find("lamp")!)!.Value.Rotation);
     }
 
     [Fact]

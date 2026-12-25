@@ -10,14 +10,13 @@
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
-  <!-- Super.local.props, which git ignores, can set SuperSource to a folder with Super's source, to build that instead of the package. -->
-  <Import Project="..\..\Super.local.props" Condition="Exists('..\..\Super.local.props')" />
+  <Import Project="..\..\Super.props" />
   <PropertyGroup Condition="'$(SuperSource)' != ''">
     <DefineConstants>$(DefineConstants);SUPER_SOURCE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Super" Version="4.4.0" Condition="'$(SuperSource)' == ''" />
+    <ProjectReference Include="..\SuperEditor.Fields\SuperEditor.Fields.csproj" />
     <!-- These two reference every other library in the package. -->
     <ProjectReference Include="$(SuperSource)\src\Super.Testing\Super.Testing.csproj;$(SuperSource)\src\Super.Physics\Super.Physics.csproj" Condition="'$(SuperSource)' != ''" />
   </ItemGroup>

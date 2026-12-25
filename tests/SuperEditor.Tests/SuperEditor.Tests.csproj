@@ -20,6 +20,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SuperEditor\SuperEditor.csproj" />
+    <!-- The sample's field editors are built and not referenced, as the editor is to load them from a file. -->
+    <ProjectReference Include="..\..\samples\crypt\src\Crypt.Fields\Crypt.Fields.csproj" ReferenceOutputAssembly="false" OutputItemType="SamplePlugin" />
   </ItemGroup>
+
+  <Target Name="CopySamplePlugin" AfterTargets="ResolveProjectReferences">
+    <Copy SourceFiles="@(SamplePlugin)" DestinationFolder="$(OutDir)plugins" SkipUnchangedFiles="true" />
+  </Target>
 
 </Project>

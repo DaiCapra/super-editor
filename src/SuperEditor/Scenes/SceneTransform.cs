@@ -11,6 +11,9 @@ namespace SuperEditor.Scenes;
 /// </summary>
 public readonly record struct TransformValues(Vector3 Position, Vector3 Rotation, Vector3 Scale)
 {
+    /// <summary>Those of a transform with nothing in it, which changes nothing.</summary>
+    public static TransformValues Unchanged { get; } = new(Vector3.Zero, Vector3.Zero, Vector3.One);
+
     /// <summary>One of the three, by the name it has in the file.</summary>
     public Vector3 Named(string name) => name switch
     {
@@ -37,8 +40,14 @@ public static class SceneTransform
     public static IReadOnlyList<string> Order { get; } = [Position, Rotation, Scale];
 
     /// <summary>The numbers an entity's file has for its transform, or null for an entity with no transform.</summary>
-    public static TransformValues? Values(SceneEntity entity) => entity.Components.TryGetValue(Component, out var json)
-        ? new TransformValues(Vector(json, Position) ?? Vector3.Zero, Vector(json, Rotation) ?? Vector3.Zero, Sizes(json) ?? Vector3.One)
+    public static TransformValues? Values(SceneEntity entity) => Values(entity.Components);
+
+    /// <summary>The numbers of the transform among these components, or null when there's none.</summary>
+    public static TransformValues? Values(IReadOnlyDictionary<string, JsonElement> components) => components.TryGetValue(Component, out var json)
+        ? new TransformValues(
+            Vector(json, Position) ?? TransformValues.Unchanged.Position,
+            Vector(json, Rotation) ?? TransformValues.Unchanged.Rotation,
+            Sizes(json) ?? TransformValues.Unchanged.Scale)
         : null;
 
     /// <summary>Three numbers as a scene file writes them, such as <c>[0, 0.5, -2]</c>.</summary>

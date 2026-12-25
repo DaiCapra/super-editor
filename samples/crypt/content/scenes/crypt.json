@@ -1,6 +1,7 @@
-// A small crypt for trying the scene view and the hierarchy. The models it names aren't in the repo: the scene view
-// shows a box for each until it can load a project's models.
+// A small crypt for trying the scene view and the hierarchy, which is also the scene the game opens. Each of its
+// models is one box.
 {
+  "$schema": "../.schemas/scenes.schema.json",
   "entities": {
     "floor": {
       "transform": { "position": [0, -0.2, 0], "scale": [12, 0.2, 9] },
@@ -48,7 +49,7 @@
     },
     "door": {
       "transform": { "position": [0, 0, 4.5] },
-      "opens-with": "lever",
+      "opensWith": "lever",
       "children": {
         "leaf": { "transform": { "scale": [1.6, 2.4, 0.15] }, "model": "models/door.glb" },
         "handle": { "transform": { "position": [0.55, 1.1, 0.12], "scale": 0.12 }, "model": "models/handle.glb" },
@@ -70,7 +71,7 @@
     // Where the player comes in: a place with nothing to show at it.
     "spawn": {
       "transform": { "position": [0, 0, 3], "rotation": [0, 180, 0] },
-      "spawn-point": {},
+      "spawnPoint": {},
     },
     // No place in the world at all, so it's in the hierarchy and not in the view.
     "rules": {

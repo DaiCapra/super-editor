@@ -19,6 +19,9 @@ public sealed record TriedPosition(string Path, Vector3 Position);
 public sealed class SceneSession
 {
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
+
+    /// <summary>The entities that place a scene and show what's in it. They start closed, as a level can place hundreds.</summary>
+    private readonly HashSet<string> _openedPlaced = new(StringComparer.Ordinal);
     private IReadOnlyList<HierarchyRow>? _rows;
 
     /// <summary>What the open scene's files last held, or null when none is open.</summary>
@@ -75,6 +78,12 @@ public sealed class SceneSession
     public Scene? Scene => _files?.Scene;
 
     /// <summary>
+    /// The open scene with every scene it places laid in it, or null when <see cref="Scene"/> is. An entity that takes the
+    /// place of the one it places has a transform and a model from there, which its own file needn't write.
+    /// </summary>
+    public WholeScene? Whole => _files?.Whole;
+
+    /// <summary>
     /// Everything the scene view shows and where it stands, with placed scenes laid out and what's <see cref="Tried"/>
     /// where it's tried. It's a new list whenever any of that changes. Between two readings of the files it holds the
     /// same entities in the same order, whatever is tried.
@@ -109,7 +118,10 @@ public sealed class SceneSession
     public SceneCamera Camera { get; } = new();
 
     /// <summary>The hierarchy's rows, as the scene and the folding stand.</summary>
-    public IReadOnlyList<HierarchyRow> Rows => _rows ??= Scene is null ? [] : HierarchyRows.Of(Scene, _collapsed.Contains);
+    public IReadOnlyList<HierarchyRow> Rows => _rows ??= Scene is null ? [] : HierarchyRows.Of(Shown!, IsCollapsed, Scene);
+
+    /// <summary>The scene with what it places laid out in it, which is what the hierarchy lists, or the file alone.</summary>
+    private Scene? Shown => Whole?.Scene ?? Scene;
 
     /// <summary>Opens another scene of the folder by name, with nothing selected and the camera on all of it.</summary>
     public void Open(string name)
@@ -124,6 +136,7 @@ public sealed class SceneSession
         Name = name;
         _files = null;
         _collapsed.Clear();
+        _openedPlaced.Clear();
         Folded();
         Load();
         FrameAll();
@@ -162,9 +175,12 @@ public sealed class SceneSession
         if (moved is not null && moved.Scene == Name)
         {
             selected = selected is null ? null : moved.Moved(selected) ?? selected;
-            string[] collapsed = [.. _collapsed.Select(path => moved.Moved(path) ?? path)];
-            _collapsed.Clear();
-            _collapsed.UnionWith(collapsed);
+            foreach (var folds in new[] { _collapsed, _openedPlaced })
+            {
+                string[] paths = [.. folds.Select(path => moved.Moved(path) ?? path)];
+                folds.Clear();
+                folds.UnionWith(paths);
+            }
         }
 
         Load();
@@ -181,7 +197,7 @@ public sealed class SceneSession
     /// </summary>
     public bool Try(string path, Vector3 position)
     {
-        if (Scene?.Find(path) is not { HasTransform: true })
+        if (Whole?.Scene.Find(path) is not { HasTransform: true })
         {
             StopTrying();
             return false;
@@ -233,7 +249,13 @@ public sealed class SceneSession
         if (Revealed is { } revealed)
         {
             Reveals++;
-            if (_collapsed.RemoveWhere(folded => ScenePath.IsUnder(revealed, folded)) > 0)
+            int opened = _collapsed.RemoveWhere(folded => ScenePath.IsUnder(revealed, folded));
+            for (string? above = ScenePath.ParentOf(revealed); above is not null; above = ScenePath.ParentOf(above))
+            {
+                opened += Places(above) && _openedPlaced.Add(above) ? 1 : 0;
+            }
+
+            if (opened > 0)
             {
                 Folded();
             }
@@ -261,12 +283,15 @@ public sealed class SceneSession
     }
 
     /// <summary>Whether an entity's children are hidden in the hierarchy.</summary>
-    public bool IsCollapsed(string path) => _collapsed.Contains(path);
+    public bool IsCollapsed(string path) => Places(path) ? !_openedPlaced.Contains(path) : _collapsed.Contains(path);
+
+    /// <summary>Whether the entity at a path places a scene.</summary>
+    private bool Places(string path) => (Scene?.Find(path) ?? Shown?.Find(path)) is { PlacedScene: not null };
 
     /// <summary>Shows an entity's children in the hierarchy, or hides them when they show.</summary>
     public void Toggle(string path)
     {
-        _collapsed.SymmetricExceptWith([path]);
+        (Places(path) ? _openedPlaced : _collapsed).SymmetricExceptWith([path]);
         Folded();
     }
 
@@ -276,7 +301,7 @@ public sealed class SceneSession
     /// </summary>
     public void SelectRow(int step)
     {
-        if (HierarchyRows.Step([.. Rows.Select(row => row.Path)], Selected, step) is { } path)
+        if (HierarchyRows.Step([.. Rows.Where(row => !row.Placed).Select(row => row.Path)], Selected, step) is { } path)
         {
             Select(path, reveal: true);
         }
@@ -288,16 +313,16 @@ public sealed class SceneSession
     /// </summary>
     public void OpenSelected()
     {
-        if (Selected is not { } path || Scene?.Find(path) is not { Children.Count: > 0 })
+        if (Selected is not { } path || Shown?.Find(path) is not { Children.Count: > 0 })
         {
             return;
         }
 
-        if (_collapsed.Contains(path))
+        if (IsCollapsed(path))
         {
             Toggle(path);
         }
-        else if (Rows.SkipWhile(row => row.Path != path).Skip(1).FirstOrDefault() is { } child)
+        else if (Rows.FirstOrDefault(row => !row.Placed && ScenePath.IsUnder(row.Path, path)) is { } child)
         {
             Select(child.Path, reveal: true);
         }
@@ -314,7 +339,7 @@ public sealed class SceneSession
             return;
         }
 
-        if (Scene?.Find(path) is { Children.Count: > 0 } && !_collapsed.Contains(path))
+        if (Shown?.Find(path) is { Children.Count: > 0 } && !IsCollapsed(path))
         {
             Toggle(path);
         }

@@ -31,6 +31,9 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     /// <summary>Whether it is null, or nothing at all.</summary>
     public bool IsNull => Value is null or { ValueKind: JsonValueKind.Null };
 
+    /// <summary>Whether there's nothing in it to show. Until a list or a dictionary has something in it, all it has is a button to add that.</summary>
+    public bool IsEmpty => Schema is { IsVector: false, Items: not null } or { Entries: not null } ? Count == 0 : IsNull;
+
     /// <summary>How many items it has as a list, or entries as a dictionary.</summary>
     public int Count => Value switch
     {

@@ -18,7 +18,7 @@ internal sealed record NameEditor(FormField Field, FieldEdits Edits) : UiView
         var open = UseState(false);
         return new HStack(VerticalAlignment.Center, 2f)
         {
-            FieldEditors.Text(Field, Edits).Frame(maxWidth: UiExtensions.Infinity),
+            OwnFields.Text(Field, Edits).Frame(maxWidth: UiExtensions.Infinity),
             EditorLook.IconButton(IconName.ChevronDown, 12f, 20f, FieldLook.Height, $"Pick {Field.Label}", Environment.Theme.Colors, () => open.Value = true).Id("pick:" + Field.Path),
         }
         .Popover(open.Value, () => open.Value = false, new NamePicker(Edits, Field.Schema, open, json => Edits.Set(Field, json)) { Now = JsonValues.TextOf(Field.Value) });

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!--
+      The version of the interfaces, which isn't the editor's. An interface that's published here is never changed: what
+      a new need asks for is a new one beside it, and then the second number goes up. The editor says in FieldPlugins
+      which versions it still takes a plugin of.
+    -->
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <Import Project="..\..\Super.props" />
+
+</Project>

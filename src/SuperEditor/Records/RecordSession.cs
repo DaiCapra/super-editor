@@ -21,7 +21,6 @@ public sealed record RecordRow(string Catalog, ListedRecord? Listed, int Count, 
 /// <param name="check">What was found wrong with the records, or null for nothing.</param>
 public sealed class RecordSession(SceneSession scene, ContentCheck? check = null) : IFormSubject
 {
-    private readonly RecordFolder? _folder = scene.Folder is { } scenes ? new RecordFolder(ProjectFolder.Of(scenes)) : null;
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private IReadOnlyList<(string Name, IReadOnlyList<ListedRecord> Records)> _catalogs = [];
     private int _sceneReveals = scene.Reveals;
@@ -41,8 +40,11 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     /// <summary>The files of records that were asked for by a name in the selected ones, which an edit there can change too.</summary>
     private readonly HashSet<string> _referred = new(StringComparer.Ordinal);
 
+    /// <summary>What the records are read through, or null when no project is open. The editor's commands read them through it too.</summary>
+    public RecordFolder? Folder { get; } = scene.Folder is { } scenes ? new RecordFolder(ProjectFolder.Of(scenes)) : null;
+
     /// <summary>Whether a project is open, which can have records.</summary>
-    public bool HasProject => _folder is not null;
+    public bool HasProject => Folder is not null;
 
     /// <summary>Whether the window shows the records in place of the open scene's hierarchy and properties.</summary>
     public bool Showing { get; private set; }
@@ -299,13 +301,13 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     {
         foreach (string file in _picked.Concat(_referred))
         {
-            _folder?.Forget(file);
+            Folder?.Forget(file);
         }
 
         RefreshNames();
         if (Open is { } open)
         {
-            Open = _folder!.Open(open.Record);
+            Open = Folder!.Open(open.Record);
         }
     }
 
@@ -357,7 +359,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         SetPicked(left.Append(Selected));
         if (listed.Record != Open?.Record)
         {
-            Open = _folder!.Open(listed.Record);
+            Open = Folder!.Open(listed.Record);
         }
     }
 
@@ -366,7 +368,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         where T : class
     {
         T? found = null;
-        TextFiles.Try(() => found = _folder is null ? null : find(_folder));
+        TextFiles.Try(() => found = Folder is null ? null : find(Folder));
         return found;
     }
 
@@ -379,7 +381,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         if (listed is not null)
         {
             ShowCatalog(listed.Record.Catalog);
-            Open = _folder!.Open(listed.Record);
+            Open = Folder!.Open(listed.Record);
         }
     }
 
@@ -404,7 +406,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     /// <summary>Reads the schema of the catalog that shows when it's another one or its file changed.</summary>
     private void RefreshSchema()
     {
-        var read = Catalog is { } catalog ? _folder!.Schema(catalog) : null;
+        var read = Catalog is { } catalog ? Folder!.Schema(catalog) : null;
         if (read != _schema)
         {
             _schema = read;
@@ -415,11 +417,11 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     /// <summary>What a record's file has now, whether it's the selected one or not, or null when it can't be read.</summary>
     private JsonElement? Values(RecordFile record)
     {
-        var holds = Open?.Record.File == record.File ? Open : _folder!.Open(record);
+        var holds = Open?.Record.File == record.File ? Open : Folder!.Open(record);
         return holds.Problem is null ? holds.Values : null;
     }
 
-    private FieldSchema? SchemaOf(string catalog) => catalog == Catalog ? CatalogSchema : _folder!.Schema(catalog).Schema;
+    private FieldSchema? SchemaOf(string catalog) => catalog == Catalog ? CatalogSchema : Folder!.Schema(catalog).Schema;
 
     private static IReadOnlyList<ListedRecord> Sorted(IReadOnlyList<ListedRecord> records) =>
         [.. records.OrderBy(listed => listed.Record.Id, HierarchyRows.ByName).ThenBy(listed => listed.Record.File, StringComparer.Ordinal)];

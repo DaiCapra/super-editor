@@ -16,13 +16,24 @@ public sealed record SceneReading(Scene? Scene, IReadOnlyList<SceneProblem> Prob
 
 /// <summary>
 /// Reads a scene file: JSON, with comments and trailing commas, whose <c>entities</c> are keyed by name. In an entity,
-/// <c>children</c> holds more entities, <c>scene</c> names a scene placed there, and every other key is a component.
+/// <c>children</c> holds more entities, <c>scene</c> names a scene placed there, and every other key is a component. A
+/// game reads none of a file that has a mistake in it, and this reads what it can and says what's wrong.
 /// </summary>
+/// <remarks>
+/// Whether a component is one the game has, and its values fit, is for the game's own check to say: only the game knows its
+/// components.
+/// </remarks>
 public static class SceneReader
 {
     internal const string EntitiesKey = "entities";
     internal const string ChildrenKey = "children";
     internal const string SceneKey = "scene";
+
+    private const string SchemaKey = "$schema";
+    private const string HalfLetter = "A name or a text here has a \\u escape for half a letter, with the other half missing.";
+
+    /// <summary>Whether a key in an entity is one of the format's own and not a component.</summary>
+    internal static bool IsOwnKey(string key) => key is ChildrenKey or SceneKey;
 
     public static SceneReading Read(string text) => Read(Encoding.UTF8.GetBytes(text));
 
@@ -52,33 +63,46 @@ public static class SceneReader
         {
             // The reader takes an escape for half of a letter that needs two, such as \ud800 alone, and only finds out
             // that the other half is missing when the text is asked for.
-            found.Problem(reader, "A name or a text here has a \\u escape for half a letter, with the other half missing.");
+            found.Problem(reader, HalfLetter);
         }
 
         return new SceneReading(null, found.Problems);
     }
 
-    /// <summary>Reads the file's own object. Keys other than the entities, such as <c>$schema</c>, are passed over.</summary>
+    /// <summary>Reads the file's own object, with the reader on its opening brace. Only the entities and <c>$schema</c> belong in it.</summary>
     private static List<SceneEntity> ReadTop(ref Utf8JsonReader reader, Found found)
     {
         List<SceneEntity>? entities = null;
+        bool schema = false;
+        int opened = found.LineOf(reader);
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
-            bool isEntities = reader.ValueTextEquals(EntitiesKey);
+            string key = reader.GetString()!;
             int line = found.LineOf(reader);
             reader.Read();
-            if (isEntities && entities is null)
+            if (key == EntitiesKey && entities is null)
             {
                 entities = ReadEntities(ref reader, null, found);
                 continue;
             }
 
-            if (isEntities)
+            if (key == SchemaKey && !schema)
             {
-                found.Problems.Add(new SceneProblem(line, $"The file has \"{EntitiesKey}\" twice. Only the first is read."));
+                schema = true;
+            }
+            else
+            {
+                found.Problems.Add(new SceneProblem(line, key is EntitiesKey or SchemaKey
+                    ? $"The file has \"{key}\" twice. Only the first is read."
+                    : $"\"{key}\" isn't something a scene has. Its entities go under \"{EntitiesKey}\"."));
             }
 
             reader.Skip();
+        }
+
+        if (entities is null)
+        {
+            found.Problems.Add(new SceneProblem(opened, $"The file has no \"{EntitiesKey}\", which is where a scene has its entities."));
         }
 
         return entities ?? [];
@@ -127,12 +151,14 @@ public static class SceneReader
     private static SceneEntity ReadEntity(ref Utf8JsonReader reader, string name, string path, int line, Found found)
     {
         var components = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        var lines = new Dictionary<string, int>(StringComparer.Ordinal);
         List<SceneEntity>? children = null;
         string? placed = null;
         while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
         {
             string key = reader.GetString()!;
             int keyLine = found.LineOf(reader);
+            lines.TryAdd(key, keyLine);
             reader.Read();
             if (key == ChildrenKey && children is null)
             {
@@ -142,7 +168,13 @@ public static class SceneReader
             {
                 placed = reader.GetString();
             }
-            else if (key is ChildrenKey or SceneKey || !components.TryAdd(key, JsonElement.ParseValue(ref reader)))
+            else if (!IsOwnKey(key) && !components.ContainsKey(key))
+            {
+                var value = reader;
+                components.Add(key, JsonElement.ParseValue(ref value));
+                CheckValue(ref reader, key, name, path, found);
+            }
+            else
             {
                 string wrong = key == SceneKey && placed is null
                     ? $"\"{SceneKey}\" names the scene placed here, such as \"props/torch\"."
@@ -157,10 +189,59 @@ public static class SceneReader
             Name = name,
             Path = path,
             Line = line,
+            Lines = lines,
             Components = components,
             PlacedScene = placed,
             Children = children ?? [],
         };
+    }
+
+    /// <summary>
+    /// Goes through a component's value, or one in it, for the mistakes that can be told without knowing the component. The
+    /// reader is on its first token, and ends on its last.
+    /// </summary>
+    private static void CheckValue(ref Utf8JsonReader reader, string component, string entity, string path, Found found)
+    {
+        if (reader.TokenType == JsonTokenType.String && reader.ValueIsEscaped && !IsText(reader))
+        {
+            found.Problem(reader, HalfLetter, path);
+        }
+
+        if (reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray))
+        {
+            return;
+        }
+
+        HashSet<string>? keys = null;
+        while (reader.Read() && reader.TokenType is not (JsonTokenType.EndObject or JsonTokenType.EndArray))
+        {
+            if (reader.TokenType == JsonTokenType.PropertyName)
+            {
+                string key = reader.GetString()!;
+                if (!(keys ??= new HashSet<string>(StringComparer.Ordinal)).Add(key))
+                {
+                    found.Problem(reader, $"The entity \"{entity}\" has \"{key}\" twice in \"{component}\". Only the last is read.", path);
+                }
+
+                reader.Read();
+            }
+
+            CheckValue(ref reader, component, entity, path, found);
+        }
+    }
+
+    /// <summary>Whether the text the reader is on can be read, which one with half a letter in it can't.</summary>
+    private static bool IsText(in Utf8JsonReader reader)
+    {
+        try
+        {
+            reader.GetString();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The problems found so far, and which line of the file each byte is on.</summary>

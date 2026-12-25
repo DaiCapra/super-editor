@@ -13,7 +13,7 @@ internal sealed class HierarchyHost(TempProject project, HeadlessRun<EditorGame>
           "entities": {
             "crate-4": { "transform": {}, "model": "models/crate.glb" },
             "door": {
-              "opens-with": "door/handle",
+              "opensWith": "door/handle",
               "transform": {},
               "children": {
                 "handle": { "transform": {} },
@@ -25,7 +25,10 @@ internal sealed class HierarchyHost(TempProject project, HeadlessRun<EditorGame>
         """;
 
     /// <summary>The rows as they show, from the top down, by path.</summary>
-    public string[] Rows => [.. Session.Rows.Select(row => row.Path)];
+    public string[] Rows => [.. Session.Rows.Where(row => !row.Placed).Select(row => row.Path)];
+
+    /// <summary>Every row that shows, with those of the entities inside placed scenes, which have // in their paths.</summary>
+    public string[] AllRows => [.. Session.Rows.Select(row => row.Path)];
 
     /// <summary>What the scene's file has in it.</summary>
     public string Text => Project.Read("yard");

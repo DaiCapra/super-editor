@@ -1,6 +1,10 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/SuperEditor.Fields/SuperEditor.Fields.csproj" />
     <Project Path="src/SuperEditor/SuperEditor.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/crypt/src/Crypt.Fields/Crypt.Fields.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SuperEditor.Tests/SuperEditor.Tests.csproj" />

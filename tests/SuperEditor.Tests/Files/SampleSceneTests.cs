@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using SuperEditor.Files;
 using SuperEditor.Scenes;
@@ -63,6 +64,18 @@ public class SampleSceneTests
         Assert.Contains(
             """handle": { "transform": { "position": [0.55, 1.1, 0.12], "rotation": [0, 90, 0], "scale": 0.12 }, "model": "models/handle.glb" },""",
             File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void Every_component_in_the_samples_scenes_is_one_its_game_wrote_in_the_schema_for_scenes()
+    {
+        using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository.Sample, "content", ".schemas", "scenes.schema.json")));
+        var known = schema.RootElement.GetProperty("$defs").GetProperty("entity").GetProperty("properties");
+        string[] scenes = ["crypt", "props/torch"];
+        foreach (var entity in scenes.SelectMany(scene => Entities(TextFiles.Read(Path.Combine(Repository.Sample, "content", "scenes", scene + ".json")))))
+        {
+            Assert.All(entity.Components.Keys, component => Assert.True(known.TryGetProperty(component, out _), $"{entity.Path} {component}"));
+        }
     }
 
     private static string Crypt() => Path.Combine(Repository.Sample, "content", "scenes", "crypt.json");

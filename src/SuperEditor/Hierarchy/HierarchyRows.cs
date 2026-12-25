@@ -21,7 +21,11 @@ public enum EntityKind
 
 /// <summary>One row of the hierarchy: an entity, how deep it is, and whether its children show under it.</summary>
 /// <param name="Note">What to say after the name: the scene a placed scene's entity places.</param>
-public sealed record HierarchyRow(string Path, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open);
+/// <param name="Placed">
+/// Whether the entity is inside a scene that the open one places. It shows what the placed scene brings, and is changed
+/// in that scene's own file, so the row can't be selected, renamed or moved.
+/// </param>
+public sealed record HierarchyRow(string Path, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open, bool Placed = false);
 
 /// <summary>Lays a scene's tree out as the rows the hierarchy shows.</summary>
 public static class HierarchyRows
@@ -34,12 +38,17 @@ public static class HierarchyRows
 
     /// <summary>
     /// A row for each entity, parents before their children and siblings by name, leaving out what's under an entity
-    /// that <paramref name="isCollapsed"/> says is closed.
+    /// that <paramref name="isCollapsed"/> says is closed. A scene laid out with what it places has rows for the
+    /// entities inside the placed scenes too.
     /// </summary>
-    public static IReadOnlyList<HierarchyRow> Of(Scene scene, Func<string, bool> isCollapsed)
+    /// <param name="file">
+    /// The scene as its file has it, when <paramref name="scene"/> is that with what it places laid out. An entity that
+    /// stands for the one at the top of the scene it places only says there that it places one.
+    /// </param>
+    public static IReadOnlyList<HierarchyRow> Of(Scene scene, Func<string, bool> isCollapsed, Scene? file = null)
     {
         var rows = new List<HierarchyRow>();
-        Add(scene.Entities, 0, isCollapsed, rows);
+        Add(scene.Entities, 0, isCollapsed, file, rows);
         return rows;
     }
 
@@ -54,15 +63,16 @@ public static class HierarchyRows
         return rows.ElementAtOrDefault(to);
     }
 
-    private static void Add(IReadOnlyList<SceneEntity> entities, int depth, Func<string, bool> isCollapsed, List<HierarchyRow> rows)
+    private static void Add(IReadOnlyList<SceneEntity> entities, int depth, Func<string, bool> isCollapsed, Scene? file, List<HierarchyRow> rows)
     {
         foreach (var entity in entities.OrderBy(entity => entity.Name, ByName).ThenBy(entity => entity.Name, StringComparer.Ordinal))
         {
             bool open = entity.Children.Count > 0 && !isCollapsed(entity.Path);
-            rows.Add(new HierarchyRow(entity.Path, entity.Name, depth, KindOf(entity), entity.PlacedScene, entity.Children.Count > 0, open));
+            string? places = entity.PlacedScene ?? file?.Find(entity.Path)?.PlacedScene;
+            rows.Add(new HierarchyRow(entity.Path, entity.Name, depth, places is null ? KindOf(entity) : EntityKind.Scene, places, entity.Children.Count > 0, open, WholeScene.OwnerOf(entity.Path) != entity.Path));
             if (open)
             {
-                Add(entity.Children, depth + 1, isCollapsed, rows);
+                Add(entity.Children, depth + 1, isCollapsed, file, rows);
             }
         }
     }

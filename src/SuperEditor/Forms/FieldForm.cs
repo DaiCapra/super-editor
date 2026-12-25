@@ -120,10 +120,15 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
 
     protected override UiView Build()
     {
+        Use(() => Edits.EditorsStamp);
+
         // The parts of several values that differ can't be shown, and adding one would replace what each of them has.
-        var editor = CanSet && FieldEditors.For(Field.Schema) is { } known && (known.IsOneValue || !Field.Mixed) ? known : null;
-        bool startsFolded = editor?.StartsFolded == true;
-        var under = editor?.Under(Field, Edits, Look);
+        var editor = CanSet && Edits.Editors.For(Field.Schema) is { } known && (known.IsOneValue || !Field.Mixed) ? known : null;
+        var field = new EditedField(Field, Edits, Look);
+        var under = editor?.Under(field);
+
+        // What's under a name is of something else, so that starts folded. The control stays as it is either way.
+        bool startsFolded = editor is not null && Field.Schema.NamesSomething;
 
         // What an item is shows as its fields, and folding one would fold them all.
         bool canFold = under is not null && !Field.Schema.IsVector && (!Field.IsItem || startsFolded);
@@ -134,12 +139,12 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
 
         // What's wrong in a part that's folded away, or that has no row of its own, is said here too.
         var (_, refused, fix) = Use(() => Edits.Problem(Field.Path, inside: folded || under is null));
-        float opacity = Use(() => Edits.IsDefault(Field)) && editor is not null && (editor.IsOneValue || editor.ShowsValue(Field)) ? Quiet : 1f;
+        float opacity = Use(() => Edits.IsDefault(Field)) && editor is not null && (editor.IsOneValue || !Field.IsEmpty) ? Quiet : 1f;
 
         // The whole of what's folded away on one line says more than how many there are.
         var control = editor is null || (folded && !startsFolded)
             ? Field.Mixed ? FieldLook.Line(FieldLook.Differs) : FieldLook.Value(Field.Value)
-            : editor.Of(Field, Edits, Look).Opacity(opacity);
+            : editor.Beside(field).Opacity(opacity);
         return new VStack(HorizontalAlignment.Leading, 4f)
         {
             new HStack(VerticalAlignment.Center, 6f)

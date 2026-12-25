@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- What builds against Super here gets it from this file: the package, or Super's source. -->
+
+  <!-- Super.local.props, which git ignores, can set SuperSource to a folder with Super's source, to build that instead of the package. -->
+  <Import Project="Super.local.props" Condition="Exists('$(MSBuildThisFileDirectory)Super.local.props')" />
+
+  <ItemGroup>
+    <PackageReference Include="Super" Version="4.4.0" Condition="'$(SuperSource)' == ''" />
+    <ProjectReference Include="$(SuperSource)\src\Super\Super.csproj" Condition="'$(SuperSource)' != ''" />
+  </ItemGroup>
+
+</Project>

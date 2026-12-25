@@ -20,6 +20,9 @@ public sealed class RecordFolder(ProjectFolder project)
     /// <summary>The files the engine cooks a model from.</summary>
     private static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
 
+    /// <summary>How many changed files are still read one after the other, as threads cost more than that saves.</summary>
+    private const int FewFiles = 16;
+
     private const string Naming = "A record is named by its catalog and its id, such as items/axe.";
 
     /// <summary>What each file had when it was last read, by the file's full path.</summary>
@@ -101,7 +104,9 @@ public sealed class RecordFolder(ProjectFolder project)
         var files = FoldersFrom(root)
             .SelectMany(folder => new DirectoryInfo(folder).EnumerateFiles())
             .Where(file => IsRecord(file.Name))
-            .OrderBy(file => file.FullName, StringComparer.Ordinal);
+            .OrderBy(file => file.FullName, StringComparer.Ordinal)
+            .ToArray();
+        ReadTogether(files);
         return
         [
             .. files.Select(file =>
@@ -207,6 +212,35 @@ public sealed class RecordFolder(ProjectFolder project)
             return known;
         }
 
+        return _known[file.FullName] = Load(file, stamp);
+    }
+
+    /// <summary>
+    /// Reads the files that changed since they were last read on several threads at once, when there are many, such as
+    /// the first time a big catalog is listed. <see cref="Read"/> then finds each as it was just read.
+    /// </summary>
+    private void ReadTogether(FileInfo[] files)
+    {
+        var changed = files
+            .Select(file => (File: file, Stamp: new FileStamp(file.LastWriteTimeUtc, file.Length)))
+            .Where(file => !_known.TryGetValue(file.File.FullName, out var known) || known.Stamp != file.Stamp)
+            .ToArray();
+        if (changed.Length < FewFiles)
+        {
+            return;
+        }
+
+        var read = new Known[changed.Length];
+        Parallel.For(0, changed.Length, i => read[i] = Load(changed[i].File, changed[i].Stamp));
+        for (int i = 0; i < changed.Length; i++)
+        {
+            _known[changed[i].File.FullName] = read[i];
+        }
+    }
+
+    /// <summary>Reads a file, whatever was known of it. It touches nothing shared, so it can run beside others.</summary>
+    private static Known Load(FileInfo file, FileStamp stamp)
+    {
         string? id = null;
         JsonElement values = default;
         try
@@ -232,7 +266,7 @@ public sealed class RecordFolder(ProjectFolder project)
             // with one still has its id.
         }
 
-        return _known[file.FullName] = new Known(stamp, id, values);
+        return new Known(stamp, id, values);
     }
 
     /// <summary>

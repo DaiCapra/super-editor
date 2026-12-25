@@ -3,7 +3,7 @@
   "id": "axe",
   "name": "Woodcutter's axe",
   "kind": "tool",
-  // The items' models are a few boxes each. The crypt's own aren't in the repo.
+  // The items' models are a few boxes each, as the crypt's own are.
   "model": "models/axe.glb",
   "chopPower": 3, // Enough to split a coffin lid in a few swings.
   "weight": 2.5,

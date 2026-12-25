@@ -23,10 +23,11 @@ public sealed record CatalogColumn(string Path, string Title, FieldSchema? Schem
     /// What a record's cell edits, or null when it only shows the value: one that takes more than a line, that doesn't
     /// apply now, or that's inside an object the record hasn't got. The form beside the table has those.
     /// </summary>
-    public FormField? Field(ListedRecord record)
+    /// <param name="editors">What the project's fields are edited with.</param>
+    public FormField? Field(ListedRecord record, FieldEditors editors)
     {
         int dot = Path.LastIndexOf('.');
-        if (Schema is null || Holder is null || !record.HasValues || FieldEditors.For(Schema)?.IsOneValue != true
+        if (Schema is null || Holder is null || !record.HasValues || editors.For(Schema)?.IsOneValue != true
             || (dot < 0 ? record.Values : RecordSession.At(record.Values, Path[..dot])) is not { ValueKind: JsonValueKind.Object } values)
         {
             return null;

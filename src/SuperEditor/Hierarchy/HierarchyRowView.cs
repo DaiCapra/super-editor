@@ -18,6 +18,15 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
     {
         bool selected = Use(() => Session.Selected == Row.Path);
         var colors = Environment.Theme.Colors;
+        if (Row.Placed)
+        {
+            // It's the placed scene's own, so a click selects the entity of this scene that brought it here.
+            var faint = new Text(Row.Name).FontSize(13f).Foreground(colors.MutedForeground).LineLimit(1);
+            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Session.Select(Scenes.WholeScene.OwnerOf(Row.Path)))
+                .Semantics(UiRole.Option, Row.Name, "In a placed scene")
+                .Id(HierarchyPanel.RowId(Row.Path));
+        }
+
         if (Use(() => Edits.Renaming == Row.Path))
         {
             return Line(new NameField(Edits, Row.Name, HierarchyPanel.NameId), selected, hovered: false, colors).Id(HierarchyPanel.RowId(Row.Path));

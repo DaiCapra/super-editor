@@ -17,6 +17,7 @@ namespace SuperEditor.Play;
 /// <param name="EngineFolder">The Super checkout the game builds against, or null when it uses a package.</param>
 /// <param name="StartArguments">What the game is started with to go straight into play, past any menu it has.</param>
 /// <param name="RecordFolder">Where the game saves the videos it records of itself, or null for a game that records none.</param>
+/// <param name="FieldEditorProject">The project file that builds the field editors the project has of its own, or null when it has none. The launcher has no use for it.</param>
 public sealed record GameProfile(
     string Root,
     string Name,
@@ -28,7 +29,8 @@ public sealed record GameProfile(
     IReadOnlyList<string> SourceExcludes,
     string? EngineFolder,
     IReadOnlyList<string> StartArguments,
-    string? RecordFolder)
+    string? RecordFolder,
+    string? FieldEditorProject)
 {
     public const string FileName = "launcher.json";
 
@@ -38,6 +40,11 @@ public sealed record GameProfile(
     /// <summary>The program a build makes.</summary>
     public string Exe(string configuration) =>
         Path.Combine(GameFolder, "bin", configuration, TargetFramework, ExeName + (OperatingSystem.IsWindows() ? ".exe" : ""));
+
+    /// <summary>The assembly that a build makes of the project's own field editors, or null when it has none.</summary>
+    public string? FieldEditorAssembly(string configuration) => FieldEditorProject is { } project
+        ? Path.Combine(Path.GetDirectoryName(project)!, "bin", configuration, TargetFramework, Path.GetFileNameWithoutExtension(project) + ".dll")
+        : null;
 
     /// <summary>A path as the project would write it: from its root, with forward slashes.</summary>
     public string FromRoot(string path) => Path.GetRelativePath(Root, path).Replace('\\', '/');
@@ -72,6 +79,7 @@ public sealed record GameProfile(
             string?[] libraries = [Text(json, "libraryProject"), .. Texts(json, "libraryProjects")];
             string engine = Text(json, "engineFolder") ?? "../super";
             string? records = Text(json, "gameRecordFolder");
+            string? fields = Text(json, "fieldEditorProject");
             return (new GameProfile(
                 Root: Path.GetFullPath(root),
                 Name: name,
@@ -83,7 +91,8 @@ public sealed record GameProfile(
                 SourceExcludes: [.. Texts(json, "sourceExcludes").Select(Full)],
                 EngineFolder: engine.Length > 0 ? Full(engine) : null,
                 StartArguments: [.. Starts(json)],
-                RecordFolder: string.IsNullOrWhiteSpace(records) ? null : Full(records)), null);
+                RecordFolder: string.IsNullOrWhiteSpace(records) ? null : Full(records),
+                FieldEditorProject: string.IsNullOrWhiteSpace(fields) ? null : Full(fields)), null);
         }
         catch (JsonException exception)
         {

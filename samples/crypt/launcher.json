@@ -2,6 +2,8 @@
   "name": "Crypt",
   "gameProject": "src/Crypt/Crypt.csproj",
   "sourceFolders": ["content"],
+  // The editor's fields for this game. The editor builds them when its window opens on the project.
+  "fieldEditorProject": "src/Crypt.Fields/Crypt.Fields.csproj",
   // Super's source, beside the editor's own folder. The game needs it until a release has what its records use.
   "engineFolder": "../../../super",
 }

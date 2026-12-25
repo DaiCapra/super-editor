@@ -1,0 +1,237 @@
+using System.Text.Json;
+
+namespace SuperEditor.Scenes;
+
+/// <summary>
+/// A placed scene that couldn't be laid out: the entity that places it, and whether that's because the scene is already
+/// being laid out round it. When it isn't, no such scene could be read.
+/// </summary>
+/// <param name="Way">
+/// The way to the entity through the files: its path, and for one in a placed scene the way to the entity that places
+/// that, two slashes and its path in its own file, such as <c>torch-left//flame</c>.
+/// </param>
+/// <param name="Owner">The path of the open scene's entity that it's in, or that it is.</param>
+public sealed record Unplaced(string Way, string Owner, SceneEntity Entity, bool Loops);
+
+/// <summary>A mistake in how a scene's file places another scene, and the scene whose file it's in, by name.</summary>
+public sealed record PlacingProblem(string Scene, SceneProblem Problem);
+
+/// <summary>
+/// A scene with every scene it places laid in it, the way the game builds it:
+/// <list type="bullet">
+/// <item>An entity that places a scene with one entity at its top takes that one's place. It has everything that one
+/// has, with what's written for itself over it.</item>
+/// <item>One that places a scene with several at its top holds them all.</item>
+/// <item>A component with a path before its name, such as <c>flame/pointLight</c>, changes an entity inside, in this
+/// copy of the scene only.</item>
+/// <item>The children written beside <c>scene</c> are added to what's under it, and can't have a name that's there.</item>
+/// </list>
+/// </summary>
+public sealed class WholeScene
+{
+    /// <summary>What's between the key of an entity that places a scene and the path of one inside that.</summary>
+    private const string InnerSeparator = "//";
+
+    private readonly Func<string, SceneReading?> _find;
+    private readonly HashSet<string> _open;
+    private readonly List<Unplaced> _unplaced = [];
+    private readonly List<PlacingProblem> _problems = [];
+    private readonly HashSet<string> _missing = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyDictionary<string, JsonElement>> _given = new(StringComparer.Ordinal);
+
+    /// <summary>How many things have gone wrong so far, those in the files that were read too.</summary>
+    private int _wrong;
+
+    /// <param name="name">The scene's own name, so placing it in itself counts as that.</param>
+    /// <param name="scene">What its file holds.</param>
+    /// <param name="find">What a placed scene's file holds, by the scene's name, or null when there's none.</param>
+    public WholeScene(string name, Scene scene, Func<string, SceneReading?> find)
+    {
+        _find = find;
+        _open = new HashSet<string>(StringComparer.Ordinal) { name };
+        Scene = new Scene([.. scene.Entities.Select(entity => Lay(entity, name, entity.Path, $"{ScenePath.Separator}", "").Done())]);
+
+        // A scene that's placed twice has its mistakes twice.
+        Problems = [.. _problems.Distinct()];
+    }
+
+    /// <summary>
+    /// The scene with everything in it. An entity's path is its key among all of it: the path its own scene has it by, and
+    /// for one inside a placed scene, the placing entity's key, two slashes and its path from there, such as
+    /// <c>torch-left//flame</c>. One still says it places a scene when it holds what's in that, or when it
+    /// <see cref="IsMissing"/>, and not when it took the place of the one entity at its top.
+    /// </summary>
+    public Scene Scene { get; }
+
+    /// <summary>Each placed scene that couldn't be laid out.</summary>
+    public IReadOnlyList<Unplaced> Unplaced => _unplaced;
+
+    /// <summary>What's wrong with how the scene, and those placed in it, place others. Each mistake is there once.</summary>
+    public IReadOnlyList<PlacingProblem> Problems { get; }
+
+    /// <summary>Whether the entity with this key places a scene that couldn't be laid out.</summary>
+    public bool IsMissing(string key) => _missing.Contains(key);
+
+    /// <summary>The components that an entity has from the scene it places, before what's written for itself, by its key.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Given(string key) => _given.GetValueOrDefault(key) ?? SceneEntity.NoComponents;
+
+    /// <summary>The path of the scene's own entity that the one with this key is in, or that it is.</summary>
+    public static string OwnerOf(string key) => key.IndexOf(InnerSeparator, StringComparison.Ordinal) is >= 0 and var inside ? key[..inside] : key;
+
+    /// <summary>What's straight under an entity that places this scene.</summary>
+    public IReadOnlyList<SceneEntity> Inside => Scene.Entities is [var top] ? top.Children : Scene.Entities;
+
+    /// <summary>The entity that's known by a path, such as <c>flame</c>, from an entity that places this scene, or null when none is.</summary>
+    public SceneEntity? FindInside(string path) => Down(path, Inside, entity => entity.Name, entity => entity.Children);
+
+    /// <summary>An entity as it is with all it places, and everything under it.</summary>
+    /// <param name="file">The scene whose file it's in, by name.</param>
+    /// <param name="key">Its key, which starts those of the entities under it.</param>
+    /// <param name="separator">What's between its key and the names of its children.</param>
+    /// <param name="way">What the ways to the entities of its file start with.</param>
+    private Laid Lay(SceneEntity entity, string file, string key, string separator, string way)
+    {
+        var laid = Place(entity, key, way);
+        foreach (var (component, value) in entity.Components)
+        {
+            Change(laid, entity, file, component, value);
+        }
+
+        Laid[] inside = [.. laid.Children];
+        foreach (var child in entity.Children)
+        {
+            string childKey = key + separator + child.Name;
+            if (inside.FirstOrDefault(placed => placed.Name == child.Name) is { } there)
+            {
+                Problem(file, child.Line, child.Path, $"\"{child.Name}\" is in {entity.PlacedScene} already. To change it here, write its path before the component, as in \"{child.Name}/{SceneTransform.Component}\".");
+                if (there.Key == childKey)
+                {
+                    continue;
+                }
+            }
+
+            laid.Children.Add(Lay(child, file, childKey, $"{ScenePath.Separator}", way));
+        }
+
+        return laid;
+    }
+
+    /// <summary>An entity as it is before what's written for itself: with the scene it places, if it does.</summary>
+    private Laid Place(SceneEntity entity, string key, string way)
+    {
+        if (entity.PlacedScene is not { } placed)
+        {
+            return new Laid(entity, key);
+        }
+
+        bool loops = !_open.Add(placed);
+        var reading = loops ? null : _find(placed);
+        Laid laid;
+        int wrong = _wrong;
+        _wrong += reading?.Problems.Count ?? 0;
+        if (reading?.Scene is not { } scene)
+        {
+            _wrong++;
+            _unplaced.Add(new Unplaced(way + entity.Path, OwnerOf(key), entity, loops));
+            _missing.Add(key);
+            laid = new Laid(entity, key);
+        }
+        else
+        {
+            string inside = way + entity.Path + InnerSeparator;
+            if (scene.Entities is [var top])
+            {
+                laid = Lay(top, placed, key, InnerSeparator, inside).As(entity);
+                _given[key] = new Dictionary<string, JsonElement>(laid.Components, StringComparer.Ordinal);
+            }
+            else
+            {
+                laid = new Laid(entity, key);
+                laid.Children.AddRange(scene.Entities.Select(one => Lay(one, placed, key + InnerSeparator + one.Name, $"{ScenePath.Separator}", inside)));
+            }
+        }
+
+        if (!loops)
+        {
+            _open.Remove(placed);
+        }
+
+        laid.Unsure = _wrong > wrong;
+        return laid;
+    }
+
+    /// <summary>Writes a component of an entity over what it has, or over what one inside the scene it places has.</summary>
+    private void Change(Laid laid, SceneEntity entity, string file, string component, JsonElement value)
+    {
+        string name = ScenePath.NameOf(component);
+        string? inside = ScenePath.ParentOf(component);
+        var changed = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
+        string? wrong = inside is null ? null
+            : entity.PlacedScene is not { } placed ? $"\"{component}\" changes \"{inside}\" in a placed scene, and this entity places none."
+            : changed is null ? $"\"{component}\" changes \"{inside}\" in {placed}, which has no entity there."
+            : SceneReader.IsOwnKey(name) ? $"\"{component}\" can't be changed from outside its scene. Only components can."
+            : null;
+        if (changed is not null && wrong is null)
+        {
+            changed.Components[name] = changed.Components.TryGetValue(name, out var under) ? SceneComponent.Over(under, value) : value;
+        }
+        else if (changed is not null || !laid.Unsure)
+        {
+            // An entity that isn't there may only have been left out for what's wrong with its scene, which is said already.
+            Problem(file, entity.LineOf(component), entity.Path, wrong!);
+        }
+    }
+
+    private void Problem(string file, int line, string entity, string message)
+    {
+        _wrong++;
+        _problems.Add(new PlacingProblem(file, new SceneProblem(line, message, entity)));
+    }
+
+    /// <summary>The entity that the names in a path lead to from these, or null when one of the names isn't there.</summary>
+    private static T? Down<T>(string path, IReadOnlyList<T> from, Func<T, string> name, Func<T, IReadOnlyList<T>> under)
+        where T : class
+    {
+        int slash = path.IndexOf(ScenePath.Separator);
+        string first = slash < 0 ? path : path[..slash];
+        var found = from.FirstOrDefault(one => name(one) == first);
+        return found is null || slash < 0 ? found : Down(path[(slash + 1)..], under(found), name, under);
+    }
+
+    /// <summary>An entity while its scene is laid out, when what places the scene can still change it.</summary>
+    private sealed class Laid(SceneEntity entity, string key)
+    {
+        private SceneEntity _entity = entity;
+
+        /// <summary>The scene whose entities it holds, or that couldn't be laid out.</summary>
+        private readonly string? _placed = entity.PlacedScene;
+
+        public string Name => _entity.Name;
+
+        public string Key => key;
+
+        public Dictionary<string, JsonElement> Components { get; } = new(StringComparer.Ordinal);
+
+        public List<Laid> Children { get; } = [];
+
+        /// <summary>Whether something is wrong with the scene it places, so what's said to be in that may be left out.</summary>
+        public bool Unsure { get; set; }
+
+        /// <summary>The same with another entity in its place, which goes by its own name.</summary>
+        public Laid As(SceneEntity placing)
+        {
+            _entity = placing;
+            return this;
+        }
+
+        public SceneEntity Done() => new()
+        {
+            Name = Name,
+            Path = key,
+            Line = _entity.Line,
+            Components = Components,
+            PlacedScene = _placed,
+            Children = [.. Children.Select(child => child.Done())],
+        };
+    }
+}

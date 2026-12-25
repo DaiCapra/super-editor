@@ -13,7 +13,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
             // The way in.
             // It sticks.
             "gate": {
-              "opens-with": ["lever", "gate/bell"], // either
+              "opensWith": ["lever", "gate/bell"], // either
               "children": {
                 "bell": { "sound": "bell.ogg" }, // rings
               },
@@ -83,9 +83,9 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         Assert.Equal("yard: gate-2 is added, a copy of gate.", commands.Does("scene copy yard gate gate-2").Text);
 
         var scene = Project.Open().Scene!;
-        Assert.Equal("""["lever", "gate-2/bell"]""", scene.Find("gate-2")!.Components["opens-with"].GetRawText());
+        Assert.Equal("""["lever", "gate-2/bell"]""", scene.Find("gate-2")!.Components["opensWith"].GetRawText());
         Assert.Equal("\"bell.ogg\"", scene.Find("gate-2/bell")!.Components["sound"].GetRawText());
-        Assert.Equal("""["lever", "gate/bell"]""", scene.Find("gate")!.Components["opens-with"].GetRawText());
+        Assert.Equal("""["lever", "gate/bell"]""", scene.Find("gate")!.Components["opensWith"].GetRawText());
         Assert.Equal("\"gate\"", scene.Find("lever")!.Components["opens"].GetRawText());
 
         // The comments for the first one say nothing of the copy, and everything else in the file is as it was.
@@ -108,8 +108,8 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         commands.Does("scene copy yard gate gate/small");
 
         var scene = Project.Open().Scene!;
-        Assert.Equal("""["lever", "zone/gate/bell"]""", scene.Find("zone/gate")!.Components["opens-with"].GetRawText());
-        Assert.Equal("""["lever", "gate/small/bell"]""", scene.Find("gate/small")!.Components["opens-with"].GetRawText());
+        Assert.Equal("""["lever", "zone/gate/bell"]""", scene.Find("zone/gate")!.Components["opensWith"].GetRawText());
+        Assert.Equal("""["lever", "gate/small/bell"]""", scene.Find("gate/small")!.Components["opensWith"].GetRawText());
         Assert.NotNull(scene.Find("gate/small/bell"));
         Assert.Null(scene.Find("gate/small/small"));
         commands.Does("undo");
@@ -158,7 +158,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     {
         string answer = Project.Commands().Does("scene rename yard gate arch").Text;
 
-        Assert.Equal("yard: gate is arch now. arch opens-with, lever opens and lever rope.ends named it, and do by its new path.", answer);
+        Assert.Equal("yard: gate is arch now. arch opensWith, lever opens and lever rope.ends named it, and do by its new path.", answer);
         Assert.Equal(
             Yard.Replace("\"gate\"", "\"arch\"").Replace("\"gate/bell\"", "\"arch/bell\""),
             Project.Read("yard"));
@@ -169,7 +169,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     {
         string answer = Project.Commands().Does("scene move yard lever gate").Text;
 
-        Assert.Equal("yard: lever is gate/lever now. gate opens-with and gate/lever rope.ends named it, and do by its new path.", answer);
+        Assert.Equal("yard: lever is gate/lever now. gate opensWith and gate/lever rope.ends named it, and do by its new path.", answer);
         Assert.Equal(
             """
             // The yard.
@@ -178,7 +178,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
                 // The way in.
                 // It sticks.
                 "gate": {
-                  "opens-with": ["gate/lever", "gate/bell"], // either
+                  "opensWith": ["gate/lever", "gate/bell"], // either
                   "children": {
                     "bell": { "sound": "bell.ogg" }, // rings
                     /* Beside the gate. */
@@ -204,7 +204,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     public void Moves_an_entity_to_the_top_of_the_scene()
     {
         Assert.Equal(
-            "yard: gate/bell is bell now. gate opens-with and lever rope.ends named it, and do by its new path.",
+            "yard: gate/bell is bell now. gate opensWith and lever rope.ends named it, and do by its new path.",
             Project.Commands().Does("scene move yard gate/bell /").Text);
 
         Assert.Contains("    \"bell\": { \"sound\": \"bell.ogg\" }, // rings\n", Project.Read("yard"));
@@ -222,13 +222,19 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     [InlineData("scene add crypt gate {\"children\": 3}", "Entities are written as an object, with each entity under its name.")]
     [InlineData("scene add crypt gate {\"children\": {\"lamp\": {\"scene\": \"props/lamp\"}}}", "There's no scene props/lamp. The project has crypt and props/torch.")]
     [InlineData("scene add props/torch room {\"scene\": \"crypt\"}", "crypt has props/torch placed in it, straight away or through another scene, so placing it in props/torch would never end.")]
+    [InlineData("scene add crypt gate {\"scene\": \"props/torch\", \"flam/pointLight\": {}}", "\"flam/pointLight\" changes \"flam\" in props/torch, which has no entity there.")]
+    [InlineData("scene add crypt gate {\"leaf/model\": \"models/door.glb\", \"children\": {\"leaf\": {}}}", "\"leaf/model\" changes \"leaf\" in a placed scene, and this entity places none.")]
+    [InlineData("scene add crypt gate {\"scene\": \"props/torch\", \"children\": {\"flame\": {}}}", "\"flame\" is in props/torch already. To change it here, write its path before the component, as in \"flame/transform\".")]
+    [InlineData("scene add crypt torch-left/flame", "crypt: torch-left places props/torch, which has an entity flame there already. Give this one another name.")]
+    [InlineData("scene copy crypt door torch-left/bracket", "crypt: torch-left places props/torch, which has an entity bracket there already. Give this one another name.")]
+    [InlineData("scene place crypt props/torch torch-left/bracket", "crypt: torch-left places props/torch, which has an entity bracket there already. Give this one another name.")]
     [InlineData("scene remove crypt \"\"", "\"\" isn't an entity's path, which is names with a slash between them, such as door/handle.")]
     [InlineData("scene place crypt props/lamp lamp", "There's no scene props/lamp. The project has crypt and props/torch.")]
     [InlineData("scene place crypt crypt again", "crypt can't be placed in itself, as that would never end.")]
     [InlineData("scene place props/torch crypt room", "crypt has props/torch placed in it, straight away or through another scene, so placing it in props/torch would never end.")]
     [InlineData("scene place crypt props/torch door", "crypt has an entity door already. Give this one another name.")]
     [InlineData("scene remove crypt gate", "crypt has no entity gate. At its top it has door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
-    [InlineData("scene remove crypt torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame.")]
+    [InlineData("scene remove crypt torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene rename crypt door lever", "crypt has an entity lever already. Give this one another name.")]
     [InlineData("scene rename crypt door door", "crypt has an entity door already. Give this one another name.")]
     [InlineData("scene rename crypt door walls/door", "walls/door can't be a name, as a slash goes between the names in a path. scene move puts an entity under another one.")]
@@ -238,7 +244,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     [InlineData("scene move crypt door door", "door can't go under itself.")]
     [InlineData("scene move crypt door door/handle", "door can't go under door/handle, which is under it.")]
     [InlineData("scene move crypt door gate", "crypt has no entity gate. At its top it has door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
-    [InlineData("scene move crypt door torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame.")]
+    [InlineData("scene move crypt door torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene describe cript", "There's no scene cript. The project has crypt and props/torch.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
@@ -253,6 +259,33 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         using var project = TempProject.With(("yard", """{ "entities": { "bell": {}, "gate": { "children": { "bell": {} } } } }"""));
 
         Assert.Equal("yard has an entity gate/bell already. Give this one another name.", project.Commands().Refuses("scene move yard bell gate"));
+    }
+
+    [Fact]
+    public void Refuses_a_name_that_the_scene_an_entity_is_put_beside_has_already()
+    {
+        using var project = TempProject.YardWithLamp("""{ "entities": { "flame": {}, "lamp": { "scene": "props/lamp", "children": { "moth": {} } } } }""");
+        const string Why = "yard: lamp places props/lamp, which has an entity flame there already. Give this one another name.";
+
+        project.RefusesAndChangesNothing("scene move yard flame lamp", Why);
+        project.RefusesAndChangesNothing("scene rename yard lamp/moth flame", Why);
+
+        // The lamp's own name is no part of what's under it, as it's this entity.
+        project.Commands().Does("scene rename yard lamp/moth post");
+        Assert.Empty(project.Open().Problems);
+    }
+
+    [Fact]
+    public void Says_what_an_entity_in_a_placed_scene_is_called_there()
+    {
+        using var project = TempProject.YardWithLamp("""{ "entities": { "lamp": { "scene": "props/lamp" } } }""");
+
+        project.RefusesAndChangesNothing(
+            "scene remove yard lamp/flame",
+            "yard has no entity lamp/flame. lamp places the scene props/lamp, so what's under it is in that scene. Name it there: props/lamp post/flame. To change it only here, write flame/ before its component on lamp, such as flame/transform.");
+        project.RefusesAndChangesNothing(
+            "scene remove yard lamp/smoke",
+            "yard has no entity lamp/smoke. lamp places the scene props/lamp, so what's under it is in that scene. Name it there: props/lamp post/smoke.");
     }
 
     [Fact]

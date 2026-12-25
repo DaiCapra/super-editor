@@ -14,7 +14,7 @@ internal sealed record VectorEditor(FormField Field, FieldEdits Edits) : UiView
     private const float AxisWidth = 9f;
 
     public static UiView Beside(FormField field, FieldEdits edits, FormLook look) =>
-        Fits(field) && IsBeside(field, look) ? new VectorEditor(field, edits) : FieldEditors.OverParts(field, edits, Fits(field));
+        Fits(field) && IsBeside(field, look) ? new VectorEditor(field, edits) : OwnFields.OverParts(field, edits, Fits(field));
 
     public static UiView? Under(FormField field, FieldEdits edits, FormLook look) =>
         Fits(field) && !IsBeside(field, look) ? new VectorEditor(field, edits) : null;

@@ -167,10 +167,10 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     public async Task Loses_nothing_when_several_run_commands_at_once()
     {
         await Task.WhenAll(Enumerable.Range(1, 4).Select(pillar => Task.Run(() =>
-            Project.Commands($"agent-{pillar}").Does($"scene set crypt pillars/pillar-{pillar} light {{\"range\": {pillar}}}"))));
+            Project.Commands($"agent-{pillar}").Does($"scene set crypt pillars/pillar-{pillar} pointLight {{\"range\": {pillar}}}"))));
 
         var session = Project.Open();
-        Assert.All(Enumerable.Range(1, 4), pillar => Assert.True(session.Scene!.Find($"pillars/pillar-{pillar}")!.Has("light")));
+        Assert.All(Enumerable.Range(1, 4), pillar => Assert.True(session.Scene!.Find($"pillars/pillar-{pillar}")!.Has("pointLight")));
         Assert.Equal([1, 2, 3, 4], Project.Entries().Select(entry => entry.Number));
     }
 
@@ -179,7 +179,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         var commands = With(CommandEffect.Edit, call =>
         {
-            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opens-with"], "\"key\"");
+            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opensWith"], "\"key\"");
             throw new CommandRefused("That's as far as it goes.");
         });
 
@@ -192,8 +192,8 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         var before = Project.Files();
         var commands = With(CommandEffect.Edit, call =>
         {
-            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opens-with"], "\"key\"");
-            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opens-with"], "\"spell\"");
+            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opensWith"], "\"key\"");
+            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opensWith"], "\"spell\"");
             call.Values.Remove("content/scenes/props/torch.json", ["entities", "flame"]);
             return new CommandResult(true, "Done.");
         });

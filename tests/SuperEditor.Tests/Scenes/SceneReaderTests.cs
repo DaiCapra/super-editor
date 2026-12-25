@@ -42,13 +42,94 @@ public class SceneReaderTests
     }
 
     [Fact]
-    public void Reads_a_file_with_no_entities_as_an_empty_scene()
+    public void Reads_a_file_with_no_entities_as_an_empty_scene_and_says_so_when_they_are_missing()
     {
-        var reading = SceneReader.Read("{}");
+        var empty = SceneReader.Read("""{ "entities": {} }""");
+        Assert.Empty(empty.Problems);
+        Assert.Empty(empty.Scene!.Entities);
 
-        Assert.Empty(reading.Problems);
-        Assert.Empty(reading.Scene!.Entities);
+        var missing = SceneReader.Read("// Nothing yet.\n{ \"$schema\": \"scenes.schema.json\" }");
+        Assert.Empty(missing.Scene!.Entities);
+        Assert.Equal(new SceneProblem(2, "The file has no \"entities\", which is where a scene has its entities."), Assert.Single(missing.Problems));
     }
+
+    [Fact]
+    public void Reports_what_a_scene_does_not_have_at_its_top_and_reads_the_entities_all_the_same()
+    {
+        var reading = SceneReader.Read("""
+            {
+              "$schema": "../.schemas/scenes.schema.json",
+              "lights": { "sun": {} },
+              "entities": { "door": {} },
+              "Entities": {},
+            }
+            """);
+
+        Assert.Equal(["door"], reading.Scene!.Entities.Select(entity => entity.Name));
+        Assert.Equal(
+            [
+                new SceneProblem(3, "\"lights\" isn't something a scene has. Its entities go under \"entities\"."),
+                new SceneProblem(5, "\"Entities\" isn't something a scene has. Its entities go under \"entities\"."),
+            ],
+            reading.Problems);
+    }
+
+    [Fact]
+    public void Reports_a_key_written_twice_inside_a_component_where_the_second_is()
+    {
+        var reading = SceneReader.Read("""
+            {
+              "entities": {
+                "hall": {
+                  "children": {
+                    "torch": {
+                      "pointLight": {
+                        "range": 6,
+                        "color": [1, 1, 1],
+                        "range": 9,
+                      },
+                      "path": { "points": [{ "x": 1 }, { "x": 2,
+                        "x": 3 }] },
+                    },
+                  },
+                },
+              },
+            }
+            """);
+
+        Assert.Equal(
+            [
+                new SceneProblem(9, "The entity \"torch\" has \"range\" twice in \"pointLight\". Only the last is read.", "hall/torch"),
+                new SceneProblem(12, "The entity \"torch\" has \"x\" twice in \"path\". Only the last is read.", "hall/torch"),
+            ],
+            reading.Problems);
+        Assert.Equal(2, reading.Scene!.Find("hall/torch")!.Components.Count);
+    }
+
+    [Fact]
+    public void Knows_the_line_of_each_key_of_an_entity()
+    {
+        var torch = SceneReader.Read("""
+            {
+              "entities": {
+                "torch": {
+                  "scene": "props/torch",
+                  "flame/pointLight": { "range": 9 },
+                },
+              },
+            }
+            """).Scene!.Find("torch")!;
+
+        Assert.Equal([3, 4, 5, 3], new[] { torch.Line, torch.LineOf("scene"), torch.LineOf("flame/pointLight"), torch.LineOf("model") });
+    }
+
+    [Theory]
+    [InlineData("\"models/door.glb\"", "models/door.glb")]
+    [InlineData("{ \"value\": \"models/door.glb\", \"tint\": [1, 0, 0] }", "models/door.glb")]
+    [InlineData("{ \"tint\": [1, 0, 0] }", "{ \"tint\": [1, 0, 0] }")]
+    [InlineData("4", "4")]
+    public void Reads_a_model_that_is_written_as_its_value_or_with_all_its_fields(string written, string model) =>
+        Assert.Equal(model, SceneReader.Read($$"""{ "entities": { "door": { "model": {{written}} } } }""").Scene!.Find("door")!.Model);
 
     [Fact]
     public void Leaves_out_an_entity_that_is_wrong_and_says_which_line_it_is_on()
@@ -105,6 +186,8 @@ public class SceneReaderTests
     [InlineData("{ \"entities\": { \"do\\ud800or\": {} } }", 1, "\\u")]
     [InlineData("{ \"entities\": { \"door\": { \"mo\\ud800del\": 1 } } }", 1, "\\u")]
     [InlineData("{ \"entities\": { \"door\": { \"scene\": \"props\\ud800\" } } }", 1, "\\u")]
+    [InlineData("{\n \"entities\": { \"door\": {\n \"lock\": { \"ke\\ud800y\": 1 } } } }", 3, "\\u")]
+    [InlineData("{ \"entities\": {},\n \"to\\ud800p\": 1 }", 2, "\\u")]
     public void Gives_no_scene_for_a_file_that_is_not_a_scene_and_says_where_it_goes_wrong(string text, int line, string says = "")
     {
         var reading = SceneReader.Read(text);
@@ -122,5 +205,6 @@ public class SceneReaderTests
         var reading = SceneReader.Read("{ \"entities\": { \"door\": { \"model\": \"models/do\\ud800or.glb\" } } }");
 
         Assert.Equal("\"models/do\\ud800or.glb\"", reading.Scene!.Find("door")!.Model);
+        Assert.Equal("door", Assert.Single(reading.Problems).Entity);
     }
 }

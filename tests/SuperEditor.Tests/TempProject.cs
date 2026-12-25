@@ -3,6 +3,21 @@ namespace SuperEditor.Tests;
 /// <summary>A project folder of a test's own, with real scene files in it, deleted when the test is done.</summary>
 internal sealed class TempProject : TempFolder
 {
+    /// <summary>A scene with one entity at its top, whose place is taken by the entity that places it.</summary>
+    public const string Lamp = """
+        {
+          "entities": {
+            "post": {
+              "transform": { "position": [0, 2, 0], "rotation": [0, 90, 0] },
+              "model": "models/lamp.glb",
+              "children": {
+                "flame": { "transform": { "position": [0, 1, 0] }, "pointLight": { "range": 6, "color": [1, 0.6, 0.2] } },
+              },
+            },
+          },
+        }
+        """;
+
     public TempProject() => Directory.CreateDirectory(Scenes);
 
     public string Scenes => Path.Combine(Root, "content", "scenes");
@@ -22,7 +37,15 @@ internal sealed class TempProject : TempFolder
     /// <summary>A project that opens on this scene, called yard, and has a torch that can be placed in it.</summary>
     public static TempProject Yard(string json) => With(
         ("yard", json),
-        ("props/torch", """{ "entities": { "flame": { "transform": { "position": [1, 0, 0] }, "model": "models/flame.glb" } } }"""));
+        ("props/torch", """{ "entities": { "bracket": {}, "flame": { "transform": { "position": [1, 0, 0] }, "model": "models/flame.glb" } } }"""));
+
+    /// <summary>The same, with <see cref="Lamp"/> as props/lamp.</summary>
+    public static TempProject YardWithLamp(string json)
+    {
+        var project = Yard(json);
+        project.Write("props/lamp", Lamp);
+        return project;
+    }
 
     /// <summary>The file a scene of this name is kept in.</summary>
     public string FileOf(string scene) => Path.Combine(Scenes, scene.Replace('/', Path.DirectorySeparatorChar) + ".json");

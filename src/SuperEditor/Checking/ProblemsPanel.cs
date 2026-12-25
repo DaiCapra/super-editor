@@ -44,6 +44,7 @@ public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, Reco
     private string Note(bool running, CommandResult? answer) =>
         Check.Unavailable is { } why ? why
         : running ? "Checking the content…"
+        : answer is null && Check.OnlyScenes ? "Nothing has been checked yet. There's no game here, so Check only looks for mistakes in the scenes."
         : answer is null ? "Nothing has been checked yet. Check builds the game if it needs it and lists every mistake in its content."
         : answer.Text.Contains('\n') ? "Everything the last check found has been changed since. Check again to see whether that fixed it."
         : answer.Text;

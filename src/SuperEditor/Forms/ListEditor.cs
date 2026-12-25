@@ -11,8 +11,9 @@ namespace SuperEditor.Forms;
 internal static class ListEditor
 {
     /// <summary>A curve or a spline is a list to the file, but as rows of numbers it would say nothing to anyone.</summary>
-    public static bool Edits(FieldSchema schema) =>
-        schema is { IsVector: false, Kind: null, Items: { } items } && FieldEditors.For(items) is not null;
+    /// <param name="all">Every editor there is, one of which has to edit what's in it.</param>
+    public static bool Edits(FieldSchema schema, FieldEditors all) =>
+        schema is { IsVector: false, Kind: null, Items: { } items } && all.For(items) is not null;
 
     public static UiView Beside(FormField field, FieldEdits edits, FormLook look) =>
         field.IsNull || field.Value is { ValueKind: JsonValueKind.Array } ? AddButton.For(field, edits, toList: true) : FieldLook.Value(field.Value);
@@ -24,7 +25,7 @@ internal static class ListEditor
             return null;
         }
 
-        bool inTable = ListTable.Fits(field);
+        bool inTable = ListTable.Fits(field, edits.Editors);
         return new VStack(HorizontalAlignment.Leading, 4f)
         {
             inTable ? new ListTableHeadings(field.Item(0), HasHandles: field.Count > 1) : null,

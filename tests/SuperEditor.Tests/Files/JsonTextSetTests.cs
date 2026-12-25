@@ -23,7 +23,7 @@ public class JsonTextSetTests
                     "transform": { "position" :[ 0,0,   4.5 ] /* the front */, "scale": 2 },
 
                   // Nobody knows why.
-                  "opens-with": "lever"
+                  "opensWith": "lever"
                 },
             	"rug": { },
               }

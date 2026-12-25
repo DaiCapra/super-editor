@@ -9,7 +9,8 @@ namespace SuperEditor.Commands;
 /// </summary>
 /// <param name="name">The scene's name, such as <c>crypt</c>.</param>
 /// <param name="file">What the project calls the scene's file, such as <c>content/scenes/crypt.json</c>.</param>
-public sealed class SceneTree(RecordedValues values, string name, string file)
+/// <param name="find">Any scene of the project as it reads now, by its name, or null when there's none.</param>
+public sealed class SceneTree(RecordedValues values, string name, string file, Func<string, SceneReading?> find)
 {
     public string Name { get; } = name;
 
@@ -27,11 +28,47 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
             throw new CommandRefused($"There's no scene {scene}. {(scenes.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(scenes)}.")}");
         }
 
-        return new SceneTree(call.Values, scene, call.Project.NameOf(call.Scenes.FileOf(scene)));
+        return new SceneTree(call.Values, scene, FileOf(scene), name => scenes.Contains(name) ? Read(call.Values, FileOf(name)) : null);
+
+        string FileOf(string name) => call.Project.NameOf(call.Scenes.FileOf(name));
     }
 
     /// <summary>The scene as it reads now, with what this command has changed so far.</summary>
-    public Scene? Read() => values.Get(File, []) is { } text ? SceneReader.Read(text).Scene : null;
+    public Scene? Read() => Read(values, File)?.Scene;
+
+    private static SceneReading? Read(RecordedValues values, string file) => values.Get(file, []) is { } text ? SceneReader.Read(text) : null;
+
+    /// <summary>What's wrong with how a scene that isn't in a file yet would place others.</summary>
+    public IReadOnlyList<PlacingProblem> Placing(Scene scene) => new WholeScene(Name, scene, find).Problems;
+
+    /// <summary>
+    /// Refuses a component with a path before its name, such as <c>flame/pointLight</c>, unless that leads to an entity
+    /// inside the scene that this one places.
+    /// </summary>
+    public void CheckInside(string entity, string component)
+    {
+        if (ScenePath.ParentOf(component) is not { } inside)
+        {
+            return;
+        }
+
+        if (PlacedBy(At(entity)) is not { } placed)
+        {
+            throw new CommandRefused($"{Name}: {entity} places no scene, so there's no {inside} in it to change. An entity of {Name} itself is named by its path.");
+        }
+
+        if (Placed(placed) is { } whole && whole.FindInside(inside) is null)
+        {
+            string there = whole.Inside.Count == 0 ? "nothing" : Wording.Sorted(whole.Inside.Select(one => one.Name));
+            throw new CommandRefused($"{Name}: {entity} places {placed}, which has no entity {inside}. From {entity} on it has {there}.");
+        }
+    }
+
+    /// <summary>The scene that the entity at these keys places, or null when it places none.</summary>
+    private string? PlacedBy(string[] at) => JsonValues.TextOf(values.Get(File, [.. at, SceneReader.SceneKey]));
+
+    /// <summary>A scene of the project with all it places, or null for one that can't be read.</summary>
+    private WholeScene? Placed(string scene) => find(scene)?.Scene is { } read ? new WholeScene(scene, read, find) : null;
 
     /// <summary>Where the file has an entity: <c>door/handle</c> is at entities, door, children, handle. One that isn't there is refused.</summary>
     public string[] At(string entity)
@@ -49,14 +86,18 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
             if (!siblings.Contains(name))
             {
                 // What shows under an entity that places a scene is that scene's, and is changed in its file.
-                if (parent.Length > 0 && JsonValues.TextOf(values.Get(File, [.. at[..^1], SceneReader.SceneKey])) is { } placed)
+                if (parent.Length > 0 && PlacedBy([.. at[..^1]]) is { } placed)
                 {
-                    string inPlaced = entity[(parent.Length + 1)..];
-                    throw new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {inPlaced}.");
+                    string inside = entity[(parent.Length + 1)..];
+
+                    // The entity here stands for the one at the top of a scene that has only that one.
+                    string there = find(placed)?.Scene is { Entities: [var top] } ? ScenePath.Join(top.Path, inside) : inside;
+                    string here = Placed(placed)?.FindInside(inside) is null ? "" : $" To change it only here, write {inside}/ before its component on {parent}, such as {inside}/{SceneTransform.Component}.";
+                    throw new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {there}.{here}");
                 }
 
-                string there = siblings.Count == 0 ? "nothing" : Wording.Sorted(siblings);
-                throw new CommandRefused($"{Name} has no entity {entity}. {(parent.Length == 0 ? "At its top" : $"Under {parent}")} it has {there}.");
+                string has = siblings.Count == 0 ? "nothing" : Wording.Sorted(siblings);
+                throw new CommandRefused($"{Name} has no entity {entity}. {(parent.Length == 0 ? "At its top" : $"Under {parent}")} it has {has}.");
             }
 
             at.Add(name);
@@ -150,6 +191,30 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
         return [.. wanted.Select(value => value.Name)];
     }
 
+    /// <summary>
+    /// Follows an entity of a placed scene to another path there: the keys of the entity that places the scene which change
+    /// it, or something under it, such as <c>flame/pointLight</c>, are written with the new path. It gives the names of the
+    /// ones that were, such as <c>torch-left flame/pointLight</c>.
+    /// </summary>
+    /// <param name="placing">The entity of this scene that places the other.</param>
+    /// <param name="from">The path it had, counted from the placing entity.</param>
+    /// <param name="to">The path it has.</param>
+    public IReadOnlyList<string> RenameInside(string placing, string from, string to)
+    {
+        string[] at = At(placing);
+        var changed = new List<string>();
+        foreach (string key in JsonValues.Keys(values.Get(File, at)))
+        {
+            if (ScenePath.ParentOf(key) is { } inside && ScenePath.IsWithin(inside, from))
+            {
+                values.Rename(File, [.. at, key], ScenePath.Join(to + inside[from.Length..], ScenePath.NameOf(key)));
+                changed.Add($"{placing} {key}");
+            }
+        }
+
+        return changed;
+    }
+
     /// <summary>The names in an entity's path. One with an empty name in it is refused.</summary>
     private static string[] Names(string entity)
     {
@@ -164,6 +229,15 @@ public sealed class SceneTree(RecordedValues values, string name, string file)
         if (JsonValues.Keys(values.Get(File, holder)).Contains(name))
         {
             throw new CommandRefused($"{Name} has an entity {entity} already. Give this one another name.");
+        }
+
+        // What's added beside a placed scene goes in among what's in that.
+        if (ScenePath.ParentOf(entity) is { } parent
+            && PlacedBy(holder[..^1]) is { } placed
+            && Placed(placed) is { } whole
+            && whole.Inside.Any(inside => inside.Name == name))
+        {
+            throw new CommandRefused($"{Name}: {parent} places {placed}, which has an entity {name} there already. Give this one another name.");
         }
     }
 }

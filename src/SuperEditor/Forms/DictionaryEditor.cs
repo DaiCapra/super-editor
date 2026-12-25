@@ -15,7 +15,8 @@ internal static class DictionaryEditor
     /// <summary>What the path of a field for a key ends with, so it's not the one of the value under the key.</summary>
     internal const string KeyPath = ":key";
 
-    public static bool Edits(FieldSchema schema) => schema is { Kind: null, Entries: { } entries } && FieldEditors.For(entries) is not null;
+    /// <param name="all">Every editor there is, one of which has to edit what's in it.</param>
+    public static bool Edits(FieldSchema schema, FieldEditors all) => schema is { Kind: null, Entries: { } entries } && all.For(entries) is not null;
 
     public static UiView Beside(FormField field, FieldEdits edits, FormLook look) =>
         field.IsNull || field.Value is { ValueKind: JsonValueKind.Object } ? AddButton.For(field, edits, toList: true) : FieldLook.Value(field.Value);

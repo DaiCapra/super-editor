@@ -6,7 +6,7 @@ namespace SuperEditor.Scenes;
 /// <summary>What the scene view shows for an entity.</summary>
 public enum PlacedLook
 {
-    /// <summary>Nothing: it has no place of its own, or the scene placed on it stands for it.</summary>
+    /// <summary>Nothing: it has no place of its own, or it only holds the scene placed on it.</summary>
     None,
 
     /// <summary>A box standing on the entity's origin, in place of its model.</summary>
@@ -22,10 +22,7 @@ public enum PlacedLook
 /// <summary>
 /// An entity as it stands in the open scene's world: one of the scene's own, or one inside a scene placed in it.
 /// </summary>
-/// <param name="Key">
-/// Its name among everything placed: its path, and for an entity inside a placed scene, the placing entity's key, two
-/// slashes and its path in that scene, such as <c>torch-left//flame</c>.
-/// </param>
+/// <param name="Key">Its name among everything placed, which is its path in the <see cref="WholeScene"/>, such as <c>torch-left//flame</c>.</param>
 /// <param name="Owner">The path of the open scene's entity that a click on this picks.</param>
 /// <param name="Parent">The key of the entity it counts its place from, or null at the top.</param>
 /// <param name="Local">Its place counted from its parent. An entity with no transform stands on its parent.</param>
@@ -51,67 +48,40 @@ public sealed record PlacedEntity(string Key, string Owner, string? Parent, Tran
     };
 }
 
-/// <summary>
-/// A placed scene that couldn't be laid out: the entity that places it, under its key, and whether that's because the
-/// scene is already being laid out round it. When it isn't, no such scene could be read.
-/// </summary>
-public sealed record Unplaced(string Key, SceneEntity Entity, bool Loops);
-
-/// <summary>Works out where everything in a scene stands, with the scenes placed in it laid out inside it.</summary>
+/// <summary>Works out where everything in a scene stands, and in the scenes placed in it.</summary>
 public static class ScenePlacement
 {
-    private const string InnerSeparator = "//";
-
     /// <summary>The corners of the unit cube that an entity's box is, before the box moves them.</summary>
     private static readonly Vector3[] Corners =
         [.. Enumerable.Range(0, 8).Select(i => new Vector3(i & 1, (i >> 1) & 1, i >> 2) - new Vector3(0.5f))];
 
-    /// <summary>
-    /// Everything in <paramref name="scene"/>, parents before their children. <paramref name="find"/> gives a placed
-    /// scene by its name, or null when there's none. A scene placed inside itself, straight away or through others,
-    /// isn't laid out again. <paramref name="name"/> is the scene's own name, so placing it counts as that.
-    /// <paramref name="unplaced"/> hears of each placed scene that couldn't be laid out.
-    /// </summary>
-    public static IReadOnlyList<PlacedEntity> Of(Scene scene, string name, Func<string, Scene?> find, Action<Unplaced>? unplaced = null)
+    /// <summary>Everything in a scene and in the scenes it places, parents before their children.</summary>
+    public static IReadOnlyList<PlacedEntity> Of(WholeScene whole)
     {
-        var placed = new List<PlacedEntity>(scene.All.Count);
-        var open = new HashSet<string>(StringComparer.Ordinal) { name };
-        Lay(scene.Entities, null, Matrix4x4.Identity, null, string.Empty);
+        var placed = new List<PlacedEntity>(whole.Scene.All.Count);
+        Lay(whole.Scene.Entities, null, Matrix4x4.Identity);
         return placed;
 
-        // Lays out entities under a parent. Inside a placed scene, owner is the entity that placed it and prefix starts
-        // every key.
-        void Lay(IReadOnlyList<SceneEntity> entities, string? parent, Matrix4x4 parentWorld, string? owner, string prefix)
+        void Lay(IReadOnlyList<SceneEntity> entities, string? parent, Matrix4x4 parentWorld)
         {
             foreach (var entity in entities)
             {
                 var local = SceneTransform.Of(entity) ?? Transform.Identity;
                 var world = local.Matrix * parentWorld;
-                string key = prefix + entity.Path;
-                string picks = owner ?? entity.Path;
-                bool loops = entity.PlacedScene is not null && open.Contains(entity.PlacedScene);
-                var inner = entity.PlacedScene is null || loops ? null : find(entity.PlacedScene);
-                placed.Add(new PlacedEntity(key, picks, parent, local, world, LookOf(entity, inner is not null), entity.Model));
-                if (inner is not null)
-                {
-                    open.Add(entity.PlacedScene!);
-                    Lay(inner.Entities, key, world, picks, key + InnerSeparator);
-                    open.Remove(entity.PlacedScene!);
-                }
-                else if (entity.PlacedScene is not null)
-                {
-                    unplaced?.Invoke(new Unplaced(key, entity, loops));
-                }
-
-                Lay(entity.Children, key, world, owner, prefix);
+                var look = LookOf(entity, whole.IsMissing(entity.Path));
+                placed.Add(new PlacedEntity(entity.Path, WholeScene.OwnerOf(entity.Path), parent, local, world, look, entity.Model));
+                Lay(entity.Children, entity.Path, world);
             }
         }
     }
 
-    private static PlacedLook LookOf(SceneEntity entity, bool laidOut) => entity switch
+    private static PlacedLook LookOf(SceneEntity entity, bool missing) => entity switch
     {
         { HasModel: true } => PlacedLook.Model,
-        { PlacedScene: not null } => laidOut ? PlacedLook.None : PlacedLook.Missing,
+        _ when missing => PlacedLook.Missing,
+
+        // What it holds stands for it.
+        { PlacedScene: not null } => PlacedLook.None,
         { HasTransform: true } => PlacedLook.Marker,
         _ => PlacedLook.None,
     };

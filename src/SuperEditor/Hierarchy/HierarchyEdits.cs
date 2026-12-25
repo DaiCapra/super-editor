@@ -119,7 +119,9 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
 
     private string FreePath(string? parent, string name)
     {
-        var siblings = parent is null ? session.Scene?.Entities : session.Scene?.Find(parent)?.Children;
+        // What's in a placed scene has its names too.
+        var whole = session.Whole?.Scene;
+        var siblings = parent is null ? whole?.Entities : whole?.Find(parent)?.Children;
         return ScenePath.Join(parent ?? "", EntityNames.Free(name, (siblings ?? []).Select(sibling => sibling.Name)));
     }
 }

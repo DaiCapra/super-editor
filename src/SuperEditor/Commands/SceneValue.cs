@@ -4,11 +4,15 @@ namespace SuperEditor.Commands;
 
 /// <summary>
 /// A value of an entity in a scene file, as the scene commands name one: the scene's name, the entity's path, and a
-/// component's name with a dotted path into it, such as <c>crypt door/handle transform.position</c>.
+/// component's name with a dotted path into it, such as <c>crypt door/handle transform.position</c>. A component of an
+/// entity inside a placed scene is named from the one that places it, with the way there before its name, such as
+/// <c>crypt torch-left flame/pointLight.range</c>, and is changed in that place only.
 /// </summary>
+/// <param name="tree">The scene's entities.</param>
+/// <param name="entity">The entity's path.</param>
 /// <param name="entityAt">The keys that lead to the entity from the top of the file.</param>
 /// <param name="valueAt">The keys that lead to the value from there, the component's name first.</param>
-public sealed class SceneValue(RecordedValues values, string file, string[] entityAt, string[] valueAt, string name)
+public sealed class SceneValue(RecordedValues values, SceneTree tree, string entity, string[] entityAt, string[] valueAt, string name)
 {
     /// <summary>What an answer calls it, such as <c>crypt: door/handle transform.position</c>.</summary>
     public string Name { get; } = name;
@@ -22,7 +26,7 @@ public sealed class SceneValue(RecordedValues values, string file, string[] enti
         var tree = SceneTree.Next(call);
         string entity = call.Arguments.Next();
         string value = call.Arguments.Next();
-        return new SceneValue(call.Values, tree.File, tree.At(entity), ValueAt(value), $"{tree.Name}: {entity} {value}");
+        return new SceneValue(call.Values, tree, entity, tree.At(entity), ValueAt(value), $"{tree.Name}: {entity} {value}");
     }
 
     /// <summary>
@@ -35,11 +39,15 @@ public sealed class SceneValue(RecordedValues values, string file, string[] enti
         return json is null ? $"scene unset {named}" : $"scene set {named} {json}";
     }
 
-    /// <summary>Sets it, and says whether that changed anything.</summary>
-    public bool Set(string json) => values.Set(file, [.. entityAt, .. valueAt], json, Order());
+    /// <summary>Sets it, and says whether that changed anything. One inside a placed scene is refused when that has no such entity.</summary>
+    public bool Set(string json)
+    {
+        tree.CheckInside(entity, valueAt[0]);
+        return values.Set(tree.File, [.. entityAt, .. valueAt], json, Order());
+    }
 
     /// <summary>Removes it, and says whether it was there.</summary>
-    public bool Remove() => values.Remove(file, [.. entityAt, .. valueAt]);
+    public bool Remove() => values.Remove(tree.File, [.. entityAt, .. valueAt]);
 
     /// <summary>
     /// The order that says where a new key goes: a component that isn't there yet goes before the entity's children, and
@@ -48,23 +56,23 @@ public sealed class SceneValue(RecordedValues values, string file, string[] enti
     private IReadOnlyList<string>? Order()
     {
         string component = valueAt[0];
-        if (values.Get(file, [.. entityAt, component]) is null)
+        if (values.Get(tree.File, [.. entityAt, component]) is null)
         {
             return [component, SceneReader.ChildrenKey];
         }
 
-        return component == SceneTransform.Component && valueAt.Length == 2 ? SceneTransform.Order : null;
+        return ScenePath.NameOf(component) == SceneTransform.Component && valueAt.Length == 2 ? SceneTransform.Order : null;
     }
 
     private static string[] ValueAt(string value)
     {
         string[] at = value.Split('.');
-        if (at.Contains(""))
+        if (at.Contains("") || at[0].Split(ScenePath.Separator).Contains(""))
         {
             throw new CommandRefused($"{value} doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.");
         }
 
-        return at[0] switch
+        return ScenePath.NameOf(at[0]) switch
         {
             SceneReader.ChildrenKey => throw new CommandRefused($"{at[0]} isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle."),
             SceneReader.SceneKey => throw new CommandRefused($"{at[0]} isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform."),

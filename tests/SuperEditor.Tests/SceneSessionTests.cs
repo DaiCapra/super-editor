@@ -1,5 +1,7 @@
 using System.Numerics;
 using SuperEditor.Commands;
+using SuperEditor.Hierarchy;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests;
 
@@ -21,7 +23,7 @@ public sealed class SceneSessionTests : IDisposable
         }
         """;
 
-    private const string Torch = """{ "entities": { "flame": { "transform": { "position": [0, 0.5, 0] }, "model": "models/flame.glb" } } }""";
+    private const string Torch = """{ "entities": { "bracket": {}, "flame": { "transform": { "position": [0, 0.5, 0] }, "model": "models/flame.glb" } } }""";
 
     private readonly TempProject _project = TempProject.With(("crypt", Crypt), ("props/torch", Torch));
     private readonly SceneSession _session;
@@ -71,7 +73,7 @@ public sealed class SceneSessionTests : IDisposable
         var session = SceneSession.Start(_project.FileOf("props/torch"));
 
         Assert.Equal("props/torch", session.Name);
-        Assert.Equal(["flame"], session.Rows.Select(row => row.Path));
+        Assert.Equal(["bracket", "flame"], session.Rows.Select(row => row.Path));
     }
 
     [Fact]
@@ -116,6 +118,47 @@ public sealed class SceneSessionTests : IDisposable
         Assert.True(_session.Refresh());
         var flame = Assert.Single(_session.Placed, placed => placed.Key == "torch-left//flame");
         Assert.Equal(new Vector3(-2f, 1.75f, 0f), flame.World.Translation);
+    }
+
+    [Fact]
+    public void Shows_an_entity_that_takes_the_place_of_the_one_at_the_top_of_its_scene_as_the_game_has_it()
+    {
+        using var project = TempProject.YardWithLamp("""
+            {
+              "entities": {
+                "near": { "scene": "props/lamp" },
+                "far": { "scene": "props/lamp", "transform": { "position": [9, 0, 0] }, "flame/transform": { "position": [0, 5, 0] } },
+              },
+            }
+            """);
+        var session = project.Open("near");
+        Vector3 At(string key) => Assert.Single(session.Placed, placed => placed.Key == key).World.Translation;
+
+        Assert.Equal(["near", "near//flame", "far", "far//flame"], session.Placed.Select(placed => placed.Key));
+        Assert.Equal(["models/lamp.glb", null, "models/lamp.glb", null], session.Placed.Select(placed => placed.Model));
+        Assert.Equal((new Vector3(0f, 2f, 0f), new Vector3(0f, 3f, 0f)), (At("near"), At("near//flame")));
+        Assert.Equal((new Vector3(9f, 0f, 0f), new Vector3(9f, 5f, 0f)), (At("far"), At("far//flame")));
+
+        // The hierarchy starts with the file's own entities, each closed over what its scene brings.
+        Assert.Equal(["far", "near"], session.Rows.Select(row => row.Path));
+        Assert.All(session.Rows, row => Assert.True(row is { Kind: EntityKind.Scene, Note: "props/lamp", HasChildren: true, Open: false, Placed: false }));
+
+        // One with no transform of its own is tried at another place with all it has from its scene.
+        Assert.True(session.Try("near", new Vector3(1f, 1f, 1f)));
+        Assert.Equal((new Vector3(1f, 1f, 1f), new Vector3(1f, 2f, 1f)), (At("near"), At("near//flame")));
+        session.StopTrying();
+        Assert.Equal(new Vector3(0f, 2f, 0f), At("near"));
+    }
+
+    [Fact]
+    public void Knows_a_placed_scene_by_the_case_its_name_is_written_in()
+    {
+        _project.Write("crypt", Crypt.Replace("props/torch", "props/Torch"));
+        Assert.True(_session.Refresh());
+
+        string problem = Assert.Single(_session.Problems);
+        Assert.Equal("crypt.json:11: \"torch-left\" places props/Torch, which isn't among the scenes, as a name's case counts.", problem);
+        Assert.Contains(_session.Placed, placed => placed is { Key: "torch-left", Look: PlacedLook.Missing });
     }
 
     [Fact]
@@ -249,7 +292,7 @@ public sealed class SceneSessionTests : IDisposable
 
         Assert.Equal("props/torch", _session.Name);
         Assert.Null(_session.Selected);
-        Assert.Equal(["flame"], _session.Rows.Select(row => row.Path));
+        Assert.Equal(["bracket", "flame"], _session.Rows.Select(row => row.Path));
 
         _session.Open("crypt");
         Assert.False(_session.IsCollapsed("door"));
@@ -363,5 +406,45 @@ public sealed class SceneSessionTests : IDisposable
         Assert.True(new EditorCommands(_session).Run("scene rename hall door gate").Ok);
 
         Assert.Equal("door", _session.Selected);
+    }
+
+    [Fact]
+    public void The_hierarchy_lists_what_is_inside_a_placed_scene_as_rows_that_cannot_be_selected()
+    {
+        using var project = TempProject.YardWithLamp("""
+            { "entities": { "far": { "scene": "props/lamp", "children": { "shade": {} } }, "near": { "scene": "props/lamp" }, "zone": {} } }
+            """);
+        var session = project.Open("far");
+        Assert.Equal(["far", "near", "zone"], session.Rows.Select(row => row.Path));
+
+        session.Toggle("far");
+
+        Assert.Equal(["far", "far//flame", "far/shade", "near", "zone"], session.Rows.Select(row => row.Path));
+        Assert.Equal([false, true, false, false, false], session.Rows.Select(row => row.Placed));
+        Assert.False(session.IsCollapsed("far"));
+        Assert.True(session.IsCollapsed("near"));
+
+        // The arrow keys go past what's inside a placed scene, as it can't be selected.
+        session.Select("far");
+        session.SelectRow(1);
+        Assert.Equal("far/shade", session.Selected);
+        session.Select("far//flame");
+        Assert.Null(session.Selected);
+
+        // The right arrow opens a placed scene, and then goes to the first row under it that's the file's own.
+        session.Select("near");
+        session.OpenSelected();
+        Assert.False(session.IsCollapsed("near"));
+        Assert.Equal("near", session.Selected);
+        session.Select("far");
+        session.OpenSelected();
+        Assert.Equal("far/shade", session.Selected);
+
+        session.Toggle("far");
+        Assert.Equal(["far", "near", "near//flame", "zone"], session.Rows.Select(row => row.Path));
+
+        // Revealing an entity under one that places a scene opens it.
+        session.Select("far/shade", reveal: true);
+        Assert.Contains("far/shade", session.Rows.Select(row => row.Path));
     }
 }

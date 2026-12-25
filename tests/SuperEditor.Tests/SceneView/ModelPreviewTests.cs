@@ -12,6 +12,7 @@ public class ModelPreviewTests
 {
     private const string Axe = "models/axe.glb";
     private const string Bread = "models/bread.glb";
+    private const string CryptKey = "models/crypt-key.glb";
     private const string Torch = "models/torch.glb";
 
     /// <summary>The list, open on a project whose game was built with some of its models, once the field's own shows.</summary>
@@ -47,11 +48,11 @@ public class ModelPreviewTests
     [Fact]
     public void Follows_the_mouse_and_the_arrows_and_what_is_typed()
     {
-        using var host = Open(Bread, Torch);
+        using var host = Open(Bread, CryptKey, Torch);
         void Shows(string model) => host.Until(() => host.Picture!.Game.Shown == model);
 
-        host.Run.MoveTo(host.Run.FrameOf("name:" + Torch).Middle);
-        Shows(Torch);
+        host.Run.MoveTo(host.Run.FrameOf("name:" + CryptKey).Middle);
+        Shows(CryptKey);
 
         host.Run.MoveTo(Vector2.Zero);
         host.Press(Key.Down);

@@ -45,7 +45,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// they never run ahead of what they're round.
     /// </summary>
     private IReadOnlyList<PlacedEntity> _placed = [];
-    private Scenes.Scene? _scene;
+    private WholeScene? _whole;
     private HandleLook _handle;
 
     /// <summary>How many times the world was built from the scene.</summary>
@@ -149,7 +149,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         }
 
         // Last, so it's over the outlines.
-        if (MoveHandle.Of(_scene, _placed, selected) is { } place)
+        if (MoveHandle.Of(_whole, _placed, selected) is { } place)
         {
             MoveHandle.Draw(view.Debug, camera, place, _handle);
         }
@@ -169,7 +169,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
         _shown.Clear();
         _placed = session.Placed;
-        _scene = session.Scene;
+        _whole = session.Whole;
         foreach (var placed in _placed)
         {
             var entity = placed.Parent is { } parent

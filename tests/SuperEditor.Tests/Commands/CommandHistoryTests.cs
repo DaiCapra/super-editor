@@ -5,7 +5,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
     private const string MoveTo1 = "scene set crypt door transform.position [1, 0, 0]";
     private const string MoveTo2 = "scene set crypt door transform.position [2, 0, 0]";
     private const string MoveTo3 = "scene set crypt door transform.position [3, 0, 0]";
-    private const string Lock = "scene set crypt door opens-with \"key\"";
+    private const string Lock = "scene set crypt door opensWith \"key\"";
     private const string Position = "entities.door.transform.position in content/scenes/crypt.json";
 
     private string PositionOf(string entity = "door") =>
@@ -59,7 +59,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
         Assert.Equal($"Took back {MoveTo1}.", Project.Commands("daniel").Does("undo").Text);
 
         Assert.Equal("[0, 0, 4.5]", PositionOf());
-        Assert.Equal("\"key\"", Project.Open().Scene!.Find("door")!.Components["opens-with"].GetRawText());
+        Assert.Equal("\"key\"", Project.Open().Scene!.Find("door")!.Components["opensWith"].GetRawText());
         Assert.Equal("There's no command by daniel to undo.", Project.Commands("daniel").Refuses("undo"));
         Assert.Equal($"Took back {Lock}.", Project.Commands("claude").Does("undo").Text);
     }
@@ -77,7 +77,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
     }
 
     [Theory]
-    [InlineData("\"opens-with\": \"lever\"", "\"opens-with\": \"spell\"")]
+    [InlineData("\"opensWith\": \"lever\"", "\"opensWith\": \"spell\"")]
     [InlineData("[1, 0, 0]", "[1.0,0,0]")]
     public void Undo_goes_ahead_when_something_else_was_changed_by_hand_or_the_value_is_only_written_another_way(string from, string to)
     {
@@ -133,7 +133,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
     [Fact]
     public void Undo_makes_no_second_entity_when_the_one_it_removed_a_value_from_was_renamed()
     {
-        Project.Commands().Does("scene unset crypt door opens-with");
+        Project.Commands().Does("scene unset crypt door opensWith");
         ByHand("\"door\": {", "\"gate\": {");
         var before = Project.Files();
 
@@ -200,7 +200,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
         var before = Project.Files();
         var commands = Project.Commands();
         commands.Does("scene unset crypt door transform");
-        commands.Does("scene unset crypt door opens-with");
+        commands.Does("scene unset crypt door opensWith");
 
         commands.Does("undo");
         commands.Does("undo");

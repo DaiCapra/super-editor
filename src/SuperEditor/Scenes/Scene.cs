@@ -29,6 +29,8 @@ public sealed class SceneEntity
 {
     private const string ModelComponent = "model";
 
+    internal static readonly IReadOnlyDictionary<string, JsonElement> NoComponents = new Dictionary<string, JsonElement>();
+
     /// <summary>Its name, which none of its siblings share.</summary>
     public required string Name { get; init; }
 
@@ -38,8 +40,14 @@ public sealed class SceneEntity
     /// <summary>The line of the file its name is on, from 1.</summary>
     public int Line { get; init; }
 
-    /// <summary>Its components by name, such as <c>transform</c> and <c>model</c>, each as its JSON.</summary>
-    public IReadOnlyDictionary<string, JsonElement> Components { get; init; } = new Dictionary<string, JsonElement>();
+    /// <summary>
+    /// Its components by name, such as <c>transform</c> and <c>model</c>, each as its JSON. In a scene's own file, one with
+    /// a path before its name, such as <c>flame/pointLight</c>, is what the entity changes inside the scene it places.
+    /// </summary>
+    public IReadOnlyDictionary<string, JsonElement> Components { get; init; } = NoComponents;
+
+    /// <summary>The line of each key in it, such as a component's name or <c>scene</c>, from 1.</summary>
+    internal IReadOnlyDictionary<string, int> Lines { private get; init; } = new Dictionary<string, int>();
 
     /// <summary>The scene placed here, such as <c>props/torch</c>, or null for an entity that places none.</summary>
     public string? PlacedScene { get; init; }
@@ -54,12 +62,17 @@ public sealed class SceneEntity
     public bool HasModel => Has(ModelComponent);
 
     /// <summary>
-    /// What its <c>model</c> component names, such as <c>models/door.glb</c>, or null when it has none. One that isn't a
+    /// What its <c>model</c> component names, such as <c>models/door.glb</c>, or null when it has none. One that names no
     /// text is given as the file writes it.
     /// </summary>
-    public string? Model => Components.TryGetValue(ModelComponent, out var model) ? JsonValues.TextOf(model) ?? model.GetRawText() : null;
+    public string? Model => Components.TryGetValue(ModelComponent, out var model)
+        ? JsonValues.TextOf(SceneComponent.ValueOf(model)) ?? model.GetRawText()
+        : null;
 
     public bool Has(string component) => Components.ContainsKey(component);
+
+    /// <summary>The line of the file one of its keys is on, or of its name when it has no such key.</summary>
+    public int LineOf(string key) => Lines.GetValueOrDefault(key, Line);
 }
 
 /// <summary>The paths that name entities in a scene.</summary>

@@ -1,4 +1,5 @@
 using SuperEditor.Commands;
+using SuperEditor.Files;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
@@ -44,10 +45,11 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     [Theory]
     [InlineData("scene set crypt door/handle transform.position [1, 0, 2]", "crypt: door/handle transform.position is [1, 0, 2].")]
     [InlineData("scene set crypt rules music.track \"music/a b.ogg\"", "crypt: rules music.track is \"music/a b.ogg\".")]
-    [InlineData("scene set props/torch flame light.range 8", "props/torch: flame light.range is 8.")]
-    [InlineData("scene set crypt spawn spawn-point {\"team\": 1}", "crypt: spawn spawn-point is {\"team\": 1}.")]
+    [InlineData("scene set props/torch flame pointLight.range 8", "props/torch: flame pointLight.range is 8.")]
+    [InlineData("scene set crypt spawn spawnPoint {\"team\": 1}", "crypt: spawn spawnPoint is {\"team\": 1}.")]
     [InlineData("scene unset crypt door/handle transform.scale", "crypt: door/handle transform.scale is no longer set.")]
     [InlineData("scene unset crypt lever opens", "crypt: lever opens is no longer set.")]
+    [InlineData("scene set crypt torch-left flame/pointLight.range 9", "crypt: torch-left flame/pointLight.range is 9.")]
     public void Answers_in_one_line_that_says_what_the_value_is_now(string command, string answer)
     {
         Assert.Equal(answer, Project.Commands().Does(command).Text);
@@ -68,22 +70,67 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     [InlineData("scene set crypt door/handel model 1", "crypt has no entity door/handel. Under door it has handle and leaf.")]
     [InlineData("scene set crypt floor/crack model 1", "crypt has no entity floor/crack. Under floor it has nothing.")]
     [InlineData("scene set props/torch wick model 1", "props/torch has no entity wick. At its top it has bracket and flame.")]
-    [InlineData("scene set crypt torch-left/flame model 1", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame.")]
+    [InlineData("scene set crypt torch-left/flame model 1", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene set crypt \"door model 1", "\"door model 1 isn't a name in quotes. A name with a space in it is written like \"big door\".")]
     [InlineData("scene set crypt \"door\"s model 1", "\"door\"s isn't a name in quotes. A name with a space in it is written like \"big door\".")]
-    [InlineData("scene set crypt door opens-with lever","lever isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
+    [InlineData("scene set crypt door opensWith lever","lever isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
     [InlineData("scene set crypt door transform.position [1, 0, 2] 3", "[1, 0, 2] 3 isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
-    [InlineData("scene set crypt door opens-with 1 // for now", "1 // for now isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
-    [InlineData("scene set crypt door opens-with \"\\ud800\"", "\"\\ud800\" isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
+    [InlineData("scene set crypt door opensWith 1 // for now", "1 // for now isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
+    [InlineData("scene set crypt door opensWith \"\\ud800\"", "\"\\ud800\" isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
     [InlineData("scene set crypt door children {}", "children isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle.")]
     [InlineData("scene set crypt door children.handle {}", "children isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle.")]
     [InlineData("scene unset crypt torch-left scene", "scene isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform.")]
+    [InlineData("scene set crypt torch-left flame/scene \"props/torch\"", "flame/scene isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform.")]
+    [InlineData("scene set crypt torch-left flame/children {}", "flame/children isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle.")]
+    [InlineData("scene set crypt torch-left flam/pointLight.range 9", "crypt: torch-left places props/torch, which has no entity flam. From torch-left on it has bracket and flame.")]
+    [InlineData("scene set crypt door leaf/model \"models/door.glb\"", "crypt: door places no scene, so there's no leaf in it to change. An entity of crypt itself is named by its path.")]
+    [InlineData("scene set crypt torch-left flame//pointLight.range 9", "flame//pointLight.range doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.")]
     [InlineData("scene set crypt door transform..x 1", "transform..x doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.")]
     [InlineData("scene set crypt floor model.file 1", "entities.floor.model in content/scenes/crypt.json isn't an object, so there's no file in it. Set it as a whole.")]
     [InlineData("scene unset crypt door/handle transform.rotation", "crypt: door/handle transform.rotation isn't set, so there's nothing to remove.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
         Project.RefusesAndChangesNothing(command, why);
+    }
+
+    [Fact]
+    public void Changes_an_entity_inside_a_placed_scene_in_that_place_only()
+    {
+        using var project = TempProject.YardWithLamp("""
+            {
+              "entities": {
+                // By the gate.
+                "left": {
+                  "scene": "props/lamp",
+                  "children": { "moth": {} },
+                },
+                "right": { "scene": "props/lamp" },
+              },
+            }
+            """);
+        string before = project.Read("yard");
+        string lamp = project.Read("props/lamp");
+        var commands = project.Commands();
+
+        commands.Does("scene set yard left flame/pointLight.range 9");
+        commands.Does("scene set yard left flame/transform.scale 2");
+        commands.Does("scene set yard left flame/transform.position [0, 3, 0]");
+
+        Assert.Equal(
+            before.Replace("      \"children\"", "      \"flame/pointLight\": { \"range\": 9 },\n      \"flame/transform\": { \"position\": [0, 3, 0], \"scale\": 2 },\n      \"children\""),
+            project.Read("yard"));
+        Assert.Equal(lamp, project.Read("props/lamp"));
+        var session = project.Open();
+        Assert.Empty(session.Problems);
+        Assert.Equal("""{ "range": 9, "color": [1, 0.6, 0.2] }""", JsonValues.Spaced(session.Whole!.Scene.Find("left//flame")!.Components["pointLight"]));
+        Assert.Equal("""{ "range": 6, "color": [1, 0.6, 0.2] }""", JsonValues.Spaced(session.Whole.Scene.Find("right//flame")!.Components["pointLight"]));
+
+        // One that leads nowhere since the other scene changed can still be taken out.
+        project.Write("props/lamp", lamp.Replace("flame", "fire"));
+        Assert.StartsWith("yard: left places props/lamp, which has no entity flame.", commands.Refuses("scene set yard left flame/pointLight.range 7"));
+        commands.Does("scene unset yard left flame/transform");
+        commands.Does("scene unset yard left flame/pointLight");
+        Assert.Equal(before, project.Read("yard"));
     }
 
     [Fact]

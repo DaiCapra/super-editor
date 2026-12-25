@@ -12,8 +12,9 @@ public sealed record SceneText(string Entity, IReadOnlyList<string> Keys)
 }
 
 /// <summary>
-/// Finds texts in a scene's components, such as the ones that name an entity by its path. A component's schema will say
-/// which of its values do that. Until there are schemas, any text that's the entity's whole path is taken for one.
+/// Finds texts in a scene's components, such as the ones that name an entity by its path. The schema a game writes for its
+/// components says which of their values do that. Until the editor reads that, any text that's the entity's whole path is
+/// taken for one.
 /// </summary>
 public static class SceneTexts
 {

@@ -3,7 +3,9 @@ using System.Text.Json;
 using Super;
 using Super.Ui;
 using SuperEditor.Checking;
+using SuperEditor.Fields;
 using SuperEditor.Files;
+using SuperEditor.Plugins;
 using SuperEditor.Properties;
 using SuperEditor.Records;
 
@@ -24,84 +26,33 @@ public sealed record FormLook(float LabelWidth, bool VectorsBeside)
     public static FormLook Narrow { get; } = new(48f, VectorsBeside: true);
 }
 
-/// <summary>What one kind of field is edited with. The form knows them only by this.</summary>
-/// <param name="Edits">Whether it can edit every value a field like this can have.</param>
-/// <param name="Of">The control for a field, beside its label. It sends what a person does with it to the edits.</param>
-internal sealed record FieldEditor(Func<FieldSchema, bool> Edits, Func<FormField, FieldEdits, FormLook, UiView> Of)
+/// <summary>
+/// Every field editor there is for a project: those of its plugins, if it has any, and then the editor's own, which are
+/// given as a plugin's are. The first that says it edits a field does. So a project's own have the fields they name, even
+/// ones the editor has something for, and the rest are edited as they are in any project.
+/// </summary>
+public sealed class FieldEditors
 {
-    /// <summary>What goes under the label, as wide as the form, or null for a field that's all on one line.</summary>
-    public Func<FormField, FieldEdits, FormLook, UiView?> Under { get; init; } = (_, _, _) => null;
+    private readonly IReadOnlyList<IFieldEditor> _all;
+
+    public FieldEditors(params IEnumerable<IFieldPlugin> plugins) => _all = [.. plugins.Append(new OwnFields(this)).SelectMany(plugin => plugin.Editors)];
+
+    /// <summary>The same for the plugins of a project, whose code is someone else's. A field that one of their editors throws at gets another.</summary>
+    /// <param name="failed">Told of an editor and what went wrong the first time that it throws.</param>
+    public FieldEditors(IEnumerable<IFieldPlugin> plugins, Action<IFieldEditor, string> failed) =>
+        _all = [.. plugins.SelectMany(plugin => plugin.Editors).Select(editor => new GuardedEditor(editor, this, failed)), .. new OwnFields(this).Editors];
+
+    /// <summary>The editor's own, for a project that has none.</summary>
+    public static FieldEditors Own { get; } = new();
 
     /// <summary>
-    /// Whether the value is one on a line of its own. The control can then show that several things differ and set one
-    /// value for them all, and it fits in the cell of a table.
+    /// Rises each time an editor of a project's threw at a field, which has another editor or none from then on. A view
+    /// that asks for the editor of a field reads this too, so that it asks again.
     /// </summary>
-    public bool IsOneValue { get; init; } = true;
-
-    /// <summary>
-    /// Whether what's under the label starts folded, as it's of something else. The control stays as it is either way.
-    /// </summary>
-    public bool StartsFolded { get; init; }
-
-    /// <summary>Whether a control for more than one value shows any, which is quieter for a default. A button that adds one isn't.</summary>
-    public Func<FormField, bool> ShowsValue { get; init; } = field => !field.IsNull;
-}
-
-/// <summary>Every field editor there is. The first that can edit a field does.</summary>
-internal static class FieldEditors
-{
-    private static readonly FieldEditor[] All =
-    [
-        new(schema => schema.Choices.Count > 0 || (schema.IsOnly("boolean") && schema.AllowsNull), (field, edits, _) => new ChoiceEditor(field, edits)),
-        new(schema => schema.IsOnly("boolean"), (field, edits, _) => Toggle(field, edits)),
-        new(schema => schema.IsOnly("integer", "number"), (field, edits, look) => new NumberEditor(field, edits, look.InCell)),
-        new(schema => schema.NamesSomething, (field, edits, _) => new NameEditor(field, edits))
-        {
-            Under = (field, edits, look) => edits.Referred(field) is { } record ? new ReferredForm(edits, field, record, look) : null,
-            StartsFolded = true,
-        },
-        new(schema => schema.IsOnly("string"), (field, edits, _) => Text(field, edits)),
-        new(schema => schema.IsVector, VectorEditor.Beside) { Under = VectorEditor.Under, IsOneValue = false },
-        new(ListEditor.Edits, ListEditor.Beside) { Under = ListEditor.Under, IsOneValue = false, ShowsValue = field => field.Count > 0 },
-        new(DictionaryEditor.Edits, DictionaryEditor.Beside) { Under = DictionaryEditor.Under, IsOneValue = false, ShowsValue = field => field.Count > 0 },
-
-        // An object with fields of its own, which are a form inside the form.
-        new(schema => schema.IsOnly("object") && schema.Names.Count > 0, (field, edits, _) => OverParts(field, edits, field.Value is { ValueKind: JsonValueKind.Object }))
-        {
-            Under = (field, edits, look) => field.Value is { ValueKind: JsonValueKind.Object } values ? new FieldForm(edits, field.Schema, values, look, field) : null,
-            IsOneValue = false,
-        },
-    ];
+    public int Failures { get; internal set; }
 
     /// <summary>The editor for a field, or null when there's none and the form can only show it.</summary>
-    public static FieldEditor? For(FieldSchema schema) => All.FirstOrDefault(editor => editor.Edits(schema));
-
-    /// <summary>Text to type.</summary>
-    public static UiView Text(FormField field, FieldEdits edits) => new FieldText(
-        field,
-        edits,
-        field.IsNull ? "" : JsonValues.TextOf(field.Value) ?? JsonValues.OneLine(field.Value!.Value),
-        ReadText);
-
-    /// <summary>
-    /// What's beside the label of a field whose parts are under it, which is nothing. One that isn't there can be
-    /// added, and a value with other parts than the field has shows as the file has it.
-    /// </summary>
-    public static UiView OverParts(FormField field, FieldEdits edits, bool fits) =>
-        field.IsNull ? AddButton.For(field, edits)
-        : fits ? new Spacer()
-        : FieldLook.Value(field.Value);
-
-    /// <summary>What a typed text is in JSON. An empty one is null in a field that can be that.</summary>
-    private static TypedValue ReadText(FormField field, string text) => new(text.Length == 0 && field.Schema.AllowsNull ? "null" : JsonValues.Text(text));
-
-    /// <summary>On or off.</summary>
-    private static UiView Toggle(FormField field, FieldEdits edits)
-    {
-        var toggle = new Toggle("", field.Value is { ValueKind: JsonValueKind.True }, on => edits.Set(field, on ? "true" : "false"))
-            .Id(FieldLook.Id(field.Path));
-        return field.Mixed ? new HStack(VerticalAlignment.Center, 6f) { toggle, FieldLook.Line(FieldLook.Differs) } : toggle;
-    }
+    public IFieldEditor? For(FieldSchema schema) => _all.FirstOrDefault(editor => editor.Edits(schema));
 }
 
 /// <summary>What the controls of the form look like, written down once so that they stay alike.</summary>
@@ -155,14 +106,18 @@ internal static class FieldLook
 }
 
 /// <summary>A value from a list, such as an enum's, or a yes or no that can also be neither.</summary>
-internal sealed record ChoiceEditor(FormField Field, FieldEdits Edits) : UiView
+internal sealed record ChoiceEditor(IField Field) : UiView
 {
     /// <summary>What stands for a value that isn't there, which no JSON is.</summary>
     private const string Missing = "";
 
+    /// <summary>The only values a field can have, or none when it isn't one of a list.</summary>
+    public static IReadOnlyList<JsonElement> Choices(IFieldSchema schema) =>
+        schema.Says("enum") is { ValueKind: JsonValueKind.Array } choices ? [.. choices.EnumerateArray()] : [];
+
     protected override UiView Build()
     {
-        List<PickerOption<string>> options = Field.Schema.Choices is { Count: > 0 } choices
+        List<PickerOption<string>> options = Choices(Field.Schema) is { Count: > 0 } choices
             ? [.. choices.Select(choice => new PickerOption<string>(Label(choice), choice.GetRawText()))]
             : [new(FieldLook.None, "null"), new("Yes", "true"), new("No", "false")];
         string now = Field.Value is { } value
@@ -176,14 +131,14 @@ internal sealed record ChoiceEditor(FormField Field, FieldEdits Edits) : UiView
         }
 
         var picker = new Picker<string>(Field.Label, now, options, Pick) { Style = PickerStyle.Menu };
-        return FieldLook.Small(picker.Id(FieldLook.Id(Field.Path)), Environment.Theme);
+        return FieldLook.Small(picker.Id(Field.Id), Environment.Theme);
     }
 
     private void Pick(string json)
     {
         if (json != Missing)
         {
-            Edits.Set(Field, json);
+            Field.Set(json);
         }
     }
 

@@ -13,15 +13,24 @@ namespace SuperEditor.Commands;
 /// <param name="author">Who the commands are run for, a person or an agent. Without one, it's whoever is signed in.</param>
 /// <param name="game">What builds the project's game and has it look at its content, or null where nothing can.</param>
 /// <param name="commands">The commands that can be run. Without them, it's <see cref="CommandList.All"/>.</param>
+/// <param name="records">
+/// The records of the session's project as whoever shows them has read them, so that the first command doesn't read them
+/// all again. Without them, the commands read them for themselves.
+/// </param>
 public sealed class EditorCommands(
-    SceneSession session, EditorLog? log = null, string? author = null, IGameRuns? game = null, IReadOnlyList<EditorCommand>? commands = null)
+    SceneSession session,
+    EditorLog? log = null,
+    string? author = null,
+    IGameRuns? game = null,
+    IReadOnlyList<EditorCommand>? commands = null,
+    RecordFolder? records = null)
     : ICommandRunner
 {
     private readonly string _author = author ?? Environment.UserName;
     private readonly IReadOnlyList<EditorCommand> _commands = commands ?? CommandList.All;
 
     /// <summary>The project's records, which are kept so that the next command knows the files that were read.</summary>
-    private RecordFolder? _records;
+    private RecordFolder? _records = records;
 
     public CommandResult? Last { get; private set; }
 

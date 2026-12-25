@@ -38,12 +38,12 @@ internal static class SceneCommands
         var tree = SceneTree.Next(call);
         string entity = call.Arguments.Next();
         string json = call.Arguments.Any ? call.Arguments.Rest() : AtItsParent;
-        CheckEntity(call, tree.Name, json);
+        CheckEntity(call, tree, json);
         tree.Add(entity, json);
         return new CommandResult(true, $"{tree.Name}: {entity} is added.");
     }
 
-    private static void CheckEntity(CommandCall call, string scene, string json)
+    private static void CheckEntity(CommandCall call, SceneTree tree, string json)
     {
         if (!JsonValues.IsValue(json) || !JsonValues.IsObject(json))
         {
@@ -57,9 +57,14 @@ internal static class SceneCommands
             throw new CommandRefused(problem.Message);
         }
 
-        foreach (string placed in PlacedIn(read.Scene?.Entities ?? []))
+        foreach (string placed in PlacedIn(read.Scene!.Entities))
         {
-            CheckPlaced(call, placed, scene);
+            CheckPlaced(call, placed, tree.Name);
+        }
+
+        if (tree.Placing(read.Scene).FirstOrDefault(placing => placing.Scene == tree.Name) is { } wrong)
+        {
+            throw new CommandRefused(wrong.Problem.Message);
         }
     }
 
@@ -153,7 +158,7 @@ internal static class SceneCommands
 
         string path = ScenePath.Join(parent, ScenePath.NameOf(entity));
         tree.Move(entity, path);
-        return Moved(tree, entity, path);
+        return Moved(call, tree, entity, path);
     }
 
     /// <summary>Gives an entity of a scene file another name, in the components that name it too.</summary>
@@ -163,19 +168,62 @@ internal static class SceneCommands
         string entity = call.Arguments.Next();
         string name = call.Arguments.Next();
         call.Arguments.End();
-        return Moved(tree, entity, tree.Rename(entity, name));
+        return Moved(call, tree, entity, tree.Rename(entity, name));
     }
 
     /// <summary>
     /// The answer for an entity that has another path now. What names it, or one under it, by the path it had is changed
     /// too, and the answer says which values those were.
     /// </summary>
-    private static CommandResult Moved(SceneTree tree, string from, string to)
+    private static CommandResult Moved(CommandCall call, SceneTree tree, string from, string to)
     {
         var move = new EntityMove(tree.Name, from, to);
         var changed = tree.ChangeTexts(move.Moved);
         string named = changed.Count == 0 ? "" : $" {Wording.Listed(changed)} named it, and {(changed.Count == 1 ? "does" : "do")} by its new path.";
-        return new CommandResult(true, $"{tree.Name}: {from} is {to} now.{named}") { Moved = move };
+        var placing = FollowWherePlaced(call, tree, from, to, [tree.Name]);
+        string followed = placing.Count == 0 ? "" : $" Where {tree.Name} is placed, {Wording.Listed(placing)} {(placing.Count == 1 ? "follows" : "follow")} it.";
+        return new CommandResult(true, $"{tree.Name}: {from} is {to} now.{named}{followed}") { Moved = move };
+    }
+
+    /// <summary>
+    /// Has the scenes that place a scene follow an entity of it to its new path: what they change inside it, such as
+    /// <c>flame/pointLight</c>, and the values of theirs that name it. The scenes that place those follow too. It gives
+    /// what was changed, each with its scene, such as <c>crypt torch-left flame/pointLight</c>.
+    /// </summary>
+    /// <param name="seen">The scenes that were followed already, as scenes that place each other would never end.</param>
+    private static List<string> FollowWherePlaced(CommandCall call, SceneTree placed, string from, string to, HashSet<string> seen)
+    {
+        var changed = new List<string>();
+
+        // An entity that places a scene with one entity at its top is that entity, so paths inside count from under it.
+        string? top = placed.Read()?.Entities is [var only] ? only.Path : null;
+        if (Inside(from) is not { } was || Inside(to) is not { } now)
+        {
+            return changed;
+        }
+
+        foreach (string name in call.Scenes.Names().Where(name => !seen.Contains(name)))
+        {
+            var tree = SceneTree.Of(call, name);
+            string[] placings = [.. (tree.Read()?.All ?? []).Where(entity => entity.PlacedScene == placed.Name).Select(entity => entity.Path)];
+            if (placings.Length == 0)
+            {
+                continue;
+            }
+
+            seen.Add(name);
+            foreach (string placing in placings)
+            {
+                changed.AddRange(tree.RenameInside(placing, was, now).Select(key => $"{name} {key}"));
+                var move = new EntityMove(name, ScenePath.Join(placing, was), ScenePath.Join(placing, now));
+                changed.AddRange(tree.ChangeTexts(move.Moved).Select(value => $"{name} {value}"));
+                changed.AddRange(FollowWherePlaced(call, tree, move.From, move.To, seen));
+            }
+        }
+
+        return changed;
+
+        string? Inside(string path) => top is null ? path : ScenePath.IsUnder(path, top) ? path[(top.Length + 1)..] : null;
     }
 
     /// <summary>

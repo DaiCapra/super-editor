@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using SuperEditor.Fields;
 using SuperEditor.Files;
 
 namespace SuperEditor.Records;
@@ -9,7 +10,7 @@ namespace SuperEditor.Records;
 /// What a record, or a value in one, can have in it, read from the JSON schema the engine writes for a folder of
 /// content. A newer engine may write more than this knows, so whatever it doesn't expect says nothing.
 /// </summary>
-public sealed class FieldSchema
+public sealed class FieldSchema : IFieldSchema
 {
     /// <summary>The engine lets a record name its schema under this key. It's for text editors and isn't one of the record's fields.</summary>
     private const string SchemaKey = "$schema";
@@ -151,10 +152,11 @@ public sealed class FieldSchema
     /// <summary>Whether a field has to be there, as it has no default.</summary>
     public bool Requires(string name) => _parts.Any(part => TextsIn(Member(part, "required")).Contains(name));
 
-    private JsonElement? Says(string word) => _words.TryGetValue(word, out var value) ? value : null;
+    /// <summary>What the schema says under a word of JSON Schema's, such as <c>maximum</c>, or null when it doesn't.</summary>
+    public JsonElement? Says(string word) => _words.TryGetValue(word, out var value) ? value : null;
 
     /// <summary>What the engine says for editors under a word, which is no part of JSON Schema.</summary>
-    private JsonElement? Hint(string word) => Member(Says("x-super"), word);
+    public JsonElement? Hint(string word) => Member(Says("x-super"), word);
 
     private string? Text(string word) => TextOf(Says(word));
 

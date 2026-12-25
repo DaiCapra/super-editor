@@ -96,7 +96,7 @@ public class CommandListTests
                 project.Commands("daniel").Does(command.Example);
             }
 
-            project.Commands("claude").Does("scene set crypt spawn light {\"range\": 3}");
+            project.Commands("claude").Does("scene set crypt spawn pointLight {\"range\": 3}");
             project.Commands("daniel").Does("undo");
             project.Commands("daniel").Does("redo");
         }

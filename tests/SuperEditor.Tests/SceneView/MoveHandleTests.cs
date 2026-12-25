@@ -40,9 +40,9 @@ public class MoveHandleTests
 
     private static TempProject Project() => TempProject.With(
         ("yard", Yard),
-        ("props/torch", """{ "entities": { "flame": { "transform": { "position": [0, 1, 0] }, "model": "models/flame.glb" } } }"""));
+        ("props/torch", """{ "entities": { "bracket": {}, "flame": { "transform": { "position": [0, 1, 0] }, "model": "models/flame.glb" } } }"""));
 
-    private static HandlePlace? PlaceOf(SceneSession session, string? path) => MoveHandle.Of(session.Scene, session.Placed, path);
+    private static HandlePlace? PlaceOf(SceneSession session, string? path) => MoveHandle.Of(session.Whole, session.Placed, path);
 
     [Fact]
     public void Stands_on_an_entity_along_its_parents_axes()
@@ -80,6 +80,21 @@ public class MoveHandleTests
         Assert.Null(PlaceOf(session, path));
         Assert.NotNull(PlaceOf(session, "torch"));
         Assert.NotNull(PlaceOf(session, "flat"));
+    }
+
+    [Fact]
+    public void Stands_on_an_entity_that_has_its_transform_from_the_scene_it_places()
+    {
+        using var project = TempProject.YardWithLamp("""
+            { "entities": { "cart": { "transform": { "scale": 2 }, "children": { "lamp": { "scene": "props/lamp" }, "torch": { "scene": "props/torch" } } } } }
+            """);
+        var session = project.Open();
+
+        var lamp = PlaceOf(session, "cart/lamp")!.Value;
+        AssertNear(new Vector3(0f, 4f, 0f), lamp.Origin);
+        AssertNear(2f * Vector3.UnitX, lamp.Unit(0));
+        Assert.Null(PlaceOf(session, "cart/lamp//flame"));
+        Assert.Null(PlaceOf(session, "cart/torch")); // Its scene has two entities at its top, and it holds them with no place of its own.
     }
 
     [Theory]

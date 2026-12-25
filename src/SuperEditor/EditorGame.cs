@@ -7,6 +7,7 @@ using SuperEditor.Hierarchy;
 using SuperEditor.Logging;
 using SuperEditor.Palette;
 using SuperEditor.Play;
+using SuperEditor.Plugins;
 using SuperEditor.Properties;
 using SuperEditor.Records;
 using SuperEditor.SceneView;
@@ -39,6 +40,9 @@ public sealed class EditorGame : IGame
     private readonly HierarchyKeys _hierarchyKeys;
     private readonly FieldEdits _transformEdits;
     private readonly FieldEdits _recordEdits;
+    private readonly FieldPluginBuild _pluginBuild;
+    private bool _pluginsWait;
+    private readonly bool _pluginsLoaded;
     private readonly CatalogTable _table;
     private readonly RecordNames _recordNames;
     private readonly RecordClicks _recordClicks;
@@ -82,7 +86,8 @@ public sealed class EditorGame : IGame
         // What the editor, its commands, the build and the game say goes into one log, which the log panel shows.
         Check = check ?? new ContentCheck(play, session);
         _schemas = new SchemaWatch(play, Check);
-        Commands = commands ?? new EditorCommands(session, play.Log, game: Check);
+        Records = records ?? new RecordSession(session, Check);
+        Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder);
         Settings = SettingsStore.From(userData);
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
         _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
@@ -90,9 +95,13 @@ public sealed class EditorGame : IGame
         _paletteKeys = new CommandPaletteKeys(input, Palette);
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
-        Records = records ?? new RecordSession(session, Check);
-        _recordEdits = new FieldEdits(Records, Commands, Folds(userData, session)) { Preview = new ModelPreview(inner, play) };
-        _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
+        // Field editors that were never built are loaded once they are, or in the first tick when nothing builds them.
+        _pluginBuild = new FieldPluginBuild(play);
+        _pluginsWait = FieldPluginBuild.IsStale(play.Profile);
+        _pluginsLoaded = !_pluginsWait || File.Exists(play.Profile!.FieldEditorAssembly(GameBuild.Configuration));
+        var editors = _pluginsLoaded ? FieldPlugins.Load(play.Profile, play.Log) : FieldEditors.Own;
+        _recordEdits = new FieldEdits(Records, Commands, Folds(userData, session)) { Editors = editors, Preview = new ModelPreview(inner, play) };
+        _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands) { Editors = editors };
         _table = new CatalogTable(Records, _recordEdits);
         _recordNames = new RecordNames(Records, Commands);
         _recordClicks = new RecordClicks(input, Records, _recordNames);
@@ -135,6 +144,26 @@ public sealed class EditorGame : IGame
     /// <summary>Which parts show, for a test to look at and change.</summary>
     public EditorPanels Panels { get; }
 
+    /// <summary>
+    /// Has a project's own field editors built when their code is newer than they are, and loads them once that's done.
+    /// Only a window that someone sees builds them. Anything else, such as a screenshot, uses what's there.
+    /// </summary>
+    private void BuildFieldEditors()
+    {
+        bool load = _pluginBuild.Update();
+        if (_pluginsWait)
+        {
+            _pluginsWait = false;
+            // With no build, what's there is loaded now if it wasn't at the start, which says what's missing.
+            load = !(_display.Size is not null && _pluginBuild.Start()) && !_pluginsLoaded;
+        }
+
+        if (load)
+        {
+            _recordEdits.Editors = _transformEdits.Editors = FieldPlugins.Load(_play.Profile, _play.Log);
+        }
+    }
+
     public void Update(GameTime time)
     {
         // Only a window someone sees has a size. A test or a screenshot has no frame to take over.
@@ -157,6 +186,7 @@ public sealed class EditorGame : IGame
         }
 
         _play.Update();
+        BuildFieldEditors();
         _schemas.Update(awake: _display.Size is not null && _input.Window.HasFocus && Settings.Values.RefreshSchemas);
         if (Check.Update() && Check.Problems.Count > 0 && !Check.ByItself)
         {

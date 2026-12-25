@@ -1,7 +1,6 @@
 using System.Numerics;
 using Super;
 using SuperEditor.Scenes;
-using Scene = SuperEditor.Scenes.Scene;
 
 namespace SuperEditor.SceneView;
 
@@ -51,12 +50,13 @@ public static class MoveHandle
 
     /// <summary>
     /// Where the handle of the entity at a path stands, or null when it has none. Only one of the scene's own entities
-    /// has one, as another scene's file says where the entities inside a placed scene are, and only with a transform.
+    /// has one, as another scene's file says where the entities inside a placed scene are, and only with a transform,
+    /// which can be the one of the entity whose place it took.
     /// A parent squashed flat gives no way to count a position from it.
     /// </summary>
-    public static HandlePlace? Of(Scene? scene, IReadOnlyList<PlacedEntity> placed, string? path)
+    public static HandlePlace? Of(WholeScene? whole, IReadOnlyList<PlacedEntity> placed, string? path)
     {
-        if (path is null || scene?.Find(path) is not { HasTransform: true } || ScenePlacement.Find(placed, path) is not { } found)
+        if (path is null || whole?.Scene.Find(path) is not { HasTransform: true } || ScenePlacement.Find(placed, path) is not { } found || found.Owner != path)
         {
             return null;
         }

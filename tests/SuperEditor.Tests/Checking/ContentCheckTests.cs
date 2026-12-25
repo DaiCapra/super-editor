@@ -34,6 +34,9 @@ public sealed class ContentCheckTests : IDisposable
     private const string InGhost = "content/scenes/cellar.json:2: \"ghost\" places props/ghost, which isn't among the scenes.";
 
     private readonly TempGame _game = new();
+
+    /// <summary>Whether the game is made with a Super that reads scene files, and so looks for the mistakes in those itself.</summary>
+    private bool _readsScenes;
     private readonly ContentCheck _check;
 
     public ContentCheckTests()
@@ -74,7 +77,8 @@ public sealed class ContentCheckTests : IDisposable
     private void MakeGame(bool knows = true)
     {
         _game.MakeExe();
-        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(_game.Exe)!, "Super.dll"), Encoding.Unicode.GetBytes(knows ? "MZ--check-content" : "MZ--bake"));
+        byte[] scenes = _readsScenes ? Encoding.UTF8.GetBytes("SceneComponentAttribute") : [];
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(_game.Exe)!, "Super.dll"), [.. Encoding.Unicode.GetBytes(knows ? "MZ--check-content" : "MZ--bake"), .. scenes]);
     }
 
     /// <summary>Begins a check and waits for what it starts first, which is the build unless there's nothing to build.</summary>
@@ -299,6 +303,96 @@ public sealed class ContentCheckTests : IDisposable
         Assert.Equal("Demo has 1 problem in its content.\ncontent/items/axe.json:3: ',' is wrong.", End(Start(), 1, error).Text);
         Assert.Equal("Demo stopped with exit code 1 before its content was checked.", End(Begin(), 1).Text);
         Assert.Equal("Demo stopped with exit code 134 before its content was checked.", End(Begin(), 134).Text);
+    }
+
+    [Fact]
+    public void A_game_that_reads_scenes_has_the_last_word_on_them_and_a_mistake_is_listed_once()
+    {
+        _readsScenes = true;
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
+
+        var answer = End(
+            Begin(), 1,
+            Mistakes[0],
+            "scenes/cellar.json:2: hall/ghost scene props/ghost isn't one of the scenes",
+            "scenes/cellar.json:2: hall opens-with is not a component. The name is opensWith");
+
+        Assert.Equal(
+            [
+                "Demo has 3 problems in its content.",
+                "content/items/axe.json:2: chopPower must be from 0 to 10",
+                "content/scenes/cellar.json:2: hall/ghost scene props/ghost isn't one of the scenes",
+                "content/scenes/cellar.json:2: hall opens-with is not a component. The name is opensWith",
+            ],
+            answer.Text.Split('\n'));
+        Assert.Equal([null, "hall/ghost", "hall"], _check.Problems.Select(problem => problem.Entity));
+
+        // What the game lets pass is right, whatever the editor would say.
+        Assert.Equal(new CommandResult(true, "No mistakes in items, scenes."), End(Begin(), 0, "No mistakes in items, scenes."));
+        Assert.Empty(_check.Problems);
+    }
+
+    [Fact]
+    public void The_editor_speaks_for_the_scenes_a_game_didnt_come_to_before_it_stopped()
+    {
+        const string Stopped = "The game stopped while it was loading, so what it loads after that wasn't checked and the schemas weren't written: no";
+        const string InYard = "scenes/yard.json:1: gate model must be text";
+        _readsScenes = true;
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        _game.WriteFile("content/scenes/yard.json", """{ "entities": { "gate": { "model": 4, "scene": "gone" } } }""");
+
+        var game = Begin();
+        game.SayError(Stopped);
+
+        Assert.Equal(["content/" + InYard, Stopped, InGhost], End(game, 1, InYard).Text.Split('\n').Skip(1));
+    }
+
+    [Fact]
+    public void A_click_on_a_mistake_the_game_found_in_a_scene_opens_it_with_the_entity_selected()
+    {
+        _readsScenes = true;
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        using var run = Checked("scenes/cellar.json:2: hall/ghost scene props/ghost isn't one of the scenes");
+
+        run.Click(ProblemsPanel.RowId(0));
+
+        var scenes = run.Service<SceneSession>();
+        Assert.Equal(("cellar", "hall/ghost", false), (scenes.Name, scenes.Selected, run.Game.Records.Showing));
+    }
+
+    [Fact]
+    public void Checks_only_the_scenes_where_there_is_no_game()
+    {
+        using var project = TempProject.With(("yard", """{ "entities": {} }"""));
+        using var play = GamePlay.For(project.Root, _game.Programs);
+        using var run = Editor.Start(SceneSession.Start(project.Root), play);
+        var check = run.Game.Check;
+        CommandResult Answer()
+        {
+            Assert.True(run.Game.Commands.Run("check").Ok);
+            TempGame.Until(play, () => !check.Running, "the scenes to be checked", () => run.Ticks(1));
+            return check.Answer!;
+        }
+
+        run.Game.Panels.ShowProblems(true);
+        run.Ticks(3);
+        Assert.True(run.Shows("Nothing has been checked yet. There's no game here, so Check only looks for mistakes in the scenes."));
+        Assert.True(Answer().Ok);
+        Assert.EndsWith("Only the scenes were checked. They have no mistakes.", check.Answer!.Text);
+
+        project.Write("cellar", Ghost);
+        project.Write("yard", """{ "lights": {}, "entities": {} }""");
+        Assert.False(Answer().Ok);
+        Assert.EndsWith(
+            $"Only the scenes were checked. They have 2 problems.\n{InGhost}\ncontent/scenes/yard.json:1: \"lights\" isn't something a scene has. Its entities go under \"entities\".",
+            check.Answer!.Text);
+        run.Ticks(120); // The list of scenes is looked at only now and then.
+        run.Click(ProblemsPanel.RowId(0));
+        Assert.Equal(("cellar", "hall/ghost"), (run.Service<SceneSession>().Name, run.Service<SceneSession>().Selected));
+
+        // The schemas are the game's to write, and nothing was started.
+        Assert.False(run.Game.Commands.Run("schemas refresh").Ok);
+        Assert.Empty(_game.Programs.Started);
     }
 
     [Fact]

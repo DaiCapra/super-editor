@@ -21,12 +21,16 @@ internal static class ListTable
     public static FormLook Look { get; } = FormLook.Wide with { InCell = true };
 
     /// <summary>Whether a table shows all that a list has. A file can have something in it that no column is for.</summary>
-    public static bool Fits(FormField list) =>
+    public static bool Fits(FormField list, FieldEditors editors) =>
         list.Schema.Items is { Names: { Count: > 0 and <= MostColumns } names } items
         && items.IsOnly("object")
-        && names.All(name => FieldEditors.For(items.Field(name)!)?.IsOneValue == true)
+        && names.All(name => editors.For(items.Field(name)!)?.IsOneValue == true)
         && list.Value is { ValueKind: JsonValueKind.Array } values
         && values.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object && item.EnumerateObject().All(member => names.Contains(member.Name)));
+
+    /// <summary>A field's control in a cell, or its value alone when there's none for a cell, as after a project's own failed at it.</summary>
+    public static UiView Control(FormField field, FieldEdits edits) =>
+        edits.Editors.For(field.Schema) is { IsOneValue: true } editor ? editor.Beside(new EditedField(field, edits, Look)) : FieldLook.Value(field.Value);
 
     /// <summary>
     /// A row's cells, one for each field of an item and each as wide as the others. When all but one are numbers and
@@ -106,14 +110,14 @@ internal sealed record TableCell(FieldEdits Edits, FormField Field, bool Applies
 {
     protected override UiView Build()
     {
-        var editor = FieldEditors.For(Field.Schema)!;
+        Use(() => Edits.EditorsStamp);
         var colors = Environment.Theme.Colors;
         bool isDefault = Use(() => Edits.IsDefault(Field));
         bool unfolded = Use(() => Edits.Unfolded(Field));
-        Use(() => editor.StartsFolded ? Edits.Subject.References : 0);
+        Use(() => Field.Schema.NamesSomething ? Edits.Subject.References : 0);
         var cell = !Applies
             ? Field.Set is null ? new Spacer() : FieldLook.Value(Field.Set).Tooltip(EditorLook.Tip("Set in the file, but it doesn't apply now", colors))
-            : editor.Of(Field, Edits, ListTable.Look).Opacity(isDefault ? FieldRow.Quiet : 1f);
+            : ListTable.Control(Field, Edits).Opacity(isDefault ? FieldRow.Quiet : 1f);
         if (Applies && Edits.Referred(Field) is not null)
         {
             cell = new HStack(VerticalAlignment.Center, 2f)

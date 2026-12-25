@@ -14,20 +14,24 @@ namespace SuperEditor.Checking;
 /// <summary>
 /// Has the project's game look at its own content: builds it when its sources changed, runs it without a window with
 /// <c>--check-content</c>, and keeps the mistakes it prints. The same run writes the schemas. So it's the game that says
-/// what's right, and the editor has no rules of its own but those of <see cref="SceneCheck"/>, as no game loads scenes
-/// yet. Nothing here waits: <see cref="Update"/> is called every tick and moves things on.
+/// what's right, and the editor has no rules of its own but those of <see cref="SceneCheck"/>, for scenes the game hasn't
+/// looked at: <see cref="Unsaid"/> says which those are. Without a game the scenes are all that's checked. Nothing here
+/// waits: <see cref="Update"/> is called every tick and moves things on.
 /// </summary>
 public sealed class ContentCheck : IGameRuns, IDisposable
 {
     /// <summary>What Super takes to check a game's content. A Super from before it had this would open the game's window instead.</summary>
     private const string Option = "--check-content";
 
+    /// <summary>What marks a component for scene files in a Super that reads those.</summary>
+    private const string SceneMark = "SceneComponentAttribute";
+
     /// <summary>How long the game gets to load its content.</summary>
     private static readonly TimeSpan RunLimit = TimeSpan.FromMinutes(2);
 
     private readonly GamePlay _play;
 
-    /// <summary>The project whose files the problems are in, and its scenes. There's one whenever there's a game to check.</summary>
+    /// <summary>The project whose files the problems are in, and its scenes. There's one whenever there's anything to check.</summary>
     private readonly ProjectFolder _project;
     private readonly SceneFolder _scenes;
     private readonly ProgramOutput _output;
@@ -45,6 +49,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
     /// <summary>The mistakes in the scenes, which are looked for while the game looks at the rest.</summary>
     private Task<IReadOnlyList<ContentProblem>>? _inScenes;
+
+    /// <summary>Whether the game that runs is built with a Super that reads scenes, and so says what's wrong in them.</summary>
+    private bool _readsScenes;
 
     /// <summary>Whether something was put right since the last run began.</summary>
     private bool _again;
@@ -69,6 +76,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         _scenes = session.Folder!;
         _project = session.Folder is { } scenes ? ProjectFolder.Of(scenes) : null!;
         _output = new ProgramOutput(play.Log, play.Profile?.Root);
+
+        // A launcher.json that can't be read is no reason to leave the game out. It's what has to be put right first.
+        OnlyScenes = play.Profile is null && session.Folder is not null && GameProfile.FindRoot(_project.Root) is null;
         play.Taken = () => _step is Step.Building or Step.Running;
     }
 
@@ -80,6 +90,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         Looking,
         Building,
         Running,
+
+        /// <summary>Looking at the scenes, where there's no game to look at anything.</summary>
+        Scenes,
     }
 
     public bool Running => _step != Step.None;
@@ -87,8 +100,11 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     /// <summary>Whether the last run was the editor's own idea. What comes of it is there to see, and opens nothing.</summary>
     public bool ByItself { get; private set; }
 
-    /// <summary>Why nothing can be checked, or null when it can.</summary>
-    public string? Unavailable => _play.Unavailable;
+    /// <summary>Whether there's no game, such as for a folder of scenes that's opened by itself, so the scenes are all that can be checked.</summary>
+    public bool OnlyScenes { get; }
+
+    /// <summary>Why nothing can be checked, or null when something can.</summary>
+    public string? Unavailable => OnlyScenes ? null : _play.Unavailable;
 
     /// <summary>What the last run came to, or null before any has ended.</summary>
     public CommandResult? Answer { get; private set; }
@@ -131,6 +147,11 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
     private CommandResult Begin(bool forSchemas, bool byItself)
     {
+        if (OnlyScenes && !forSchemas)
+        {
+            return BeginScenes(byItself);
+        }
+
         if (_play.Profile is not { } profile)
         {
             return new CommandResult(false, _play.Unavailable!);
@@ -151,12 +172,32 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         return new CommandResult(true, forSchemas ? $"Having {profile.Name} write its schemas…" : $"Checking the content of {profile.Name}…");
     }
 
+    private CommandResult BeginScenes(bool byItself)
+    {
+        if (Running)
+        {
+            return new CommandResult(false, "The scenes are being checked already.");
+        }
+
+        (_forSchemas, ByItself, _again) = (false, byItself, false);
+        _step = Step.Scenes;
+        _inScenes = Task.Run(() => SceneCheck.Of(_scenes, _project));
+        return new CommandResult(true, "Checking the scenes…");
+    }
+
     /// <summary>Moves on from whatever has finished since the last call, and says whether that has ended the run.</summary>
     public bool Update()
     {
         if (_again && !Running && _play.State == PlayState.Stopped)
         {
             Begin(forSchemas: false, byItself: true);
+        }
+
+        if (_step == Step.Scenes && _inScenes is { IsCompleted: true } own)
+        {
+            string found = own.Result.Count == 0 ? "They have no mistakes." : $"They have {Counted(own.Result.Count)}.";
+            End(own.Result.Count == 0, $"{_play.Unavailable} Only the scenes were checked. {found}", own.Result, looked: true);
+            return true;
         }
 
         if (_step == Step.None || _play.Profile is not { } profile)
@@ -251,6 +292,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         else
         {
             _schemasBefore = Schemas();
+            _readsScenes = SuperHas(exe, Encoding.UTF8.GetBytes(SceneMark));
             _inScenes = Task.Run(() => SceneCheck.Of(_scenes, _project));
             _startedAt = Stopwatch.GetTimestamp();
             Start(
@@ -271,7 +313,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         string[] printed = [.. _printed.Where(line => !string.IsNullOrWhiteSpace(line))];
 
         // The mistakes come together at the end, after anything the game printed itself while it loaded, and a few name no file.
-        var problems = code == 0 ? [] : ContentProblem.FromGame(printed, NameOf).SkipWhile(problem => problem.File is null).ToList();
+        var problems = code == 0 ? [] : InScenes(ContentProblem.FromGame(printed, NameOf).SkipWhile(problem => problem.File is null)).ToList();
         string? stopped = _errors.FirstOrDefault(line => line.StartsWith("The game stopped while it was loading", StringComparison.Ordinal));
         if (stopped is not null)
         {
@@ -289,7 +331,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         }
 
         // Not before now, as they'd hide a game that ended before it had looked at anything.
-        problems.AddRange(inScenes);
+        problems.AddRange(Unsaid(inScenes, problems, _readsScenes, stopped is not null).ToList());
 
         string? refused = _errors.FirstOrDefault(line => line.StartsWith("The schemas couldn't be written", StringComparison.Ordinal));
         if (stopped is null && refused is null)
@@ -301,10 +343,48 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         var (ok, said) = _forSchemas ? Refreshed(profile, problems.Count, stopped is not null, refused)
             : problems.Count > 0 ? (false, Count(profile, problems.Count))
             : (true, printed.LastOrDefault(line => line.StartsWith("No mistakes in ", StringComparison.Ordinal))
-                ?? (printed.Any(line => line.StartsWith("The game loads no data", StringComparison.Ordinal))
+                ?? (!_readsScenes && printed.Any(line => line.StartsWith("The game loads no data", StringComparison.Ordinal))
                     ? "The game loads no data, so only the scenes were checked. They have no mistakes."
                     : $"No mistakes in the content of {profile.Name}."));
         End(ok, said, problems, looked: true);
+    }
+
+    /// <summary>
+    /// What the editor's own check of the scenes adds to what the game said, so that no mistake is there twice.
+    /// <list type="bullet">
+    /// <item>A game that looked at its scenes has the last word on them, as it knows their components too. It has said
+    /// what the editor would, in its own words, and what it let pass is right.</item>
+    /// <item>A game that stopped while it was loading may not have come to a scene. The editor says what's wrong with the
+    /// files that the game named nothing in.</item>
+    /// <item>A game with a Super from before there were scene files says nothing about any, so the editor says it all.</item>
+    /// </list>
+    /// </summary>
+    private static IEnumerable<ContentProblem> Unsaid(IReadOnlyList<ContentProblem> inScenes, IReadOnlyList<ContentProblem> said, bool readsScenes, bool stopped) =>
+        !readsScenes ? inScenes
+        : stopped ? inScenes.Where(problem => said.All(other => other.File != problem.File))
+        : [];
+
+    /// <summary>What the game found, with the entity a mistake is about for one in a scene.</summary>
+    private IEnumerable<ContentProblem> InScenes(IEnumerable<ContentProblem> found)
+    {
+        var scenes = _scenes.Names().Select(name => _project.NameOf(_scenes.FileOf(name))).ToHashSet(StringComparer.Ordinal);
+        var read = new Dictionary<string, Scene?>(StringComparer.Ordinal);
+        foreach (var problem in found)
+        {
+            if (problem.File is not { } file || !scenes.Contains(file))
+            {
+                yield return problem;
+                continue;
+            }
+
+            if (!read.TryGetValue(file, out var scene))
+            {
+                TextFiles.Try(() => scene = SceneReader.Read(File.ReadAllBytes(_project.FileOf(file))).Scene);
+                read[file] = scene;
+            }
+
+            yield return SceneCheck.About(problem, scene);
+        }
     }
 
     /// <summary>Says which schemas are other than they were. Mistakes in the content don't keep them from being written.</summary>
@@ -396,15 +476,19 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     }
 
     /// <summary>Whether the game is built with a Super that has the option. One that hasn't takes no notice of it and plays.</summary>
-    private static bool Knows(string exe)
+    private static bool Knows(string exe) => SuperHas(exe, Encoding.Unicode.GetBytes(Option));
+
+    /// <summary>Whether the Super that a game is built with has this in it: a text of its code in UTF-16, or a name in it in UTF-8.</summary>
+    private static bool SuperHas(string exe, byte[] text)
     {
-        bool knows = false;
-        TextFiles.Try(() => knows = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(exe)!, "Super.dll")).AsSpan().IndexOf(Encoding.Unicode.GetBytes(Option)) >= 0);
-        return knows;
+        bool has = false;
+        TextFiles.Try(() => has = File.ReadAllBytes(Path.Combine(Path.GetDirectoryName(exe)!, "Super.dll")).AsSpan().IndexOf(text) >= 0);
+        return has;
     }
 
-    private static string Count(GameProfile profile, int problems) =>
-        $"{profile.Name} has {problems} {(problems == 1 ? "problem" : "problems")} in its content.";
+    private static string Count(GameProfile profile, int problems) => $"{profile.Name} has {Counted(problems)} in its content.";
+
+    private static string Counted(int problems) => $"{problems} {(problems == 1 ? "problem" : "problems")}";
 
     /// <summary>Whether what a problem is about is as it was, by what its file had then and what it has now.</summary>
     private static bool Stands(ContentProblem problem, JsonElement? then, JsonElement? now)

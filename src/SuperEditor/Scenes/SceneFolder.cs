@@ -56,6 +56,29 @@ public sealed class SceneFolder(string root, bool deep = true)
     /// <summary>The file a scene of this name is kept in.</summary>
     public string FileOf(string name) => Path.Combine(Root, name.Replace('/', Path.DirectorySeparatorChar) + Extension);
 
+    /// <summary>
+    /// Whether a file is called what a scene of this name is, in the same case. Windows finds one in any case, and a game
+    /// doesn't.
+    /// </summary>
+    public bool IsNamed(string name)
+    {
+        string folder = Root;
+        foreach (string part in (name + Extension).Split(ScenePath.Separator))
+        {
+            // What a search would take for something else is no file's name.
+            if (part.Length == 0 || part.All(letter => letter == '.') || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || !Directory.Exists(folder)
+                || !Directory.EnumerateFileSystemEntries(folder, part).Any(found => Path.GetFileName(found) == part))
+            {
+                return false;
+            }
+
+            folder = Path.Combine(folder, part);
+        }
+
+        return true;
+    }
+
     /// <summary>The name of the scene a file under the folder holds.</summary>
     public string NameOf(string file)
     {

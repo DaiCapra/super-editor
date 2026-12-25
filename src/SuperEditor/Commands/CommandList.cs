@@ -6,7 +6,7 @@ public static class CommandList
     public static IReadOnlyList<EditorCommand> All { get; } =
     [
         new("scene set", "<scene> <entity> <component.value> <json>",
-            "Sets a value of an entity in a scene file, or a whole component when it's named alone.",
+            "Sets a value of an entity in a scene file, or a whole component when it's named alone. For an entity inside a placed scene, name the one that places it and write the way in before the component, such as flame/pointLight.range.",
             "scene set crypt door/handle transform.position [1, 0, 2]", SceneCommands.Set),
         new("scene unset", "<scene> <entity> <component.value>",
             "Removes a value of an entity from a scene file, or a whole component when it's named alone.",
@@ -51,10 +51,10 @@ public static class CommandList
             "Deletes a content record's file, unless another record names it. Several records are written as a list, as for set.",
             "remove items/bread", RecordCommands.Remove),
         new("check", "",
-            "Builds the game if it needs it and lists every mistake in its content and its scenes, with the command that fixes it under one when the game knows that.",
+            "Builds the game if it needs it and lists every mistake in its content and its scenes, with the command that fixes it under one when the game knows that. Without a game it's the scenes alone.",
             "check", call => Game(call).Check(), CommandEffect.Game),
         new("schemas refresh", "",
-            "Builds the game if it needs it and has it write the schemas of its records.",
+            "Builds the game if it needs it and has it write the schemas of its records and its scenes.",
             "schemas refresh", call => Game(call).Check(forSchemas: true), CommandEffect.Game),
         new("undo", "", "Takes back your own last command that changed something.", "undo", Undo, CommandEffect.History),
         new("redo", "", "Does the command you last undid again.", "redo", Redo, CommandEffect.History),

@@ -34,11 +34,14 @@ public sealed partial class FormFolds(FoldedParts? kept = null, Action? save = n
         save?.Invoke();
     }
 
+    /// <summary>A path without the places of the items in it. The items of a list are all alike, and one can move.</summary>
+    internal static string Unplaced(string path) => Places().Replace(path, "[]");
+
     /// <summary>
-    /// The items of a list are all alike, and one can move, so what's folded in one is in all of them. So it is in every
-    /// record that opens under the field that names it.
+    /// What's folded in one item of a list is in all of them. So it is in every record that opens under the field that
+    /// names it.
     /// </summary>
-    private string Line(string scope, string part) => $"{project}|{scope}|{Named().Replace(Places().Replace(part, "[]"), ">")}";
+    private string Line(string scope, string part) => $"{project}|{scope}|{Named().Replace(Unplaced(part), ">")}";
 
     [GeneratedRegex(@"\[\d+\]")]
     private static partial Regex Places();

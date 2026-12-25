@@ -91,9 +91,9 @@ public sealed class EditorGame : IGame
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
         Records = records ?? new RecordSession(session, Check);
-        _recordEdits = new FieldEdits(Records, Commands, Folds(userData, session));
+        _recordEdits = new FieldEdits(Records, Commands, Folds(userData, session)) { Preview = new ModelPreview(inner, play) };
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
-        _table = new CatalogTable(Records);
+        _table = new CatalogTable(Records, _recordEdits);
         _recordNames = new RecordNames(Records, Commands);
         _recordClicks = new RecordClicks(input, Records, _recordNames);
         _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
@@ -210,7 +210,7 @@ public sealed class EditorGame : IGame
             }
             .Stretched(),
             new LogPanel(_play.Log, Panels),
-            new ProblemsPanel(Check, Records, Commands, Panels),
+            new ProblemsPanel(Check, _session, Records, Commands, Panels),
         }
         .Stretched()
         .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))

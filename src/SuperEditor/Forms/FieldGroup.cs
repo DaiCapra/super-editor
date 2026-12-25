@@ -39,5 +39,11 @@ internal sealed record FoldButton(string Label, bool Folded, Action OnFold, Func
     public static UiView Arrow(bool folded, PressState look, ThemeColors colors) =>
         EditorLook.Icon(folded ? IconName.ChevronRight : IconName.ChevronDown, ArrowSize, look, colors).Frame(ArrowSize, ArrowSize);
 
+    /// <summary>The arrow by itself, for a field that has no label to click.</summary>
+    public static UiView Alone(FormField field, bool folded, Action onFold, ThemeColors colors) =>
+        new FoldButton(field.Label, folded, onFold, look => Arrow(folded, look, colors)).Id(IdOf(field));
+
+    public static string IdOf(FormField field) => "fold:" + field.Path;
+
     protected override UiView Build() => EditorLook.Clickable(Look, OnFold).Semantics(UiRole.Disclosure, Label, isChecked: !Folded);
 }

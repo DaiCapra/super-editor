@@ -6,7 +6,8 @@ namespace SuperEditor.Records;
 
 /// <summary>
 /// A catalog as a table, in the middle of the window where the scene view is while the scene shows. A click on a row
-/// selects its record for the form beside it, and one on a column's title sorts by it.
+/// selects its record for the form beside it, and one on a column's title sorts by it. The cells of the selected record
+/// are fields to type in, where a value fits on a line.
 /// </summary>
 internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, RecordNames Names, RecordClicks Clicks) : UiView
 {
@@ -20,6 +21,7 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
         var columns = Use(() => Table.Columns);
         int all = Use(() => Records.InCatalog.Count);
         bool naming = Use(() => Names.Renaming is not null);
+        string? refused = Use(() => Table.Refused);
         var theme = Environment.Theme;
         UiView content = catalog is null ? EditorLook.Note("There's no catalog to show.", 13f).Padding(CatalogRows.Inset) : new VStack(HorizontalAlignment.Leading, 0f)
         {
@@ -29,6 +31,9 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
                 new Text(catalog).FontSize(13f).Weight(FontWeight.SemiBold).LineLimit(1),
                 EditorLook.Note(rows.Count == all ? $"{all}" : $"{rows.Count} of {all}").Id("catalog-count"),
                 new Spacer(),
+                new Menu("Columns", [.. Table.Choices.Select(column => new MenuItem(column.Title, () => Table.Toggle(column)) { Checked = columns.Contains(column) })])
+                    .ControlSize(ControlSize.Small)
+                    .Id("catalog-columns"),
                 FieldLook.Small(new TextField("Filter, such as axe or weight>2", filter, typed => Table.Filter = typed).Id("catalog-filter"), theme).Frame(width: FilterWidth),
             }
             .AsHeader()
@@ -38,6 +43,7 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
             Records.CatalogProblem is { } problem
                 ? new Text(problem).FontSize(12f).Foreground(theme.Colors.Warning).Padding(CatalogRows.Inset).Id("catalog-problem")
                 : new CatalogRows(Records, Table, Clicks, columns, rows).Id(catalog),
+            FieldLook.Refused(refused, "catalog", theme.Colors)?.Padding(CatalogRows.Inset, 6f),
         };
         return content.Stretched().Background(theme.Colors.Background).Id("catalog");
     }
@@ -65,6 +71,7 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
         var colors = Environment.Theme.Colors;
         string? sorted = Use(() => Table.Sorted);
         bool descending = Use(() => Table.Descending);
+        var byFile = Rows.ToDictionary(row => row.Record.File);
         float width = Columns.Sum(column => WidthOf(column) + Gap) + Inset * 2f + Lane;
         var titles = new HStack(VerticalAlignment.Center, Gap) { Columns.Select(column => Title(column, column.Path == sorted ? descending : null, colors)) };
         var table = new VStack(HorizontalAlignment.Leading, 0f)
@@ -73,7 +80,9 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
             new Rectangle().Fill(colors.Border).Frame(width: width, height: 1f),
             Rows.Count == 0
                 ? EditorLook.Note(Records.InCatalog.Count == 0 ? "This catalog has no records yet." : "Nothing fits the filter.").Padding(Inset).Id("catalog-empty")
-                : new ScrollView { new LazyVStack<ListedRecord>(Rows, row => new CatalogRow(Records, Table, Clicks, Columns, row), HierarchyPanel.RowHeight) }
+
+                // A row goes by its file, so it stays the same one after an edit and the keyboard stays in its cells.
+                : new ScrollView { new LazyVStack<string>(Table.Files, file => new CatalogRow(Records, Table, Clicks, Columns, byFile[file]), HierarchyPanel.RowHeight) }
                     .Frame(width: width, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading),
         };
         return new ScrollView(Axis.Horizontal) { table.Frame(width: width, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading) }
@@ -95,7 +104,10 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
     .Id("sort:" + column.Path);
 }
 
-/// <summary>One record of the table. A default is quieter than a value the record's file has.</summary>
+/// <summary>
+/// One record of the table. A default is quieter than a value the record's file has. While it's the only one that's
+/// selected, its cells are edited where they are, each with what the form has for that field.
+/// </summary>
 internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, RecordClicks Clicks, IReadOnlyList<CatalogColumn> Columns, ListedRecord Listed) : UiView
 {
     /// <summary>How much of a value is laid out. No more than this fits in a cell.</summary>
@@ -105,8 +117,9 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
     {
         string file = Listed.Record.File;
         bool picked = Use(() => Records.Picked.Contains(file));
+        bool alone = Use(() => Records.Picked.Count == 1) && picked;
         var colors = Environment.Theme.Colors;
-        var cells = new HStack(VerticalAlignment.Center, CatalogRows.Gap) { Columns.Select(column => Cell(column, picked, colors)) }.Padding(CatalogRows.Inset, 0f);
+        var cells = new HStack(VerticalAlignment.Center, CatalogRows.Gap) { Columns.Select(column => Cell(column, picked, alone, colors)) }.Padding(CatalogRows.Inset, 0f);
         return EditorLook.Clickable(
             look => cells.AsRow(HierarchyPanel.RowHeight, picked, look.Hovered, colors),
             () => Clicks.Click(Listed.Record, Table.Files))
@@ -115,8 +128,13 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
         .Id("row:" + file);
     }
 
-    private UiView Cell(CatalogColumn column, bool picked, ThemeColors colors)
+    private UiView Cell(CatalogColumn column, bool picked, bool alone, ThemeColors colors)
     {
+        if (alone && column.Field(Listed) is { } field)
+        {
+            return new CatalogCell(Table.Edits, field).Frame(width: CatalogRows.WidthOf(column), alignment: Alignment.Leading);
+        }
+
         bool isId = column.Schema is null;
         var (value, isDefault) = column.Of(Listed);
         string text = isId ? Listed.Record.Id : CatalogColumn.Text(value);
@@ -128,5 +146,15 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
             .Foreground(ink)
             .LineLimit(1)
             .Frame(width: CatalogRows.WidthOf(column), alignment: column.IsNumber ? Alignment.Trailing : Alignment.Leading);
+    }
+}
+
+/// <summary>A value of the selected record, in the field it's edited with.</summary>
+internal sealed record CatalogCell(FieldEdits Edits, FormField Field) : UiView
+{
+    protected override UiView Build()
+    {
+        bool isDefault = Use(() => Edits.IsDefault(Field));
+        return FieldEditors.For(Field.Schema)!.Of(Field, Edits, ListTable.Look).Opacity(isDefault ? FieldRow.Quiet : 1f);
     }
 }

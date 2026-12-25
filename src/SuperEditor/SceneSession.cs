@@ -1,4 +1,5 @@
 using System.Numerics;
+using SuperEditor.Commands;
 using SuperEditor.Hierarchy;
 using SuperEditor.Scenes;
 using SuperEditor.SceneView;
@@ -237,6 +238,26 @@ public sealed class SceneSession
                 Folded();
             }
         }
+    }
+
+    /// <summary>
+    /// Selects an entity of the scene in a file, such as <c>content/scenes/crypt.json</c>, and opens that scene when
+    /// another one is open. It's false, and nothing changes, when the file is no scene of the project.
+    /// </summary>
+    public bool RevealFile(string file, string? entity)
+    {
+        if (Folder?.NameOf(Path.Combine(ProjectFolder.Of(Folder).Root, file)) is not { } name || !Names.Contains(name))
+        {
+            return false;
+        }
+
+        if (name != Name)
+        {
+            Open(name);
+        }
+
+        Select(entity, reveal: true);
+        return true;
     }
 
     /// <summary>Whether an entity's children are hidden in the hierarchy.</summary>

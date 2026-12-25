@@ -1,4 +1,5 @@
 using System.Text;
+using Super.Testing;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Play;
@@ -26,6 +27,12 @@ public sealed class ContentCheckTests : IDisposable
         "items/axe.json:4: foo is not a field of Item",
     ];
 
+    private const string Fix = "set items/axe chopPower 10";
+
+    /// <summary>A scene with a mistake that only the editor knows, on the second line, and what that is.</summary>
+    private const string Ghost = "{ \"entities\": {\n  \"hall\": { \"children\": { \"ghost\": { \"scene\": \"props/ghost\" } } } } }";
+    private const string InGhost = "content/scenes/cellar.json:2: \"ghost\" places props/ghost, which isn't among the scenes.";
+
     private readonly TempGame _game = new();
     private readonly ContentCheck _check;
 
@@ -51,8 +58,8 @@ public sealed class ContentCheckTests : IDisposable
 
     private void Until(Func<bool> done, string what) => TempGame.Until(_game.Play, done, what, Step);
 
-    /// <summary>Gives a second program time to start beside the first, which it mustn't.</summary>
-    private void StaysAtOneProgram()
+    /// <summary>Gives another program time to start beside this many, which it mustn't.</summary>
+    private void StaysAt(int programs)
     {
         for (int i = 0; i < 50; i++)
         {
@@ -60,7 +67,7 @@ public sealed class ContentCheckTests : IDisposable
             Thread.Sleep(2);
         }
 
-        Assert.Single(_game.Programs.Started);
+        Assert.Equal(programs, _game.Programs.Started.Count);
     }
 
     /// <summary>Leaves what a build makes, with a Super that can check content or an older one.</summary>
@@ -95,14 +102,38 @@ public sealed class ContentCheckTests : IDisposable
 
     private CommandResult End(FakeProgram program, int code, params string[] printed)
     {
+        Finish(program, code, printed);
+        Until(() => !_check.Running, "the check to end");
+        return _check.Answer!;
+    }
+
+    private static void Finish(FakeProgram program, int code, params string[] printed)
+    {
         foreach (string line in printed)
         {
             program.Say(line);
         }
 
         program.Exit(code);
-        Until(() => !_check.Running, "the check to end");
-        return _check.Answer!;
+    }
+
+    /// <summary>The editor on the game, after a check in which the game printed this.</summary>
+    private HeadlessRun<EditorGame> Checked(params string[] printed)
+    {
+        End(Begin(), 0);
+        var run = Editor.Start(SceneSession.Start(_game.Root), _game.Play);
+        run.Game.Commands.Run("check");
+        NextRun(run, 3, 1, printed);
+        return run;
+    }
+
+    /// <summary>Waits for the editor to start the game once more, as this many programs in all, and lets it end.</summary>
+    private void NextRun(HeadlessRun<EditorGame> run, int programs, int code, params string[] printed)
+    {
+        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == programs, "the game to start", () => run.Ticks(1));
+        Finish(_game.Programs.Last, code, printed);
+        TempGame.Until(_game.Play, () => !run.Game.Check.Running, "the check to end", () => run.Ticks(1));
+        run.Ticks(3);
     }
 
     [Fact]
@@ -174,7 +205,7 @@ public sealed class ContentCheckTests : IDisposable
     {
         var build = _game.StartBuild();
         _check.Check();
-        StaysAtOneProgram();
+        StaysAt(1);
 
         // Play's build is good for both, and the two then run side by side.
         MakeGame();
@@ -195,7 +226,7 @@ public sealed class ContentCheckTests : IDisposable
     {
         var build = Start();
         _game.Play.Play();
-        StaysAtOneProgram();
+        StaysAt(1);
 
         MakeGame();
         build.Exit(0);
@@ -234,6 +265,131 @@ public sealed class ContentCheckTests : IDisposable
         game = Begin();
         game.SayError(Failed);
         Assert.Equal([$"content/{Mistakes[0]}", Failed], End(game, 1, Mistakes[0]).Text.Split('\n').Skip(1));
+    }
+
+    [Fact]
+    public void Prints_what_fixes_a_mistake_under_it_and_counts_that_as_none()
+    {
+        var answer = End(Begin(), 1, "Hello from the game", Mistakes[0], "    fix: " + Fix, Mistakes[1]);
+
+        Assert.Equal(["Demo has 2 problems in its content.", $"content/{Mistakes[0]}", $"    fix: {Fix}", $"content/{Mistakes[1]}"], answer.Text.Split('\n'));
+        Assert.Equal([Fix, null], _check.Problems.Select(problem => problem.Fix));
+    }
+
+    [Fact]
+    public void A_mistake_in_a_scene_fails_a_check_the_game_finds_nothing_in()
+    {
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
+
+        Assert.Equal(new CommandResult(false, $"Demo has 1 problem in its content.\n{InGhost}"), End(Begin(), 0, "No mistakes in items."));
+        Assert.Equal("hall/ghost", Assert.Single(_check.Problems).Entity);
+        Assert.Equal([$"content/{Mistakes[0]}", InGhost], End(Begin(), 1, Mistakes[0]).Text.Split('\n').Skip(1));
+
+        // It keeps no schema from being written, and is still there after the game has written those.
+        Assert.Equal(new CommandResult(true, $"The schemas were up to date. Demo has 1 problem in its content.\n{InGhost}"), End(Begin(schemas: true), 0));
+        Assert.Single(_check.Problems);
+    }
+
+    [Fact]
+    public void Mistakes_in_scenes_hide_no_game_that_didnt_get_to_look_at_its_content()
+    {
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
+
+        string error = $"{_game.Path_(AxeFile)}(3): error SUPER001: ',' is wrong. [{_game.Path_("src/Demo/Demo.csproj")}]";
+        Assert.Equal("Demo has 1 problem in its content.\ncontent/items/axe.json:3: ',' is wrong.", End(Start(), 1, error).Text);
+        Assert.Equal("Demo stopped with exit code 1 before its content was checked.", End(Begin(), 1).Text);
+        Assert.Equal("Demo stopped with exit code 134 before its content was checked.", End(Begin(), 134).Text);
+    }
+
+    [Fact]
+    public void Says_that_only_the_scenes_were_checked_when_the_game_loads_no_data() =>
+        Assert.Equal(
+            new CommandResult(true, "The game loads no data, so only the scenes were checked. They have no mistakes."),
+            End(Begin(), 0, "The game loads no data, so there's nothing to check."));
+
+    [Fact]
+    public void Checks_once_more_by_itself_however_much_was_fixed_and_not_while_the_game_plays()
+    {
+        var game = Begin();
+        _check.CheckAgain();
+        _check.CheckAgain();
+        End(game, 1, Mistakes);
+        Until(() => _game.Programs.Started.Count == 3, "the content to be checked again");
+        Assert.True(_check.ByItself);
+        End(_game.Programs.Last, 1, Mistakes[1]);
+        Assert.Single(_check.Problems);
+        StaysAt(3);
+
+        _game.Play.Play();
+        Until(() => _game.Play.State == PlayState.Playing, "the game to play");
+        _check.CheckAgain();
+        StaysAt(4);
+
+        _game.Programs.Last.Exit(0);
+        Until(() => _game.Programs.Started.Count == 5, "the content to be checked again");
+
+        // One that ends early leaves what was found.
+        _game.Programs.Last.SayError("No GPU.");
+        Assert.StartsWith("Demo has 1 problem", End(_game.Programs.Last, 134).Text);
+        Assert.Single(_check.Problems);
+        Assert.Equal("The content couldn't be checked again. Demo stopped with exit code 134 before its content was checked.", _game.Play.Log.Said?.Text);
+    }
+
+    [Fact]
+    public void A_click_on_fix_runs_the_command_and_has_the_content_checked_again()
+    {
+        using var run = Checked(Mistakes[0], "    fix: " + Fix, Mistakes[1]);
+        Assert.False(run.Has(ProblemsPanel.FixId(1))); // The game knew none for that one.
+
+        run.Click(ProblemsPanel.FixId(0));
+        Assert.Equal(Axe.Replace("30", "10"), _game.ReadFile(AxeFile));
+        Assert.Null(run.Game.Records.Selected); // The click was the button's alone.
+
+        NextRun(run, 4, 1, Mistakes[1]);
+        Assert.Equal("tags[1] must be text", Assert.Single(run.Game.Check.Problems).Text);
+
+        run.Game.Commands.Run("undo");
+        Assert.Equal(Axe, _game.ReadFile(AxeFile));
+        Assert.False(run.Game.Commands.Run("undo").Ok);
+    }
+
+    [Theory]
+    [InlineData("set items/axe weight 1", "items/axe has no field weight.")]
+    [InlineData("take the axe out", "There's no command take.")]
+    public void A_fix_that_is_refused_leaves_the_problem_and_says_why(string fix, string why)
+    {
+        using var run = Checked(Mistakes[0], "    fix: " + fix);
+
+        run.Click(ProblemsPanel.FixId(0));
+        run.Ticks(30);
+
+        Assert.Single(run.Game.Check.Problems);
+        Assert.StartsWith(why, _game.Play.Log.Said?.Text);
+        Assert.Equal(3, _game.Programs.Started.Count);
+        Assert.Equal(Axe, _game.ReadFile(AxeFile));
+    }
+
+    [Fact]
+    public void The_button_stays_in_sight_after_a_long_problem()
+    {
+        using var run = Checked($"{Mistakes[0]} {new string('x', 500)}", "    fix: " + Fix);
+
+        Assert.InRange(run.FrameOf(ProblemsPanel.FixId(0)).X, 0f, run.ScreenSize.X - run.FrameOf(ProblemsPanel.FixId(0)).Width);
+    }
+
+    [Fact]
+    public void A_click_on_a_mistake_in_a_scene_opens_that_scene_with_the_entity_selected()
+    {
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        _game.WriteFile("content/scenes/attic.json", """{ "entities": {} }""");
+        using var run = Checked(Mistakes[0]);
+        run.Click(ProblemsPanel.RowId(0));
+        var scenes = run.Service<SceneSession>();
+        Assert.Equal(("attic", true), (scenes.Name, run.Game.Records.Showing));
+
+        run.Click(ProblemsPanel.RowId(1));
+
+        Assert.Equal(("cellar", "hall/ghost", false), (scenes.Name, scenes.Selected, run.Game.Records.Showing));
     }
 
     /// <summary>Gives the watch time to look at the code more than twice, with someone at the editor or not.</summary>
@@ -363,11 +519,12 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void The_command_line_waits_for_the_game_and_fails_when_something_is_wrong()
     {
+        _game.WriteFile("content/scenes/cellar.json", Ghost);
         var programs = new EndingPrograms(() => MakeGame());
         var output = new StringWriter { NewLine = "\n" };
 
         Assert.Equal(1, CommandLine.Run([_game.Root, "--do", "check"], output, programs));
-        Assert.Equal($"Demo has 1 problem in its content.\ncontent/{Mistakes[0]}\n", output.ToString());
+        Assert.Equal($"Demo has 2 problems in its content.\ncontent/{Mistakes[0]}\n    fix: {Fix}\n{InGhost}\n", output.ToString());
         Assert.Equal(0, CommandLine.Run([_game.Root, "--do", "schemas refresh"], output, programs));
     }
 
@@ -424,9 +581,9 @@ public sealed class ContentCheckTests : IDisposable
 
     /// <summary>The lines are what the sample's game prints when its rules are broken.</summary>
     [Theory]
-    [InlineData("bread", "healing", "content/items/bread.json", "items/bread.json:1: healing must be set, as food heals")]
-    [InlineData("axe", "upgradesTo", "content/items/axe.json", "items/axe.json:10: upgradesTo is no upgrade: steel-axe chops 2 and this chops 3")]
-    public void A_broken_rule_of_the_sample_shows_beside_its_field(string id, string field, string file, string line)
+    [InlineData("bread", "healing", "content/items/bread.json", "items/bread.json:1: healing must be set, as food heals", "set items/bread healing { \"amount\": 10 }")]
+    [InlineData("axe", "upgradesTo", "content/items/axe.json", "items/axe.json:10: upgradesTo is no upgrade: steel-axe chops 2 and this chops 3", "unset items/axe upgradesTo")]
+    public void A_broken_rule_of_the_sample_shows_beside_its_field_and_its_fix_puts_it_right(string id, string field, string file, string line, string fix)
     {
         using var project = CommandProject.Sample();
         if (id == "bread")
@@ -446,14 +603,21 @@ public sealed class ContentCheckTests : IDisposable
         File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(exe)!, "Super.dll"), Encoding.Unicode.GetBytes("--check-content"));
         programs.Last.Exit(0);
         TempGame.Until(play, () => programs.Started.Count == 2, "the game to start", () => run.Ticks(1));
-        programs.Last.Say(line);
-        programs.Last.Exit(1);
+        Finish(programs.Last, 1, line, "    fix: " + fix);
         TempGame.Until(play, () => !run.Game.Check.Running, "the check to end", () => run.Ticks(1));
 
         run.Game.Records.RevealFile(file);
         run.Ticks(3);
         Assert.Equal(file, run.Game.Records.Selected);
         Assert.True(run.Has("refused:" + field));
+
+        string broken = project.ReadFile(file);
+        run.Click(ProblemsPanel.FixId(0));
+        run.Ticks(20);
+        Assert.False(run.Has("refused:" + field));
+        Assert.Equal(id == "bread", project.ReadFile(file).Contains($"\"{field}\"")); // One is set by it, and the other taken out.
+        run.Game.Commands.Run("undo");
+        Assert.Equal(broken, project.ReadFile(file));
     }
 
     /// <summary>A build that succeeds and a game that finds one mistake, both of which are done at once.</summary>
@@ -469,8 +633,7 @@ public sealed class ContentCheckTests : IDisposable
             }
             else
             {
-                program.Say(Mistakes[0]);
-                program.Exit(1);
+                Finish(program, 1, Mistakes[0], "    fix: " + Fix);
             }
 
             return program;

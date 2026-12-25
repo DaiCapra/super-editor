@@ -57,6 +57,10 @@ public class FieldSchemaTests
 
         Assert.Empty(prices.Names);
         Assert.Equal(["coins"], prices.Field("summer")!.Names);
+        Assert.Equal(["coins"], prices.Entries!.Names);
+        Assert.Null(_item.Entries);
+        Assert.Null(_item.Field("blend")!.Entries);
+        Assert.Null(_item.Field("chopPower")!.Entries);
     }
 
     [Fact]

@@ -5,7 +5,8 @@ using SuperEditor.Files;
 namespace SuperEditor.Scenes;
 
 /// <summary>Something wrong in a scene file, and the line it's on, from 1.</summary>
-public sealed record SceneProblem(int Line, string Message);
+/// <param name="Entity">The path of the entity it's in, or null when it's in none the scene has.</param>
+public sealed record SceneProblem(int Line, string Message, string? Entity = null);
 
 /// <summary>
 /// What reading a scene file gave: the scene, or null when the file isn't JSON a scene can be read from, and everything
@@ -68,7 +69,7 @@ public static class SceneReader
             reader.Read();
             if (isEntities && entities is null)
             {
-                entities = ReadEntities(ref reader, string.Empty, found);
+                entities = ReadEntities(ref reader, null, found);
                 continue;
             }
 
@@ -84,12 +85,13 @@ public static class SceneReader
     }
 
     /// <summary>Reads an object of entities by name, with the reader on its first token.</summary>
-    private static List<SceneEntity> ReadEntities(ref Utf8JsonReader reader, string parent, Found found)
+    /// <param name="parent">The path of the entity they're under, or null at the top.</param>
+    private static List<SceneEntity> ReadEntities(ref Utf8JsonReader reader, string? parent, Found found)
     {
         var entities = new List<SceneEntity>();
         if (reader.TokenType != JsonTokenType.StartObject)
         {
-            found.Problem(reader, "Entities are written as an object, with each entity under its name.");
+            found.Problem(reader, "Entities are written as an object, with each entity under its name.", parent);
             reader.Skip();
             return entities;
         }
@@ -110,12 +112,12 @@ public static class SceneReader
             };
             if (wrong is not null)
             {
-                found.Problems.Add(new SceneProblem(line, wrong));
+                found.Problems.Add(new SceneProblem(line, wrong, parent));
                 reader.Skip();
                 continue;
             }
 
-            entities.Add(ReadEntity(ref reader, name, ScenePath.Join(parent, name), line, found));
+            entities.Add(ReadEntity(ref reader, name, ScenePath.Join(parent ?? string.Empty, name), line, found));
         }
 
         return entities;
@@ -145,7 +147,7 @@ public static class SceneReader
                 string wrong = key == SceneKey && placed is null
                     ? $"\"{SceneKey}\" names the scene placed here, such as \"props/torch\"."
                     : $"The entity \"{name}\" has \"{key}\" twice. Only the first is read.";
-                found.Problems.Add(new SceneProblem(keyLine, wrong));
+                found.Problems.Add(new SceneProblem(keyLine, wrong, path));
                 reader.Skip();
             }
         }
@@ -183,6 +185,6 @@ public static class SceneReader
             return index >= 0 ? index + 1 : ~index;
         }
 
-        public void Problem(in Utf8JsonReader reader, string message) => Problems.Add(new SceneProblem(LineOf(reader), message));
+        public void Problem(in Utf8JsonReader reader, string message, string? entity = null) => Problems.Add(new SceneProblem(LineOf(reader), message, entity));
     }
 }

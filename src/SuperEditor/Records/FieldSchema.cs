@@ -87,6 +87,9 @@ public sealed class FieldSchema
     /// <summary>The most items a list can have, or null for no limit.</summary>
     public int? MaxItems => Number("maxItems") is { } most ? (int)Math.Clamp(most, 0, int.MaxValue) : null;
 
+    /// <summary>What a dictionary has under each of its keys, or null when it's no dictionary or the schema doesn't say.</summary>
+    public FieldSchema? Entries => IsOnly("object") && Names.Count == 0 ? Field("") : null;
+
     /// <summary>Whether it's two to four numbers that belong together, such as a position.</summary>
     public bool IsVector => MinItems is >= 2 and <= 4 && MaxItems == MinItems && Items?.IsOnly("integer", "number") == true;
 

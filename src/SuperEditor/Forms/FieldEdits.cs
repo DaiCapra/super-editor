@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Super;
+using Super.Ui;
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.SceneView;
 
 namespace SuperEditor.Forms;
 
@@ -36,8 +38,14 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// <summary>The path of the field that has the keyboard and shares its keys, or null when none has.</summary>
     private string? _active;
 
+    /// <summary>Whether the field that last got the keyboard still has it.</summary>
+    private State<bool>? _keyboard;
+
     /// <summary>The path of a field that's to have the keyboard as soon as it's there, or null.</summary>
     private string? _wanted;
+
+    /// <summary>The paths of an entry of a dictionary before and after its key was changed just now, or null.</summary>
+    private (string Was, string Now)? _renamed;
 
     /// <summary>The field that was last entered or given up, and how many times any was.</summary>
     private (string? Path, int Times) _entered;
@@ -59,10 +67,22 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// Null when there's nothing to say about it.
     /// </summary>
     /// <param name="inside">Whether what's wrong with anything inside the field counts too.</param>
-    public string? Refused(string path, bool inside = false) => (_refused is { } refused ? subject.Problems.Prepend((refused.Path, refused.Text)) : subject.Problems)
-        .Where(problem => problem.Path == path || (inside && problem.Path.StartsWith(path, StringComparison.Ordinal) && problem.Path[path.Length] is '.' or '[' or '>'))
-        .Select(problem => problem.Text)
-        .FirstOrDefault();
+    public string? Refused(string path, bool inside = false) => Problem(path, inside).Text;
+
+    /// <summary>What <see cref="Refused"/> says, with the command that fixes it. An edit that came to nothing has none.</summary>
+    public (string? Path, string? Text, string? Fix) Problem(string path, bool inside) =>
+        (_refused is { } refused ? subject.Problems.Prepend((refused.Path, refused.Text, null)) : subject.Problems)
+        .FirstOrDefault(problem => inside ? IsIn(problem.Path, path) : problem.Path == path);
+
+    /// <summary>Runs the command that fixes a problem. One that's refused says why in the log, as any does, and the problem stays.</summary>
+    public void Fix(string command)
+    {
+        Settle();
+        if (commands.Run(command).Ok)
+        {
+            subject.Fixed();
+        }
+    }
 
     /// <summary>Whether a group, or a field with others inside it, is folded away.</summary>
     public bool Folded(string part) => _folds.Folded(subject.Kind, part);
@@ -77,12 +97,15 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// <summary>What the form is of, for what the fields that name something ask of it.</summary>
     public IFormSubject Subject => subject;
 
+    /// <summary>What shows a model that can be picked, or null for names alone.</summary>
+    public ModelPreview? Preview { get; init; }
+
     /// <summary>The record a field names, or null when it names none that can be edited here. A record that's open this way opens no others.</summary>
     public ReferredRecord? Referred(FormField field) =>
         field is { Target: null, Schema.Kind: "ref" } && JsonValues.TextOf(field.Value) is { } id ? subject.Referred(field.Schema, id) : null;
 
     /// <summary>Whether the record a field names is open under it. None is until a person opens it.</summary>
-    public bool Unfolded(FormField field) => Opened(field) is { } opened && _unfolded.Contains(opened);
+    public bool Unfolded(FormField field) => _unfolded.Count > 0 && Opened(field) is { } opened && _unfolded.Contains(opened);
 
     /// <summary>Opens the record a field names under it, or closes it again.</summary>
     public void Unfold(FormField field)
@@ -102,10 +125,14 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     /// <summary>A field got the keyboard.</summary>
     /// <param name="shares">Whether its keys get to the editor too, which then has to leave them alone.</param>
-    public void Take(FormField field, bool shares)
+    /// <param name="keyboard">Whether it still has it.</param>
+    public void Take(FormField field, bool shares, State<bool> keyboard)
     {
+        _keyboard = keyboard;
         _active = shares ? field.Path : null;
-        _wanted = null;
+
+        // Going from a key to what's under it changes the key first, and the field is then another one.
+        _wanted = _renamed is { } renamed && IsIn(field.Path, renamed.Was) ? renamed.Now + field.Path[renamed.Was.Length..] : null;
     }
 
     /// <summary>Takes what a field has in it now. It changes nothing before it's entered or the field is left.</summary>
@@ -160,6 +187,10 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         else if (typed.Json is { } json)
         {
             Send(edit.Shown, edit.Field, json);
+            if (edit.Field.Part is { IsKey: true, Holder: var dictionary })
+            {
+                _renamed = (edit.Field.Row, dictionary.Inside(edit.Text.Trim()).Path);
+            }
         }
     }
 
@@ -209,16 +240,10 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     }
 
     /// <summary>Puts an item after the last one of a list, and gives its field the keyboard.</summary>
-    public void Append(FormField list, string json)
-    {
-        Settle();
-        if (subject.Shown is { } shown)
-        {
-            var item = list.Item((list with { Set = Now(shown, list) }).Count);
-            Send(shown, item, json);
-            _wanted = _refused is null ? item.Path : null;
-        }
-    }
+    public void Append(FormField list, string json) => Append(list, now => now.Item(now.Count), json);
+
+    /// <summary>Puts an entry after the last one of a dictionary, and gives its field the keyboard.</summary>
+    public void Append(FormField dictionary, string key, string json) => Append(dictionary, now => now.Inside(key), json);
 
     /// <summary>Puts an item of a list in another place, and the ones between the two move along by one.</summary>
     public void Move(FormField list, int from, int to)
@@ -256,12 +281,14 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// </summary>
     public void Follow()
     {
+        _renamed = null;
         if (_edit is { } edit && (!Shows(edit.Shown) || (edit.Slid && ++_rested > SliderRest)))
         {
             Settle();
         }
 
-        if (subject.Shown is null)
+        // A field that's gone, such as one in a table's row that was scrolled away, can't say that it was left.
+        if (_keyboard is { Value: false })
         {
             _active = null;
         }
@@ -283,14 +310,28 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         subject.Reload();
     }
 
+    /// <summary>Whether a path is this field's or that of something inside it.</summary>
+    private static bool IsIn(string path, string field) => path == field || (path.StartsWith(field, StringComparison.Ordinal) && path[field.Length] is '.' or '[' or '>');
+
     /// <summary>What a field is of, for the subject.</summary>
     private static object On(object shown, FormField field) => field.Target?.Shown ?? shown;
 
     private bool IsMixed(object shown, FormField field) => field.Part is null && subject.Mixed(On(shown, field), field.Named);
 
-    /// <summary>What says that a field's record is open. An item of a list can move, so it goes by the list.</summary>
+    private void Append(FormField holder, Func<FormField, FormField> part, string json)
+    {
+        Settle();
+        if (subject.Shown is { } shown)
+        {
+            var added = part(holder with { Set = Now(shown, holder) });
+            Send(shown, added, json);
+            _wanted = _refused is null ? added.Path : null;
+        }
+    }
+
+    /// <summary>What says that a field's record is open. An item of a list can move, so its place doesn't count.</summary>
     private (object Shown, string Path, string Id)? Opened(FormField field) =>
-        subject.Shown is { } shown && JsonValues.TextOf(field.Value) is { } id ? (shown, field.Part is { Key: null, Holder: var list } ? list.Path : field.Path, id) : null;
+        subject.Shown is { } shown && JsonValues.TextOf(field.Value) is { } id ? (shown, FormFolds.Unplaced(field.Path), id) : null;
 
     private bool Shows(object shown) => shown.Equals(subject.Shown);
 

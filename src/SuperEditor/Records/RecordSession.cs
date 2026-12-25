@@ -91,10 +91,10 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         : Group.Count > 1 ? new RecordGroup(Group) is var group && Common(group) is not null ? group : null
         : Open is { Problem: null } open ? open.Record : null;
 
-    public string Kind => Open?.Record.SchemaFile ?? "";
+    public string Kind => _schema?.File ?? "";
 
-    public IEnumerable<(string Path, string Text)> Problems => check is not null && Group.Count < 2 && Open is { } open
-        ? check.Of(open.Record.File).Where(problem => problem.Field is not null).Select(problem => (problem.Field!, problem.Text))
+    public IEnumerable<(string Path, string Text, string? Fix)> Problems => check is not null && Group.Count < 2 && Open is { } open
+        ? check.Of(open.Record.File).Where(problem => problem.Field is not null).Select(problem => (problem.Field!, problem.Text, problem.Fix))
         : [];
 
     public int References => ListRevision;
@@ -308,6 +308,9 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
             Open = _folder!.Open(open.Record);
         }
     }
+
+    /// <summary>Has the content checked again, as only that can tell whether nothing is wrong any more.</summary>
+    public void Fixed() => check?.CheckAgain();
 
     public bool Mixed(object shown, string path) => shown is RecordGroup group && Common(group)?.Mixed.Contains(path) == true;
 

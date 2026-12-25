@@ -7,16 +7,22 @@ namespace SuperEditor.Checking;
 
 /// <summary>
 /// Every problem the last check found, along the bottom of the window where the log shows otherwise. A click on one
-/// goes to its record.
+/// goes to its record or its scene, and one with a fix has a button that runs that.
 /// </summary>
-public sealed record ProblemsPanel(ContentCheck Check, RecordSession Records, ICommandRunner Commands, EditorPanels Panels) : UiView
+public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, RecordSession Records, ICommandRunner Commands, EditorPanels Panels) : UiView
 {
     public const string PanelId = "problems";
     public const string CheckId = "problems-check";
     public const string NoteId = "problems-note";
 
+    /// <summary>As tall as the button in it.</summary>
+    internal const float RowHeight = 20f;
+
     /// <summary>The id of the row for a problem, by its place in the list.</summary>
     public static string RowId(int index) => $"problem:{index}";
+
+    /// <summary>The id of the button in that row that fixes it.</summary>
+    public static string FixId(int index) => $"fix:{index}";
 
     protected override UiView Build()
     {
@@ -30,7 +36,7 @@ public sealed record ProblemsPanel(ContentCheck Check, RecordSession Records, IC
             new LogButton(CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f)),
             () => Panels.ShowProblems(false),
             problems.Count > 0
-                ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Records, row.Problem, row.Index), LogList.RowHeight) }.Stretched()
+                ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Check, Scenes, Records, Commands, row.Problem, row.Index), RowHeight) }.Stretched()
                 : EditorLook.Note(Note(running, answer)).Padding(12f, 8f).Id(NoteId),
             Environment.Theme.Colors);
     }
@@ -43,8 +49,8 @@ public sealed record ProblemsPanel(ContentCheck Check, RecordSession Records, IC
         : answer.Text;
 }
 
-/// <summary>One problem: the record or file it's in, and what's wrong.</summary>
-internal sealed record ProblemRow(RecordSession Records, ContentProblem Problem, int Index) : UiView
+/// <summary>One problem: the record or file it's in, what's wrong, and what fixes it when the game says so.</summary>
+internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, RecordSession Records, ICommandRunner Commands, ContentProblem Problem, int Index) : UiView
 {
     private const float PlaceWidth = 260f;
 
@@ -56,19 +62,37 @@ internal sealed record ProblemRow(RecordSession Records, ContentProblem Problem,
             look => new HStack(VerticalAlignment.Center, 12f)
             {
                 new Text(place).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1).Frame(width: PlaceWidth, alignment: Alignment.Leading),
-                new Text(Problem.Text).FontSize(12f).Foreground(colors.Foreground).LineLimit(1),
+                new Text(Problem.Text).FontSize(12f).Foreground(colors.Foreground).LineLimit(1).Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+                Problem.Fix is { } fix ? new FixButton(ProblemsPanel.FixId(Index), fix, () => Run(fix)) : null,
             }
             .Padding(0f, 8f, 0f, 12f)
-            .AsRow(LogList.RowHeight, selected: false, look.Hovered && Problem.File is not null, colors),
+            .AsRow(ProblemsPanel.RowHeight, selected: false, look.Hovered && Problem.File is not null, colors),
             Go)
         .Semantics(UiRole.Button, Problem.ToString())
         .Id(ProblemsPanel.RowId(Index));
     }
 
-    /// <summary>A scene's file, or one that's in no catalog, is no record, and then the records stay as they are.</summary>
+    /// <summary>One that's refused says why in the log, and the problem stays.</summary>
+    private void Run(string fix)
+    {
+        if (Commands.Run(fix).Ok)
+        {
+            Check.CheckAgain();
+        }
+    }
+
     private void Go()
     {
-        if (Problem.File is { } file)
+        if (Problem.File is not { } file)
+        {
+            return;
+        }
+
+        if (Scenes.RevealFile(file, Problem.Entity))
+        {
+            Records.Show(false);
+        }
+        else
         {
             Records.RevealFile(file);
         }

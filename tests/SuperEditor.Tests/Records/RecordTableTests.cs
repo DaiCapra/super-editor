@@ -41,6 +41,9 @@ public class RecordTableTests
 
         var heading = host.Run.ShownText.Single(shown => shown.Text == "Count (pcs)").Frame;
         Assert.Equal(beside.X, heading.X, 1f);
+
+        // The name has the room that the number and the toggle don't need.
+        Assert.True(first.Width > 1.5f * beside.Width);
     }
 
     [Fact]
@@ -97,6 +100,63 @@ public class RecordTableTests
         Assert.False(host.Has("edit:loot[0].count"));
         Assert.True(host.Shows("7"));
         Assert.False(host.Has("edit:loot[1].count"));
+    }
+
+    [Fact]
+    public void A_record_that_a_cell_names_opens_under_its_row()
+    {
+        using var host = Chest("""[{ "item": "axe" }, { "item": "steel-axe", "count": 2 }]""");
+        string chest = host.Text("chests/old");
+        string steel = host.Text("steel-axe");
+        const string weight = "loot[1].item>steel-axe>weight";
+
+        host.Click("fold:loot[1].item");
+        Assert.True(host.Shows("This edits content/items/steel-axe.json. 2 records use it."));
+        Assert.False(host.Has("referred:loot[0].item"));
+        var row = host.Run.FrameOf("field:loot[1].count");
+        var form = host.Run.FrameOf("content/items/steel-axe.json");
+        Assert.True(form.Y >= row.Y + row.Height);
+        Assert.Equal(host.Run.FrameOf("field:loot[1].item").X, form.X, 1f);
+        Assert.True(form.X + form.Width >= row.X + row.Width);
+
+        host.Enter(weight, "4");
+        Assert.Equal(steel.Replace("3.2", "4"), host.Text("steel-axe"));
+        Assert.Equal(chest, host.Text("chests/old"));
+        Assert.Equal("4", host.Value(weight));
+
+        // It opens no other records, as they're one level deeper.
+        Assert.False(host.Has("fold:loot[1].item>steel-axe>upgradesTo"));
+
+        host.Undo();
+        Assert.Equal(steel, host.Text("steel-axe"));
+        host.Click("fold:loot[1].item");
+        Assert.False(host.Has("edit:" + weight));
+    }
+
+    [Fact]
+    public void What_is_wrong_in_a_record_that_is_open_is_said_there_and_under_the_row_once_it_is_closed()
+    {
+        using var host = Chest("""[{ "item": "axe" }, { "item": "nothing" }]""", new NotingRunner());
+        Assert.False(host.Has("fold:loot[1].item"));
+
+        host.Click("fold:loot[0].item");
+        host.Enter("loot[0].item>axe>weight", "heavy");
+        Assert.True(host.Has("refused:loot[0].item>axe>weight"));
+        Assert.False(host.Has("refused:loot[0]"));
+
+        host.Click("fold:loot[0].item");
+        Assert.True(host.Has("refused:loot[0]"));
+    }
+
+    [Fact]
+    public void A_record_stays_open_when_its_row_moves()
+    {
+        using var host = Chest("""[{ "item": "axe" }, { "item": "torch" }]""");
+        host.Click("fold:loot[0].item");
+        host.PickFromMenu("move:loot[0]", "Move down");
+
+        Assert.True(host.Has("edit:loot[1].item>axe>weight"));
+        Assert.False(host.Has("referred:loot[0].item"));
     }
 
     [Theory]

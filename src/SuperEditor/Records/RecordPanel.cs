@@ -44,7 +44,7 @@ public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, Record
 
         // Another record's fields are other fields, with nothing left in them of what was typed for this one.
         return Content(open.Record.Id, open.Record.File, 2, open is { Problem: null, Schema: { } schema }
-            ? new VStack(HorizontalAlignment.Leading, 6f) { new RecordProblems(Check, open.Record.File, schema), new FieldForm(Edits, schema, open.Values, FormLook.Wide) }
+            ? new VStack(HorizontalAlignment.Leading, 6f) { new RecordProblems(Check, Edits, open.Record.File, schema), new FieldForm(Edits, schema, open.Values, FormLook.Wide) }
             : Problem(open.Problem ?? "")).Id((open.Record.File, naming));
     }
 

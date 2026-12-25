@@ -101,9 +101,9 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
 }
 
 /// <summary>
-/// One field, or one item of a list: its label, what it's edited with and, when there's a value it can do without, a
-/// button that takes that out. A default is quieter than a value the file has. Under it is why the last edit came to
-/// nothing.
+/// One field, one item of a list or one entry of a dictionary: its label or its key, what it's edited with and, when
+/// there's a value it can do without, a button that takes that out. A default is quieter than a value the file has. Under
+/// it is why the last edit came to nothing, or what a check found, with a button when a command fixes that.
 /// </summary>
 /// <param name="CanSet">Whether there's a way to change it at all.</param>
 /// <param name="CanClear">Whether it has a value that can be taken out.</param>
@@ -133,7 +133,7 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         Use(() => startsFolded ? Edits.Subject.References : 0);
 
         // What's wrong in a part that's folded away, or that has no row of its own, is said here too.
-        string? refused = Use(() => Edits.Refused(Field.Path, inside: folded || under is null));
+        var (_, refused, fix) = Use(() => Edits.Problem(Field.Path, inside: folded || under is null));
         float opacity = Use(() => Edits.IsDefault(Field)) && editor is not null && (editor.IsOneValue || editor.ShowsValue(Field)) ? Quiet : 1f;
 
         // The whole of what's folded away on one line says more than how many there are.
@@ -151,34 +151,52 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
             }
             .Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity),
             folded ? null : under?.Opacity(startsFolded ? 1f : opacity).Padding(0f, 0f, 0f, Indent),
-            FieldLook.Refused(refused ?? (Field.IsMissing ? "This has no default, so it has to be set." : null), Field.Path, Environment.Theme.Colors),
+            FieldLook.Fixable(
+                FieldLook.Refused(refused ?? (Field.IsMissing ? "This has no default, so it has to be set." : null), Field.Path, Environment.Theme.Colors),
+                "fix:" + Field.Path,
+                fix,
+                Edits),
         };
     }
 
-    /// <summary>The field's name, which folds away what's under it when that can be. An item of a list has only the arrow to click.</summary>
+    /// <summary>
+    /// The field's name, which folds away what's under it when that can be. An item of a list has only the arrow to
+    /// click, and so has an entry of a dictionary, after its key.
+    /// </summary>
     private UiView Label(bool canFold, bool folded, bool startsFolded)
     {
         var colors = Environment.Theme.Colors;
+        Action fold = startsFolded ? () => Edits.Unfold(Field) : () => Edits.Fold(Field.Path);
+        if (Field.IsEntry)
+        {
+            return new HStack(VerticalAlignment.Center, 4f)
+            {
+                FieldLook.Explained(DictionaryEditor.Key(Field, Edits).Frame(width: Look.LabelWidth), Field, colors),
+                canFold ? FoldButton.Alone(Field, folded, fold, colors) : null,
+            };
+        }
+
         var name = FieldLook.Line(Field.Label);
         if (!canFold)
         {
             return FieldLook.Explained(name.Frame(width: Look.LabelWidth, alignment: Alignment.Leading), Field, colors);
         }
 
-        Action fold = startsFolded ? () => Edits.Unfold(Field) : () => Edits.Fold(Field.Path);
-        var button = new FoldButton(Field.Label, folded, fold, look => Field.IsItem ? FoldButton.Arrow(folded, look, colors) : new HStack(VerticalAlignment.Center, 4f)
-        {
-            name,
-            FoldButton.Arrow(folded, look, colors),
-        }
-        .Frame(width: Look.LabelWidth, height: FieldLook.Height, alignment: Alignment.Leading)).Id("fold:" + Field.Path);
-        return Field.IsItem ? button : FieldLook.Explained(button, Field, colors);
+        return Field.IsItem ? FoldButton.Alone(Field, folded, fold, colors) : FieldLook.Explained(
+            new FoldButton(Field.Label, folded, fold, look => new HStack(VerticalAlignment.Center, 4f)
+            {
+                name,
+                FoldButton.Arrow(folded, look, colors),
+            }
+            .Frame(width: Look.LabelWidth, height: FieldLook.Height, alignment: Alignment.Leading)).Id(FoldButton.IdOf(Field)),
+            Field,
+            colors);
     }
 }
 
 /// <summary>
-/// The button that takes a field's value out, or an item out of its list. When there's nothing to take it's only its
-/// room, so the rows line up.
+/// The button that takes a field's value out, an item out of its list, or a key out of its dictionary. When there's
+/// nothing to take it's only its room, so the rows line up.
 /// </summary>
 internal sealed record ClearButton(FieldEdits Edits, FormField Field, bool CanClear) : UiView
 {
@@ -192,8 +210,9 @@ internal sealed record ClearButton(FieldEdits Edits, FormField Field, bool CanCl
         }
 
         var colors = Environment.Theme.Colors;
-        return EditorLook.IconButton(IconName.Close, 10f, Width, FieldLook.Height, $"{(Field.IsItem ? "Remove" : "Reset")} {Field.Label}", colors, () => Edits.Reset(Field))
-            .Tooltip(EditorLook.Tip(Field.IsItem ? "Remove from the list" : "Reset to the default", colors))
+        string tip = Field.IsItem ? "Remove from the list" : Field.IsEntry ? "Remove this key" : "Reset to the default";
+        return EditorLook.IconButton(IconName.Close, 10f, Width, FieldLook.Height, $"{(Field.IsItem || Field.IsEntry ? "Remove" : "Reset")} {Field.Label}", colors, () => Edits.Reset(Field))
+            .Tooltip(EditorLook.Tip(tip, colors))
             .Id(FieldRow.ResetId(Field.Path));
     }
 }

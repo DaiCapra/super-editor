@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Super;
 using Super.Ui;
+using SuperEditor.Checking;
 using SuperEditor.Files;
 using SuperEditor.Properties;
 using SuperEditor.Records;
@@ -62,6 +63,7 @@ internal static class FieldEditors
         new(schema => schema.IsOnly("string"), (field, edits, _) => Text(field, edits)),
         new(schema => schema.IsVector, VectorEditor.Beside) { Under = VectorEditor.Under, IsOneValue = false },
         new(ListEditor.Edits, ListEditor.Beside) { Under = ListEditor.Under, IsOneValue = false, ShowsValue = field => field.Count > 0 },
+        new(DictionaryEditor.Edits, DictionaryEditor.Beside) { Under = DictionaryEditor.Under, IsOneValue = false, ShowsValue = field => field.Count > 0 },
 
         // An object with fields of its own, which are a form inside the form.
         new(schema => schema.IsOnly("object") && schema.Names.Count > 0, (field, edits, _) => OverParts(field, edits, field.Value is { ValueKind: JsonValueKind.Object }))
@@ -136,6 +138,13 @@ internal static class FieldLook
     /// <summary>What's wrong with a field, under it, or null when nothing is.</summary>
     public static UiView? Refused(string? problem, string path, ThemeColors colors) =>
         problem is null ? null : new Text(problem).FontSize(12f).Foreground(colors.Destructive).Id("refused:" + path);
+
+    /// <summary>What's wrong with a button beside it that fixes it, or alone when no command is known to.</summary>
+    public static UiView? Fixable(UiView? problem, string id, string? fix, FieldEdits edits) => problem is null || fix is null ? problem : new HStack(VerticalAlignment.Top, 6f)
+    {
+        problem.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+        new FixButton(id, fix, () => edits.Fix(fix)),
+    };
 
     /// <summary>A label with what the schema says about its field as a tooltip, when that's anything.</summary>
     public static UiView Explained(UiView label, FormField field, ThemeColors colors) =>
@@ -304,7 +313,7 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
         bool rests = !active.Value && text.Length > 0;
         var ink = theme.Colors.Foreground;
         var start = new Text(rests ? text : "").FontSize(theme.Small.FontSize).Foreground(ink).LineLimit(1).Padding(FieldLook.Inset, 0f);
-        var input = new LeavableField(field, active, () => Edits.Leave(Field)) { OnTake = () => Edits.Take(Field, shares: !Moves) }
+        var input = new LeavableField(field, active, () => Edits.Leave(Field)) { OnTake = keyboard => Edits.Take(Field, shares: !Moves, keyboard) }
             .Id(FieldLook.Id(Field.Path));
         var line = (wanted ? input.DefaultFocus() : input)
             .Foreground(rests ? default : ink)

@@ -9,21 +9,22 @@ namespace SuperEditor.Properties;
 /// <param name="Active">Whether the field has the keyboard, for the view round it to show. This is what sets it.</param>
 internal sealed record LeavableField(TextField Field, State<bool> Active, Action OnLeave) : UiView
 {
-    /// <summary>What happens when the field gets the keyboard.</summary>
-    public Action? OnTake { get; init; }
+    /// <summary>What happens when the field gets the keyboard. It's given whether the field still has it, which also says so of one that's gone.</summary>
+    public Action<State<bool>>? OnTake { get; init; }
 
     protected override UiView Build()
     {
         // The field's body is made here and not by Super, so whether it has the keyboard is read by this view too, which
         // is then built again when that changes.
         var body = Field.Body;
-        bool active = Keyboard(body).Value;
+        var keyboard = Keyboard(body);
+        bool active = keyboard.Value;
         if (Active.Value != active)
         {
             Active.Value = active;
             if (active)
             {
-                OnTake?.Invoke();
+                OnTake?.Invoke(keyboard);
             }
             else
             {

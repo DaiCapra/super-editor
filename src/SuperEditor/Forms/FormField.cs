@@ -31,11 +31,19 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     /// <summary>Whether it is null, or nothing at all.</summary>
     public bool IsNull => Value is null or { ValueKind: JsonValueKind.Null };
 
-    /// <summary>How many items it has as a list.</summary>
-    public int Count => Value is { ValueKind: JsonValueKind.Array } list ? list.GetArrayLength() : 0;
+    /// <summary>How many items it has as a list, or entries as a dictionary.</summary>
+    public int Count => Value switch
+    {
+        { ValueKind: JsonValueKind.Array } list => list.GetArrayLength(),
+        { ValueKind: JsonValueKind.Object } entries when Schema.Entries is not null => entries.GetPropertyCount(),
+        _ => 0,
+    };
 
     /// <summary>Whether it's an item of a list, which is known by its place and has no name.</summary>
     public bool IsItem => Part is { Key: null };
+
+    /// <summary>Whether it's what a dictionary has under a key, which a person gave it and can change.</summary>
+    public bool IsEntry => Part is { Key: not null, Holder.Schema.Entries: not null };
 
     /// <summary>Whether it has to be set and isn't.</summary>
     public bool IsMissing => Required && Set is null && !Mixed;
@@ -59,8 +67,12 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
         }
     }
 
-    /// <summary>The path of the row it's on, which is where what's wrong with it is said. The numbers of a vector share one.</summary>
-    public string Row => Part is { Holder: { Schema.IsVector: true } holder } ? holder.Path : Path;
+    /// <summary>The path of the row it's on, which is where what's wrong with it is said. The numbers of a vector share one, and so do a key and its value.</summary>
+    public string Row
+    {
+        get => field ?? (Part is { Holder: { Schema.IsVector: true } holder } ? holder.Path : Path);
+        init;
+    }
 
     /// <summary>The value at a place in this field's list or vector, as a field of its own.</summary>
     public FormField Item(int index, string path, string label) =>
@@ -69,12 +81,12 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     /// <summary>The item at a place in this field's list, or the one that would come next for as many as it has.</summary>
     public FormField Item(int index) => Item(index, $"{Path}[{index}]", $"{Label} {index + 1}");
 
-    /// <summary>A field of the object this is, when that's an item of a list or in one.</summary>
+    /// <summary>A field of the object this is, when that's an item of a list or in one, or what this has under a key as a dictionary.</summary>
     public FormField Inside(string name)
     {
         var schema = Schema.Field(name)!;
         var part = new FieldPart(this, name);
-        return new($"{Path}.{name}", FieldForm.LabelOf(name, schema), schema, part.In(Value), Schema.Requires(name), part);
+        return new($"{Path}.{name}", Schema.Entries is null ? FieldForm.LabelOf(name, schema) : name, schema, part.In(Value), Schema.Requires(name), part);
     }
 
     /// <summary>
@@ -99,16 +111,20 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
 public sealed record FieldTarget(object Shown, string Prefix);
 
 /// <summary>
-/// Where a value is in a field that's only ever written whole: an item of a list, a number of a vector, or a field of an
-/// object in a list. Commands name nothing by its position, so an edit of a part is one of what holds it.
+/// Where a value is in a field that's only ever written whole: an item of a list, a number of a vector, an entry of a
+/// dictionary, or a field of an object in one of those. Commands name nothing by its position, so an edit of a part is
+/// one of what holds it.
 /// </summary>
 /// <param name="Holder">What it's in. That can be a part of something itself.</param>
 /// <param name="Key">The name it has in an object, or null in a list.</param>
 /// <param name="Index">Which one it is in a list.</param>
 public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
 {
+    /// <summary>Whether it's the key itself and not what's under it. Its value is all of the holder, as another key changes that.</summary>
+    public bool IsKey { get; init; }
+
     /// <summary>The part's own value in this value of its holder, or null when that has none.</summary>
-    public JsonElement? In(JsonElement? whole) => (whole, Key) switch
+    public JsonElement? In(JsonElement? whole) => IsKey ? whole : (whole, Key) switch
     {
         ({ ValueKind: JsonValueKind.Object } holder, { } key) => holder.TryGetProperty(key, out var value) ? value : null,
         ({ ValueKind: JsonValueKind.Array } holder, null) => Index < holder.GetArrayLength() ? holder[Index] : null,
@@ -123,7 +139,7 @@ public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
     {
         if (Key is not null)
         {
-            return InObject(whole, Key, json);
+            return IsKey ? json : InObject(whole, Key, json);
         }
 
         var items = ItemsOf(whole);
@@ -137,12 +153,15 @@ public sealed record FieldPart(FormField Holder, string? Key, int Index = 0)
 
     private string? InObject(JsonElement? whole, string key, string? json)
     {
-        if (whole is not { ValueKind: JsonValueKind.Object } holder)
+        // A dictionary that isn't there yet comes with its first entry.
+        if (whole is not { ValueKind: JsonValueKind.Object } && Holder.Schema.Entries is null)
         {
             return null;
         }
 
-        List<(string Name, string Json)> members = [.. holder.EnumerateObject().Select(member => (member.Name, JsonValues.Spaced(member.Value)))];
+        List<(string Name, string Json)> members = whole is { ValueKind: JsonValueKind.Object } holder
+            ? [.. holder.EnumerateObject().Select(member => (member.Name, JsonValues.Spaced(member.Value)))]
+            : [];
         int at = members.FindIndex(member => member.Name == key);
         if (at >= 0)
         {

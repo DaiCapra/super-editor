@@ -7,14 +7,15 @@ using SuperEditor.Files;
 using SuperEditor.Logging;
 using SuperEditor.Play;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Checking;
 
 /// <summary>
 /// Has the project's game look at its own content: builds it when its sources changed, runs it without a window with
 /// <c>--check-content</c>, and keeps the mistakes it prints. The same run writes the schemas. So it's the game that says
-/// what's right, and the editor has no rules of its own. Nothing here waits: <see cref="Update"/> is called every tick
-/// and moves things on.
+/// what's right, and the editor has no rules of its own but those of <see cref="SceneCheck"/>, as no game loads scenes
+/// yet. Nothing here waits: <see cref="Update"/> is called every tick and moves things on.
 /// </summary>
 public sealed class ContentCheck : IGameRuns, IDisposable
 {
@@ -26,8 +27,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
     private readonly GamePlay _play;
 
-    /// <summary>The project whose files the problems are in. There's one whenever there's a game to check.</summary>
+    /// <summary>The project whose files the problems are in, and its scenes. There's one whenever there's a game to check.</summary>
     private readonly ProjectFolder _project;
+    private readonly SceneFolder _scenes;
     private readonly ProgramOutput _output;
 
     /// <summary>What the game printed, where its mistakes are, and what it wrote to its error output.</summary>
@@ -40,6 +42,12 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
     /// <summary>The stamp of the game's code as the run began, which is what its schemas are written from.</summary>
     private Task<string>? _code;
+
+    /// <summary>The mistakes in the scenes, which are looked for while the game looks at the rest.</summary>
+    private Task<IReadOnlyList<ContentProblem>>? _inScenes;
+
+    /// <summary>Whether something was put right since the last run began.</summary>
+    private bool _again;
     private IRunningProgram? _running;
     private long _startedAt;
     private Dictionary<string, string> _schemasBefore = [];
@@ -58,6 +66,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     public ContentCheck(GamePlay play, SceneSession session)
     {
         _play = play;
+        _scenes = session.Folder!;
         _project = session.Folder is { } scenes ? ProjectFolder.Of(scenes) : null!;
         _output = new ProgramOutput(play.Log, play.Profile?.Root);
         play.Taken = () => _step is Step.Building or Step.Running;
@@ -114,6 +123,12 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         }
     }
 
+    /// <summary>
+    /// Has the content checked once more after something in it was put right, as soon as nothing runs and the game
+    /// doesn't play. However often it's asked for until then, that's one check.
+    /// </summary>
+    public void CheckAgain() => _again = true;
+
     private CommandResult Begin(bool forSchemas, bool byItself)
     {
         if (_play.Profile is not { } profile)
@@ -126,7 +141,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             return new CommandResult(false, $"{profile.Name} is being checked already.");
         }
 
-        (_forSchemas, ByItself) = (forSchemas, byItself);
+        (_forSchemas, ByItself, _again) = (forSchemas, byItself, false);
         _output.ClearProblems();
         _printed.Clear();
         _errors.Clear();
@@ -139,6 +154,11 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     /// <summary>Moves on from whatever has finished since the last call, and says whether that has ended the run.</summary>
     public bool Update()
     {
+        if (_again && !Running && _play.State == PlayState.Stopped)
+        {
+            Begin(forSchemas: false, byItself: true);
+        }
+
         if (_step == Step.None || _play.Profile is not { } profile)
         {
             return false;
@@ -154,9 +174,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
                 _running = null;
                 Built(profile, build.ExitCode);
                 break;
-            case Step.Running when _running is { HasExited: true } game:
+            case Step.Running when _running is { HasExited: true } game && _inScenes is { IsCompleted: true } scenes:
                 _running = null;
-                Ran(profile, game.ExitCode);
+                Ran(profile, game.ExitCode, scenes.Result);
                 break;
             case Step.Running when _running is { } game && Stopwatch.GetElapsedTime(_startedAt) > RunLimit:
                 _running = null;
@@ -231,6 +251,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         else
         {
             _schemasBefore = Schemas();
+            _inScenes = Task.Run(() => SceneCheck.Of(_scenes, _project));
             _startedAt = Stopwatch.GetTimestamp();
             Start(
                 Step.Running,
@@ -245,12 +266,12 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         }
     }
 
-    private void Ran(GameProfile profile, int code)
+    private void Ran(GameProfile profile, int code, IReadOnlyList<ContentProblem> inScenes)
     {
         string[] printed = [.. _printed.Where(line => !string.IsNullOrWhiteSpace(line))];
 
         // The mistakes come together at the end, after anything the game printed itself while it loaded, and a few name no file.
-        var problems = code == 0 ? [] : printed.Select(line => ContentProblem.FromGame(line, NameOf)).SkipWhile(problem => problem.File is null).ToList();
+        var problems = code == 0 ? [] : ContentProblem.FromGame(printed, NameOf).SkipWhile(problem => problem.File is null).ToList();
         string? stopped = _errors.FirstOrDefault(line => line.StartsWith("The game stopped while it was loading", StringComparison.Ordinal));
         if (stopped is not null)
         {
@@ -267,6 +288,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             return;
         }
 
+        // Not before now, as they'd hide a game that ended before it had looked at anything.
+        problems.AddRange(inScenes);
+
         string? refused = _errors.FirstOrDefault(line => line.StartsWith("The schemas couldn't be written", StringComparison.Ordinal));
         if (stopped is null && refused is null)
         {
@@ -276,8 +300,10 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         // When nothing is wrong the game says so, and names what it looked at.
         var (ok, said) = _forSchemas ? Refreshed(profile, problems.Count, stopped is not null, refused)
             : problems.Count > 0 ? (false, Count(profile, problems.Count))
-            : (true, printed.LastOrDefault(line => line.StartsWith("No mistakes in ", StringComparison.Ordinal) || line.StartsWith("The game loads no data", StringComparison.Ordinal))
-                ?? $"No mistakes in the content of {profile.Name}.");
+            : (true, printed.LastOrDefault(line => line.StartsWith("No mistakes in ", StringComparison.Ordinal))
+                ?? (printed.Any(line => line.StartsWith("The game loads no data", StringComparison.Ordinal))
+                    ? "The game loads no data, so only the scenes were checked. They have no mistakes."
+                    : $"No mistakes in the content of {profile.Name}."));
         End(ok, said, problems, looked: true);
     }
 
@@ -317,7 +343,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         string text = string.Join('\n', problems.Select(problem => problem.ToString()).Prepend(said));
         if (ByItself && !looked)
         {
-            _play.Log.AddLines(LogKind.Editor, $"The schemas couldn't be refreshed. {text}", problem: true);
+            _play.Log.AddLines(LogKind.Editor, $"{(_forSchemas ? "The schemas couldn't be refreshed" : "The content couldn't be checked again")}. {text}", problem: true);
             return;
         }
 

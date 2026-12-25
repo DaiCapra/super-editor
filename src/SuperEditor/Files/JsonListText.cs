@@ -2,21 +2,23 @@ namespace SuperEditor.Files;
 
 /// <summary>
 /// Turns the text of a list into that of another list, and keeps the lines and the comments of the items that are in
-/// both. A list on one line is short enough to be written again.
+/// both. An object keeps those of its keys in the same way. What's on one line is short enough to be written again.
 /// </summary>
 public static class JsonListText
 {
     /// <summary>
-    /// The new value as it's to be written where <paramref name="text"/> stands. When one of the two is no list, that's
-    /// <paramref name="json"/> itself.
+    /// The new value as it's to be written where <paramref name="text"/> stands. When the two aren't both lists or both
+    /// objects, that's <paramref name="json"/> itself.
     /// </summary>
-    public static string Change(string text, string json)
+    public static string Change(string text, string json) => !JsonSpace.IsLines(text) ? json : (text[0], json.TrimStart()[0]) switch
     {
-        if (!JsonSpace.IsLines(text) || text[0] != '[' || json.TrimStart()[0] != '[')
-        {
-            return json;
-        }
+        ('[', '[') => ChangeItems(text, json),
+        ('{', '{') => ChangeKeys(text, json),
+        _ => json,
+    };
 
+    private static string ChangeItems(string text, string json)
+    {
         // Only what's between the items that are the same at the start and at the end has changed.
         string[] was = Items(text);
         string[] now = Items(json);
@@ -75,26 +77,31 @@ public static class JsonListText
     private static string Add(string text, int index, string item, JsonNotes notes) =>
         JsonObjectText.Add(text, [JsonOutline.Read(text)], index, new JsonAddition([], item, notes));
 
-    /// <summary>The new value of something in the list, with the lines and comments of the old one where that's written over several.</summary>
-    private static string Merged(string was, string now)
+    private static string ChangeKeys(string text, string json)
     {
-        if (JsonValues.Same(was, now) || !JsonSpace.IsLines(was) || !JsonValues.IsObject(was) || !JsonValues.IsObject(now))
+        var was = JsonValues.Keys(text);
+        var now = JsonValues.Keys(json);
+
+        // One key that's called something else keeps its place and its comments.
+        if (was.Except(now).ToList() is [var old] && now.Except(was).ToList() is [var called] && JsonValues.Same(JsonText.Get(text, [old]), JsonText.Get(json, [called])))
         {
-            return JsonValues.Same(was, now) ? was : Change(was, now);
+            text = JsonText.Rename(text, [old], called);
         }
 
-        var keys = JsonValues.Keys(now);
-        foreach (string gone in JsonValues.Keys(was).Except(keys))
+        foreach (string gone in JsonValues.Keys(text).Except(now))
         {
-            was = JsonText.Remove(was, [gone]);
+            text = JsonText.Remove(text, [gone]);
         }
 
-        foreach (string key in keys)
+        foreach (string key in now)
         {
-            string value = JsonText.Get(now, [key])!;
-            was = JsonText.Set(was, [key], JsonText.Get(was, [key]) is { } old ? Merged(old, value) : value, keys);
+            string value = JsonText.Get(json, [key])!;
+            text = JsonText.Set(text, [key], JsonText.Get(text, [key]) is { } before ? Merged(before, value) : value, now);
         }
 
-        return was;
+        return text;
     }
+
+    /// <summary>The new value of something inside, with the lines and comments of the old one where that's written over several.</summary>
+    private static string Merged(string was, string now) => JsonValues.Same(was, now) ? was : Change(was, now);
 }

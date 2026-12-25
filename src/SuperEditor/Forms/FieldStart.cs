@@ -24,6 +24,7 @@ internal static class FieldStart
         _ when schema.IsOnly("string") => "\"\"",
         { Items: not null, MinItems: 0 } => "[]",
         { Items: { } items } => Of(items, depth + 1) is { } item ? JsonValues.List(Enumerable.Repeat(item, schema.MinItems)) : null,
+        { Entries: not null } => "{}",
         { Names.Count: > 0 } => JsonValues.Object(Required(schema, depth + 1).Where(field => field.Json is not null).Select(field => (field.Name, field.Json!))),
         _ => null,
     };

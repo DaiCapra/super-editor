@@ -30,8 +30,13 @@ public interface IFormSubject
     /// <summary>The command that sets the value at a path, or takes it out for null so that its default holds again.</summary>
     string Command(object shown, string path, string? json);
 
-    /// <summary>What was found wrong with the fields of what shows, each with the path of its field.</summary>
-    IEnumerable<(string Path, string Text)> Problems => [];
+    /// <summary>What was found wrong with the fields of what shows, each with the path of its field and the command that fixes it, or null for none.</summary>
+    IEnumerable<(string Path, string Text, string? Fix)> Problems => [];
+
+    /// <summary>A command that fixes one of the problems has worked.</summary>
+    void Fixed()
+    {
+    }
 
     /// <summary>Reads what shows again, as a command has just run. One that keeps up by itself has nothing to do.</summary>
     void Reload()

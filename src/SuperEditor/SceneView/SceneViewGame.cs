@@ -19,6 +19,16 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// <summary>A sun narrow enough for a shadow to show where a thing's edge is.</summary>
     private const float SunSize = 0.03f;
 
+    /// <summary>An even grey sky: it's what lights the sides the sun doesn't reach, and what shows behind the scene.</summary>
+    internal static readonly Sky Sky = new(new SkySettings
+    {
+        Zenith = new Vector3(0.15f, 0.16f, 0.19f),
+        Horizon = new Vector3(0.27f, 0.28f, 0.3f),
+        Ground = new Vector3(0.13f, 0.13f, 0.14f),
+    });
+
+    internal static readonly Sun Sun = new(new Vector3(-0.5f, 1.3f, 0.8f), new Vector3(2.6f));
+
     private static readonly Color Selection = Color.Hex("#FF9D2E");
     private static readonly Color SelectionInside = Selection with { A = 0.45f };
     private static readonly Vector3 MissingColor = new(0.85f, 0.2f, 0.6f);
@@ -58,14 +68,8 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
     public void Load()
     {
-        // An even grey sky: it's what lights the sides the sun doesn't reach, and what shows behind the scene.
-        world.Spawn(new Sky(new SkySettings
-        {
-            Zenith = new Vector3(0.15f, 0.16f, 0.19f),
-            Horizon = new Vector3(0.27f, 0.28f, 0.3f),
-            Ground = new Vector3(0.13f, 0.13f, 0.14f),
-        }));
-        _light = world.Spawn(new Sun(new Vector3(-0.5f, 1.3f, 0.8f), new Vector3(2.6f)), SunShadows());
+        world.Spawn(Sky);
+        _light = world.Spawn(Sun, SunShadows());
 
         // The first frame is drawn before the first tick, so it can't wait for that.
         TakeOver();

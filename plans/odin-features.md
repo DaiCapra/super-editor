@@ -52,7 +52,7 @@ public record Item(
 
 ### 1. Fields that know what they are
 
-This stage is done, but for the preview in the model picker, which [record-form.md](record-form.md) plans. The engine's part is merged in `super` (#530). The editor has the sample catalog, the commands `set` and `unset`, the list of records, and one form for records and the transform, with fields for numbers, text, toggles, enums, vectors, models and references. Lists came early: items can be added, edited and removed. Dictionaries still show as raw JSON. A list is sent whole, so no command needs a position, and the items that stay keep their lines and comments.
+This stage is done. The engine's part is merged in `super` (#530). The editor has the sample catalog, the commands `set` and `unset`, the list of records, and one form for records and the transform, with fields for numbers, text, toggles, enums, vectors, models and references. Lists came early: items can be added, edited and removed. A dictionary is rows of a key and its value, and is sent whole too. The model picker shows the model turning, as the game's last build has it. A list is sent whole, so no command needs a position, and the items that stay keep their lines and comments.
 
 - Engine: hints for `ModelRef`, `Rig`, `Ref<T>`, `Curve`, `Spline` and `Vector3`. Today the first three are written as a plain `string`.
 - Engine: read attributes when writing a schema. A record's attributes can sit on the property or on the constructor parameter, so both are read.
@@ -64,7 +64,7 @@ This stage is done, but for the preview in the model picker, which [record-form.
 
 ### 2. Whole catalogs
 
-This stage is done. While the records show, the catalog is a table in the middle of the window, where the scene view is otherwise. The table shows values and the form beside it edits them: with several records selected, the form shows what they have in common, reads "Mixed" where they differ, and sets a field in all of them. The commands are `add`, `copy`, `rename` and `remove`, and `set`, `unset` and `remove` also take a list of records, such as `set ["items/axe", "items/torch"] weight 2`. Still open: typing in the table's own cells, and choosing which columns show.
+This stage is done. While the records show, the catalog is a table in the middle of the window, where the scene view is otherwise. The table shows values and the form beside it edits them: with several records selected, the form shows what they have in common, reads "Mixed" where they differ, and sets a field in all of them. The commands are `add`, `copy`, `rename` and `remove`, and `set`, `unset` and `remove` also take a list of records, such as `set ["items/axe", "items/torch"] weight 2`. The cells of the one selected record are typed in where they are, when the field fits on a line, and a "Columns" menu chooses which columns show, which is kept with what's folded.
 
 - The catalog table: one row per record, one column per field, with sorting and filtering. This is where balancing happens, such as every item's price side by side.
 - Setting one value on many selected records is one command with one undo.
@@ -72,7 +72,7 @@ This stage is done. While the records show, the catalog is a table in the middle
 
 ### 3. Forms that are quick to read
 
-This stage is done. The form has groups, `ShowIf`, folding of groups, lists and objects, and lists whose items move by dragging or from a menu, with their comments. What's folded is kept in the person's own folder, for a whole catalog at once. A list of objects with up to three fields that each fit on one line is a table. It shows as forms instead when the file has something in it that no column is for. A reference unfolds to a form of the record it names, and which ones are open is only remembered until the editor closes. The engine's `Group` and `ShowIf` are written, and the sample's schema has both by hand. Still open: a reference in a cell of such a table doesn't unfold.
+This stage is done. The form has groups, `ShowIf`, folding of groups, lists and objects, and lists whose items move by dragging or from a menu, with their comments. What's folded is kept in the person's own folder, for a whole catalog at once. A list of objects with up to three fields that each fit on one line is a table. It shows as forms instead when the file has something in it that no column is for. A reference unfolds to a form of the record it names, and which ones are open is only remembered until the editor closes. The engine's `Group` and `ShowIf` are written, and the sample's schema has both by hand. A reference in a cell of such a table unfolds under its row.
 
 - `ShowIf` hides a field but never deletes its value. A hidden field with a value in the file is noted at the bottom of the form, so nothing in a file is invisible.
 - A field with `ShowIf` must have a default, or a file could miss a required field the form doesn't show. Writing the schema fails with a clear message otherwise.
@@ -82,7 +82,13 @@ This stage is done. The form has groups, `ShowIf`, folding of groups, lists and 
 
 ### 4. Rules and fixes
 
-The commands `check` and `schemas refresh` are done: they build the game when it changed, run it with `--check-content`, and print each mistake as `file:line: problem`. In the window the mistakes show beside their field and in a list of all problems. The sample has a small game to try them with. The rules in C# are done too, and the sample has two. The editor runs `schemas refresh` by itself once the game's code has changed, when someone is at its window and no game plays, and a setting turns that off. Still open: checking scenes, and the fixes.
+The commands `check` and `schemas refresh` are done: they build the game when it changed, run it with `--check-content`, and print each mistake as `file:line: problem`. In the window the mistakes show beside their field and in a list of all problems. The sample has a small game to try them with. The rules in C# are done too, and the sample has two. The editor runs `schemas refresh` by itself once the game's code has changed, when someone is at its window and no game plays, and a setting turns that off.
+
+The fixes are done in the list of problems: a problem with a fix has a Fix button, which runs the command and has the content checked again by itself. `check` prints the command under the problem, and both rules of the sample have one.
+
+`check` covers scenes too. Until the engine loads scenes, it's the editor's own reader that finds what's wrong with them: a file that can't be read, a name or a component written wrong or twice, a placed scene that doesn't exist, and a scene that places itself. It doesn't look at what a component holds, so a wrong value, a missing model and an `opens` that leads nowhere aren't caught.
+
+The Fix button also shows beside the field in the form. Still open: a Fix button for a problem in a row of a list's table or under a folded group, and what scenes hold, which waits for the engine.
 
 - Rules in C#, in the game: an `IContentRule<Item>` added to a catalog gets each record and reports problems. One that needs other catalogs takes them in its constructor. They run in the game process that `check` starts, never in the editor. Problems show beside their field and in a list of all problems.
 - A problem can carry a fix, written as an editor command. One click runs it and one undo takes it back. An agent sees the same command in `check`'s output.

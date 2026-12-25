@@ -135,7 +135,7 @@ public sealed class SceneViewport(
     /// which would get between the scene and whoever is placing things in it. <see cref="SceneViewGame"/> turns on the
     /// shadows and shading that someone can choose.
     /// </summary>
-    private static Graphics ViewGraphics()
+    internal static Graphics ViewGraphics()
     {
         var graphics = Graphics.Fastest();
         graphics.Drawing.MeshDetail = 1f;

@@ -9,7 +9,7 @@ internal sealed class FoodHeals : IContentRule<Item>
     {
         if (item is { Kind: ItemKind.Food, Healing: null })
         {
-            problems.Add(nameof(Item.Healing), "must be set, as food heals");
+            problems.Add(nameof(Item.Healing), "must be set, as food heals", fix: $$"""set items/{{item.Id}} healing { "amount": 10 }""");
         }
     }
 }
@@ -21,7 +21,10 @@ internal sealed class UpgradesAreStronger(Catalog<Item> items) : IContentRule<It
     {
         if (item.UpgradesTo is { } upgrade && items[upgrade].ChopPower <= item.ChopPower)
         {
-            problems.Add(nameof(Item.UpgradesTo), $"is no upgrade: {upgrade.Id} chops {items[upgrade].ChopPower} and this chops {item.ChopPower}");
+            problems.Add(
+                nameof(Item.UpgradesTo),
+                $"is no upgrade: {upgrade.Id} chops {items[upgrade].ChopPower} and this chops {item.ChopPower}",
+                fix: $"unset items/{item.Id} upgradesTo");
         }
     }
 }

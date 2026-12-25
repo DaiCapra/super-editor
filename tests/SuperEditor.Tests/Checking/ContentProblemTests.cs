@@ -49,6 +49,24 @@ public class ContentProblemTests
         Assert.Equal(new ContentProblem(null, null, line), ContentProblem.FromGame(line, name => name));
 
     [Fact]
+    public void Takes_a_fix_with_the_mistake_it_is_under()
+    {
+        string[] printed =
+        [
+            "    fix: set items/axe weight 1",
+            "items/axe.json:4: chopPower must be from 0 to 10",
+            "    fix: set items/axe chopPower 10",
+            "items/bread.json:1: healing.amount is missing",
+        ];
+
+        var problems = ContentProblem.FromGame(printed, name => name);
+
+        Assert.Equal(["set items/axe chopPower 10", null], problems.Select(problem => problem.Fix));
+        Assert.Equal(printed[1..], problems.SelectMany(problem => problem.ToString().Split('\n')));
+        Assert.Equal("chopPower must be from 0 to 10", problems[0].Text);
+    }
+
+    [Fact]
     public void Reads_an_error_the_build_finds_in_a_content_file_and_no_other()
     {
         var problem = ContentProblem.FromBuild(@"content\items\axe.json(3): error SUPER001: ',' is an invalid start of a property name. LineNumber: 2 | BytePositionInLine: 14.", name => "game/" + name);

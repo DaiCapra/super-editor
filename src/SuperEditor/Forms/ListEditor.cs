@@ -35,9 +35,9 @@ internal static class ListEditor
 
 /// <summary>
 /// A button that adds a value. The value is the least its schema takes, or one from a list to pick from when it's the
-/// name of something.
+/// name of something. A dictionary's needs a key as well, which is asked for first.
 /// </summary>
-/// <param name="Field">The field that gets the value, or the list that gets an item.</param>
+/// <param name="Field">The field that gets the value, or the list or dictionary that gets one more.</param>
 internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList) : UiView
 {
     /// <summary>The button, after a word that says so when there's nothing yet. A list that's full has none.</summary>
@@ -50,7 +50,8 @@ internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList)
     protected override UiView Build()
     {
         var picking = UseState(false);
-        var schema = ToList ? Field.Schema.Items! : Field.Schema;
+        var entries = ToList ? Field.Schema.Entries : null;
+        var schema = entries ?? (ToList ? Field.Schema.Items! : Field.Schema);
         Action<FormField, string> add = ToList ? Edits.Append : Edits.Set;
         string? start = FieldStart.Of(schema);
         if (start is null && !schema.NamesSomething)
@@ -58,9 +59,11 @@ internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList)
             return new Spacer();
         }
 
-        Action press = start is null ? () => picking.Value = true : () => add(Field, start);
+        Action press = start is null || entries is not null ? () => picking.Value = true : () => add(Field, start);
         var button = new Button("Add", press) { Style = ButtonStyle.Secondary };
         return FieldLook.Small(button.Id("add:" + Field.Path), Environment.Theme)
-            .Popover(picking.Value, () => picking.Value = false, new NamePicker(Edits, schema, picking, json => add(Field, json)));
+            .Popover(picking.Value, () => picking.Value = false, entries is null
+                ? new NamePicker(Edits, schema, picking, json => add(Field, json))
+                : new EntryAdder(Field, Edits, start, picking));
     }
 }

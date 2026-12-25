@@ -28,13 +28,16 @@ internal sealed class SceneFiles
             problems.Add($"{FileName(name)}: there's no such file in {folder.Root}.");
         }
 
-        Placed = Scene is null ? [] : ScenePlacement.Of(Scene, name, placed => Read(placed).Scene, unplaced => problems.Add(Describe(unplaced)));
+        var unplaced = new List<Unplaced>();
+        Placed = Scene is null ? [] : ScenePlacement.Of(Scene, name, placed => Read(placed).Scene, unplaced.Add);
+        problems.AddRange(unplaced.Select(Describe));
         foreach (var (file, read) in _read.OrderBy(pair => pair.Key != name).ThenBy(pair => pair.Key, StringComparer.Ordinal))
         {
             problems.AddRange(read.Reading.Problems.Select(problem => $"{FileName(file)}:{problem.Line}: {problem.Message}"));
         }
 
         Problems = problems;
+        Own = [.. Read(name).Problems.Concat(unplaced.Where(IsOwn).Select(InThisFile)).OrderBy(problem => problem.Line)];
     }
 
     /// <summary>The open scene, or null when its file has never been readable.</summary>
@@ -45,6 +48,12 @@ internal sealed class SceneFiles
 
     /// <summary>What's wrong with the files, each as <c>file:line: problem</c>.</summary>
     public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>
+    /// The mistakes in the scene's own file, by line. One in a scene it places is that scene's, so whoever looks at every
+    /// scene finds each mistake once.
+    /// </summary>
+    public IReadOnlyList<SceneProblem> Own { get; }
 
     /// <summary>Whether any of the files changed since it was read.</summary>
     public bool Changed() => _read.Any(file => FileStamp.Of(_folder.FileOf(file.Key)) != file.Value.Stamp);
@@ -78,18 +87,32 @@ internal sealed class SceneFiles
         }
     }
 
-    private string Describe(Unplaced unplaced)
+    /// <summary>
+    /// Whether a scene that couldn't be laid out is a mistake in this file: one that's missing where it's placed, and a
+    /// loop in every scene that's part of it. One that couldn't be read has its mistake in its own file.
+    /// </summary>
+    private bool IsOwn(Unplaced unplaced) =>
+        unplaced.Loops ? unplaced.Entity.PlacedScene == _name : IsInThisFile(unplaced) && IsMissing(unplaced.Entity.PlacedScene!);
+
+    /// <summary>The same as a mistake of the entity in this file that leads there.</summary>
+    private SceneProblem InThisFile(Unplaced unplaced)
+    {
+        string entity = ScenePlacement.Find(Placed, unplaced.Key)!.Owner;
+        return new SceneProblem(Scene!.Find(entity)!.Line, Message(unplaced), entity);
+    }
+
+    // An entity inside a placed scene is in another file, which its key says and a line of this file wouldn't.
+    private string Describe(Unplaced unplaced) =>
+        $"{FileName(_name)}{(IsInThisFile(unplaced) ? $":{unplaced.Entity.Line}" : "")}: {Message(unplaced)}";
+
+    private string Message(Unplaced unplaced)
     {
         string placed = unplaced.Entity.PlacedScene!;
-        string why = unplaced.Loops
-            ? $"places {placed}, which is the scene it's in, so it would never end."
-            : IsMissing(placed) ? $"places {placed}, which isn't among the scenes." : $"places {placed}, which couldn't be read.";
-
-        // An entity inside a placed scene is in another file, which its key says and a line of this file wouldn't.
-        return unplaced.Key == unplaced.Entity.Path
-            ? $"{FileName(_name)}:{unplaced.Entity.Line}: \"{unplaced.Entity.Name}\" {why}"
-            : $"{FileName(_name)}: \"{unplaced.Key}\" {why}";
+        string why = unplaced.Loops ? "is the scene it's in, so it would never end" : IsMissing(placed) ? "isn't among the scenes" : "couldn't be read";
+        return $"\"{(IsInThisFile(unplaced) ? unplaced.Entity.Name : unplaced.Key)}\" places {placed}, which {why}.";
     }
+
+    private static bool IsInThisFile(Unplaced unplaced) => unplaced.Key == unplaced.Entity.Path;
 
     private static string FileName(string scene) => scene + SceneFolder.Extension;
 }

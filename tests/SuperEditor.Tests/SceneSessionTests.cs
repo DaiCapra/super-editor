@@ -256,6 +256,35 @@ public sealed class SceneSessionTests : IDisposable
     }
 
     [Fact]
+    public void Reveals_an_entity_of_the_scene_in_a_file_and_opens_that_scene_first()
+    {
+        _session.Toggle("door");
+
+        Assert.True(_session.RevealFile("content/scenes/crypt.json", "door/handle"));
+        Assert.Equal(("crypt", "door/handle", "door/handle"), (_session.Name, _session.Selected, _session.Revealed));
+        Assert.False(_session.IsCollapsed("door"));
+
+        Assert.True(_session.RevealFile("content/scenes/props/torch.json", "flame"));
+        Assert.Equal(("props/torch", "flame", "flame"), (_session.Name, _session.Selected, _session.Revealed));
+
+        Assert.True(_session.RevealFile("content/scenes/crypt.json", null));
+        Assert.Equal(("crypt", null), (_session.Name, _session.Selected));
+    }
+
+    [Theory]
+    [InlineData("content/items/axe.json")]
+    [InlineData("content/scenes/cellar.json")]
+    [InlineData("../elsewhere/crypt.json")]
+    public void Reveals_nothing_in_a_file_that_is_no_scene_of_the_project(string file)
+    {
+        _session.Select("floor");
+
+        Assert.False(_session.RevealFile(file, "door"));
+        Assert.Equal(("crypt", "floor"), (_session.Name, _session.Selected));
+        Assert.False(SceneSession.Start(null).RevealFile(file, "door"));
+    }
+
+    [Fact]
     public void Sees_scenes_that_are_added_to_the_folder()
     {
         var names = _session.Names;

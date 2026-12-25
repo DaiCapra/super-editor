@@ -14,6 +14,9 @@ internal static class ListTable
 
     private const float ColumnGap = 6f;
 
+    /// <summary>How wide a number or a toggle is beside one thing that needs more room, such as a name.</summary>
+    private const float SmallColumn = 56f;
+
     /// <summary>The look of what's in a cell.</summary>
     public static FormLook Look { get; } = FormLook.Wide with { InCell = true };
 
@@ -25,12 +28,25 @@ internal static class ListTable
         && list.Value is { ValueKind: JsonValueKind.Array } values
         && values.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object && item.EnumerateObject().All(member => names.Contains(member.Name)));
 
-    /// <summary>A row's cells, one for each field of an item and each as wide as the others.</summary>
-    public static UiView Line(FormField item, Func<FormField, UiView> cell) => new Grid(item.Schema.Names.Count, ColumnGap)
+    /// <summary>
+    /// A row's cells, one for each field of an item and each as wide as the others. When all but one are numbers and
+    /// toggles, that one gets the room they don't need.
+    /// </summary>
+    public static UiView Line(FormField item, Func<FormField, UiView> cell)
     {
-        item.Schema.Names.Select(name => cell(item.Inside(name))),
+        var fields = item.Schema.Names.Select(item.Inside).ToList();
+        UiView line = fields.Count(IsSmall) == fields.Count - 1
+            ? new HStack(VerticalAlignment.Center, ColumnGap)
+            {
+                fields.Select(field => IsSmall(field)
+                    ? cell(field).Frame(width: SmallColumn, alignment: Alignment.Leading)
+                    : cell(field).Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)),
+            }
+            : new Grid(fields.Count, ColumnGap) { fields.Select(cell) };
+        return line.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading);
+
+        static bool IsSmall(FormField field) => field.Schema.IsOnly("boolean", "integer", "number");
     }
-    .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading);
 }
 
 /// <summary>The names of the columns of a <see cref="ListTable"/>, over the cells of the rows.</summary>
@@ -52,38 +68,61 @@ internal sealed record ListTableHeadings(FormField Item, bool HasHandles) : UiVi
     }
 }
 
-/// <summary>One object of a <see cref="ListTable"/>, and under it what's wrong in it.</summary>
+/// <summary>One object of a <see cref="ListTable"/>. Under it are the records that open where its cells name them, and what's wrong in it.</summary>
 internal sealed record ListTableRow(FieldEdits Edits, FormField Item, bool CanClear) : UiView
 {
     protected override UiView Build()
     {
-        string? refused = Use(() => Edits.Refused(Item.Path, inside: true));
-        string? missing = Item.Schema.Names.Select(Item.Inside).FirstOrDefault(field => field.IsMissing)?.Label;
+        var fields = Item.Schema.Names.Select(Item.Inside).ToList();
+
+        // The record that a cell names is changed and removed without the row changing.
+        Use(() => fields.Count(Edits.Unfolded) is > 0 and var count ? (count, Edits.Subject.References) : default);
+        var open = fields.Where(field => Edits.Unfolded(field) && Applies(field) && Edits.Referred(field) is not null).ToList();
+
+        // What's wrong in a record that's open is said there.
+        string? refused = Use(() => fields.Select(field => Edits.Refused(field.Path, inside: !open.Contains(field))).FirstOrDefault(problem => problem is not null));
+        string? missing = fields.Find(field => field.IsMissing)?.Label;
         return new VStack(HorizontalAlignment.Leading, 4f)
         {
             new HStack(VerticalAlignment.Center, 6f)
             {
-                ListTable.Line(Item, field => new TableCell(Edits, field, FieldForm.Applies(field, Item.Schema, Item.Value!.Value))),
+                ListTable.Line(Item, field => new TableCell(Edits, field, Applies(field))),
                 new ClearButton(Edits, Item, CanClear),
             }
             .Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity),
+            open.Select(field => new ReferredForm(Edits, field, Edits.Referred(field)!, FormLook.Wide)),
             FieldLook.Refused(refused ?? (missing is null ? null : $"{missing} has no default, so it has to be set."), Item.Path, Environment.Theme.Colors),
         };
     }
+
+    private bool Applies(FormField field) => FieldForm.Applies(field, Item.Schema, Item.Value!.Value);
 }
 
 /// <summary>
 /// One value of a row. A right click puts it back to its default. One that doesn't apply in this row is empty, unless
-/// the file has a value for it, which then shows as it is.
+/// the file has a value for it, which then shows as it is. One that names a record has an arrow that opens it under the row.
 /// </summary>
 internal sealed record TableCell(FieldEdits Edits, FormField Field, bool Applies) : UiView
 {
     protected override UiView Build()
     {
+        var editor = FieldEditors.For(Field.Schema)!;
+        var colors = Environment.Theme.Colors;
         bool isDefault = Use(() => Edits.IsDefault(Field));
+        bool unfolded = Use(() => Edits.Unfolded(Field));
+        Use(() => editor.StartsFolded ? Edits.Subject.References : 0);
         var cell = !Applies
-            ? Field.Set is null ? new Spacer() : FieldLook.Value(Field.Set).Tooltip(EditorLook.Tip("Set in the file, but it doesn't apply now", Environment.Theme.Colors))
-            : FieldEditors.For(Field.Schema)!.Of(Field, Edits, ListTable.Look).Opacity(isDefault ? FieldRow.Quiet : 1f);
+            ? Field.Set is null ? new Spacer() : FieldLook.Value(Field.Set).Tooltip(EditorLook.Tip("Set in the file, but it doesn't apply now", colors))
+            : editor.Of(Field, Edits, ListTable.Look).Opacity(isDefault ? FieldRow.Quiet : 1f);
+        if (Applies && Edits.Referred(Field) is not null)
+        {
+            cell = new HStack(VerticalAlignment.Center, 2f)
+            {
+                FoldButton.Alone(Field, !unfolded, () => Edits.Unfold(Field), colors),
+                cell.Frame(maxWidth: UiExtensions.Infinity),
+            };
+        }
+
         cell = cell.Frame(maxWidth: UiExtensions.Infinity, minHeight: FieldLook.Height, alignment: Alignment.Leading);
         return (Field.Required || Field.Set is null ? cell : cell.ContextMenu([new MenuItem("Reset to the default", () => Edits.Reset(Field))]))
             .Id(FieldLook.RowId(Field.Path));

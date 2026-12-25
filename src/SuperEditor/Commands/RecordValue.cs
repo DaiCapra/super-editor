@@ -59,7 +59,7 @@ public sealed class RecordValue(RecordedValues values, string file, string[] at,
     }
 
     /// <summary>
-    /// Sets it, and says whether that changed anything. In a list over several lines, the items that stay keep their
+    /// Sets it, and says whether that changed anything. In a list or an object over several lines, what stays keeps its
     /// lines and comments.
     /// </summary>
     public bool Set(string json) =>

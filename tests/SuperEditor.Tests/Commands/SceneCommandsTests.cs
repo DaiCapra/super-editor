@@ -217,7 +217,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         Assert.Equal(written, CommandArguments.Written(name));
 
-        var arguments = new CommandArguments(new UndoCommand(), $"{written} and more");
+        var arguments = new CommandArguments(new ListedCommand("test"), $"{written} and more");
         Assert.Equal(name, arguments.Next());
         Assert.Equal("and more", arguments.Rest());
     }

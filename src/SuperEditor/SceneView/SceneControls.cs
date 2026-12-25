@@ -13,8 +13,7 @@ namespace SuperEditor.SceneView;
 /// selected entity by its handle, or picks when it's let go where it went down. The settings are read every tick, so a
 /// change to them shows without anyone passing it on.
 /// </summary>
-/// <param name="commands">What changes the scene's files when an entity is moved. Without one there's no handle.</param>
-internal sealed class SceneControls(Input input, SceneSession session, EditorSettings settings, ICommandRunner? commands)
+internal sealed class SceneControls(Input input, SceneSession session, EditorSettings settings, ICommandRunner commands)
 {
     /// <summary>How far the mouse may move between press and release and still be a click, in pixels.</summary>
     private const float ClickSlack = 4f;
@@ -25,8 +24,6 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
     /// <summary>The button that went down over the view, for as long as what it does goes on.</summary>
     private MouseButton? _button;
     private Vector2 _pressedAt;
-
-    public EditorSettings Settings => settings;
 
     /// <summary>The drag of the selected entity by its handle.</summary>
     public MoveDrag Handle { get; } = new(session, commands);

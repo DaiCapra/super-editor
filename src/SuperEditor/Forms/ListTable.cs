@@ -57,7 +57,7 @@ internal sealed record ListTableRow(FieldEdits Edits, FormField Item, bool CanCl
 {
     protected override UiView Build()
     {
-        string? refused = Use(() => Edits.RefusedIn(Item.Path));
+        string? refused = Use(() => Edits.Refused(Item.Path, inside: true));
         string? missing = Item.Schema.Names.Select(Item.Inside).FirstOrDefault(field => field.IsMissing)?.Label;
         return new VStack(HorizontalAlignment.Leading, 4f)
         {

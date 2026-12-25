@@ -187,14 +187,14 @@ public class RecordCommandsTests() : ProjectTests(CommandProject.Sample())
     public void Refuses_when_the_schema_went_away_after_the_record_was_found()
     {
         Shop("""{ "id": "inn" }""");
-        var folder = new ProjectFolder(Project.Root);
-        var record = new RecordFolder(folder).Find("shops/inn");
+        var records = new RecordFolder(new ProjectFolder(Project.Root));
+        var record = records.Find("shops/inn");
 
         File.Delete(Path.Combine(Project.Root, record.SchemaFile));
 
         Assert.Equal(
             "content/.schemas/shops.schema.json is gone, so which fields shops/inn has isn't known. Run the game from its source once, which writes it.",
-            Assert.Throws<CommandRefused>(() => RecordValue.SchemaOf(folder, record)).Message);
+            Assert.Throws<CommandRefused>(() => RecordValue.SchemaOf(records, record)).Message);
     }
 
     [Fact]

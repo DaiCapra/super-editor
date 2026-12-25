@@ -255,35 +255,33 @@ public sealed class TransformFieldsTests : IDisposable
     {
         using var host = PropertiesHost.Start("door/handle");
         Assert.True(host.Has("reset:transform.position"));
-        string file = host.Project.FileOf("yard");
-        string before = File.ReadAllText(file);
+        string before = host.Project.Read("yard");
 
         host.Click("reset:transform.rotation");
 
-        Assert.Equal(before.Replace(" \"rotation\": [0, -30, 0],", ""), File.ReadAllText(file));
+        Assert.Equal(before.Replace(" \"rotation\": [0, -30, 0],", ""), host.Project.Read("yard"));
         Assert.Equal(["0", "0", "0"], host.Row("rotation"));
         Assert.False(host.Has("reset:transform.rotation"));
         host.PressWithControl(Key.Z);
-        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal(before, host.Project.Read("yard"));
     }
 
     [Fact]
     public void A_typed_position_is_written_to_the_scenes_file_and_undo_puts_the_file_back()
     {
         using var host = PropertiesHost.Start("door/handle");
-        string file = host.Project.FileOf("yard");
-        string before = File.ReadAllText(file);
+        string before = host.Project.Read("yard");
 
         host.Enter("transform.position.y", "1.5");
 
-        string after = File.ReadAllText(file);
+        string after = host.Project.Read("yard");
         Assert.Equal(before.Replace("[0.55, 1.1, 0.12]", "[0.55, 1.5, 0.12]"), after);
         Assert.NotEqual(before, after);
         Assert.Equal(["0.55", "1.5", "0.12"], host.Row("position"));
 
         host.PressWithControl(Key.Z);
 
-        Assert.Equal(before, File.ReadAllText(file));
+        Assert.Equal(before, host.Project.Read("yard"));
         Assert.Equal(["0.55", "1.1", "0.12"], host.Row("position"));
     }
 }

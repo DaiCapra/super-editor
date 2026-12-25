@@ -228,18 +228,11 @@ public class RecordFormTests
     [Fact]
     public void Offers_neither_as_well_for_a_yes_or_no_that_can_be_null_and_ignores_hints_it_does_not_know()
     {
-        const string schema = """
-            {
-              "type": "object",
-              "properties": {
-                "id": { "type": "string" },
-                "lit": { "type": ["boolean", "null"], "default": null, "x-super": { "kind": "new-thing", "glow": 3 } },
-                "count": { "type": ["integer", "null"], "default": null },
-                "a.b": { "type": "string", "default": "" }
-              },
-              "required": ["id"]
-            }
-            """;
+        string schema = RecordHost.Schema("""
+            "lit": { "type": ["boolean", "null"], "default": null, "x-super": { "kind": "new-thing", "glow": 3 } },
+            "count": { "type": ["integer", "null"], "default": null },
+            "a.b": { "type": "string", "default": "" }
+            """);
         using var host = RecordHost.StartOn("lamps/oil", """{ "id": "oil", "count": 2 }""", new NotingRunner(), schema);
         Assert.Equal("None", host.Value("lit"));
         Assert.False(host.Has("edit:a.b"));

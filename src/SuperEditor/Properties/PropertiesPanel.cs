@@ -50,31 +50,31 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
         }
 
         UiView[] others = [.. entity.Components.Where(component => component.Key != SceneTransform.Component).Select(component => Row(component.Key, component.Value))];
-        var content = new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            Part(Heading(entity)),
-            new Divider(),
-            Part(Transform(entity)),
-            others.Length > 0 ? new Divider() : null,
-            others.Length > 0 ? Part(new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title("Other components"), others }) : null,
-        };
+        UiView?[] notes =
+        [
+            entity.Path == entity.Name ? null : EditorLook.Note(entity.Path).LineLimit(2).Id("entity-path"),
+            entity.PlacedScene is { } placed ? EditorLook.Note($"Places the scene {placed}.").LineLimit(2).Id("placed-scene") : null,
+        ];
 
         // Another entity's fields are other fields, with nothing left in them of what was typed for this one. They're
         // other ones while a name is typed in the hierarchy too, as only then the keyboard goes from them to that.
-        return new ScrollView { content }.Stretched().Id((entity.Path, naming));
+        return Parts(entity.Name, "entity-name", notes, Transform(entity), others.Length == 0 ? null : new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title("Other components"), others })
+            .Id((entity.Path, naming));
     }
 
-    /// <summary>One part of the panel, as wide as the panel is and with room round it.</summary>
-    internal static UiView Part(UiView part) =>
-        part.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading).Padding(Inset);
-
-    /// <summary>What the entity is called, where it is in the scene when it's under another, and the scene it places.</summary>
-    private static UiView Heading(SceneEntity entity) => new VStack(HorizontalAlignment.Leading, 3f)
+    /// <summary>What the panel has for one thing: its name with notes under it, and then each part with a line over it.</summary>
+    internal static UiView Parts(string name, string nameId, UiView?[] notes, params UiView?[] parts) => new ScrollView
     {
-        new Text(entity.Name).FontSize(15f).Weight(FontWeight.SemiBold).LineLimit(2).Id("entity-name"),
-        entity.Path == entity.Name ? null : EditorLook.Note(entity.Path).LineLimit(2).Id("entity-path"),
-        entity.PlacedScene is { } placed ? EditorLook.Note($"Places the scene {placed}.").LineLimit(2).Id("placed-scene") : null,
-    };
+        new VStack(HorizontalAlignment.Leading, 0f)
+        {
+            Part(new VStack(HorizontalAlignment.Leading, 3f) { new Text(name).FontSize(15f).Weight(FontWeight.SemiBold).LineLimit(2).Id(nameId), notes.OfType<UiView>() }),
+            parts.OfType<UiView>().SelectMany(part => new[] { new Divider(), Part(part) }),
+        },
+    }
+    .Stretched();
+
+    /// <summary>One part of the panel, as wide as the panel is and with room round it.</summary>
+    private static UiView Part(UiView part) => part.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading).Padding(Inset);
 
     /// <summary>The transform's rows, or a button that adds one, and under either what a command refused to do.</summary>
     private UiView Transform(SceneEntity entity)

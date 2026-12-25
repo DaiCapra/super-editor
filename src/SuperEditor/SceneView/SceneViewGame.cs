@@ -36,7 +36,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// </summary>
     private IReadOnlyList<PlacedEntity> _placed = [];
     private Scenes.Scene? _scene;
-    private HandleLook? _handle;
+    private HandleLook _handle;
 
     /// <summary>How many times the world was built from the scene.</summary>
     public int Builds { get; private set; }
@@ -145,9 +145,9 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         }
 
         // Last, so it's over the outlines.
-        if (_handle is { } look && MoveHandle.Of(_scene, _placed, selected) is { } place)
+        if (MoveHandle.Of(_scene, _placed, selected) is { } place)
         {
-            MoveHandle.Draw(view.Debug, camera, place, look);
+            MoveHandle.Draw(view.Debug, camera, place, _handle);
         }
     }
 

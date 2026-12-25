@@ -13,7 +13,7 @@ public class SceneRedrawTests
         new Shadows(7.5f),
         Revision: 1,
         Placed: [],
-        Handle: null,
+        new HandleLook(400f, Lit: null),
         Selected: "door",
         Grid: true,
         SunShadows: true,

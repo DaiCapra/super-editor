@@ -56,18 +56,6 @@ public class MoveHandlePictureTests
     }
 
     [Fact]
-    public void Has_no_arrows_when_there_are_no_commands_to_move_anything_with()
-    {
-        using var host = StartBare("aside", yard: Yard);
-
-        Assert.Empty(Arrows(host));
-
-        // Where the red one would be a click is a click, and there's nothing there.
-        host.ClickAt(new Vector3(3f + Grip, 0f, 0f));
-        Assert.Null(host.Session.Selected);
-    }
-
-    [Fact]
     public void Lights_the_arrow_under_the_mouse_and_the_one_that_is_dragged()
     {
         using var host = StartBare("near", commands: _refusing, yard: Yard);

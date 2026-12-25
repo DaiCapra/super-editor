@@ -7,7 +7,7 @@ public static class CommandLookup
     /// The command <paramref name="line"/> starts with the whole name of, and what comes after the name, or null when it
     /// starts with none. A name of two words is looked for before one of a single word.
     /// </summary>
-    public static (IEditorCommand Command, string After)? Named(IReadOnlyList<IEditorCommand> commands, string line)
+    public static (EditorCommand Command, string After)? Named(IReadOnlyList<EditorCommand> commands, string line)
     {
         for (int words = 2; words > 0; words--)
         {

@@ -7,24 +7,21 @@ namespace SuperEditor.Palette;
 /// palette itself.
 /// </summary>
 /// <param name="commands">The commands it lists. Without any given, every command the editor has.</param>
-public sealed class CommandPaletteState(IReadOnlyList<IEditorCommand>? commands = null)
+public sealed class CommandPaletteState(IReadOnlyList<EditorCommand>? commands = null) : Openable
 {
-    private readonly IReadOnlyList<IEditorCommand> _commands = commands ?? CommandList.All;
-
-    /// <summary>Whether the palette shows.</summary>
-    public bool Open { get; private set; }
+    private readonly IReadOnlyList<EditorCommand> _commands = commands ?? CommandList.All;
 
     /// <summary>What's in the box.</summary>
     public string Query { get; private set; } = "";
 
     /// <summary>The commands that fit what's in the box, the best first. While one is being written it's that one alone.</summary>
-    public IReadOnlyList<IEditorCommand> Matches { get; private set; } = commands ?? CommandList.All;
+    public IReadOnlyList<EditorCommand> Matches { get; private set; } = commands ?? CommandList.All;
 
     /// <summary>
     /// The command whose arguments are being written: the box has its whole name and at least a space after that. Enter
     /// then runs the box as it is. It's null while a command is still being looked for.
     /// </summary>
-    public IEditorCommand? Written { get; private set; }
+    public EditorCommand? Written { get; private set; }
 
     /// <summary>Which of <see cref="Matches"/> Enter picks, counted from 0. It's 0 when there are none.</summary>
     public int Highlighted { get; private set; }
@@ -38,27 +35,12 @@ public sealed class CommandPaletteState(IReadOnlyList<IEditorCommand>? commands 
     /// <summary>Rises each time the box should take the keyboard again, such as after a click on a row took it away.</summary>
     public int Focuses { get; private set; }
 
-    /// <summary>Opens the palette with this in the box, and the best match highlighted.</summary>
-    public void Show(string query = "")
+    /// <summary>Opens the palette with this in the box, or an empty one, and the best match highlighted.</summary>
+    public override void Show(string? query = null)
     {
         Open = true;
-        Fill(query);
+        Fill(query ?? "");
         Focuses++;
-    }
-
-    public void Close() => Open = false;
-
-    /// <summary>Closes the palette, or opens it with an empty box.</summary>
-    public void Toggle()
-    {
-        if (Open)
-        {
-            Close();
-        }
-        else
-        {
-            Show();
-        }
     }
 
     /// <summary>Takes what was typed in the box.</summary>
@@ -107,7 +89,7 @@ public sealed class CommandPaletteState(IReadOnlyList<IEditorCommand>? commands 
     /// Picks a command from the list. One that takes nothing after its name is run. Any other is put in the box with a
     /// space after it, for its arguments to be written.
     /// </summary>
-    public void Pick(IEditorCommand command, ICommandRunner runner)
+    public void Pick(EditorCommand command, ICommandRunner runner)
     {
         if (!Open)
         {
@@ -147,7 +129,7 @@ public sealed class CommandPaletteState(IReadOnlyList<IEditorCommand>? commands 
     }
 
     /// <summary>The command whose name is done in this text, which it is once there's a space after it.</summary>
-    private IEditorCommand? WrittenIn(string query) =>
+    private EditorCommand? WrittenIn(string query) =>
         CommandLookup.Named(_commands, query) is var (command, after) && (after.Length > 0 || char.IsWhiteSpace(query[^1]))
             ? command
             : null;

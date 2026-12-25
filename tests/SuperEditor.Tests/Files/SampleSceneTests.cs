@@ -67,12 +67,7 @@ public class SampleSceneTests
 
     private static string Crypt() => Path.Combine(Repository.Sample, "content", "scenes", "crypt.json");
 
-    private static SceneEntity[] Entities(string text)
-    {
-        return [.. AllIn(SceneReader.Read(text).Scene!.Entities)];
-
-        static IEnumerable<SceneEntity> AllIn(IEnumerable<SceneEntity> entities) => entities.SelectMany(entity => AllIn(entity.Children).Prepend(entity));
-    }
+    private static IReadOnlyList<SceneEntity> Entities(string text) => SceneReader.Read(text).Scene!.All;
 
     /// <summary>The keys to an entity in its file, such as entities, door, children, handle for <c>door/handle</c>.</summary>
     private static IEnumerable<string> PathOf(SceneEntity entity) => ["entities", .. string.Join("/children/", entity.Path.Split('/')).Split('/')];

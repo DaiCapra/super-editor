@@ -37,13 +37,11 @@ public sealed class RecordValue(RecordedValues values, string file, string[] at,
     {
         var records = call.Records.FindAll(call.Arguments.NextNames());
         string value = call.Arguments.Next();
-        var schemas = new Dictionary<string, FieldSchema>(StringComparer.Ordinal);
         return
         [
             .. records.Select(record =>
             {
-                var schema = schemas.GetValueOrDefault(record.SchemaFile) ?? SchemaOf(call.Project, record);
-                schemas[record.SchemaFile] = schema;
+                var schema = SchemaOf(call.Records, record);
                 string[] at = ValueAt(record, value);
                 return new RecordValue(call.Values, record.File, at, Holders(record, schema, at), $"{record.Name}: {value}");
             }),
@@ -51,13 +49,14 @@ public sealed class RecordValue(RecordedValues values, string file, string[] at,
     }
 
     /// <summary>
-    /// The command that sets a value in one record or several, for the parts of the window that change one. The value is
-    /// named as it is here.
+    /// The command that sets a value in one record or several, or takes it out for null so that its default holds again,
+    /// for the parts of the window that change one. The value is named as it is here.
     /// </summary>
-    public static string SetCommand(IReadOnlyList<RecordFile> records, string value, string json) => $"set {Named(records, value)} {json}";
-
-    /// <summary>The command that takes a value out, so that its default holds again.</summary>
-    public static string UnsetCommand(IReadOnlyList<RecordFile> records, string value) => $"unset {Named(records, value)}";
+    public static string Command(IReadOnlyList<RecordFile> records, string value, string? json)
+    {
+        string named = $"{CommandArguments.Written([.. records.Select(record => record.Name)])} {CommandArguments.Written(value)}";
+        return json is null ? $"unset {named}" : $"set {named} {json}";
+    }
 
     /// <summary>
     /// Sets it, and says whether that changed anything. In a list over several lines, the items that stay keep their
@@ -75,9 +74,6 @@ public sealed class RecordValue(RecordedValues values, string file, string[] at,
         int missing = Enumerable.Range(0, at.Length).FirstOrDefault(i => values.Get(file, at[..(i + 1)]) is null, -1);
         return missing < 0 ? null : holders[missing].Names;
     }
-
-    private static string Named(IReadOnlyList<RecordFile> records, string value) =>
-        $"{CommandArguments.Written([.. records.Select(record => record.Name)])} {CommandArguments.Written(value)}";
 
     private static string[] ValueAt(RecordFile record, string value)
     {
@@ -121,9 +117,9 @@ public sealed class RecordValue(RecordedValues values, string file, string[] at,
     }
 
     /// <summary>The schema of a record, which is refused when it can't be read.</summary>
-    public static FieldSchema SchemaOf(ProjectFolder project, RecordFile record)
+    public static FieldSchema SchemaOf(RecordFolder records, RecordFile record)
     {
-        var read = new SchemaFiles(project).Of(record.SchemaFile);
+        var read = records.Schema(record.Catalog, retry: true);
         string unknown = $"so which fields {record.Name} has isn't known.";
         return read.Schema ?? throw new CommandRefused(read.Problem is FileNotFoundException or DirectoryNotFoundException
             ? $"{record.SchemaFile} is gone, {unknown} Run the game from its source once, which writes it."

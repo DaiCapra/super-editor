@@ -24,7 +24,7 @@ public class ContentProblemTests
     [InlineData("content/items: there is no such folder", "content/items", null, null)]
     public void Reads_the_mistakes_the_game_prints(string line, string file, int? at, string? field)
     {
-        var problem = ContentProblem.FromGame(line, name => name)!;
+        var problem = ContentProblem.FromGame(line, name => name);
 
         Assert.Equal((file, at, line), (problem.File, problem.Line, problem.ToString()));
         Assert.Equal(field is not null, problem.ShowsIn(Schema));
@@ -40,19 +40,20 @@ public class ContentProblemTests
     [InlineData("id axe is already used by items/other.json:2")]
     [InlineData("this file must be an object")]
     public void Knows_which_have_no_field_in_a_form_to_show_beside(string text) =>
-        Assert.False(ContentProblem.FromGame("items/axe.json:2: " + text, name => name)!.ShowsIn(Schema));
+        Assert.False(ContentProblem.FromGame("items/axe.json:2: " + text, name => name).ShowsIn(Schema));
 
     [Theory]
     [InlineData("Loading the crypt")]
     [InlineData("No mistakes in items.")]
-    public void Takes_nothing_else_the_game_prints_for_a_mistake(string line) => Assert.Null(ContentProblem.FromGame(line, name => name));
+    public void Takes_nothing_else_the_game_prints_for_a_mistake_in_a_file(string line) =>
+        Assert.Equal(new ContentProblem(null, null, line), ContentProblem.FromGame(line, name => name));
 
     [Fact]
     public void Reads_an_error_the_build_finds_in_a_content_file_and_no_other()
     {
-        var problem = ContentProblem.FromBuild(@"content\items\axe.json(3): error SUPER001: ',' is an invalid start of a property name. LineNumber: 2 | BytePositionInLine: 14.")!;
+        var problem = ContentProblem.FromBuild(@"content\items\axe.json(3): error SUPER001: ',' is an invalid start of a property name. LineNumber: 2 | BytePositionInLine: 14.", name => "game/" + name);
 
-        Assert.Equal("content/items/axe.json:3: ',' is an invalid start of a property name.", problem.ToString());
-        Assert.Null(ContentProblem.FromBuild("src/Demo/Program.cs(3,4): error CS1002: ; expected"));
+        Assert.Equal(@"game/content\items\axe.json:3: ',' is an invalid start of a property name.", problem.ToString());
+        Assert.Null(ContentProblem.FromBuild("src/Demo/Program.cs(3,4): error CS1002: ; expected", name => name).File);
     }
 }

@@ -42,11 +42,25 @@ public sealed class ContentCheckTests : IDisposable
         _game.Dispose();
     }
 
-    private void Until(Func<bool> done, string what) => TempGame.Until(_game.Play, done, what, () =>
+    private void Step()
     {
         _check.Update();
         _game.Play.Update();
-    });
+    }
+
+    private void Until(Func<bool> done, string what) => TempGame.Until(_game.Play, done, what, Step);
+
+    /// <summary>Gives a second program time to start beside the first, which it mustn't.</summary>
+    private void StaysAtOneProgram()
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            Step();
+            Thread.Sleep(2);
+        }
+
+        Assert.Single(_game.Programs.Started);
+    }
 
     /// <summary>Leaves what a build makes, with a Super that can check content or an older one.</summary>
     private void MakeGame(bool knows = true)
@@ -55,17 +69,24 @@ public sealed class ContentCheckTests : IDisposable
         File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(_game.Exe)!, "Super.dll"), Encoding.Unicode.GetBytes(knows ? "MZ--check-content" : "MZ--bake"));
     }
 
+    /// <summary>Begins a check and waits for what it starts first, which is the build unless there's nothing to build.</summary>
+    private FakeProgram Start(bool schemas = false)
+    {
+        int before = _game.Programs.Started.Count;
+        Assert.True(_check.Check(schemas).Ok);
+        Until(() => _game.Programs.Started.Count > before, "the build or the game to start");
+        return _game.Programs.Last;
+    }
+
     /// <summary>Begins a check and lets its build succeed, so that the game is looking at its content.</summary>
     private FakeProgram Begin(bool schemas = false)
     {
-        int before = _game.Programs.Started.Count;
-        Assert.True((schemas ? _check.RefreshSchemas() : _check.Check()).Ok);
-        Until(() => _game.Programs.Started.Count > before, "the build or the game to start");
-        if (_game.Programs.Last.Command.FileName == "dotnet")
+        var first = Start(schemas);
+        if (first.Command.FileName == "dotnet")
         {
             MakeGame();
-            _game.Programs.Last.Exit(0);
-            Until(() => _game.Programs.Started.Count > before + 1, "the game to start");
+            first.Exit(0);
+            Until(() => _game.Programs.Last != first, "the game to start");
         }
 
         return _game.Programs.Last;
@@ -128,27 +149,22 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void Shows_a_file_the_build_cant_read_as_a_problem_and_any_other_error_as_the_builds()
     {
-        _check.Check();
-        Until(() => _game.Programs.Started.Count == 1, "the build to start");
         string file = _game.Path_(AxeFile);
         Assert.Equal(
             "Demo has 1 problem in its content.\ncontent/items/axe.json:3: ',' is wrong.",
-            End(_game.Programs.Last, 1, $"{file}(3): error SUPER001: ',' is wrong. LineNumber: 2 | BytePositionInLine: 14. [{_game.Path_("src/Demo/Demo.csproj")}]").Text);
+            End(Start(), 1, $"{file}(3): error SUPER001: ',' is wrong. LineNumber: 2 | BytePositionInLine: 14. [{_game.Path_("src/Demo/Demo.csproj")}]").Text);
 
-        _check.Check();
-        Until(() => _game.Programs.Started.Count == 2, "the next build to start");
-        Assert.StartsWith("The build failed.\n", End(_game.Programs.Last, 1, $"{_game.Path_("src/Demo/Program.cs")}(3,4): error CS1002: ; expected").Text);
+        Assert.StartsWith("The build failed.\n", End(Start(), 1, $"{_game.Path_("src/Demo/Program.cs")}(3,4): error CS1002: ; expected").Text);
         Assert.Null(Assert.Single(_check.Problems).File);
     }
 
     [Fact]
     public void Never_runs_a_game_whose_super_would_open_a_window_instead()
     {
-        _check.Check();
-        Until(() => _game.Programs.Started.Count == 1, "the build to start");
+        var build = Start();
         MakeGame(knows: false);
 
-        Assert.Contains("can't check content yet", End(_game.Programs.Last, 0).Text);
+        Assert.Contains("can't check content yet", End(build, 0).Text);
         Assert.Single(_game.Programs.Started);
     }
 
@@ -157,14 +173,7 @@ public sealed class ContentCheckTests : IDisposable
     {
         var build = _game.StartBuild();
         _check.Check();
-        for (int i = 0; i < 50; i++)
-        {
-            _check.Update();
-            _game.Play.Update();
-            Thread.Sleep(2);
-        }
-
-        Assert.Single(_game.Programs.Started);
+        StaysAtOneProgram();
 
         // Play's build is good for both, and the two then run side by side.
         MakeGame();
@@ -183,20 +192,12 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void Play_waits_for_the_build_of_a_check()
     {
-        _check.Check();
-        Until(() => _game.Programs.Started.Count == 1, "the build to start");
+        var build = Start();
         _game.Play.Play();
-        for (int i = 0; i < 50; i++)
-        {
-            _check.Update();
-            _game.Play.Update();
-            Thread.Sleep(2);
-        }
-
-        Assert.Single(_game.Programs.Started);
+        StaysAtOneProgram();
 
         MakeGame();
-        _game.Programs.Last.Exit(0);
+        build.Exit(0);
         Until(() => _game.Programs.Started.Count == 2, "the game to be checked");
         End(_game.Programs.Last, 0);
         Until(() => _game.Play.State == PlayState.Playing, "the game to play");
@@ -261,7 +262,7 @@ public sealed class ContentCheckTests : IDisposable
         var session = SceneSession.Start(_game.Root);
         using var run = Editor.Start(session, _game.Play);
         var check = run.Game.Check;
-        run.Click(ProblemsToggleId);
+        run.Click("toggle-problems");
         Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("Nothing has been checked yet."));
 
         run.Click(ProblemsPanel.CheckId);
@@ -305,8 +306,6 @@ public sealed class ContentCheckTests : IDisposable
         run.Game.Panels.ShowLog(true);
         Assert.False(run.Game.Panels.ProblemsOpen);
     }
-
-    private const string ProblemsToggleId = "toggle-problems";
 
     /// <summary>A build that succeeds and a game that finds one mistake, both of which are done at once.</summary>
     private sealed class EndingPrograms(Action make) : IPrograms

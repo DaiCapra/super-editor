@@ -6,7 +6,7 @@ namespace SuperEditor.Palette;
 public static class CommandSearch
 {
     /// <summary>The commands that fit <paramref name="query"/>, the best first. A query with no words finds them all, in their own order.</summary>
-    public static IReadOnlyList<IEditorCommand> Find(IReadOnlyList<IEditorCommand> commands, string query)
+    public static IReadOnlyList<EditorCommand> Find(IReadOnlyList<EditorCommand> commands, string query)
     {
         string[] words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         return
@@ -23,7 +23,7 @@ public static class CommandSearch
     /// How well a command fits, where 0 is the best, or null when it doesn't. What it's called counts for more than what
     /// it does, so a command someone knows the name of isn't lost among the ones that only mention it.
     /// </summary>
-    private static int? Rank(IEditorCommand command, string[] words) =>
+    private static int? Rank(EditorCommand command, string[] words) =>
         command.Name.StartsWith(string.Join(' ', words), StringComparison.OrdinalIgnoreCase) ? 0
         : words.All(word => StartsAWord(command.Name, word)) ? 1
         : words.All(word => Holds(command.Name, word)) ? 2

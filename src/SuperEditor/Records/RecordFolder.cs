@@ -27,9 +27,6 @@ public sealed class RecordFolder(ProjectFolder project)
 
     private readonly SchemaFiles _schemas = new(project);
 
-    /// <summary>How many times a file was read.</summary>
-    private int _readings;
-
     /// <summary>The name of every folder that has a schema, in ordinal order.</summary>
     public IReadOnlyList<string> Catalogs() => WithSchema(Folders());
 
@@ -72,15 +69,17 @@ public sealed class RecordFolder(ProjectFolder project)
         return [.. names.Select(name => known.TryGetValue(name, out var record) ? record : Find(name))];
     }
 
-    /// <summary>The catalog and the id in the name of a record that isn't there yet, and the catalog's schema.</summary>
-    public (string Catalog, string Id, string SchemaFile) Place(string name)
+    /// <summary>The record of this name when it isn't there yet, in a file called after its id.</summary>
+    public RecordFile Place(string name)
     {
         string catalog = CatalogsFor(name)[0];
-        return (catalog, name[(catalog.Length + 1)..], SchemaOf(catalog));
+        string id = name[(catalog.Length + 1)..];
+        return new RecordFile(catalog, id, $"{ContentFolder}/{catalog}/{id}.json", SchemaOf(catalog));
     }
 
     /// <summary>What a catalog's schema says now, or the problem there is with it.</summary>
-    internal SchemaFile Schema(string catalog) => _schemas.Of(SchemaOf(catalog));
+    /// <param name="retry">Whether to read one again that couldn't be read, as something else may have had it open.</param>
+    internal SchemaFile Schema(string catalog, bool retry = false) => _schemas.Of(SchemaOf(catalog), retry);
 
     /// <summary>What a record's file and its schema hold now.</summary>
     internal OpenRecord Open(RecordFile record) => new(project, record, _schemas.Of(record.SchemaFile, retry: true));
@@ -109,7 +108,7 @@ public sealed class RecordFolder(ProjectFolder project)
             {
                 var known = Read(file);
                 var record = new RecordFile(catalog, known.Id ?? file.Name, name + file.FullName[root.Length..].Replace(Path.DirectorySeparatorChar, '/'), schema);
-                return new ListedRecord(record, known.Id is not null, known.Values, known.Reading);
+                return new ListedRecord(record, known.Id is not null, known.Values);
             }),
         ];
     }
@@ -233,7 +232,7 @@ public sealed class RecordFolder(ProjectFolder project)
             // with one still has its id.
         }
 
-        return _known[file.FullName] = new Known(stamp, id, values, ++_readings);
+        return _known[file.FullName] = new Known(stamp, id, values);
     }
 
     /// <summary>
@@ -246,7 +245,7 @@ public sealed class RecordFolder(ProjectFolder project)
         && name != "cook.json"
         && !name.EndsWith(".cook.json", StringComparison.Ordinal);
 
-    private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values, int Reading);
+    private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values);
 
     /// <summary>A folder and all the ones under it, but for those whose names start with a dot, which the engine skips too.</summary>
     private static IEnumerable<string> FoldersFrom(string folder) => Directory.EnumerateDirectories(folder)

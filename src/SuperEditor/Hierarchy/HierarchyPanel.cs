@@ -42,28 +42,18 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         return EditorLook.Panel(EditorLayout.HierarchyWidth, Header(names).Id(naming), Tree(reveals), Environment.Theme.Colors).Id("hierarchy");
     }
 
-    private UiView Header(IReadOnlyList<string> names)
+    private UiView Header(IReadOnlyList<string> names) => new HStack(VerticalAlignment.Center, 8f)
     {
-        var row = new HStack(VerticalAlignment.Center, 8f)
-        {
-            new SideTabs(Records),
-            new Spacer(),
-        };
-
-        if (Session.Scene is not null)
-        {
-            row.Add(new Menu("Add", Additions(names)).ControlSize(ControlSize.Small).Id(AddId));
-        }
+        new SideTabs(Records),
+        new Spacer(),
+        Session.Scene is null ? null : new Menu("Add", Additions(names)).ControlSize(ControlSize.Small).Id(AddId),
 
         // With no other scene there's nothing to choose between, and the scene view already says which is open.
-        if (Session.Name is { } open && names.Any(name => name != open))
-        {
-            var scenes = names.Select(name => new MenuItem(name, () => Session.Open(name)) { Checked = name == open }).ToArray();
-            row.Add(new Menu(open, scenes).ControlSize(ControlSize.Small).Id("scenes"));
-        }
-
-        return row.AsHeader();
+        Session.Name is { } open && names.Any(name => name != open)
+            ? new Menu(open, [.. names.Select(name => new MenuItem(name, () => Session.Open(name)) { Checked = name == open })]).ControlSize(ControlSize.Small).Id("scenes")
+            : null,
     }
+    .AsHeader();
 
     /// <summary>What can be added at the top of the scene: an entity, or one that places another scene.</summary>
     private MenuItem[] Additions(IReadOnlyList<string> names)

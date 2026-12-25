@@ -11,6 +11,13 @@ public static class GameBuild
     /// <summary>The build that's played. A debug one builds fastest and says the most when it goes wrong.</summary>
     public const string Configuration = "Debug";
 
+    /// <summary>
+    /// The stamp of the game's sources now, or an empty one when they can't be listed. Every file is, which takes a moment
+    /// in a big project, so it's done off the window's thread.
+    /// </summary>
+    public static Task<string> Look(GameProfile profile) =>
+        Task.Run(() => SourceStamp.Of(profile)).ContinueWith(look => look.IsCompletedSuccessfully ? look.Result : "");
+
     public static ProgramCommand Command(GameProfile profile) => new(
         "dotnet",
         // Super builds every shader for the browser as well where it can, which a game on the desktop never reads.

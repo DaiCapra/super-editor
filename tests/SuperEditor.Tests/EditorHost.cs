@@ -39,6 +39,13 @@ internal class EditorHost<TGame>(TempProject project, HeadlessRun<TGame> run) : 
         Type(text);
     }
 
+    /// <summary>Types this in place of what the field with the keyboard has, and presses Enter.</summary>
+    public void Enter(string text)
+    {
+        Retype(text);
+        Press(Key.Enter);
+    }
+
     public void Click(string id) => ClickAt(run.FrameOf(id).Middle);
 
     public virtual void ClickAt(Vector2 place) => run.ClickAt(place);

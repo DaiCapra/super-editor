@@ -14,8 +14,8 @@ public sealed class Scene(IReadOnlyList<SceneEntity> entities)
     /// <summary>The entities at the top of the tree, in the file's order, which means nothing.</summary>
     public IReadOnlyList<SceneEntity> Entities { get; } = entities;
 
-    /// <summary>How many entities the scene has, at every depth.</summary>
-    public int Count => _byPath.Count;
+    /// <summary>The entities at every depth in the file's order, each before the ones under it.</summary>
+    public IReadOnlyList<SceneEntity> All { get; } = [.. AllIn(entities)];
 
     /// <summary>The entity at a path, such as <c>door/handle</c>, or null when the scene has none there.</summary>
     public SceneEntity? Find(string path) => _byPath.GetValueOrDefault(path);

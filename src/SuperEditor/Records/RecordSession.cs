@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Forms;
@@ -14,9 +15,11 @@ public sealed record RecordRow(string Catalog, ListedRecord? Listed, int Count, 
 /// <summary>
 /// The project's records as the window shows them: every catalog with what's in it, which record is selected and what
 /// its file holds, and whether the records show or the open scene does. The files are the only state of the records
-/// themselves, so they're read again when they change on disk.
+/// themselves, so they're read again when they change on disk. A form edits the selected record, or several as one: what
+/// it knows as <see cref="Shown"/> is a <see cref="RecordFile"/> or a <see cref="RecordGroup"/>.
 /// </summary>
-public sealed class RecordSession(SceneSession scene)
+/// <param name="check">What was found wrong with the records, or null for nothing.</param>
+public sealed class RecordSession(SceneSession scene, ContentCheck? check = null) : IFormSubject
 {
     private readonly RecordFolder? _folder = scene.Folder is { } scenes ? new RecordFolder(ProjectFolder.Of(scenes)) : null;
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
@@ -83,6 +86,18 @@ public sealed class RecordSession(SceneSession scene)
 
     /// <summary>The files of the records that show in the list, from top to bottom.</summary>
     public string[] Files => [.. Rows.Select(row => row.Listed?.Record.File).OfType<string>()];
+
+    public object? Shown => !Showing ? null
+        : Group.Count > 1 ? new RecordGroup(Group) is var group && Common(group) is not null ? group : null
+        : Open is { Problem: null } open ? open.Record : null;
+
+    public string Kind => Open?.Record.SchemaFile ?? "";
+
+    public IEnumerable<(string Path, string Text)> Problems => check is not null && Group.Count < 2 && Open is { } open
+        ? check.Of(open.Record.File).Where(problem => problem.Field is not null).Select(problem => (problem.Field!, problem.Text))
+        : [];
+
+    public int References => ListRevision;
 
     private IEnumerable<ListedRecord> All => _catalogs.SelectMany(catalog => catalog.Records);
 
@@ -195,9 +210,8 @@ public sealed class RecordSession(SceneSession scene)
         return new ReferredRecord(record, schema, values);
     }
 
-    /// <summary>How many of the project's records name this one.</summary>
-    public int Users(RecordFile record) => _catalogs.Sum(catalog => SchemaOf(catalog.Name) is { } schema
-        ? catalog.Records.Count(user => user.HasValues && RecordReferences.Names(user.Values, schema, record))
+    public int Users(ReferredRecord record) => _catalogs.Sum(catalog => SchemaOf(catalog.Name) is { } schema
+        ? catalog.Records.Count(user => user.HasValues && RecordReferences.Names(user.Values, schema, record.Record))
         : 0);
 
     /// <summary>The records of a catalog, by id.</summary>
@@ -295,12 +309,15 @@ public sealed class RecordSession(SceneSession scene)
         }
     }
 
-    /// <summary>What a record's file has now, whether it's the selected one or not, or null when it can't be read.</summary>
-    public JsonElement? Values(RecordFile record)
-    {
-        var holds = Open?.Record.File == record.File ? Open : _folder!.Open(record);
-        return holds.Problem is null ? holds.Values : null;
-    }
+    public bool Mixed(object shown, string path) => shown is RecordGroup group && Common(group)?.Mixed.Contains(path) == true;
+
+    public JsonElement? Value(object shown, string path) => At(shown is RecordGroup group ? Common(group)?.Values : Values((RecordFile)shown), path);
+
+    /// <summary>What's at a path in a record's values, such as <c>healing.amount</c>, or null when nothing is.</summary>
+    internal static JsonElement? At(JsonElement? values, string path) => path.Split('.')
+        .Aggregate(values, (holder, name) => holder is { ValueKind: JsonValueKind.Object } known && known.TryGetProperty(name, out var inside) ? inside : null);
+
+    public string Command(object shown, string path, string? json) => RecordValue.Command(shown is RecordGroup group ? group.Records : [(RecordFile)shown], path, json);
 
     /// <summary>Every name a field that names something can have: the ids in the catalogs it can name, or the project's models.</summary>
     public IReadOnlyList<string> Names(FieldSchema schema) => Look(folder => schema.IsModel
@@ -390,6 +407,13 @@ public sealed class RecordSession(SceneSession scene)
             _schema = read;
             ListRevision++;
         }
+    }
+
+    /// <summary>What a record's file has now, whether it's the selected one or not, or null when it can't be read.</summary>
+    private JsonElement? Values(RecordFile record)
+    {
+        var holds = Open?.Record.File == record.File ? Open : _folder!.Open(record);
+        return holds.Problem is null ? holds.Values : null;
     }
 
     private FieldSchema? SchemaOf(string catalog) => catalog == Catalog ? CatalogSchema : _folder!.Schema(catalog).Schema;

@@ -11,7 +11,6 @@ namespace SuperEditor.Records;
 internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, RecordNames Names, RecordClicks Clicks) : UiView
 {
     private const float FilterWidth = 260f;
-    private const float Inset = 12f;
 
     protected override UiView Build()
     {
@@ -22,7 +21,7 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
         int all = Use(() => Records.InCatalog.Count);
         bool naming = Use(() => Names.Renaming is not null);
         var theme = Environment.Theme;
-        UiView content = catalog is null ? EditorLook.Note("There's no catalog to show.", 13f).Padding(Inset) : new VStack(HorizontalAlignment.Leading, 0f)
+        UiView content = catalog is null ? EditorLook.Note("There's no catalog to show.", 13f).Padding(CatalogRows.Inset) : new VStack(HorizontalAlignment.Leading, 0f)
         {
             // The filter gives the keyboard to an id that's to be typed in the list, as another one.
             new HStack(VerticalAlignment.Center, 10f)
@@ -37,7 +36,7 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
             .Id(naming),
             new Divider(),
             Records.CatalogProblem is { } problem
-                ? new Text(problem).FontSize(12f).Foreground(theme.Colors.Warning).Padding(Inset).Id("catalog-problem")
+                ? new Text(problem).FontSize(12f).Foreground(theme.Colors.Warning).Padding(CatalogRows.Inset).Id("catalog-problem")
                 : new CatalogRows(Records, Table, Clicks, columns, rows).Id(catalog),
         };
         return content.Stretched().Background(theme.Colors.Background).Id("catalog");

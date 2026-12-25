@@ -22,15 +22,11 @@ public static class SceneTexts
     /// file has them.
     /// </summary>
     public static IReadOnlyList<SceneText> In(Scene? scene, Func<string, bool> wanted) =>
-        [.. (scene?.Entities ?? []).SelectMany(entity => In(entity, wanted))];
+        [.. (scene?.All ?? []).SelectMany(entity => entity.Components.SelectMany(component => In(entity.Path, [component.Key], component.Value, wanted)))];
 
     /// <summary>The names of the values that say an entity's path, or the path of one under it.</summary>
     public static IReadOnlyList<string> Naming(Scene? scene, string entity) =>
         [.. In(scene, text => ScenePath.IsWithin(text, entity)).Select(value => value.Name)];
-
-    private static IEnumerable<SceneText> In(SceneEntity entity, Func<string, bool> wanted) =>
-        entity.Components.SelectMany(component => In(entity.Path, [component.Key], component.Value, wanted))
-            .Concat(entity.Children.SelectMany(child => In(child, wanted)));
 
     private static IEnumerable<SceneText> In(string entity, string[] keys, JsonElement value, Func<string, bool> wanted) =>
         value.ValueKind == JsonValueKind.Object

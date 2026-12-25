@@ -74,7 +74,7 @@ public static class ScenePlacement
     /// </summary>
     public static IReadOnlyList<PlacedEntity> Of(Scene scene, string name, Func<string, Scene?> find, Action<Unplaced>? unplaced = null)
     {
-        var placed = new List<PlacedEntity>(scene.Count);
+        var placed = new List<PlacedEntity>(scene.All.Count);
         var open = new HashSet<string>(StringComparer.Ordinal) { name };
         Lay(scene.Entities, null, Matrix4x4.Identity, null, string.Empty);
         return placed;

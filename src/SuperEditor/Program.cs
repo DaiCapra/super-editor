@@ -42,13 +42,14 @@ var session = SceneSession.Start(open);
 string? After(string option) => args.SkipWhile(arg => arg != option).Skip(1).FirstOrDefault();
 
 // --select door/handle starts with that entity selected, such as for a screenshot of it.
-if (After("--select") is { } selected)
-{
-    session.Select(selected, reveal: true);
-}
+session.Select(After("--select"), reveal: true);
+
+// The game of the project that was opened, for Play, and for checking its content. Both end with the editor.
+using var play = GamePlay.For(open);
+using var check = new ContentCheck(play, session);
 
 // --show-record items/axe starts with the records showing and that one selected, such as for a screenshot of its form.
-var records = new RecordSession(session);
+var records = new RecordSession(session, check);
 if (After("--show-record") is { } record)
 {
     records.Reveal(record);
@@ -66,22 +67,13 @@ if (args.Contains("--settings"))
 var palette = new CommandPaletteState();
 if (args.Contains("--palette"))
 {
-    palette.Show(After("--palette") is { } query && !query.StartsWith('-') ? query : "");
+    palette.Show(After("--palette") is { } query && !query.StartsWith('-') ? query : null);
 }
 
-// --log starts with the log showing, such as for a screenshot of it.
+// --log starts with the log showing, such as for a screenshot of it, and --problems with the problems in its place.
 var panels = new EditorPanels();
 panels.ShowLog(args.Contains("--log"));
-
-// --problems starts with the problems showing in its place.
-if (args.Contains("--problems"))
-{
-    panels.ShowProblems(true);
-}
-
-// The game of the project that was opened, for Play, and for checking its content. Both end with the editor.
-using var play = GamePlay.For(open);
-using var check = new ContentCheck(play, session);
+panels.ShowProblems(args.Contains("--problems"));
 
 Game.Run<EditorGame>(
     new GameOptions

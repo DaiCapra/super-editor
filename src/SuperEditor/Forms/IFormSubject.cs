@@ -18,8 +18,8 @@ public interface IFormSubject
     /// <summary>What kind of thing shows, such as a catalog's schema. What's folded in one is folded in all of a kind.</summary>
     string Kind => "";
 
-    /// <summary>Whether a field with this path can still be written, which it can't when what it's in is gone.</summary>
-    bool Holds(object shown, string path);
+    /// <summary>Whether a field with this path can still be written, which it can't when what it's in is gone. A subject that doesn't say leaves that to the command.</summary>
+    bool Holds(object shown, string path) => true;
 
     /// <summary>Whether what shows is several things with different values at a path. <see cref="Value"/> has none for it then.</summary>
     bool Mixed(object shown, string path) => false;
@@ -27,11 +27,8 @@ public interface IFormSubject
     /// <summary>The value the file has at a path now, or null when it has none.</summary>
     JsonElement? Value(object shown, string path);
 
-    /// <summary>The command that sets the value at a path.</summary>
-    string SetCommand(object shown, string path, string json);
-
-    /// <summary>The command that takes the value at a path out, so that its default holds again.</summary>
-    string UnsetCommand(object shown, string path);
+    /// <summary>The command that sets the value at a path, or takes it out for null so that its default holds again.</summary>
+    string Command(object shown, string path, string? json);
 
     /// <summary>What was found wrong with the fields of what shows, each with the path of its field.</summary>
     IEnumerable<(string Path, string Text)> Problems => [];

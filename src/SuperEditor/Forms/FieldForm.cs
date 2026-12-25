@@ -133,7 +133,7 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         Use(() => startsFolded ? Edits.Subject.References : 0);
 
         // What's wrong in a part that's folded away, or that has no row of its own, is said here too.
-        string? refused = Use(() => folded || under is null ? Edits.RefusedIn(Field.Path) : Edits.Refused(Field.Path));
+        string? refused = Use(() => Edits.Refused(Field.Path, inside: folded || under is null));
         float opacity = Use(() => Edits.IsDefault(Field)) && editor is not null && (editor.IsOneValue || editor.ShowsValue(Field)) ? Quiet : 1f;
 
         // The whole of what's folded away on one line says more than how many there are.

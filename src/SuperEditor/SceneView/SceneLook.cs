@@ -13,7 +13,7 @@ namespace SuperEditor.SceneView;
 /// <param name="Shadows">How far and how softly the sun's shadows reach.</param>
 /// <param name="Revision">Which reading of the scene's files the world, the axes and the boxes round the selection come from.</param>
 /// <param name="Placed">What the world holds, which is another list once anything in it has moved. It follows the files and the mouse a tick later.</param>
-/// <param name="Handle">How the move handle shows, a tick later too, or null without one.</param>
+/// <param name="Handle">How the move handle shows, a tick later too.</param>
 /// <param name="Selected">The path of the selected entity, or null when nothing is selected.</param>
 /// <param name="Grid">Whether the grid is drawn.</param>
 /// <param name="SunShadows">Whether things shade each other from the sun.</param>
@@ -26,7 +26,7 @@ public readonly record struct SceneLook(
     Shadows Shadows,
     int Revision,
     IReadOnlyList<PlacedEntity> Placed,
-    HandleLook? Handle,
+    HandleLook Handle,
     string? Selected,
     bool Grid,
     bool SunShadows,

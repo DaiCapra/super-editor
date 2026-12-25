@@ -6,31 +6,24 @@ namespace SuperEditor.Tests.Records;
 /// <summary>The fields that are more than one value: vectors, lists and objects, and the ones that name something.</summary>
 public class RecordPartsTests
 {
-    private const string Lamps = """
-        {
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "effects": {
-              "type": ["array", "null"], "default": null,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "kind": { "enum": ["glow", "smoke"] },
-                  "power": { "type": "integer", "default": 1, "minimum": 1 },
-                  "at": { "type": ["array", "null"], "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "default": null, "x-super": { "kind": "vector" } }
-                },
-                "required": ["kind"]
-              }
+    private static readonly string Lamps = RecordHost.Schema("""
+        "effects": {
+          "type": ["array", "null"], "default": null,
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": { "enum": ["glow", "smoke"] },
+              "power": { "type": "integer", "default": 1, "minimum": 1 },
+              "at": { "type": ["array", "null"], "items": { "type": "number" }, "minItems": 3, "maxItems": 3, "default": null, "x-super": { "kind": "vector" } }
             },
-            "points": { "type": "array", "default": [], "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 } },
-            "pair": { "type": "array", "default": ["a"], "items": { "type": "string" }, "minItems": 1, "maxItems": 2 },
-            "fuels": { "type": "array", "default": [], "items": { "type": "string", "x-super": { "kind": "ref", "to": ["items"] } } },
-            "fade": { "type": "array", "default": [], "items": { "type": "number" }, "x-super": { "kind": "curve" } }
-          },
-          "required": ["id"]
-        }
-        """;
+            "required": ["kind"]
+          }
+        },
+        "points": { "type": "array", "default": [], "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 } },
+        "pair": { "type": "array", "default": ["a"], "items": { "type": "string" }, "minItems": 1, "maxItems": 2 },
+        "fuels": { "type": "array", "default": [], "items": { "type": "string", "x-super": { "kind": "ref", "to": ["items"] } } },
+        "fade": { "type": "array", "default": [], "items": { "type": "number" }, "x-super": { "kind": "curve" } }
+        """);
 
     private static RecordHost Lamp(string json, ICommandRunner commands) => RecordHost.StartOn("lamps/oil", json, commands, Lamps);
 

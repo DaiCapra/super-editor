@@ -4,7 +4,7 @@ namespace SuperEditor.Tests.Commands;
 
 public class CommandLookupTests
 {
-    private static readonly IReadOnlyList<IEditorCommand> Commands =
+    private static readonly IReadOnlyList<EditorCommand> Commands =
     [
         new ListedCommand("play"),
         new ListedCommand("play from", "<scene>"),

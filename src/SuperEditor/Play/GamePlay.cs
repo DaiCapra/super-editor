@@ -32,8 +32,8 @@ public sealed class GamePlay : IDisposable
     private readonly Func<string, bool> _installed;
     private readonly ProgramOutput _output;
 
+    /// <summary>The stamp of what the last Play found the game is built from.</summary>
     private Task<string>? _stamp;
-    private string _builtStamp = "";
 
     /// <summary>The build or the game, whichever the state says runs. The two are never there at once.</summary>
     private IRunningProgram? _running;
@@ -157,7 +157,6 @@ public sealed class GamePlay : IDisposable
         else if (CanStop)
         {
             _recording?.End();
-            _stamp = null;
             EndRunning();
         }
     }
@@ -206,9 +205,8 @@ public sealed class GamePlay : IDisposable
         _output.Drain();
         switch (State)
         {
-            case PlayState.Building when _stamp is { IsCompleted: true } stamp && !Taken():
-                _stamp = null;
-                Build(profile, stamp.IsCompletedSuccessfully ? stamp.Result : "");
+            case PlayState.Building when _running is null && _stamp is { IsCompleted: true } stamp && !Taken():
+                Build(profile, stamp.Result);
                 break;
             case PlayState.Building when _running is { HasExited: true } build:
                 _running = null;
@@ -260,15 +258,12 @@ public sealed class GamePlay : IDisposable
         _output.ClearProblems();
         Problems = [];
         Set(PlayState.Building, $"Looking for what changed in {profile.Name}…");
-
-        // Every source file is listed, which takes a moment in a big project, so it's done off the window's thread.
-        _stamp = Task.Run(() => SourceStamp.Of(profile));
+        _stamp = GameBuild.Look(profile);
     }
 
     /// <summary>Builds the game, or starts it as it is when nothing it's built from has changed since its last build.</summary>
     private void Build(GameProfile profile, string stamp)
     {
-        _builtStamp = stamp;
         if (GameBuild.IsCurrent(profile, stamp))
         {
             Start(profile);
@@ -287,7 +282,7 @@ public sealed class GamePlay : IDisposable
             return;
         }
 
-        GameBuild.KeepStamp(profile, _builtStamp);
+        GameBuild.KeepStamp(profile, _stamp!.Result);
         Start(profile);
     }
 

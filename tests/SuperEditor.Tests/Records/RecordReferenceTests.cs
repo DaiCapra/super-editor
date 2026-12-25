@@ -91,10 +91,7 @@ public class RecordReferenceTests
     [Fact]
     public void Unfolds_an_item_of_a_list_and_what_is_wrong_shows_when_it_is_closed_again()
     {
-        const string schema = """
-            { "type": "object", "properties": { "id": { "type": "string" },
-              "sells": { "type": "array", "default": [], "items": { "type": "string", "x-super": { "kind": "ref", "to": ["items"] } } } } }
-            """;
+        string schema = RecordHost.Schema(""" "sells": { "type": "array", "default": [], "items": { "type": "string", "x-super": { "kind": "ref", "to": ["items"] } } } """);
         using var host = RecordHost.StartOn("shops/smith", """{ "id": "smith", "sells": ["axe", "steel-axe"] }""", new NotingRunner(), schema);
 
         host.Click("fold:sells[1]");

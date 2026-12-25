@@ -13,16 +13,16 @@ namespace SuperEditor.SceneView;
 /// until then. An inner game gets no input of its own either, so <see cref="SceneControls"/> reads the mouse and keys
 /// out here and moves the camera the inner game draws from.
 /// </summary>
-/// <param name="commands">What changes the scene's files when something in the view is moved. Without one nothing can be.</param>
+/// <param name="commands">What changes the scene's files when something in the view is moved.</param>
 /// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
 public sealed class SceneViewport(
     InnerGames inner,
     Input input,
     GameDisplay display,
     SceneSession session,
-    EditorSettings? settings = null,
-    ICommandRunner? commands = null,
-    EditorPanels? panels = null)
+    EditorSettings settings,
+    ICommandRunner commands,
+    EditorPanels panels)
 {
     /// <summary>How many ticks the view keeps a new size before the picture is made again at it.</summary>
     public const int SettleTicks = 12;
@@ -31,13 +31,13 @@ public sealed class SceneViewport(
     private const float NarrowestView = 10f;
     private const float WidestView = 120f;
 
-    private readonly SceneControls _controls = new(input, session, settings ?? new EditorSettings(), commands);
+    private readonly SceneControls _controls = new(input, session, settings, commands);
     private InnerGame<SceneViewGame>? _game;
     private (int Width, int Height) _wanted;
     private int _settled;
 
     /// <summary>What the view does and shows as someone set it, which may change at any time.</summary>
-    public EditorSettings Settings => _controls.Settings;
+    public EditorSettings Settings => settings;
 
     /// <summary>Where the view is in the window, in interface units.</summary>
     public UiRect Pane { get; private set; }
@@ -72,7 +72,7 @@ public sealed class SceneViewport(
     {
         float scale = display.UiScale * display.PixelsPerPoint;
         var screen = input.ScreenSize / scale;
-        Pane = EditorLayout.SceneView(screen.X, screen.Y, panels is { BottomOpen: true });
+        Pane = EditorLayout.SceneView(screen.X, screen.Y, panels.BottomOpen);
 
         // Kept to what a camera can show. One that isn't a number leaves the camera's as it is.
         if (!float.IsNaN(Settings.FieldOfView))

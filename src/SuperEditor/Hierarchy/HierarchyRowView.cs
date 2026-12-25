@@ -47,20 +47,15 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
     private UiView Line(UiView name, bool selected, bool hovered, ThemeColors colors)
     {
         var ink = selected ? colors.Foreground : colors.MutedForeground;
-        var row = new HStack(VerticalAlignment.Center, 6f)
+        return new HStack(VerticalAlignment.Center, 6f)
         {
             Arrow(ink),
             new Canvas(draw => DrawKind(draw, Row.Kind, ink)).Frame(GlyphSize, GlyphSize),
             name,
-        };
-        if (Row.Note is { } note)
-        {
-            row.Add(new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1));
+            Row.Note is { } note ? new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1) : null,
         }
-
-        return row
-            .Padding(0f, 8f, 0f, 6f + Row.Depth * Indent)
-            .AsRow(HierarchyPanel.RowHeight, selected, hovered, colors);
+        .Padding(0f, 8f, 0f, 6f + Row.Depth * Indent)
+        .AsRow(HierarchyPanel.RowHeight, selected, hovered, colors);
     }
 
     /// <summary>The arrow that shows and hides the entity's children, or the room for one when it has none.</summary>

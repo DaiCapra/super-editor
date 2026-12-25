@@ -77,7 +77,7 @@ internal static class RecordReferences
         foreach (string users in call.Records.Catalogs())
         {
             FieldSchema? schema = null;
-            foreach (var (record, readable, _, _) in call.Records.Records(users))
+            foreach (var (record, readable, _) in call.Records.Records(users))
             {
                 string text = call.Values.Text(record.File) ?? "";
 
@@ -92,7 +92,7 @@ internal static class RecordReferences
                     throw new CommandRefused($"{record.File} can't be read, so whether it names {catalog}/{ids.First()} isn't known. Fix it by hand first.");
                 }
 
-                schema ??= RecordValue.SchemaOf(call.Project, record);
+                schema ??= RecordValue.SchemaOf(call.Records, record);
                 foreach (var (name, value, field) in Fields(JsonFiles.Parse(text), schema))
                 {
                     yield return (record, name, value, field);

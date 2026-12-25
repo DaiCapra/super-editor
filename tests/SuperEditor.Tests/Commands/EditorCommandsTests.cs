@@ -35,7 +35,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     [Fact]
     public void Says_so_when_no_project_is_open()
     {
-        var commands = EditorCommands.For(SceneSession.Start(null));
+        var commands = new EditorCommands(SceneSession.Start(null));
 
         Assert.Equal("No project is open. Start the editor with a project's folder to run commands on it.", commands.Refuses("undo"));
     }
@@ -61,7 +61,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         var session = Project.Open();
         session.Select("door/handle");
 
-        EditorCommands.For(session).Does(Set);
+        new EditorCommands(session).Does(Set);
 
         Assert.Equal(new(1f, 0f, 2f), SceneTransform.Values(session.Scene!.Find("door/handle")!)!.Value.Position);
         Assert.Equal("door/handle", session.Selected);
@@ -71,7 +71,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     public void Notes_each_command_and_its_answer_in_the_log()
     {
         var log = new EditorLog();
-        var commands = EditorCommands.For(Project.Open(), log);
+        var commands = new EditorCommands(Project.Open(), log);
 
         commands.Run(Set);
         commands.Run("scene set crypt attic transform {}");
@@ -92,7 +92,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         using var project = TempProject.With(("yard", """{ "entities": { "gate": { "open": true }, "zone": {} } }"""));
         var log = new EditorLog();
 
-        EditorCommands.For(project.Open(), log).Run("scene describe yard");
+        new EditorCommands(project.Open(), log).Run("scene describe yard");
 
         Assert.Equal(["scene describe yard", "yard", "  gate: open true", "  zone"], log.Lines.Select(line => line.Text));
         Assert.Equal("yard", log.Said?.Text);
@@ -101,7 +101,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     [Fact]
     public void Runs_for_whoever_is_signed_in_when_nobody_is_named()
     {
-        EditorCommands.For(Project.Open()).Does(Set);
+        new EditorCommands(Project.Open()).Does(Set);
 
         Assert.Equal(Environment.UserName, Assert.Single(Project.Entries()).Author);
     }
@@ -129,7 +129,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         using var project = new TempProject();
         string file = project.WriteFile("yard.json", """{ "entities": { "gate": {} } }""");
 
-        EditorCommands.For(SceneSession.Start(file)).Does("scene set yard gate open true");
+        new EditorCommands(SceneSession.Start(file)).Does("scene set yard gate open true");
 
         Assert.Equal("""{ "entities": { "gate": { "open": true } } }""", File.ReadAllText(file));
         Assert.Contains("\"file\":\"yard.json\"", Assert.Single(project.Journal()));
@@ -177,11 +177,11 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     [Fact]
     public void Writes_nothing_of_a_command_that_stops_half_way()
     {
-        var commands = With(new TestCommand(CommandEffect.Edit, call =>
+        var commands = With(CommandEffect.Edit, call =>
         {
             call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opens-with"], "\"key\"");
             throw new CommandRefused("That's as far as it goes.");
-        }));
+        });
 
         Project.ChangesNothing(_ => Assert.Equal("That's as far as it goes.", commands.Refuses("test")));
     }
@@ -190,13 +190,13 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     public void Undoes_every_change_of_a_command_that_made_several_in_more_than_one_file()
     {
         var before = Project.Files();
-        var commands = With(new TestCommand(CommandEffect.Edit, call =>
+        var commands = With(CommandEffect.Edit, call =>
         {
             call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opens-with"], "\"key\"");
             call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opens-with"], "\"spell\"");
             call.Values.Remove("content/scenes/props/torch.json", ["entities", "flame"]);
             return new CommandResult(true, "Done.");
-        }), new UndoCommand());
+        });
 
         commands.Does("test");
         Assert.Equal(3, Project.Entries()[0].Changes!.Count);
@@ -210,22 +210,17 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     public void Writes_nothing_of_a_command_that_said_it_changes_nothing()
     {
         var before = Project.Files();
-        var commands = With(new TestCommand(CommandEffect.None, call =>
+        var commands = With(CommandEffect.None, call =>
         {
             call.Values.Remove("content/scenes/crypt.json", ["entities", "door"]);
             return new CommandResult(true, "Looked at the door.");
-        }));
+        });
 
         Assert.Equal("test is listed as changing nothing, so what it changed wasn't written.", commands.Refuses("test"));
         Assert.Equal(before, Project.Files());
     }
 
-    private EditorCommands With(params IEditorCommand[] commands) => new(Project.Open(), commands, author: "daniel");
-
-    /// <summary>A command that does what a test gives it.</summary>
-    private sealed class TestCommand(CommandEffect effect, Func<CommandCall, CommandResult> run)
-        : EditorCommand("test", "", "Does what a test gives it.", "test", effect)
-    {
-        public override CommandResult Run(CommandCall call) => run(call);
-    }
+    /// <summary>The project's commands with one more, called test, that does what a test gives it.</summary>
+    private EditorCommands With(CommandEffect effect, Func<CommandCall, CommandResult> run) =>
+        new(Project.Open(), author: "daniel", commands: [.. CommandList.All, new("test", "", "Does what a test gives it.", "test", run, effect)]);
 }

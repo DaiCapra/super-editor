@@ -95,7 +95,7 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
     }
 
     /// <summary>What to type after a command's name. It wraps where a row is cut off, as all of it is needed now.</summary>
-    private static UiView Usage(IEditorCommand command) => new VStack(HorizontalAlignment.Leading, 2f)
+    private static UiView Usage(EditorCommand command) => new VStack(HorizontalAlignment.Leading, 2f)
     {
         new Text(command.Usage).FontSize(13f),
         EditorLook.Note(command.Summary),

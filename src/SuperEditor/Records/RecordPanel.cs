@@ -52,18 +52,6 @@ public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, Record
 
     /// <summary>The form with what it's of over it.</summary>
     /// <param name="lines">How many lines the note can have.</param>
-    private static UiView Content(string title, string note, int lines, UiView form) => new ScrollView
-    {
-        new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            PropertiesPanel.Part(new VStack(HorizontalAlignment.Leading, 3f)
-            {
-                new Text(title).FontSize(15f).Weight(FontWeight.SemiBold).LineLimit(2).Id("record-id"),
-                EditorLook.Note(note).LineLimit(lines).Id("record-file"),
-            }),
-            new Divider(),
-            PropertiesPanel.Part(form),
-        },
-    }
-    .Stretched();
+    private static UiView Content(string title, string note, int lines, UiView form) =>
+        PropertiesPanel.Parts(title, "record-id", [EditorLook.Note(note).LineLimit(lines).Id("record-file")], form);
 }

@@ -222,7 +222,7 @@ public class CatalogTableTests
     public void A_click_on_another_catalog_shows_that_one()
     {
         using var host = RecordHost.StartOn("shops/inn", """{ "id": "inn", "owner": "Mara" }""",
-            schema: """{ "type": "object", "properties": { "id": { "type": "string" }, "owner": { "type": "string" } } }""");
+            schema: RecordHost.Schema(""" "owner": { "type": "string" } """));
         host.Reveal("items/axe");
 
         host.Click(RecordListPanel.CatalogId("shops"));

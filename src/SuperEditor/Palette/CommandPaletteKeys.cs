@@ -14,23 +14,14 @@ public sealed class CommandPaletteKeys(Input input, CommandPaletteState palette)
     /// <summary>How many seconds go by between two rows while it does.</summary>
     private const float RepeatEvery = 0.05f;
 
-    /// <summary>Whether the palette was open when the last tick ended.</summary>
-    private bool _wasOpen;
-
     /// <summary>The arrow that was pressed in the open palette and is still held, or null when none is.</summary>
     private Key? _held;
 
     private float _untilRepeat;
 
-    /// <summary>
-    /// Does what the keys ask of the palette, and says whether this tick's mouse and keys are the palette's. The tick
-    /// that opens or closes it is the palette's too, so the Escape that closes it does nothing else, and nor does the
-    /// Enter that ran a command.
-    /// </summary>
-    public bool Update(GameTime time)
+    /// <summary>Does what the keys ask of the palette, and says whether this tick's mouse and keys are the palette's.</summary>
+    public bool Update(GameTime time) => palette.TakesTick(() =>
     {
-        // Enter, a picked row and a click beside it work before this, so by now it may be closed already.
-        bool was = _wasOpen || palette.Open;
         if (Toggles())
         {
             palette.Toggle();
@@ -41,9 +32,7 @@ public sealed class CommandPaletteKeys(Input input, CommandPaletteState palette)
         }
 
         _held = palette.Open ? _held : null;
-        _wasOpen = palette.Open;
-        return was || _wasOpen;
-    }
+    });
 
     /// <summary>
     /// Whether Ctrl+P or F1 was pressed. A focused text field, such as one of the properties, keeps Ctrl+P from the

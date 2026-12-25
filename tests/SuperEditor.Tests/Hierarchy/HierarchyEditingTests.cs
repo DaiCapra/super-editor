@@ -81,16 +81,14 @@ public class HierarchyEditingTests
     {
         using var host = HierarchyHost.Start("door");
         host.Press(Key.F2);
-        host.Retype("zone");
-        host.Press(Key.Enter);
+        host.Enter("zone");
 
         Assert.True(host.Naming);
         Assert.Equal("zone", host.Run.Element(HierarchyPanel.NameId).Value);
         Assert.Contains(host.Run.ShownText, shown => shown.Text.Contains("already", StringComparison.Ordinal));
         Assert.Equal(HierarchyHost.Yard, host.Text);
 
-        host.Retype("gate");
-        host.Press(Key.Enter);
+        host.Enter("gate");
         Assert.Contains("gate", host.Rows);
     }
 
@@ -103,8 +101,7 @@ public class HierarchyEditingTests
         host.Press(Key.Enter);
         Assert.False(host.Naming);
         host.Press(Key.F2);
-        host.Retype(" ");
-        host.Press(Key.Enter);
+        host.Enter(" ");
 
         Assert.False(host.Naming);
         Assert.Empty(host.Commands.Lines);
@@ -116,8 +113,7 @@ public class HierarchyEditingTests
         using var host = HierarchyHost.Start("door/handle");
 
         host.Press(Key.F2);
-        host.Retype("big handle");
-        host.Press(Key.Enter);
+        host.Enter("big handle");
 
         Assert.Equal("door/big handle", host.Session.Selected);
         host.PressWithControl(Key.D);
@@ -132,8 +128,7 @@ public class HierarchyEditingTests
 
         host.Press(Key.F2);
         Assert.True(host.Naming);
-        host.Retype("gate");
-        host.Press(Key.Enter);
+        host.Enter("gate");
 
         Assert.Equal("gate", host.Session.Selected);
         Assert.Contains("\"position\": [3, 0, 0]", host.Text);
@@ -250,8 +245,7 @@ public class HierarchyEditingTests
 
         host.Pick("zone", "Rename");
         Assert.True(host.Naming);
-        host.Retype("area");
-        host.Press(Key.Enter);
+        host.Enter("area");
         Assert.Equal("area", host.Session.Selected);
 
         host.Pick("crate-4", "Duplicate");
@@ -276,8 +270,7 @@ public class HierarchyEditingTests
         Assert.True(host.Naming);
         Assert.Equal("", host.Run.Element(HierarchyPanel.NameId).Value);
 
-        host.Retype("hinge");
-        host.Press(Key.Enter);
+        host.Enter("hinge");
         Assert.Equal(["crate-4", "door", "door/handle", "door/hinge", "zone"], host.Rows);
         Assert.Equal("door/hinge", host.Session.Selected);
     }
@@ -318,8 +311,7 @@ public class HierarchyEditingTests
         host.Press(Key.Enter);
 
         Assert.True(host.Naming);
-        host.Retype("lamp");
-        host.Press(Key.Enter);
+        host.Enter("lamp");
         Assert.Equal("lamp", host.Session.Selected);
     }
 
@@ -330,8 +322,7 @@ public class HierarchyEditingTests
 
         host.Click(HierarchyPanel.AddId);
         host.Run.PickItem("Entity");
-        host.Retype("floor");
-        host.Press(Key.Enter);
+        host.Enter("floor");
 
         Assert.Equal(["floor"], host.Rows);
     }

@@ -28,6 +28,10 @@ internal sealed class RecordHost(TempProject project, HeadlessRun<EditorGame> ru
         return host;
     }
 
+    /// <summary>A catalog's schema with these fields after the id. That has to be set, and so do the others that are named.</summary>
+    public static string Schema(string fields, params string[] required) =>
+        $$"""{ "type": "object", "properties": { "id": { "type": "string" }, {{fields}} }, "required": ["{{string.Join("\", \"", required.Prepend("id"))}}"] }""";
+
     /// <summary>Starts the editor on a record that the sample doesn't have, and gives its catalog a schema when that isn't there either.</summary>
     public static RecordHost StartOn(string record, string json, ICommandRunner? commands = null, string? schema = null) => Start(record, commands, project =>
     {

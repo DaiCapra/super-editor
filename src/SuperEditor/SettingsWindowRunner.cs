@@ -10,16 +10,12 @@ internal sealed class SettingsWindowRunner(Input input, SettingsStore settings, 
     /// <summary>How many ticks pass between saves of the settings while their window is open.</summary>
     private const int SaveEvery = 30;
 
-    /// <summary>Whether the window was open when the last tick ended.</summary>
-    private bool _wasOpen;
-
     /// <summary>Whether the last save failed, so that one failing after another is said only once.</summary>
     private bool _saveFailed;
 
     /// <summary>
     /// Opens and closes the settings window with its keys, saves what was changed in it, and says whether this tick's
-    /// mouse and keys are the window's. The tick that opens or closes it is the window's too, so the Escape that closes
-    /// it does nothing else.
+    /// mouse and keys are the window's.
     /// </summary>
     /// <param name="hasKeys">
     /// Whether the keys are the window's to read this tick. They aren't while the command palette is open over it, and
@@ -27,23 +23,15 @@ internal sealed class SettingsWindowRunner(Input input, SettingsStore settings, 
     /// </param>
     public bool Update(GameTime time, bool hasKeys)
     {
-        // Its buttons and a click beside it work before this, so by now it may be closed already.
-        bool was = _wasOpen || window.Open;
-        if (hasKeys)
-        {
-            OpenOrClose();
-        }
+        bool taken = window.TakesTick(hasKeys ? OpenOrClose : () => { });
 
-        // Saving while it's open too keeps a change when the editor is quit with the window still open.
-        bool open = window.Open;
-        bool closed = was && !open;
-        if (closed || (open && time.Tick % SaveEvery == 0))
+        // Saving while it's open too, and not only as it closes, keeps a change when the editor is quit with it open.
+        if (taken && (!window.Open || time.Tick % SaveEvery == 0))
         {
             Save();
         }
 
-        _wasOpen = open;
-        return was || open;
+        return taken;
     }
 
     private void OpenOrClose()

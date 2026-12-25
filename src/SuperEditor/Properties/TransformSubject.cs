@@ -42,9 +42,7 @@ public sealed class TransformSubject(SceneSession session, HierarchyEdits names)
         : path == SceneTransform.Component ? values
         : values.TryGetProperty(path[(path.IndexOf('.') + 1)..], out var value) ? value : null;
 
-    public string SetCommand(object shown, string path, string json) => SceneValue.SetCommand(((Place)shown).Scene, ((Place)shown).Entity, path, json);
-
-    public string UnsetCommand(object shown, string path) => SceneValue.UnsetCommand(((Place)shown).Scene, ((Place)shown).Entity, path);
+    public string Command(object shown, string path, string? json) => SceneValue.Command(((Place)shown).Scene, ((Place)shown).Entity, path, json);
 
     private SceneEntity? Find(object shown) => shown is Place place && place.Scene == session.Name ? session.Scene?.Find(place.Entity) : null;
 

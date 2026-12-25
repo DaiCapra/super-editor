@@ -22,7 +22,6 @@ internal sealed record ProblemsToggle(ContentCheck Check, EditorPanels Panels) :
                 new Text("Problems").FontSize(12f),
                 count > 0 ? new Text($"{count}").FontSize(12f).Foreground(Environment.Theme.Colors.Warning) : null,
             }
-            .Padding(12f, 0f),
-            StatusBar.Height) { On = open, Radius = 0f };
+            .Padding(12f, 0f)) { On = open };
     }
 }

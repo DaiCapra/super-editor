@@ -49,7 +49,7 @@ public sealed class SceneSessionTests : IDisposable
         Assert.Equal("crypt", _session.Name);
         Assert.Equal(["crypt", "props/torch"], _session.Names);
         Assert.Empty(_session.Problems);
-        Assert.Equal(6, _session.Scene!.Count);
+        Assert.Equal(6, _session.Scene!.All.Count);
         Assert.Contains(_session.Placed, placed => placed is { Key: "torch-left//flame", Owner: "torch-left" });
         Assert.Null(_session.Selected);
     }
@@ -311,7 +311,7 @@ public sealed class SceneSessionTests : IDisposable
     [InlineData("floor", "floor")]
     public void Keeps_the_selection_and_the_folding_of_an_entity_that_a_command_renames(string selected, string expected)
     {
-        var commands = EditorCommands.For(_session);
+        var commands = new EditorCommands(_session);
         _session.Toggle("door/leaf");
         _session.Select(selected);
 
@@ -331,7 +331,7 @@ public sealed class SceneSessionTests : IDisposable
         _project.Write("hall", Crypt);
         _session.Select("door");
 
-        Assert.True(EditorCommands.For(_session).Run("scene rename hall door gate").Ok);
+        Assert.True(new EditorCommands(_session).Run("scene rename hall door gate").Ok);
 
         Assert.Equal("door", _session.Selected);
     }

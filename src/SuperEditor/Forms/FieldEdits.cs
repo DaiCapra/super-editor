@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Super;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 
@@ -47,9 +48,6 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// </summary>
     public int Entered(string path) => _entered.Path == path ? _entered.Times : 0;
 
-    /// <summary>Whether a field that leaves its keys to the editor too has the keyboard, so the keys are no one else's.</summary>
-    public bool Typing => _active is not null;
-
     /// <summary>What's typed into a field, or null for one that shows what the file has.</summary>
     public string? Typed(string path) => _edit?.Field.Path == path ? _edit.Text : null;
 
@@ -60,16 +58,11 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// What's wrong on a field's row: why the last edit there came to nothing, or else what a check of the content found.
     /// Null when there's nothing to say about it.
     /// </summary>
-    public string? Refused(string path) => _refused?.Path == path ? _refused.Text : Found(found => found == path);
-
-    /// <summary>The same for this field and everything inside it.</summary>
-    public string? RefusedIn(string path) => _refused is { } refused && IsIn(refused.Path, path) ? refused.Text : Found(found => IsIn(found, path));
-
-    private string? Found(Func<string, bool> isIt) =>
-        subject.Problems.Where(problem => isIt(problem.Path)).Select(problem => problem.Text).FirstOrDefault();
-
-    private static bool IsIn(string path, string holder) =>
-        path.StartsWith(holder, StringComparison.Ordinal) && (path.Length == holder.Length || path[holder.Length] is '.' or '[' or '>');
+    /// <param name="inside">Whether what's wrong with anything inside the field counts too.</param>
+    public string? Refused(string path, bool inside = false) => (_refused is { } refused ? subject.Problems.Prepend((refused.Path, refused.Text)) : subject.Problems)
+        .Where(problem => problem.Path == path || (inside && problem.Path.StartsWith(path, StringComparison.Ordinal) && problem.Path[path.Length] is '.' or '[' or '>'))
+        .Select(problem => problem.Text)
+        .FirstOrDefault();
 
     /// <summary>Whether a group, or a field with others inside it, is folded away.</summary>
     public bool Folded(string part) => _folds.Folded(subject.Kind, part);
@@ -192,11 +185,17 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
     }
 
-    /// <summary>Gives up what's being typed, and the field shows what the file has again.</summary>
-    public void Cancel()
+    /// <summary>Whether the keys belong to a field that shares them with the editor. Escape then gives up what's typed there, and does nothing else.</summary>
+    public bool TakesKeys(Input input)
     {
-        _edit = null;
-        LetGo(_active);
+        bool typing = _active is not null;
+        if (typing && input.Pressed(Key.Escape))
+        {
+            _edit = null;
+            LetGo(_active);
+        }
+
+        return typing;
     }
 
     /// <summary>Sets a field at once, as a toggle does, or takes it out for null.</summary>
@@ -329,8 +328,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
         else
         {
-            object on = On(shown, field);
-            var result = commands.Run(json is null ? subject.UnsetCommand(on, field.Named) : subject.SetCommand(on, field.Named, json));
+            var result = commands.Run(subject.Command(On(shown, field), field.Named, json));
             _refused = result.Ok ? null : new Refusal(shown, field.Path, result.Text, commands.Revision);
             Reload();
         }

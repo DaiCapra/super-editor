@@ -31,9 +31,7 @@ internal sealed record LogList(EditorLog Log) : UiView
         Use(() => Log.Revision);
         if (Log.Lines.Count == 0)
         {
-            return new Text("The log is empty. What the game's build, the game and your commands say shows here.")
-                .FontSize(12f)
-                .Foreground(Tone.Muted)
+            return EditorLook.Note("The log is empty. What the game's build, the game and your commands say shows here.")
                 .LineLimit(1)
                 .Padding(12f, 8f)
                 .Id("log-empty");

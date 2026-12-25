@@ -37,19 +37,17 @@ internal static class SceneViewHost
         return new SceneViewHost<EditorGame>(project, run, run.Game.Viewport);
     }
 
-    /// <summary>Only the scene view, with an entity selected. Without commands nothing in it can be moved.</summary>
+    /// <summary>Only the scene view, with an entity selected. Without a runner, the commands are only noted.</summary>
     public static SceneViewHost<BareView> StartBare(
         string? selected = null, EditorSettings? settings = null, ICommandRunner? commands = null, string yard = Yard)
     {
         var project = TempProject.Yard(yard);
-        var run = HeadlessGame.Create<BareView>(1, services =>
-        {
-            services.AddSingleton<SceneViewport>().AddSingleton(Open(project, selected)).AddSingleton(settings ?? new EditorSettings());
-            if (commands is not null)
-            {
-                services.AddSingleton(commands);
-            }
-        });
+        var run = HeadlessGame.Create<BareView>(1, services => services
+            .AddSingleton<SceneViewport>()
+            .AddSingleton(Open(project, selected))
+            .AddSingleton(settings ?? new EditorSettings())
+            .AddSingleton(commands ?? new NotingRunner())
+            .AddSingleton<EditorPanels>());
         run.Ticks(2);
         return new SceneViewHost<BareView>(project, run, run.Game.Viewport);
     }

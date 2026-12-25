@@ -6,7 +6,7 @@ namespace SuperEditor.Tests.Palette;
 
 public class CommandSearchTests
 {
-    private static readonly IReadOnlyList<IEditorCommand> Commands =
+    private static readonly IReadOnlyList<EditorCommand> Commands =
     [
         new ListedCommand("light add", "<scene> <colour>", "Puts a lamp in a scene."),
         new ListedCommand("scene unset", "<scene> <entity>", "Removes a value."),
@@ -15,7 +15,7 @@ public class CommandSearchTests
     ];
 
     /// <summary>The names of the commands a search finds, with a comma between them.</summary>
-    private static string Found(IReadOnlyList<IEditorCommand> commands, string query) =>
+    private static string Found(IReadOnlyList<EditorCommand> commands, string query) =>
         string.Join(", ", CommandSearch.Find(commands, query).Select(command => command.Name));
 
     [Theory]

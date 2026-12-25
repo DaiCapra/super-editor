@@ -183,7 +183,7 @@ public sealed class SceneViewRestTests : IDisposable
     [Fact]
     public void Wants_no_frame_while_there_is_no_picture()
     {
-        var viewport = new SceneViewport(null!, null!, null!, new SceneSession());
+        var viewport = new SceneViewport(null!, null!, null!, new SceneSession(), new EditorSettings(), new NotingRunner(), new EditorPanels());
 
         Assert.False(viewport.WantsFrame);
     }

@@ -5,27 +5,20 @@ namespace SuperEditor.Tests.Records;
 /// <summary>A list of small objects in the form, which is a table that's edited in its cells.</summary>
 public class RecordTableTests
 {
-    private const string Chests = """
-        {
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "loot": {
-              "type": "array", "default": [], "minItems": 0,
-              "items": {
-                "type": "object",
-                "properties": {
-                  "item": { "type": "string", "x-super": { "kind": "ref", "to": ["items"] } },
-                  "count": { "type": "integer", "default": 1, "minimum": 1, "maximum": 9, "x-super": { "unit": "pcs", "showIf": { "field": "always", "is": [false] } } },
-                  "always": { "type": "boolean", "default": false }
-                },
-                "required": ["item"]
-              }
-            }
-          },
-          "required": ["id"]
+    private static readonly string Chests = RecordHost.Schema("""
+        "loot": {
+          "type": "array", "default": [], "minItems": 0,
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": { "type": "string", "x-super": { "kind": "ref", "to": ["items"] } },
+              "count": { "type": "integer", "default": 1, "minimum": 1, "maximum": 9, "x-super": { "unit": "pcs", "showIf": { "field": "always", "is": [false] } } },
+              "always": { "type": "boolean", "default": false }
+            },
+            "required": ["item"]
+          }
         }
-        """;
+        """);
 
     private static RecordHost Chest(string loot, ICommandRunner? commands = null) =>
         RecordHost.StartOn("chests/old", $$"""{ "id": "old", "loot": {{loot}} }""", commands, Chests);

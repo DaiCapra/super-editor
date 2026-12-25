@@ -61,12 +61,12 @@ public class CommandListTests
             // A check can take minutes, and meanwhile others can go on.
             using (new StateFolder(new ProjectFolder(project.Root)).Lock())
             {
-                Assert.Equal(new CommandResult(true, "Ran."), EditorCommands.For(project.Open(), game: game).Run(command.Example));
+                Assert.Equal(new CommandResult(true, "Ran."), new EditorCommands(project.Open(), game: game).Run(command.Example));
             }
 
             Assert.Equal(1, game.Runs);
-            Assert.False(EditorCommands.For(project.Open(), game: game).Run(command.Name + " axe").Ok);
-            Assert.False(EditorCommands.For(project.Open()).Run(command.Name).Ok);
+            Assert.False(new EditorCommands(project.Open(), game: game).Run(command.Name + " axe").Ok);
+            Assert.False(new EditorCommands(project.Open()).Run(command.Name).Ok);
             Assert.Equal(1, game.Runs);
             Assert.Equal(before, project.Files());
         }
@@ -77,11 +77,7 @@ public class CommandListTests
     {
         public int Runs { get; private set; }
 
-        public CommandResult Check() => Run();
-
-        public CommandResult RefreshSchemas() => Run();
-
-        private CommandResult Run()
+        public CommandResult Check(bool forSchemas = false)
         {
             Runs++;
             return new CommandResult(true, "Ran.");

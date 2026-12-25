@@ -9,27 +9,23 @@ namespace SuperEditor.Commands;
 /// project's lock, reads the history from disk and changes values in memory, and only when it's done are the files
 /// written and the history added to. So a running editor and a run with no window share one history.
 /// </summary>
-/// <param name="commands">The commands that can be run, such as <see cref="CommandList.All"/>.</param>
 /// <param name="log">Where each command and its answer is noted, or null for nowhere.</param>
 /// <param name="author">Who the commands are run for, a person or an agent. Without one, it's whoever is signed in.</param>
 /// <param name="game">What builds the project's game and has it look at its content, or null where nothing can.</param>
-public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCommand> commands, EditorLog? log = null, string? author = null, IGameRuns? game = null)
+/// <param name="commands">The commands that can be run. Without them, it's <see cref="CommandList.All"/>.</param>
+public sealed class EditorCommands(
+    SceneSession session, EditorLog? log = null, string? author = null, IGameRuns? game = null, IReadOnlyList<EditorCommand>? commands = null)
     : ICommandRunner
 {
-    /// <summary>The records of the project the last command ran on.</summary>
-    private (string Root, RecordFolder Folder)? _records;
-
     private readonly string _author = author ?? Environment.UserName;
+    private readonly IReadOnlyList<EditorCommand> _commands = commands ?? CommandList.All;
+
+    /// <summary>The project's records, which are kept so that the next command knows the files that were read.</summary>
+    private RecordFolder? _records;
 
     public CommandResult? Last { get; private set; }
 
     public int Revision { get; private set; }
-
-    /// <summary>The commands for the project a session has open, which say what they did in a log when given one.</summary>
-    /// <param name="author">Who the commands are run for, a person or an agent. Without one, it's whoever is signed in.</param>
-    /// <param name="game">What builds the project's game and has it look at its content, or null where nothing can.</param>
-    public static EditorCommands For(SceneSession session, EditorLog? log = null, string? author = null, IGameRuns? game = null) =>
-        new(session, CommandList.All, log, author, game);
 
     public CommandResult Run(string command)
     {
@@ -60,7 +56,7 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
         }
     }
 
-    private CommandResult Run(IEditorCommand command, CommandArguments arguments, string line)
+    private CommandResult Run(EditorCommand command, CommandArguments arguments, string line)
     {
         if (session.Folder is not { } scenes)
         {
@@ -76,13 +72,8 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
             var entries = runsGame ? [] : journal.Read();
             var values = new RecordedValues(project);
             var history = new CommandHistory(entries, _author, values);
-            if (_records?.Root != project.Root)
-            {
-                _records = (project.Root, new RecordFolder(project));
-            }
-
-            var records = _records.Value.Folder;
-            var result = command.Run(new CommandCall(arguments, scenes, project, records, values, history, game));
+            _records ??= new RecordFolder(project);
+            var result = command.Run(new CommandCall(arguments, scenes, project, _records, values, history, game));
             if (!result.Ok || values.Changes.Count == 0)
             {
                 return result;
@@ -96,7 +87,7 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
             values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes, result.Moved)));
             foreach (var change in values.Changes)
             {
-                records.Forget(change.File);
+                _records.Forget(change.File);
             }
 
             session.Reload(result.Moved);
@@ -105,25 +96,25 @@ public sealed class EditorCommands(SceneSession session, IReadOnlyList<IEditorCo
     }
 
     /// <summary>The command a line starts with the name of, and what comes after the name.</summary>
-    private (IEditorCommand Command, CommandArguments Arguments) Find(string line)
+    private (EditorCommand Command, CommandArguments Arguments) Find(string line)
     {
         if (line.Length == 0)
         {
-            throw new CommandRefused($"There's no command here. The commands are {Names(commands)}.");
+            throw new CommandRefused($"There's no command here. The commands are {Names(_commands)}.");
         }
 
-        if (CommandLookup.Named(commands, line) is var (command, after))
+        if (CommandLookup.Named(_commands, line) is var (command, after))
         {
             return (command, new CommandArguments(command, after));
         }
 
         string[] words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         string first = words[0];
-        var near = commands.Where(command => command.Name.StartsWith(first + " ", StringComparison.Ordinal)).ToList();
+        var near = _commands.Where(command => command.Name.StartsWith(first + " ", StringComparison.Ordinal)).ToList();
         throw new CommandRefused(near.Count > 0
             ? $"There's no command {string.Join(' ', words.Take(2))}. The ones that start with {first} are {Names(near)}."
-            : $"There's no command {first}. The commands are {Names(commands)}.");
+            : $"There's no command {first}. The commands are {Names(_commands)}.");
     }
 
-    private static string Names(IReadOnlyList<IEditorCommand> commands) => string.Join(", ", commands.Select(command => command.Name));
+    private static string Names(IReadOnlyList<EditorCommand> commands) => string.Join(", ", commands.Select(command => command.Name));
 }

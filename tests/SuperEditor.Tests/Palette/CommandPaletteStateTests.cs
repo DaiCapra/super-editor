@@ -6,7 +6,7 @@ namespace SuperEditor.Tests.Palette;
 
 public class CommandPaletteStateTests
 {
-    private static readonly IReadOnlyList<IEditorCommand> Commands =
+    private static readonly IReadOnlyList<EditorCommand> Commands =
     [
         new ListedCommand("scene set", "<scene> <json>", "Changes a value."),
         new ListedCommand("scene unset", "<scene>", "Removes a value."),

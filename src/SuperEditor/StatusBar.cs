@@ -34,8 +34,7 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
         string? about = Use(About);
         bool maximized = Use(() => Window.Maximized);
         var colors = Environment.Theme.Colors;
-
-        var row = new HStack(VerticalAlignment.Center, 12f)
+        return new HStack(VerticalAlignment.Center, 12f)
         {
             new HStack(VerticalAlignment.Center, 0f) { new LogToggle(Log, Panels), new ProblemsToggle(Check, Panels) },
             new Text(said?.OneLine ?? "")
@@ -44,32 +43,26 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
                 .LineLimit(1)
                 .Id("status"),
             new Spacer(),
-        };
+            about is null ? null : EditorLook.Note(about).LineLimit(1).Id("status-selection"),
 
-        if (about is not null)
-        {
-            row.Add(EditorLook.Note(about).LineLimit(1).Id("status-selection"));
+            // A maximized window can't be resized, and elsewhere the system's own frame has its own grips.
+            WindowFrame.IsSupported && !maximized
+                ? new Canvas(draw => DrawGrip(draw, colors.MutedForeground with { A = 0.75f }))
+                    .Frame(GripGlyph, GripGlyph)
+                    .Frame(GripWidth, Height)
+                    .Semantics(UiRole.Button, "Resize the window")
+                    .Id("resize-grip")
+                : new Spacer().Frame(width: 10f),
         }
-
-        // A maximized window can't be resized, and elsewhere the system's own frame has its own grips.
-        row.Add(WindowFrame.IsSupported && !maximized
-            ? new Canvas(draw => DrawGrip(draw, colors.MutedForeground with { A = 0.75f }))
-                .Frame(GripGlyph, GripGlyph)
-                .Frame(GripWidth, Height)
-                .Semantics(UiRole.Button, "Resize the window")
-                .Id("resize-grip")
-            : new Spacer().Frame(width: 10f));
-
-        return row
-            .Frame(height: Height, maxWidth: UiExtensions.Infinity)
-            .Background(colors.Surface)
-            .Id("status-bar");
+        .Frame(height: Height, maxWidth: UiExtensions.Infinity)
+        .Background(colors.Surface)
+        .Id("status-bar");
     }
 
     /// <summary>What's selected, or how many entities the open scene has while none of them is.</summary>
     private string? About() => Records.Showing
         ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
-        : Session.Selected ?? Session.Scene?.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
+        : Session.Selected ?? Session.Scene?.All.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
 
     /// <summary>Three slanted lines that grow towards the corner, as a window's grip has always looked.</summary>
     private static void DrawGrip(CanvasDrawing draw, Color ink)

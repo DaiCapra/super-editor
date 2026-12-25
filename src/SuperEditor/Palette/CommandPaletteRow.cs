@@ -4,7 +4,7 @@ using SuperEditor.Commands;
 namespace SuperEditor.Palette;
 
 /// <summary>The commands that fit, a few of them at a time, with the highlighted one always among those.</summary>
-internal sealed record CommandPaletteList(CommandPaletteState State, ICommandRunner Commands, IReadOnlyList<IEditorCommand> Matches) : UiView
+internal sealed record CommandPaletteList(CommandPaletteState State, ICommandRunner Commands, IReadOnlyList<EditorCommand> Matches) : UiView
 {
     /// <summary>How many rows show at once. The rest scroll.</summary>
     public const int MostRows = 8;
@@ -33,7 +33,7 @@ internal sealed record CommandPaletteList(CommandPaletteState State, ICommandRun
 }
 
 /// <summary>One command in the list: its name and what comes after that, over what it does. A click picks it.</summary>
-internal sealed record CommandPaletteRow(CommandPaletteState State, ICommandRunner Commands, IEditorCommand Command, bool Highlighted) : UiView
+internal sealed record CommandPaletteRow(CommandPaletteState State, ICommandRunner Commands, EditorCommand Command, bool Highlighted) : UiView
 {
     public const float Height = 40f;
 

@@ -28,11 +28,11 @@ internal sealed class PaletteHost(CommandPaletteState state, NotingRunner runner
     private UiView? _ui;
 
     /// <summary>The commands it lists unless it's told otherwise: two that take arguments and two that don't.</summary>
-    public static IReadOnlyList<IEditorCommand> Few { get; } =
-        [new SceneSetCommand(), new SceneUnsetCommand(), new UndoCommand(), new RedoCommand()];
+    public static IReadOnlyList<EditorCommand> Few { get; } =
+        [.. CommandList.All.Where(command => command.Name is "scene set" or "scene unset" or "undo" or "redo")];
 
     /// <summary>More commands than show at once, named by <see cref="Nth"/>.</summary>
-    public static IReadOnlyList<IEditorCommand> Many { get; } =
+    public static IReadOnlyList<EditorCommand> Many { get; } =
         [.. Enumerable.Range(0, 20).Select(i => new ListedCommand(Nth(i), "", "One of many."))];
 
     public CommandPaletteState State { get; } = state;
@@ -45,7 +45,7 @@ internal sealed class PaletteHost(CommandPaletteState state, NotingRunner runner
     public static string Nth(int index) => $"command {index:00}";
 
     /// <summary>A host with the palette closed, after its first frames.</summary>
-    public static HeadlessRun<PaletteHost> Start(IReadOnlyList<IEditorCommand>? commands = null, NotingRunner? runner = null)
+    public static HeadlessRun<PaletteHost> Start(IReadOnlyList<EditorCommand>? commands = null, NotingRunner? runner = null)
     {
         var run = HeadlessGame.Create<PaletteHost>(1, services => services
             .AddSingleton(new CommandPaletteState(commands ?? Few))
@@ -55,7 +55,7 @@ internal sealed class PaletteHost(CommandPaletteState state, NotingRunner runner
     }
 
     /// <summary>A host with the palette open and this in its box, once it has eased in.</summary>
-    public static HeadlessRun<PaletteHost> StartOpen(IReadOnlyList<IEditorCommand>? commands = null, NotingRunner? runner = null, string query = "")
+    public static HeadlessRun<PaletteHost> StartOpen(IReadOnlyList<EditorCommand>? commands = null, NotingRunner? runner = null, string query = "")
     {
         var run = Start(commands, runner);
         run.Game.State.Show(query);

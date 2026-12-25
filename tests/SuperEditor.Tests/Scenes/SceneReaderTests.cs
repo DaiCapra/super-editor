@@ -26,7 +26,7 @@ public class SceneReaderTests
         Assert.Empty(reading.Problems);
         var scene = reading.Scene!;
         Assert.Equal(["door", "torch"], scene.Entities.Select(entity => entity.Name));
-        Assert.Equal(3, scene.Count);
+        Assert.Equal(3, scene.All.Count);
 
         var handle = scene.Find("door/handle")!;
         Assert.Equal("handle", handle.Name);

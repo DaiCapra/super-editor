@@ -15,14 +15,13 @@ public sealed partial record ContentProblem(string? File, int? Line, string Text
     /// </summary>
     public string? Field { get; init; }
 
-    /// <summary>Reads a line the game prints for a mistake: <c>items/axe.json:4: chopPower must be a number</c>. Null for any other line.</summary>
+    /// <summary>Reads a line the game prints for a mistake: <c>items/axe.json:4: chopPower must be a number</c>. Any other line is in no file.</summary>
     /// <param name="nameOf">What the project calls a file the game names from its content folder.</param>
-    public static ContentProblem? FromGame(string line, Func<string, string> nameOf) =>
-        Game().Match(line) is { Success: true } match ? Read(match, nameOf(match.Groups["file"].Value)) : null;
+    public static ContentProblem FromGame(string line, Func<string, string> nameOf) => Read(Game(), line, nameOf);
 
-    /// <summary>Reads an error of the build in a content file, <c>content/items/axe.json(4): error SUPER001: …</c>. Null for any other.</summary>
-    public static ContentProblem? FromBuild(string line) =>
-        Build().Match(line) is { Success: true } match ? Read(match, match.Groups["file"].Value.Replace('\\', '/')) : null;
+    /// <summary>Reads an error of the build in a content file, <c>content/items/axe.json(4): error SUPER001: …</c>. Any other is in no file.</summary>
+    /// <param name="nameOf">What the project calls a file the build names from the game's folder.</param>
+    public static ContentProblem FromBuild(string line, Func<string, string> nameOf) => Read(Build(), line, nameOf);
 
     /// <summary>Whether a form of a record with this schema has a field to show it beside. The id and what the schema doesn't know have none.</summary>
     public bool ShowsIn(FieldSchema schema)
@@ -39,10 +38,15 @@ public sealed partial record ContentProblem(string? File, int? Line, string Text
     /// <summary>The problem on one line, as compilers print theirs, which editors and agents can go to.</summary>
     public override string ToString() => File is null ? Text : Line is null ? $"{File}: {Text}" : $"{File}:{Line}: {Text}";
 
-    private static ContentProblem Read(Match match, string file)
+    private static ContentProblem Read(Regex form, string line, Func<string, string> nameOf)
     {
+        if (form.Match(line) is not { Success: true } match)
+        {
+            return new ContentProblem(null, null, line);
+        }
+
         string text = match.Groups["text"].Value;
-        return new ContentProblem(file, match.Groups["line"] is { Success: true } line ? int.Parse(line.Value) : null, text)
+        return new ContentProblem(nameOf(match.Groups["file"].Value), match.Groups["line"] is { Success: true } at ? int.Parse(at.Value) : null, text)
         {
             Field = FieldPath().Match(text) is { Success: true } field ? field.Groups[1].Value : null,
         };

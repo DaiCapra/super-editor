@@ -69,15 +69,11 @@ public static class CommandLine
 
     private static int Run(SceneSession session, IGameRuns game, List<string> commands, string? author, bool describe, TextWriter output)
     {
-        var runner = EditorCommands.For(session, author: author, game: game);
+        var runner = new EditorCommands(session, author: author, game: game);
         foreach (string command in commands)
         {
             var result = runner.Run(command);
-            foreach (string line in result.Text.Split('\n'))
-            {
-                output.WriteLine(line);
-            }
-
+            output.WriteLine(result.Text.Replace("\n", output.NewLine));
             if (!result.Ok)
             {
                 return 1;
@@ -86,10 +82,7 @@ public static class CommandLine
 
         if (describe)
         {
-            foreach (string line in SceneDescription.Of(session))
-            {
-                output.WriteLine(line);
-            }
+            output.WriteLine(string.Join(output.NewLine, SceneDescription.Of(session)));
         }
 
         return 0;

@@ -2,6 +2,7 @@ using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Hierarchy;
+using SuperEditor.Logging;
 
 namespace SuperEditor;
 
@@ -50,6 +51,33 @@ internal static class EditorLook
     }
     .Frame(width: width, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
     .Background(colors.Surface);
+
+    /// <summary>
+    /// A panel along the bottom of the window, which takes no room while it's put away: a thin header with a button of
+    /// its own and one that puts it away, and this under it.
+    /// </summary>
+    /// <param name="id">The panel's id, which is also what a sentence calls it.</param>
+    public static UiView BottomPanel(bool open, string id, string title, LogButton button, Action close, UiView content, ThemeColors colors) => new VStack(HorizontalAlignment.Leading, 0f)
+    {
+        open ? new Divider() : null,
+        open ? new VStack(HorizontalAlignment.Leading, 0f)
+        {
+            new HStack(VerticalAlignment.Center, 4f)
+            {
+                Title(title),
+                new Spacer(),
+                button,
+                new LogButton($"{id}-close", "Close", $"Put the {id} away", close, new Icon(IconName.Close).FontSize(12f).Frame(width: 24f)),
+            }
+            .AsHeader(LogPanel.HeaderHeight),
+            new Divider(),
+            content,
+        }
+        .Frame(height: EditorLayout.LogHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+        .Background(colors.Surface)
+        .Id(id) : null,
+    }
+    .Frame(maxWidth: UiExtensions.Infinity);
 
     /// <summary>Makes a view the line over a panel.</summary>
     public static UiView AsHeader(this UiView line, float height = HierarchyPanel.HeaderHeight) =>

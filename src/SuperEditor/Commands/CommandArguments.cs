@@ -10,7 +10,7 @@ namespace SuperEditor.Commands;
 /// in it is written in double quotes, as a JSON string is.
 /// </summary>
 /// <param name="command">The command they're for, which a refusal says how to write.</param>
-public sealed partial class CommandArguments(IEditorCommand command, string text)
+public sealed partial class CommandArguments(EditorCommand command, string text)
 {
     private string _left = text.Trim();
 

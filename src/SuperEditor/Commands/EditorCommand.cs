@@ -20,50 +20,21 @@ public enum CommandEffect
 }
 
 /// <summary>
-/// One of the editor's commands. A new command is an <see cref="EditorCommand"/> added to <see cref="CommandList"/>.
-/// It names what it acts on in its arguments, and never means "the selected one". The same command on the same files
-/// has to give the same bytes on every machine, so nothing from a clock, a random number or a machine's paths goes into
-/// what it writes.
+/// One of the editor's commands. A new one is a row in <see cref="CommandList"/>. It names what it acts on in its
+/// arguments, and never means "the selected one". The same command on the same files has to give the same bytes on every
+/// machine, so nothing from a clock, a random number or a machine's paths goes into what it writes.
 /// </summary>
-public interface IEditorCommand
+/// <param name="Name">What it's run by: one or two words, such as <c>scene set</c>.</param>
+/// <param name="Arguments">What comes after the name, such as <c>&lt;scene&gt; &lt;entity&gt;</c>. Empty when nothing does.</param>
+/// <param name="Summary">What it does, in one sentence.</param>
+/// <param name="Example">A whole command that can be run on the sample project <c>samples/crypt</c>. A test runs it there.</param>
+/// <param name="Run">
+/// Does it and answers in one line, or in several when it's asked to print something. It throws <see cref="CommandRefused"/>
+/// when it can't do what it's asked, and then nothing it changed on the way is written.
+/// </param>
+public record EditorCommand(
+    string Name, string Arguments, string Summary, string Example, Func<CommandCall, CommandResult> Run, CommandEffect Effect = CommandEffect.Edit)
 {
-    /// <summary>What it's run by: one or two words, such as <c>scene set</c>.</summary>
-    string Name { get; }
-
-    /// <summary>What comes after the name, such as <c>&lt;scene&gt; &lt;entity&gt;</c>. Empty when nothing does.</summary>
-    string Arguments { get; }
-
-    /// <summary>What it does, in one sentence.</summary>
-    string Summary { get; }
-
-    /// <summary>A whole command that can be run on the sample project <c>samples/crypt</c>. A test runs it there.</summary>
-    string Example { get; }
-
-    CommandEffect Effect { get; }
-
     /// <summary>The name and the arguments, as someone would write them.</summary>
-    string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
-
-    /// <summary>
-    /// Does it and answers in one line, or in several when it's asked to print something. It throws <see cref="CommandRefused"/> when it can't do what it's asked, and
-    /// then nothing it changed on the way is written.
-    /// </summary>
-    CommandResult Run(CommandCall call);
-}
-
-/// <summary>A command with what's said of it, which leaves a class for each only what it does.</summary>
-public abstract class EditorCommand(string name, string arguments, string summary, string example, CommandEffect effect = CommandEffect.Edit)
-    : IEditorCommand
-{
-    public string Name => name;
-
-    public string Arguments => arguments;
-
-    public string Summary => summary;
-
-    public string Example => example;
-
-    public CommandEffect Effect => effect;
-
-    public abstract CommandResult Run(CommandCall call);
+    public string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
 }

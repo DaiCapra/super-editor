@@ -28,7 +28,7 @@ internal static class CommandProject
 
     /// <summary>The commands of a project as an editor started now has them.</summary>
     public static EditorCommands Commands(this TempProject project, string author = "daniel") =>
-        EditorCommands.For(project.Open(), author: author);
+        new(project.Open(), author: author);
 
     /// <summary>Every file of the project by name with its bytes as text, without the editor's own folder.</summary>
     public static SortedDictionary<string, string> Files(this TempProject project, bool withState = false)

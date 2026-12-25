@@ -7,35 +7,28 @@ namespace SuperEditor.Tests.Records;
 /// <summary>What keeps a form quick to read: groups, fields that only show when they apply, folding, and lists in order.</summary>
 public class RecordFoldsTests
 {
-    private const string Traps = """
-        {
-          "type": "object",
-          "properties": {
-            "id": { "type": "string" },
-            "kind": { "enum": ["dart", "pit", "flame"] },
-            "range": { "type": "integer", "default": 5, "maximum": 9, "x-super": { "group": "Aim", "showIf": { "field": "kind", "is": ["dart", "flame"] } } },
-            "depth": { "type": "number", "default": 2, "x-super": { "showIf": { "field": "kind", "is": ["pit"] } } },
-            "armed": { "type": "boolean", "default": true },
-            "delay": { "type": "number", "default": 1, "x-super": { "group": "Aim", "showIf": { "field": "armed", "is": [true] } } },
-            "odd": { "type": "integer", "default": 0, "x-super": { "showIf": { "field": "nothing", "is": [1] } } },
-            "newer": { "type": "integer", "default": 0, "x-super": { "showIf": "kind == pit", "group": 4, "sparkle": true } },
-            "target": { "type": "string", "x-super": { "group": "Aim" } },
-            "steps": {
-              "type": "array", "default": [],
-              "items": {
-                "type": "object",
-                "properties": {
-                  "does": { "enum": ["wait", "fire"] },
-                  "for": { "type": "integer", "default": 1, "maximum": 9, "x-super": { "showIf": { "field": "does", "is": ["wait"] } } },
-                  "tags": { "type": "array", "default": [], "items": { "type": "string" } }
-                },
-                "required": ["does"]
-              }
-            }
-          },
-          "required": ["id", "kind", "target"]
+    private static readonly string Traps = RecordHost.Schema("""
+        "kind": { "enum": ["dart", "pit", "flame"] },
+        "range": { "type": "integer", "default": 5, "maximum": 9, "x-super": { "group": "Aim", "showIf": { "field": "kind", "is": ["dart", "flame"] } } },
+        "depth": { "type": "number", "default": 2, "x-super": { "showIf": { "field": "kind", "is": ["pit"] } } },
+        "armed": { "type": "boolean", "default": true },
+        "delay": { "type": "number", "default": 1, "x-super": { "group": "Aim", "showIf": { "field": "armed", "is": [true] } } },
+        "odd": { "type": "integer", "default": 0, "x-super": { "showIf": { "field": "nothing", "is": [1] } } },
+        "newer": { "type": "integer", "default": 0, "x-super": { "showIf": "kind == pit", "group": 4, "sparkle": true } },
+        "target": { "type": "string", "x-super": { "group": "Aim" } },
+        "steps": {
+          "type": "array", "default": [],
+          "items": {
+            "type": "object",
+            "properties": {
+              "does": { "enum": ["wait", "fire"] },
+              "for": { "type": "integer", "default": 1, "maximum": 9, "x-super": { "showIf": { "field": "does", "is": ["wait"] } } },
+              "tags": { "type": "array", "default": [], "items": { "type": "string" } }
+            },
+            "required": ["does"]
+          }
         }
-        """;
+        """, "kind", "target");
 
     private static RecordHost Trap(string json, ICommandRunner? commands = null) => RecordHost.StartOn("traps/a", json, commands, Traps);
 

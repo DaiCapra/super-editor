@@ -14,13 +14,12 @@ public sealed record RecordFile(string Catalog, string Id, string File, string S
 }
 
 /// <summary>
-/// A file in a catalog, as a list of them has it. Two from the same reading of a file are equal, and two from different
-/// readings aren't, whatever they hold.
+/// A file in a catalog, as a list of them has it. Two with values from the same reading of a file are equal, and two from
+/// different readings aren't, whatever they hold.
 /// </summary>
 /// <param name="Readable">Whether it could be read as a record. One that couldn't has its file's name for an id.</param>
 /// <param name="Values">What's in it, which is undefined when that can't be shown.</param>
-/// <param name="Reading">Which reading of a file this is from. It's another number each time the file is read.</param>
-public sealed record ListedRecord(RecordFile Record, bool Readable, JsonElement Values, int Reading)
+public sealed record ListedRecord(RecordFile Record, bool Readable, JsonElement Values)
 {
     /// <summary>Whether its values can be shown.</summary>
     public bool HasValues => Values.ValueKind == JsonValueKind.Object;

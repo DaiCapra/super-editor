@@ -9,8 +9,7 @@ namespace SuperEditor.SceneView;
 /// it and no file is touched, and letting go sends one command. <see cref="SceneControls"/> tells it where the mouse
 /// is, as a point on <see cref="Screen"/>, and the game in the view reads from <see cref="Look"/> what to draw.
 /// </summary>
-/// <param name="commands">What moves the entity in its file. Without one there's no handle.</param>
-public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
+public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
 {
     /// <summary>How far apart the places are that a drag stops at while it goes in steps, in the numbers of the file.</summary>
     private const float Step = 0.25f;
@@ -27,10 +26,10 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
     /// <summary>Whether an arrow is held.</summary>
     public bool Holds => _hold is not null;
 
-    /// <summary>How the handle shows, or null when nothing can be moved.</summary>
-    public HandleLook? Look => commands is null ? null : new HandleLook(Screen.Y, _hold?.Axis ?? _over);
+    /// <summary>How the handle shows, on an entity that can be moved.</summary>
+    public HandleLook Look => new(Screen.Y, _hold?.Axis ?? _over);
 
-    private HandlePlace? Place => commands is null ? null : MoveHandle.Of(session.Scene, session.Placed, session.Selected);
+    private HandlePlace? Place => MoveHandle.Of(session.Scene, session.Placed, session.Selected);
 
     /// <summary>Lights the arrow under the mouse, or none for a mouse that isn't over the view or is doing something else.</summary>
     public void Hover(Vector2? at) =>
@@ -101,13 +100,13 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner? commands)
     public bool Drop()
     {
         _hold = null;
-        if (commands is null || session.Tried is not { } tried)
+        if (session.Tried is not { } tried)
         {
             return false;
         }
 
         string value = $"{SceneTransform.Component}.{SceneTransform.Position}";
-        commands.Run(SceneValue.SetCommand(session.Name!, tried.Path, value, SceneTransform.Json(tried.Position)));
+        commands.Run(SceneValue.Command(session.Name!, tried.Path, value, SceneTransform.Json(tried.Position)));
         session.StopTrying();
         return true;
     }

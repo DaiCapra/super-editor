@@ -41,11 +41,6 @@ internal sealed record LogToggle(EditorLog Log, EditorPanels Panels) : UiView
         }
 
         string tip = open ? "Put the log away" : missed ? "Show the log: something went wrong" : "Show the log";
-        return new LogButton(ToggleId, "Log", tip, Panels.ToggleLog, word, StatusBar.Height)
-        {
-            On = open,
-            Note = missed ? "Something went wrong" : null,
-            Radius = 0f,
-        };
+        return new LogButton(ToggleId, "Log", tip, Panels.ToggleLog, word) { On = open, Note = missed ? "Something went wrong" : null };
     }
 }

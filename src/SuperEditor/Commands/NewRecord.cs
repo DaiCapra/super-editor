@@ -2,7 +2,7 @@ using SuperEditor.Records;
 
 namespace SuperEditor.Commands;
 
-/// <summary>Checks the names of records that aren't there yet, and says which files they go in.</summary>
+/// <summary>Checks the names of records that aren't there yet and the files they go in.</summary>
 internal static class NewRecord
 {
     /// <summary>What Windows keeps for devices, with any extension. A project has to open on every machine.</summary>
@@ -13,11 +13,7 @@ internal static class NewRecord
     private const string NotInFiles = "/\\:*?\"<>|";
 
     /// <summary>Takes the argument that names a new record by its catalog and its id, such as <c>items/pickaxe</c>.</summary>
-    public static RecordFile Next(CommandCall call)
-    {
-        var (catalog, id, schema) = call.Records.Place(call.Arguments.Next());
-        return Checked(call, new RecordFile(catalog, id, $"content/{catalog}/{id}.json", schema));
-    }
+    public static RecordFile Next(CommandCall call) => Checked(call, call.Records.Place(call.Arguments.Next()));
 
     /// <summary>A new record in the same catalog and folder as one that's there.</summary>
     public static RecordFile Beside(CommandCall call, RecordFile record, string id) =>

@@ -379,6 +379,6 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     private static bool IsWhole(TempProject project, string scene, int entities, bool whole)
     {
         var open = SceneSession.Start(project.FileOf(scene));
-        return JsonText.Get(project.Read(scene), []) is not null && open.Scene is { } read && open.Problems.Count == 0 && (!whole || read.Count == entities);
+        return JsonText.Get(project.Read(scene), []) is not null && open.Scene is { } read && open.Problems.Count == 0 && (!whole || read.All.Count == entities);
     }
 }

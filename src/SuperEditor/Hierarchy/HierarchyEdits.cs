@@ -106,7 +106,7 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     /// <summary>Puts an entity under another one, or at the top for null, and selects it there.</summary>
     public void Move(string path, string? parent)
     {
-        if (CanMove(path, parent) && Run("scene move", path, parent ?? SceneMoveCommand.Top))
+        if (CanMove(path, parent) && Run("scene move", path, parent ?? SceneCommands.Top))
         {
             session.Select(ScenePath.Join(parent ?? "", ScenePath.NameOf(path)), reveal: true);
         }

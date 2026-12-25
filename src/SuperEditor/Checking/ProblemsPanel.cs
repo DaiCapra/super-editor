@@ -13,48 +13,26 @@ public sealed record ProblemsPanel(ContentCheck Check, RecordSession Records, IC
 {
     public const string PanelId = "problems";
     public const string CheckId = "problems-check";
-    public const string CloseId = "problems-close";
     public const string NoteId = "problems-note";
-
-    private const float ButtonHeight = 20f;
 
     /// <summary>The id of the row for a problem, by its place in the list.</summary>
     public static string RowId(int index) => $"problem:{index}";
 
     protected override UiView Build()
     {
-        bool open = Use(() => Panels.ProblemsOpen);
-        return new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            open ? new Divider() : null,
-            open ? Panel() : null,
-        }
-        .Frame(maxWidth: UiExtensions.Infinity);
-    }
-
-    private UiView Panel()
-    {
         var problems = Use(() => Check.Problems);
         bool running = Use(() => Check.Running);
         var answer = Use(() => Check.Answer);
-        return new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            new HStack(VerticalAlignment.Center, 4f)
-            {
-                EditorLook.Title("Problems"),
-                new Spacer(),
-                new LogButton(CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f), ButtonHeight),
-                new LogButton(CloseId, "Close", "Put the problems away", () => Panels.ShowProblems(false), new Icon(IconName.Close).FontSize(12f).Frame(width: 24f), ButtonHeight),
-            }
-            .AsHeader(LogPanel.HeaderHeight),
-            new Divider(),
+        return EditorLook.BottomPanel(
+            Use(() => Panels.ProblemsOpen),
+            PanelId,
+            "Problems",
+            new LogButton(CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f)),
+            () => Panels.ShowProblems(false),
             problems.Count > 0
                 ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Records, row.Problem, row.Index), LogList.RowHeight) }.Stretched()
                 : EditorLook.Note(Note(running, answer)).Padding(12f, 8f).Id(NoteId),
-        }
-        .Frame(height: EditorLayout.LogHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-        .Background(Environment.Theme.Colors.Surface)
-        .Id(PanelId);
+            Environment.Theme.Colors);
     }
 
     private string Note(bool running, CommandResult? answer) =>

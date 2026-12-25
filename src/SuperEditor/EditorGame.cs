@@ -44,7 +44,6 @@ public sealed class EditorGame : IGame
     private readonly RecordClicks _recordClicks;
     private readonly RecordKeys _recordKeys;
     private readonly WindowFrame _window;
-    private int _checked;
     private UiView? _ui;
 
     /// <summary>
@@ -81,7 +80,7 @@ public sealed class EditorGame : IGame
 
         // What the editor, its commands, the build and the game say goes into one log, which the log panel shows.
         Check = check ?? new ContentCheck(play, session);
-        Commands = commands ?? EditorCommands.For(session, play.Log, game: Check);
+        Commands = commands ?? new EditorCommands(session, play.Log, game: Check);
         Settings = SettingsStore.From(userData);
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
         _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
@@ -89,13 +88,13 @@ public sealed class EditorGame : IGame
         _paletteKeys = new CommandPaletteKeys(input, Palette);
         _hierarchyEdits = new HierarchyEdits(session, Commands);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
-        Records = records ?? new RecordSession(session);
-        _recordEdits = new FieldEdits(new RecordSubject(Records, Check), Commands, Folds(userData, session));
+        Records = records ?? new RecordSession(session, Check);
+        _recordEdits = new FieldEdits(Records, Commands, Folds(userData, session));
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands);
         _table = new CatalogTable(Records);
         _recordNames = new RecordNames(Records, Commands);
         _recordClicks = new RecordClicks(input, Records, _recordNames);
-        _recordKeys = new RecordKeys(input, Records, _recordEdits, _recordNames, _table);
+        _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
 
@@ -156,13 +155,17 @@ public sealed class EditorGame : IGame
         }
 
         _play.Update();
-        FollowCheck();
+        if (Check.Update() && Check.Problems.Count > 0)
+        {
+            Panels.ShowProblems(true);
+        }
+
         FollowScale();
 
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
         taken |= _settingsRunner.Update(time, hasKeys: !taken);
-        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordKeys.Type();
+        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input);
         Viewport.Update(time, steer: toScene && !Records.Showing);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
@@ -245,20 +248,6 @@ public sealed class EditorGame : IGame
 
         _recordEdits.Follow();
         _transformEdits.Follow();
-    }
-
-    /// <summary>Moves a check on, and shows what it found once it's done.</summary>
-    private void FollowCheck()
-    {
-        Check.Update();
-        if (Check.Finished != _checked)
-        {
-            _checked = Check.Finished;
-            if (Check.Problems.Count > 0)
-            {
-                Panels.ShowProblems(true);
-            }
-        }
     }
 
     /// <summary>Takes the interface scale from the settings when that changes, and leaves one set elsewhere until then.</summary>

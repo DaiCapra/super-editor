@@ -27,14 +27,13 @@ public sealed class SceneValue(RecordedValues values, string file, string[] enti
 
     /// <summary>
     /// The command that sets a value, for the parts of the window that change one, such as a field or a drag. The value
-    /// is named as it is here, and <paramref name="json"/> is what it becomes.
+    /// is named as it is here, and <paramref name="json"/> is what it becomes, or null to take it out.
     /// </summary>
-    public static string SetCommand(string scene, string entity, string value, string json) =>
-        $"scene set {CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value} {json}";
-
-    /// <summary>The command that takes a value out, so that it is what it gets by being left out.</summary>
-    public static string UnsetCommand(string scene, string entity, string value) =>
-        $"scene unset {CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value}";
+    public static string Command(string scene, string entity, string value, string? json)
+    {
+        string named = $"{CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value}";
+        return json is null ? $"scene unset {named}" : $"scene set {named} {json}";
+    }
 
     /// <summary>Sets it, and says whether that changed anything.</summary>
     public bool Set(string json) => values.Set(file, [.. entityAt, .. valueAt], json, Order());

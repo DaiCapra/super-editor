@@ -9,37 +9,14 @@ internal sealed class HierarchyKeys(Input input, SceneSession session, Hierarchy
     public void Update()
     {
         string? selected = session.Selected;
-        if (selected is not null && input.Pressed(Key.F2))
-        {
-            edits.Rename(selected);
-        }
-        else if (selected is not null && input.Pressed(Key.Delete))
-        {
-            edits.Remove(selected);
-        }
-        else if (selected is not null && input.Pressed(Key.D) && input.Ctrl())
-        {
-            edits.Duplicate(selected);
-        }
-        else if (input.Pressed(Key.Down))
-        {
-            session.SelectRow(1);
-        }
-        else if (input.Pressed(Key.Up))
-        {
-            session.SelectRow(-1);
-        }
-        else if (input.Pressed(Key.Right))
-        {
-            session.OpenSelected();
-        }
-        else if (input.Pressed(Key.Left))
-        {
-            session.CloseSelected();
-        }
-        else if (input.Pressed(Key.Escape))
-        {
-            session.Select(null);
-        }
+        input.DoPressed(
+            (Key.F2, selected is not null, () => edits.Rename(selected!)),
+            (Key.Delete, selected is not null, () => edits.Remove(selected!)),
+            (Key.D, selected is not null && input.Ctrl(), () => edits.Duplicate(selected!)),
+            (Key.Down, true, () => session.SelectRow(1)),
+            (Key.Up, true, () => session.SelectRow(-1)),
+            (Key.Right, true, session.OpenSelected),
+            (Key.Left, true, session.CloseSelected),
+            (Key.Escape, true, () => session.Select(null)));
     }
 }

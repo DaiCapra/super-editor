@@ -16,7 +16,7 @@ public sealed record CatalogColumn(string Path, string Title, FieldSchema? Schem
 
     /// <summary>What a record has for it: what its file says or else the default, and which of the two it is. One whose values can't be shown has nothing.</summary>
     public (JsonElement? Value, bool IsDefault) Of(ListedRecord record) =>
-        !record.HasValues ? (null, false) : RecordSubject.At(record.Values, Path) is { } set ? (set, false) : (Schema?.Default, true);
+        !record.HasValues ? (null, false) : RecordSession.At(record.Values, Path) is { } set ? (set, false) : (Schema?.Default, true);
 
     /// <summary>The text a cell shows for a value, which is empty for none.</summary>
     public static string Text(JsonElement? value) => value switch

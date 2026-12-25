@@ -2,6 +2,10 @@
 
 Part of the [Super Editor plan](editor.md).
 
+Most of this is done: the commands for scenes and records, `--do`, `--commands`, an author on every command, and undo and redo on a journal in the project's `.super-editor` folder. A running editor and a `--do` share that journal and a lock file, so there is one history and never two writers at once. The editor reads a file again when something else changes it.
+
+Still open: `--do` doesn't hand its command to an editor that is already open. It changes the files itself, and the open editor reads them a moment later. Playing, stopping and recording the game, opening another scene, selecting, aiming the camera and changing a setting aren't commands yet, so an agent can't do them. `--describe` prints the open scene and what the editor's own reader finds wrong with it. It says nothing of the selection or of records, so `check` is the only way to get the mistakes in those. The `AGENTS.md` section, sharing what the person is looking at and the MCP server aren't started.
+
 AI first means coding agents such as Claude Code: an agent can do everything a person can do in the editor, with no one at the mouse, as in Super itself. The editor has no assistant of its own.
 
 - Every editor action is a named command with arguments, such as `set items/axe chopPower 4`. Menus, keys and agents all call the same commands, so nothing is reachable only by clicking.

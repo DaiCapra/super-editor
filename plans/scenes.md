@@ -2,6 +2,8 @@
 
 Part of the [Super Editor plan](editor.md). A scene system modelled on Godot's, which is the best of the three big editors.
 
+The editor's side is partly done, as the sections below say. A game can't load a scene file yet, so the editor reads the format below with a reader of its own.
+
 ## Where Super is today
 
 - A scene is a C# method that spawns entities, and a prefab is a method too (`docs/ecs.md`, "Scenes").
@@ -73,6 +75,10 @@ One scene per JSON file in `content/scenes`, in the same JSON as the catalogs, w
 
 The scene view is the editor's 3D view of a scene, with its own free camera, as in Unity.
 
+This is partly done. The camera flies, orbits, looks round on the spot, slides, zooms, and frames what is selected with F. A click selects, and the selected entity has a handle to move it by, with an arrow for each axis. With Ctrl held it moves in steps of 0.25 from where it was. There is a ground grid. A thing with a model shows as a box, and one with a place and no model as three axes.
+
+Still open: showing the models, top, front and side views, selecting several entities, rotate and scale handles, snapping to a grid and to an angle, "drop to the floor", and icons and shapes. Moving an entity is a command, but selecting and aiming the camera aren't yet.
+
 - It is the editor's viewport from the plan's decisions: an inner game the editor draws itself, holding the scene's entities.
 - Camera: fly, orbit around the selection, zoom, and a key to frame what is selected. Top, front and side views.
 - Click to select, drag a box to select several, and the scene tree and the form follow the selection. Selecting in the tree frames nothing by itself, so the view never jumps.
@@ -81,6 +87,8 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 - Every one of these is a command, so an agent can aim the camera, select and take a screenshot.
 
 ### While the game plays
+
+None of this is started, as it needs the game link. The badge is there and always says "Scene".
 
 - The scene view shows the running game, live, from its own free camera. The game's window shows what the player sees, and the scene view lets you fly around the same moment and look from anywhere.
 - The game sends its entities to the editor over the link in [game-link.md](game-link.md): which ones exist, their components and where they are. The editor mirrors them into the scene view, so selecting, the tree and the form all work on the live game.
@@ -93,6 +101,8 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 - A change to something that exists only in the running game, such as an entity spawned in code, changes the game alone and is marked as not saved.
 
 ## Engine work, in `super`
+
+The first three are written and not merged: the format, its loader and schema, `scenes.Go("crypt")`, `scene.Spawn("props/torch", ...)` and scenes in `--check-content`. They are uncommitted on the branch `feat/data-scenes` in `super`. A game's own components are structs marked `[SceneComponent]`, and a component's key is its name in camelCase. The open scene also follows its file when that's saved: only the entities and components the file changed are changed in the game, and `scene.Find("door/handle")` finds an entity by its path. Not started: picking and gizmos, the shape hints, and everything for the live view. Some of Super's components can't be written in a file, `Animated` among them. An animator comes from a controller that's built in code, so a game gives the entity a component of its own and adds `Animated` when that's added.
 
 - The scene format, its loader and its schema. Loading is `scenes.Go("crypt")` beside today's `scenes.Go(scene => ...)`.
 - Placing a scene from code, such as `scene.Spawn("props/torch", Transform.At(...))`, so code and data scenes mix. Scenes written in code stay: code for what is generated, such as a random dungeon, and files for what is placed by hand.
@@ -107,6 +117,10 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 - These PRs present data scenes as a game feature, which they are, and the rest as debugging tools any game can use. They don't mention the editor.
 
 ## Editor work
+
+This is partly done. The scene commands below are there, with `scene unset` and `scene describe`, and the hierarchy is edited by hand through them. The editor reads a file by the engine's rules: a placed scene with one entity at its top is the entity that places it, and changes deeper inside, such as `flame/pointLight`, are read and set with `scene set`. With a game that reads scenes, `check` shows what the game's `--check-content` says of them, each problem once. The editor's own reader speaks only for what the game says nothing of, and for a folder of scenes with no game. The form has fields for the transform only. The other components show as the file has them, and only a command changes them.
+
+Still open: fields for the other components, which wait for their schemas, "add component", the components that Super adds by itself, "make this a scene" and "run this scene". The form lists what comes from a placed scene as read-only, under "From props/torch", and there is no "reset" or "apply to source". The hierarchy lists what's inside a placed scene under the entity that places it, closed at first, as rows that can't be selected or changed: a click selects the placing entity. Renaming or moving an entity inside a placed scene also changes the scenes that place it, and those that place them: the keys that change it there, such as `flame/pointLight`, and the values that name it. `scene rename` lists no lines of C# code, and there is no command to rename a scene itself. `scene capture`, a camera's name for `--screenshot`, dragging a hinted field in the view, and a running game that takes in an edit aren't started.
 
 - A scene tree panel, the viewport with picking and gizmos, and the form from [record-form.md](record-form.md) for the selected entity's components.
 - The main action on an entity is "add component", not "add child". A child is only for something with its own position.
@@ -133,4 +147,4 @@ The scene view is the editor's 3D view of a scene, with its own free camera, as 
 
 ## Where it goes
 
-- Scenes are built after the live game and the game link, since the live scene view needs both, and before packages and agents.
+- The first part of the editor's side was built early, on the editor's own reader. The scene format in the engine is written and waits to be merged. The rest comes after the live game and the game link, since the live scene view needs both, and before packages and agents.

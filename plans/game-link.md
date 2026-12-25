@@ -2,6 +2,8 @@
 
 Part of the [Super Editor plan](editor.md). The link between a running game and the editor. [live-game.md](live-game.md) and [scenes.md](scenes.md) depend on it, and Super doesn't have it yet.
 
+This isn't started, in the editor or in the engine. What the game prints already reaches the log panel, but that is read from its output and not over a link.
+
 ## What it carries
 
 - From the game: its log, which entities exist, their components and values, and where they are. After the first full list it sends only what changed.

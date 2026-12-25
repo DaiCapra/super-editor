@@ -2,6 +2,8 @@
 
 Part of the [Super Editor plan](editor.md). Running the game beside the editor and looking inside it.
 
+Running the game is done. Play builds it when its sources have changed and starts it as a child process in a window of its own, as the project's `launcher.json` says. Stop ends it, and Record has it save a video of itself. What the build and the game print goes to the log panel. Still open: inspecting the running game, which waits on the game link.
+
 - Run the project's game as a child process next to the editor. Saving a JSON file already reloads its catalogs in a running game.
 - Stream the game's log into the bottom panel.
 - The game is its own process, so it can run on either GPU backend.

@@ -86,9 +86,9 @@ The commands `check` and `schemas refresh` are done: they build the game when it
 
 The fixes are done in the list of problems: a problem with a fix has a Fix button, which runs the command and has the content checked again by itself. `check` prints the command under the problem, and both rules of the sample have one.
 
-`check` covers scenes too. Until the engine loads scenes, it's the editor's own reader that finds what's wrong with them: a file that can't be read, a name or a component written wrong or twice, a placed scene that doesn't exist, and a scene that places itself. It doesn't look at what a component holds, so a wrong value, a missing model and an `opens` that leads nowhere aren't caught.
+`check` covers scenes too. A game on a Super that reads scenes says what's wrong with them, what a component holds included, and the editor adds nothing. With an older Super, or no game, it's the editor's own reader: a file that can't be read, a name or a component written wrong or twice, a placed scene that doesn't exist, and a scene that places itself.
 
-The Fix button also shows beside the field in the form. Still open: a Fix button for a problem in a row of a list's table or under a folded group, and what scenes hold, which waits for the engine.
+The Fix button also shows beside the field in the form. Still open: a Fix button for a problem in a row of a list's table or under a folded group, and forms for what scenes hold, which wait for the engine's scene work to be merged.
 
 - Rules in C#, in the game: an `IContentRule<Item>` added to a catalog gets each record and reports problems. One that needs other catalogs takes them in its constructor. They run in the game process that `check` starts, never in the editor. Problems show beside their field and in a list of all problems.
 - A problem can carry a fix, written as an editor command. One click runs it and one undo takes it back. An agent sees the same command in `check`'s output.
@@ -110,11 +110,11 @@ The Fix button also shows beside the field in the form. Still open: a Fix button
 - Agents get all of it: the hints are in the schema, and every edit is a command.
 - Engine tests: each attribute's schema text, and that the validator refuses a value out of range.
 - Editor tests: each field editor changes only its value's lines, and a form with an unknown hint still opens.
-- A form with 200 fields and a table with 1,000 records stay within the 100 ms edit budget.
+- A form with 200 fields and a table with 1,000 records stay within the 100 ms edit budget. Tests in `tests/SuperEditor.Tests/Speed` check both.
 - The engine PRs present the attributes as better autocomplete and checking for content files, and don't mention the editor.
 
 ## Order
 
-- Stage 1 is part of step 3 in [editor.md](editor.md), the record form, and comes with it. Stage 2, the catalog table, follows right after, before the better forms of stage 3, so many records can be balanced early.
+- Stage 1 is part of the record form, [record-form.md](record-form.md), and came with it. Stage 2, the catalog table, followed right after, before the better forms of stage 3, so many records can be balanced early.
 - Stage 4 needs `check` from [shell.md](shell.md) and the game process that writes schemas. The buttons in stage 5 need the game link.
 - Scene components get the same forms once the engine writes schemas for them, as [scenes.md](scenes.md) plans.

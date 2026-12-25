@@ -2,6 +2,10 @@
 
 Part of the [Super Editor plan](editor.md). The first thing built: the command layer, the window layout and the tools every later part uses.
 
+This part is done, but for a few things in the window. The commands, `--do`, `--commands`, `--describe` and `--as`, which says who the author is, all work, with `undo` and `redo` on the journal on disk. The two tests of the commands below are there. The window has its layout, with the log or a list of problems along the bottom, and Ctrl+P or F1 opens the command palette. `check` and `schemas refresh` are done, and their engine work is merged in `super`. The editor also runs `schemas refresh` by itself once the game's code has changed. The tests in `tests/SuperEditor.Tests/Speed` hold the start and an edit to the speed budget. They have no window and no GPU, so they time the editor's own work.
+
+Still open: on the left are the open scene's entities or the list of records, and not yet a tree of the project's files, which comes with [content-browser.md](content-browser.md). The panels have fixed widths, with no divider to drag, and there is no menu bar. `Super.Ui` has neither of those two yet.
+
 - The command layer first: a registry of named commands, `--do`, `--commands`, `--describe`, and `undo` and `redo` built on it with the journal on disk. Each command has an author and names its target, as [commands.md](commands.md) says.
 - A test runs the same commands on two copies of a project and checks the bytes match.
 - A test runs every registered command that changes something, undoes it and checks the project's bytes are back as they were.

@@ -4,6 +4,12 @@ Part of the [Super Editor plan](editor.md).
 
 A new editor must open an old project without breaking it, which is where Unity fails most often.
 
+The work here isn't started: there is no `migrate`, no fixture project from an earlier release, and no old names for commands.
+
+Some of the rules hold already, from how the editor is built. Opening a project changes none of its records or scenes, and no file has a format version. The one thing in the content that is written without being asked for is the schemas, which the game writes again when its code has changed. An edit changes only the lines of its own value, so keys the editor doesn't know stay as they are, and a text field with an unknown hint is still a text field. One bad file doesn't stop the project from opening. The `.super-editor` folder can be deleted, and only the history goes with it. The settings and what is folded are kept in the person's own folder, and Super puts a broken file of those aside and starts from the defaults. The game's own code never runs in the editor, and a plugin that needs it isn't loaded.
+
+One rule doesn't hold yet: a record that can't be parsed shows what is wrong and on which line, but not its text. How the editor does with files from an older or a newer Super isn't known, as no test tries that. There are no thumbnails, indexes or saved window layout yet, so the rules for those have nothing to hold for.
+
 - Nothing is migrated on open. The editor reads the files of older Super versions as they are.
 - No file carries a format version. The Super version the project pins says which formats its files are in, so nothing is added to the game's files.
 - Upgrading is an explicit `migrate` command, run after the project moves to a newer Super. It has a dry run that prints the diff, so git shows what an upgrade did and can undo it.

@@ -4,6 +4,8 @@ Part of the [Super Editor plan](editor.md).
 
 A Super game is a plain .NET project, so a package is a NuGet `PackageReference` in the game's project file. The editor adds no package format or registry of its own.
 
+This isn't started. Building against Super's source works already, but it is set up by hand and not with `package link`. The editor and the sample's game both read a `Super.local.props` that git ignores, which says where the source is. `engineFolder` in a project's `launcher.json` links nothing: it tells the editor which source to watch, so that a change to the engine has the game built again.
+
 - Commands: `package search <text>`, `package add <name> [version]`, `package remove <name>`, `package update <name> [version]`, `package list`, which also shows what has a newer version.
 - They run the `dotnet` CLI, which the game needs anyway. It already handles restore, private feeds in `nuget.config` and central versions in `Directory.Packages.props`.
 - `package add` with no version takes the newest stable one, then records that exact version in the journal. Replaying or sending the command gives the same bytes, as the rules in [commands.md](commands.md) ask.

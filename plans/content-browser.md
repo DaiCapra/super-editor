@@ -2,6 +2,8 @@
 
 Part of the [Super Editor plan](editor.md). How project files are viewed and found.
 
+This isn't started, but for `rename` on a record. It changes every record that names it, and lists the lines of code and scenes that may still say the old id. There is no `move` yet, and no `rename` for a model or any other file. The command palette finds commands only, not files or records.
+
 It takes the best part of four apps: quick open from VS Code, thumbnails with filters from Unreal and Unity, space to preview from Finder, and real folders from Godot.
 
 - Tree of the project's `content` folder, with catalogs, models, textures, sounds and fonts. It shows the folders exactly as they are on disk: no virtual paths, no extra file beside each asset.

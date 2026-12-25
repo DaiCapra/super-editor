@@ -14,6 +14,9 @@ public sealed class EditorSettings
     /// <summary>How far one notch of the wheel scrolls a list, times the usual distance.</summary>
     public float ScrollSpeed { get; set; } = 1f;
 
+    /// <summary>Whether the game is built and writes its schemas when its code has changed.</summary>
+    public bool RefreshSchemas { get; set; } = true;
+
     /// <summary>The angle the scene view covers from top to bottom, in degrees.</summary>
     public float FieldOfView { get; set; } = 50f;
 

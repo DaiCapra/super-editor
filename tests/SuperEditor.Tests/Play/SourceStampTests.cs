@@ -46,6 +46,21 @@ public sealed class SourceStampTests : IDisposable
     }
 
     [Fact]
+    public void The_codes_stamp_changes_with_the_code_and_not_with_the_content()
+    {
+        string Code() => SourceStamp.OfCode(_game.Play.Profile!);
+        string before = Code();
+        _game.WriteFile("data/items.json", """{ "changed": true }""");
+        _game.WriteFile("src/Demo/icon.png", "a picture");
+        Assert.Equal(before, Code());
+
+        _game.WriteFile("src/Lib/Lib.csproj", "<Project></Project>");
+        string library = Code();
+        _game.WriteFile("src/Demo/Program.cs", "// the game, changed");
+        Assert.Equal(3, new HashSet<string> { before, library, Code() }.Count);
+    }
+
+    [Fact]
     public void Counts_a_file_once_when_one_folder_is_inside_another()
     {
         string folder = _game.Play.Profile!.GameFolder;

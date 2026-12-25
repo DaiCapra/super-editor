@@ -20,12 +20,13 @@ public static class SourceStamp
     /// </summary>
     private static readonly string[] LeftOut = ["bin", "obj", StateFolder.Name];
 
+    /// <summary>The files that say what the records of a game are. The rest of a build is content.</summary>
+    private static readonly string[] CodeFiles = [".cs", ".csproj", ".props", ".targets"];
+
     /// <summary>The stamp of everything the profile says the game is built from.</summary>
     public static string Of(GameProfile profile)
     {
-        string[] projects = [profile.Project, .. profile.Libraries];
-        var folders = projects.Select(project => Path.GetDirectoryName(project)!).Concat(profile.SourceFolders).ToList();
-        var files = new List<string> { Path.Combine(profile.Root, GameProfile.FileName), Path.Combine(profile.Root, "Directory.Build.props") };
+        var (folders, files) = Own(profile);
         foreach (string input in profile.EngineFolder is { } engine ? EngineInputs.Select(input => Path.Combine(engine, input)) : [])
         {
             (Directory.Exists(input) ? folders : files).Add(input);
@@ -34,12 +35,20 @@ public static class SourceStamp
         return Of(profile.Root, folders, profile.SourceExcludes, files);
     }
 
+    /// <summary>The stamp of only the game's own code, which stays the same when its content or the engine changes.</summary>
+    public static string OfCode(GameProfile profile)
+    {
+        var (folders, files) = Own(profile);
+        return Of(profile.Root, folders, profile.SourceExcludes, files, file => CodeFiles.Contains(file.Extension, StringComparer.OrdinalIgnoreCase));
+    }
+
     /// <summary>
     /// The stamp of every file under some folders, and of some single files, with paths counted from
     /// <paramref name="root"/>. The excluded folders and those in <see cref="LeftOut"/> are left out, and a folder or
     /// file that isn't there adds nothing.
     /// </summary>
-    public static string Of(string root, IEnumerable<string> folders, IEnumerable<string> excluded, IEnumerable<string> files)
+    /// <param name="counts">Which of the files in the folders count. Without it they all do.</param>
+    public static string Of(string root, IEnumerable<string> folders, IEnumerable<string> excluded, IEnumerable<string> files, Func<FileInfo, bool>? counts = null)
     {
         var skipped = excluded.Select(Whole).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -47,11 +56,20 @@ public static class SourceStamp
             .Select(Whole)
             .Where(seen.Add)
             .SelectMany(folder => Files(new DirectoryInfo(folder), skipped))
+            .Where(file => counts is null || counts(file))
             .Concat(files.Select(file => new FileInfo(file)).Where(file => file.Exists))
             .Select(file => $"{Path.GetRelativePath(root, file.FullName)}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")
             .Distinct()
             .Order(StringComparer.Ordinal);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', lines))));
+    }
+
+    /// <summary>The folders and the single files of the game itself, without the engine's.</summary>
+    private static (List<string> Folders, List<string> Files) Own(GameProfile profile)
+    {
+        string[] projects = [profile.Project, .. profile.Libraries];
+        return ([.. projects.Select(project => Path.GetDirectoryName(project)!), .. profile.SourceFolders],
+            [Path.Combine(profile.Root, GameProfile.FileName), Path.Combine(profile.Root, "Directory.Build.props")]);
     }
 
     private static string Whole(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));

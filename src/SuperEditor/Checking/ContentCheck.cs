@@ -37,6 +37,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     private Step _step;
     private bool _forSchemas;
     private Task<string>? _stamp;
+
+    /// <summary>The stamp of the game's code as the run began, which is what its schemas are written from.</summary>
+    private Task<string>? _code;
     private IRunningProgram? _running;
     private long _startedAt;
     private Dictionary<string, string> _schemasBefore = [];
@@ -72,6 +75,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
     public bool Running => _step != Step.None;
 
+    /// <summary>Whether the last run was the editor's own idea. What comes of it is there to see, and opens nothing.</summary>
+    public bool ByItself { get; private set; }
+
     /// <summary>Why nothing can be checked, or null when it can.</summary>
     public string? Unavailable => _play.Unavailable;
 
@@ -92,7 +98,23 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     /// <summary>The problems in one file, by its path from the project's folder.</summary>
     public IEnumerable<ContentProblem> Of(string file) => _byFile[file];
 
-    public CommandResult Check(bool forSchemas = false)
+    public CommandResult Check(bool forSchemas = false) => Begin(forSchemas, byItself: false);
+
+    /// <summary>
+    /// Has the schemas written because the game's code has changed. When that fails before the game has looked at its
+    /// content, what the last check found stays.
+    /// </summary>
+    public void RefreshByItself()
+    {
+        // Before the first build there's no telling, and that build does.
+        if (_play.Profile is { } profile && profile.Exe(GameBuild.Configuration) is var exe && (!File.Exists(exe) || Knows(exe))
+            && Begin(forSchemas: true, byItself: true).Ok)
+        {
+            _play.Log.Add(LogKind.Editor, $"The code of {profile.Name} has changed since it wrote its schemas, so it writes them again.");
+        }
+    }
+
+    private CommandResult Begin(bool forSchemas, bool byItself)
     {
         if (_play.Profile is not { } profile)
         {
@@ -104,12 +126,13 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             return new CommandResult(false, $"{profile.Name} is being checked already.");
         }
 
-        _forSchemas = forSchemas;
+        (_forSchemas, ByItself) = (forSchemas, byItself);
         _output.ClearProblems();
         _printed.Clear();
         _errors.Clear();
         _step = Step.Looking;
         _stamp = GameBuild.Look(profile);
+        _code = GameBuild.LookAtCode(profile);
         return new CommandResult(true, forSchemas ? $"Having {profile.Name} write its schemas…" : $"Checking the content of {profile.Name}…");
     }
 
@@ -234,6 +257,9 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             problems.Add(new ContentProblem(null, null, stopped));
         }
 
+        // A rule of the game's own that failed has left something unchecked, so it isn't left to the log.
+        problems.AddRange(_errors.Where(line => line.StartsWith("The rule ", StringComparison.Ordinal)).Select(line => new ContentProblem(null, null, line)));
+
         if (code is not (0 or 1) || (code == 1 && problems.Count == 0))
         {
             string[] last = [.. (_errors.IsEmpty ? printed : [.. _errors]).Where(line => !string.IsNullOrWhiteSpace(line)).Take(6)];
@@ -241,20 +267,25 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             return;
         }
 
+        string? refused = _errors.FirstOrDefault(line => line.StartsWith("The schemas couldn't be written", StringComparison.Ordinal));
+        if (stopped is null && refused is null)
+        {
+            GameBuild.KeepSchemas(profile, _code!.Result);
+        }
+
         // When nothing is wrong the game says so, and names what it looked at.
-        var (ok, said) = _forSchemas ? Refreshed(profile, problems.Count, stopped is not null)
+        var (ok, said) = _forSchemas ? Refreshed(profile, problems.Count, stopped is not null, refused)
             : problems.Count > 0 ? (false, Count(profile, problems.Count))
             : (true, printed.LastOrDefault(line => line.StartsWith("No mistakes in ", StringComparison.Ordinal) || line.StartsWith("The game loads no data", StringComparison.Ordinal))
                 ?? $"No mistakes in the content of {profile.Name}.");
-        End(ok, said, problems);
+        End(ok, said, problems, looked: true);
     }
 
     /// <summary>Says which schemas are other than they were. Mistakes in the content don't keep them from being written.</summary>
-    private (bool Ok, string Said) Refreshed(GameProfile profile, int problems, bool stopped)
+    private (bool Ok, string Said) Refreshed(GameProfile profile, int problems, bool stopped, string? refused)
     {
         var now = Schemas();
         string written = string.Join(", ", now.Except(_schemasBefore).Select(schema => schema.Key).Order(StringComparer.Ordinal));
-        string? refused = _errors.FirstOrDefault(line => line.StartsWith("The schemas couldn't be written", StringComparison.Ordinal));
         string also = problems > 0 ? $" {Count(profile, problems)}" : "";
         return stopped ? (false, $"The schemas weren't written, as {profile.Name} stopped while it was loading.")
             : refused is not null ? (false, refused)
@@ -279,14 +310,22 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     }
 
     /// <summary>Ends the run with an answer, which has each problem on a line of its own under what sums it up.</summary>
-    private void End(bool ok, string said, IReadOnlyList<ContentProblem> problems)
+    /// <param name="looked">Whether the game got to look at its content.</param>
+    private void End(bool ok, string said, IReadOnlyList<ContentProblem> problems, bool looked = false)
     {
         _step = Step.None;
+        string text = string.Join('\n', problems.Select(problem => problem.ToString()).Prepend(said));
+        if (ByItself && !looked)
+        {
+            _play.Log.AddLines(LogKind.Editor, $"The schemas couldn't be refreshed. {text}", problem: true);
+            return;
+        }
+
         _seen = Stamps(problems.Select(problem => problem.File).OfType<string>().Distinct().Where(file => File.Exists(_project.FileOf(file))));
         var values = Values();
         _found = [.. problems.Select(problem => (problem, values.GetValueOrDefault(problem.File ?? "")))];
         Problems = problems;
-        Answer = new CommandResult(ok, string.Join('\n', problems.Select(problem => problem.ToString()).Prepend(said)));
+        Answer = new CommandResult(ok, text);
         _play.Log.AddLines(LogKind.Editor, Answer.Text, problem: !ok);
     }
 

@@ -12,6 +12,8 @@ internal sealed class CryptGame(World world, Content content) : IGame
     public void Load()
     {
         var items = content.LoadAll<Item>("items");
+        items.AddRule(new FoodHeals());
+        items.AddRule(new UpgradesAreStronger(items));
         world.Spawn(new Camera(Position: new Vector3(0f, 1.6f, 5f), Target: new Vector3(0f, 0.4f, 0f)));
         world.Spawn(new Sun(Direction: new Vector3(1f, 2f, 1f), Color: new Vector3(3f)));
         float left = -(items.Count - 1) / 2f;

@@ -82,9 +82,9 @@ This stage is done. The form has groups, `ShowIf`, folding of groups, lists and 
 
 ### 4. Rules and fixes
 
-The commands `check` and `schemas refresh` are done: they build the game when it changed, run it with `--check-content`, and print each mistake as `file:line: problem`. In the window the mistakes show beside their field and in a list of all problems. The sample has a small game to try them with. Still open: running `schemas refresh` by itself when the schemas are older than the code, checking scenes, the rules in C#, and the fixes.
+The commands `check` and `schemas refresh` are done: they build the game when it changed, run it with `--check-content`, and print each mistake as `file:line: problem`. In the window the mistakes show beside their field and in a list of all problems. The sample has a small game to try them with. The rules in C# are done too, and the sample has two. The editor runs `schemas refresh` by itself once the game's code has changed, when someone is at its window and no game plays, and a setting turns that off. Still open: checking scenes, and the fixes.
 
-- Rules in C#, in the game: `IContentRule<Item>` gets a record and the catalogs, and reports problems. They run in the game process that `check` starts, never in the editor. Problems show beside their field and in a list of all problems.
+- Rules in C#, in the game: an `IContentRule<Item>` added to a catalog gets each record and reports problems. One that needs other catalogs takes them in its constructor. They run in the game process that `check` starts, never in the editor. Problems show beside their field and in a list of all problems.
 - A problem can carry a fix, written as an editor command. One click runs it and one undo takes it back. An agent sees the same command in `check`'s output.
 
 ### 5. Later, once something needs it

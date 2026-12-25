@@ -36,6 +36,16 @@ public static class SettingsCatalog
                 (settings, value) => settings.ScrollSpeed = value,
                 Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×"),
         ]),
+        new SettingsSection("Records",
+        [
+            new ToggleSetting(
+                "interface.refresh-schemas",
+                "Follow the game's code",
+                "Builds the game when its code has changed, so forms show its new fields.",
+                ["schema", "refresh", "build", "fields", "automatic"],
+                settings => settings.RefreshSchemas,
+                (settings, value) => settings.RefreshSchemas = value),
+        ]),
     ]);
 
     private static SettingsPage Camera() => new("camera", "Camera",

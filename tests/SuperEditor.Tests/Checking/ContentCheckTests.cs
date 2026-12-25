@@ -2,6 +2,7 @@ using System.Text;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Play;
+using SuperEditor.Tests.Commands;
 using SuperEditor.Tests.Play;
 
 namespace SuperEditor.Tests.Checking;
@@ -223,6 +224,120 @@ public sealed class ContentCheckTests : IDisposable
     }
 
     [Fact]
+    public void A_rule_of_the_games_own_that_fails_is_a_problem_too()
+    {
+        const string Failed = "The rule FoodHeals failed on items/axe.json: InvalidOperationException: Oh no.";
+        var game = Begin();
+        game.SayError(Failed);
+        Assert.Equal("Demo has 1 problem in its content.\n" + Failed, End(game, 1).Text);
+
+        game = Begin();
+        game.SayError(Failed);
+        Assert.Equal([$"content/{Mistakes[0]}", Failed], End(game, 1, Mistakes[0]).Text.Split('\n').Skip(1));
+    }
+
+    /// <summary>Gives the watch time to look at the code more than twice, with someone at the editor or not.</summary>
+    private void Watch(SchemaWatch watch, bool awake = true, Func<bool>? until = null)
+    {
+        var limit = DateTime.UtcNow.AddSeconds(until is null ? 0.3 : 10);
+        while (until?.Invoke() != true && DateTime.UtcNow < limit)
+        {
+            watch.Update(awake);
+            Step();
+            Thread.Sleep(2);
+        }
+
+        Assert.True(until?.Invoke() ?? true, "Waited ten seconds for the watch.");
+    }
+
+    private SchemaWatch NewWatch() => new(_game.Play, _check, TimeSpan.FromMilliseconds(10));
+
+    [Fact]
+    public void Code_that_changed_has_the_schemas_written_once_someone_is_at_the_editor()
+    {
+        End(Begin(schemas: true), 0, "No mistakes in items.");
+        Assert.Equal(2, _game.Programs.Started.Count);
+        var watch = NewWatch();
+        Watch(watch);
+        _game.WriteFile("data/items.json", """{ "changed": true }""");
+        Watch(watch);
+        Assert.Equal(2, _game.Programs.Started.Count); // The schemas are as the code has them, and content isn't code.
+
+        _game.WriteFile("src/Demo/Item.cs", "// a new field");
+        Watch(watch, awake: false);
+        Assert.Equal(2, _game.Programs.Started.Count);
+
+        Watch(watch, until: () => _game.Programs.Started.Count == 3);
+        Assert.True(_check.ByItself);
+        Assert.Equal("dotnet", _game.Programs.Last.Command.FileName);
+        _game.Programs.Last.Exit(0);
+        Watch(watch, until: () => _game.Programs.Started.Count == 4);
+        _game.WriteFile(SchemaFile, "{}");
+        Assert.StartsWith("Wrote content/.schemas/items.schema.json.", End(_game.Programs.Last, 1, Mistakes[0]).Text);
+        Assert.Single(_check.Problems);
+
+        Watch(watch);
+        Watch(NewWatch()); // As the editor's next start.
+        Assert.Equal(4, _game.Programs.Started.Count);
+    }
+
+    [Fact]
+    public void Code_that_doesnt_build_is_tried_once_and_leaves_what_was_found()
+    {
+        End(Begin(), 1, Mistakes);
+        var found = _check.Problems;
+        var answer = _check.Answer;
+        var watch = NewWatch();
+        _game.WriteFile("src/Demo/Item.cs", "half a line");
+        Watch(watch, until: () => _game.Programs.Started.Count == 3);
+        _game.Programs.Last.Say($"{_game.Path_("src/Demo/Item.cs")}(1,1): error CS1002: ; expected");
+        _game.Programs.Last.Exit(1);
+        Watch(watch);
+
+        Assert.Equal(3, _game.Programs.Started.Count);
+        Assert.Same(found, _check.Problems);
+        Assert.Same(answer, _check.Answer);
+        Assert.Contains(_game.Play.Log.Lines, line => line.Text.StartsWith("The schemas couldn't be refreshed. The build failed.", StringComparison.Ordinal));
+
+        _game.WriteFile("src/Demo/Item.cs", "// a whole line");
+        Watch(watch, until: () => _game.Programs.Started.Count == 4);
+    }
+
+    [Fact]
+    public void The_watch_leaves_a_game_that_plays_and_an_older_super_alone()
+    {
+        MakeGame(knows: false);
+        Watch(NewWatch());
+        Assert.Empty(_game.Programs.Started);
+
+        MakeGame();
+        var build = _game.StartBuild();
+        var watch = NewWatch();
+        Watch(watch);
+        build.Exit(0);
+        TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Playing, "the game to play");
+        _game.WriteFile("src/Demo/Item.cs", "// a new field");
+        Watch(watch);
+        Assert.Equal(2, _game.Programs.Started.Count);
+
+        _game.Programs.Last.Exit(0);
+        Watch(watch, until: () => _game.Programs.Started.Count == 3);
+    }
+
+    [Fact]
+    public void An_editor_without_a_window_builds_nothing_by_itself()
+    {
+        using var run = Editor.Start(SceneSession.Start(_game.Root), _game.Play);
+        for (int i = 0; i < 30; i++)
+        {
+            run.Ticks(10);
+            Thread.Sleep(100);
+        }
+
+        Assert.Empty(_game.Programs.Started);
+    }
+
+    [Fact]
     public void A_problem_goes_once_its_field_is_changed_and_is_back_when_that_is_undone()
     {
         End(Begin(), 1, [.. Mistakes, "items/axe.json:1: name is missing"]);
@@ -305,6 +420,40 @@ public sealed class ContentCheckTests : IDisposable
 
         run.Game.Panels.ShowLog(true);
         Assert.False(run.Game.Panels.ProblemsOpen);
+    }
+
+    /// <summary>The lines are what the sample's game prints when its rules are broken.</summary>
+    [Theory]
+    [InlineData("bread", "healing", "content/items/bread.json", "items/bread.json:1: healing must be set, as food heals")]
+    [InlineData("axe", "upgradesTo", "content/items/axe.json", "items/axe.json:10: upgradesTo is no upgrade: steel-axe chops 2 and this chops 3")]
+    public void A_broken_rule_of_the_sample_shows_beside_its_field(string id, string field, string file, string line)
+    {
+        using var project = CommandProject.Sample();
+        if (id == "bread")
+        {
+            string text = File.ReadAllText(Path.Combine(project.Root, file));
+            File.WriteAllLines(Path.Combine(project.Root, file), text.Split('\n').Where(each => !each.Contains("\"healing\"")));
+        }
+
+        var programs = new FakePrograms();
+        using var play = GamePlay.For(project.Root, programs, Path.Combine(project.Root, "editor-state"));
+        string exe = play.Profile!.Exe(GameBuild.Configuration);
+        using var run = Editor.Start(SceneSession.Start(project.Root), play);
+        run.Game.Commands.Run("check");
+        TempGame.Until(play, () => programs.Started.Count == 1, "the build to start", () => run.Ticks(1));
+        Directory.CreateDirectory(Path.GetDirectoryName(exe)!);
+        File.WriteAllText(exe, "");
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(exe)!, "Super.dll"), Encoding.Unicode.GetBytes("--check-content"));
+        programs.Last.Exit(0);
+        TempGame.Until(play, () => programs.Started.Count == 2, "the game to start", () => run.Ticks(1));
+        programs.Last.Say(line);
+        programs.Last.Exit(1);
+        TempGame.Until(play, () => !run.Game.Check.Running, "the check to end", () => run.Ticks(1));
+
+        run.Game.Records.RevealFile(file);
+        run.Ticks(3);
+        Assert.Equal(file, run.Game.Records.Selected);
+        Assert.True(run.Has("refused:" + field));
     }
 
     /// <summary>A build that succeeds and a game that finds one mistake, both of which are done at once.</summary>

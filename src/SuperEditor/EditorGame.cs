@@ -43,6 +43,7 @@ public sealed class EditorGame : IGame
     private readonly RecordNames _recordNames;
     private readonly RecordClicks _recordClicks;
     private readonly RecordKeys _recordKeys;
+    private readonly SchemaWatch _schemas;
     private readonly WindowFrame _window;
     private UiView? _ui;
 
@@ -80,6 +81,7 @@ public sealed class EditorGame : IGame
 
         // What the editor, its commands, the build and the game say goes into one log, which the log panel shows.
         Check = check ?? new ContentCheck(play, session);
+        _schemas = new SchemaWatch(play, Check);
         Commands = commands ?? new EditorCommands(session, play.Log, game: Check);
         Settings = SettingsStore.From(userData);
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
@@ -155,7 +157,8 @@ public sealed class EditorGame : IGame
         }
 
         _play.Update();
-        if (Check.Update() && Check.Problems.Count > 0)
+        _schemas.Update(awake: _display.Size is not null && _input.Window.HasFocus && Settings.Values.RefreshSchemas);
+        if (Check.Update() && Check.Problems.Count > 0 && !Check.ByItself)
         {
             Panels.ShowProblems(true);
         }

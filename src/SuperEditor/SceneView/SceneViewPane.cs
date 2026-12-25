@@ -5,11 +5,11 @@ using SuperEditor.Play;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The scene view in the window: the picture of the open scene, with the scene's name over one corner and, over
-/// another, what's wrong with its files and what stopped the game from playing. None of it takes the mouse, which
-/// <see cref="SceneControls"/> reads for the camera and for picking.
+/// The scene view in the window: the picture of the open scene, with the toolbar over one corner and, over another,
+/// what's wrong with its files and what stopped the game from playing. Only the toolbar takes the mouse, which
+/// <see cref="SceneControls"/> reads everywhere else for the camera and for picking.
 /// </summary>
-public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play) : UiView
+public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play, SceneToolContext Tools) : UiView
 {
     /// <summary>What shows before there's a picture, near the colour the picture's own sky has.</summary>
     private static readonly Color Backdrop = Color.Hex("#1B1C1F");
@@ -34,7 +34,7 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
 
         view = (name, Session.Folder) switch
         {
-            ({ } open, _) => view.Overlay(Title(open, colors), Alignment.TopLeading),
+            ({ } open, _) => view,
             (_, { } folder) => view.Overlay(Empty("This project has no scenes yet.", $"A scene is a JSON file in {folder.Root}.", colors)),
             _ => view.Overlay(Empty("No scene is open.", "Start the editor with a project's folder or a scene file.", colors)),
         };
@@ -46,23 +46,15 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
             view = view.Overlay(Problems(problems, colors), Alignment.BottomLeading);
         }
 
-        return view.IgnoresPointer().Id("scene-view");
-    }
+        // The toolbar goes over what lets the mouse through, so it alone is clicked.
+        view = view.IgnoresPointer();
+        if (name is not null)
+        {
+            view = view.Overlay(new SceneToolbar(name, Tools), Alignment.TopLeading);
+        }
 
-    /// <summary>The scene's name, and a badge that says the view shows the file and not a running game.</summary>
-    private static UiView Title(string name, ThemeColors colors) => new HStack(VerticalAlignment.Center, 8f)
-    {
-        new Text("Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
-            .Padding(2f, 7f)
-            .Background(EditorLook.Accent)
-            .CornerRadius(4f)
-            .Id("scene-badge"),
-        new Text(name).FontSize(13f).Foreground(colors.Foreground).Id("scene-name"),
+        return view.Id("scene-view");
     }
-    .Padding(5f, 10f, 5f, 6f)
-    .Background(colors.Surface with { A = 0.85f })
-    .CornerRadius(6f)
-    .Padding(10f);
 
     private static UiView Empty(string what, string next, ThemeColors colors) => new VStack(HorizontalAlignment.Center, 6f)
     {

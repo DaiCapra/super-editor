@@ -1,0 +1,99 @@
+using Super;
+using Super.Ui;
+using SuperEditor.Hierarchy;
+using SuperEditor.Settings;
+
+namespace SuperEditor.SceneView;
+
+/// <summary>
+/// What a tool on the scene view's toolbar has to work with: the open scene, the settings, what changes the scene and
+/// how the view draws.
+/// </summary>
+public sealed record SceneToolContext(SceneSession Session, SettingsStore Settings, HierarchyEdits Edits, SceneDrawing Drawing);
+
+/// <summary>How a button on the toolbar stands: whether what it switches is on, and whether it can't be clicked now.</summary>
+public readonly record struct ToolState(bool On = false, bool Disabled = false);
+
+/// <summary>
+/// One thing on the scene view's toolbar. <see cref="SceneTools"/> lists them, and the toolbar shows whatever is
+/// there, so a new tool is an entry in that list. One that's neither a button nor a menu is a kind of its own with a
+/// view of its own.
+/// </summary>
+/// <param name="Id">A name for it that never changes, such as <c>grid</c>.</param>
+public abstract record SceneTool(string Id)
+{
+    /// <summary>The id its view has in the window.</summary>
+    public string ViewId => "scene-tool:" + Id;
+
+    /// <summary>What shows on the toolbar. It reads what it shows from the context, so it follows that by itself.</summary>
+    public abstract UiView View(SceneToolContext context);
+}
+
+/// <summary>A tool that's a small drawing to click: it does something, or switches something on and off.</summary>
+/// <param name="Label">What it's called, for whoever can't see the drawing.</param>
+/// <param name="Tip">What it does, with its key if it has one, which shows when it's pointed at.</param>
+/// <param name="Glyph">Draws it in a box <see cref="SceneToolbar.GlyphSize"/> wide and tall, in this ink.</param>
+public sealed record SceneToolButton(
+    string Id,
+    string Label,
+    string Tip,
+    Action<CanvasDrawing, Color> Glyph,
+    Action<SceneToolContext> Click) : SceneTool(Id)
+{
+    /// <summary>How it stands now. Without one it can always be clicked and is never on.</summary>
+    public Func<SceneToolContext, ToolState> State { get; init; } = _ => new ToolState();
+
+    public override UiView View(SceneToolContext context) => new SceneToolButtonView(this, context);
+}
+
+/// <summary>A tool that's a value to pick from a short list, which shows the one that's picked.</summary>
+/// <param name="Tip">What the value is for, which shows when it's pointed at.</param>
+/// <param name="Picked">The value as it stands, as the toolbar writes it.</param>
+/// <param name="Items">What there is to pick from.</param>
+public sealed record SceneToolMenu(
+    string Id,
+    string Tip,
+    Func<SceneToolContext, string> Picked,
+    Func<SceneToolContext, IReadOnlyList<MenuItem>> Items) : SceneTool(Id)
+{
+    public override UiView View(SceneToolContext context) => new SceneToolMenuView(this, context);
+}
+
+/// <summary>A button of the toolbar, which is built again only when how it stands changes.</summary>
+internal sealed record SceneToolButtonView(SceneToolButton Tool, SceneToolContext Context) : UiView
+{
+    protected override UiView Build()
+    {
+        var state = Use(() => Tool.State(Context));
+        var colors = Environment.Theme.Colors;
+        return EditorLook.Clickable(look =>
+        {
+            var ink = state.On || look.Hovered ? colors.Foreground : colors.MutedForeground;
+            var back = state.On ? EditorLook.Accent : look.Hovered && !state.Disabled ? colors.Hover : default;
+            var drawn = state.Disabled ? colors.MutedForeground with { A = 0.35f } : ink;
+            return new Canvas(draw => Tool.Glyph(draw, drawn))
+                .Frame(SceneToolbar.GlyphSize, SceneToolbar.GlyphSize)
+                .Frame(SceneToolbar.ButtonSize, SceneToolbar.ButtonSize)
+                .Background(back)
+                .CornerRadius(4f);
+        }, () => Tool.Click(Context))
+        .Semantics(UiRole.Button, Tool.Label, isChecked: state.On)
+        .Disabled(state.Disabled)
+        .Tooltip(EditorLook.Tip(Tool.Tip, colors))
+        .Id(Tool.ViewId);
+    }
+}
+
+/// <summary>A menu of the toolbar, which is built again only when another value is picked.</summary>
+internal sealed record SceneToolMenuView(SceneToolMenu Tool, SceneToolContext Context) : UiView
+{
+    protected override UiView Build()
+    {
+        string picked = Use(() => Tool.Picked(Context));
+        var colors = Environment.Theme.Colors;
+        return new Menu(picked, Tool.Items(Context))
+            .Id(Tool.ViewId)
+            .Tooltip(EditorLook.Tip(Tool.Tip, colors))
+            .SmallControls(Environment.Theme, SceneToolbar.ButtonSize, 12f);
+    }
+}

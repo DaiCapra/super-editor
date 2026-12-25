@@ -142,109 +142,109 @@
         }
       },
       "patternProperties": {
-        "^.\u002B/alwaysDrawn$": {
+        "^([^/]\u002B/)\u002BalwaysDrawn$": {
           "$ref": "#/$defs/components/alwaysDrawn"
         },
-        "^.\u002B/ambience$": {
+        "^([^/]\u002B/)\u002Bambience$": {
           "$ref": "#/$defs/changes/ambience"
         },
-        "^.\u002B/ambientOcclusion$": {
+        "^([^/]\u002B/)\u002BambientOcclusion$": {
           "$ref": "#/$defs/components/ambientOcclusion"
         },
-        "^.\u002B/bakedLighting$": {
+        "^([^/]\u002B/)\u002BbakedLighting$": {
           "$ref": "#/$defs/changes/bakedLighting"
         },
-        "^.\u002B/bakedPiece$": {
+        "^([^/]\u002B/)\u002BbakedPiece$": {
           "$ref": "#/$defs/changes/bakedPiece"
         },
-        "^.\u002B/camera$": {
+        "^([^/]\u002B/)\u002Bcamera$": {
           "$ref": "#/$defs/changes/camera"
         },
-        "^.\u002B/finish$": {
+        "^([^/]\u002B/)\u002Bfinish$": {
           "$ref": "#/$defs/changes/finish"
         },
-        "^.\u002B/fogVolume$": {
+        "^([^/]\u002B/)\u002BfogVolume$": {
           "$ref": "#/$defs/changes/fogVolume"
         },
-        "^.\u002B/grass$": {
+        "^([^/]\u002B/)\u002Bgrass$": {
           "$ref": "#/$defs/changes/grass"
         },
-        "^.\u002B/hidden$": {
+        "^([^/]\u002B/)\u002Bhidden$": {
           "$ref": "#/$defs/components/hidden"
         },
-        "^.\u002B/layers$": {
+        "^([^/]\u002B/)\u002Blayers$": {
           "$ref": "#/$defs/changes/layers"
         },
-        "^.\u002B/lightProbes$": {
+        "^([^/]\u002B/)\u002BlightProbes$": {
           "$ref": "#/$defs/changes/lightProbes"
         },
-        "^.\u002B/mirrorPlane$": {
+        "^([^/]\u002B/)\u002BmirrorPlane$": {
           "$ref": "#/$defs/changes/mirrorPlane"
         },
-        "^.\u002B/model$": {
+        "^([^/]\u002B/)\u002Bmodel$": {
           "$ref": "#/$defs/changes/model"
         },
-        "^.\u002B/music$": {
+        "^([^/]\u002B/)\u002Bmusic$": {
           "$ref": "#/$defs/changes/music"
         },
-        "^.\u002B/opens$": {
+        "^([^/]\u002B/)\u002Bopens$": {
           "$ref": "#/$defs/changes/opens"
         },
-        "^.\u002B/opensWith$": {
+        "^([^/]\u002B/)\u002BopensWith$": {
           "$ref": "#/$defs/changes/opensWith"
         },
-        "^.\u002B/outlines$": {
+        "^([^/]\u002B/)\u002Boutlines$": {
           "$ref": "#/$defs/components/outlines"
         },
-        "^.\u002B/pointLight$": {
+        "^([^/]\u002B/)\u002BpointLight$": {
           "$ref": "#/$defs/changes/pointLight"
         },
-        "^.\u002B/puddles$": {
+        "^([^/]\u002B/)\u002Bpuddles$": {
           "$ref": "#/$defs/changes/puddles"
         },
-        "^.\u002B/reflectionCapture$": {
+        "^([^/]\u002B/)\u002BreflectionCapture$": {
           "$ref": "#/$defs/changes/reflectionCapture"
         },
-        "^.\u002B/reverbZone$": {
+        "^([^/]\u002B/)\u002BreverbZone$": {
           "$ref": "#/$defs/changes/reverbZone"
         },
-        "^.\u002B/screenBounce$": {
+        "^([^/]\u002B/)\u002BscreenBounce$": {
           "$ref": "#/$defs/components/screenBounce"
         },
-        "^.\u002B/shadows$": {
+        "^([^/]\u002B/)\u002Bshadows$": {
           "$ref": "#/$defs/changes/shadows"
         },
-        "^.\u002B/sky$": {
+        "^([^/]\u002B/)\u002Bsky$": {
           "$ref": "#/$defs/changes/sky"
         },
-        "^.\u002B/sound$": {
+        "^([^/]\u002B/)\u002Bsound$": {
           "$ref": "#/$defs/changes/sound"
         },
-        "^.\u002B/spawnPoint$": {
+        "^([^/]\u002B/)\u002BspawnPoint$": {
           "$ref": "#/$defs/components/spawnPoint"
         },
-        "^.\u002B/spotLight$": {
+        "^([^/]\u002B/)\u002BspotLight$": {
           "$ref": "#/$defs/changes/spotLight"
         },
-        "^.\u002B/static$": {
+        "^([^/]\u002B/)\u002Bstatic$": {
           "$ref": "#/$defs/components/static"
         },
-        "^.\u002B/studioSubject$": {
+        "^([^/]\u002B/)\u002BstudioSubject$": {
           "$ref": "#/$defs/components/studioSubject"
         },
-        "^.\u002B/sun$": {
+        "^([^/]\u002B/)\u002Bsun$": {
           "$ref": "#/$defs/changes/sun"
         },
-        "^.\u002B/swim$": {
+        "^([^/]\u002B/)\u002Bswim$": {
           "$ref": "#/$defs/changes/swim"
         },
-        "^.\u002B/transform$": {
+        "^([^/]\u002B/)\u002Btransform$": {
           "$ref": "#/$defs/components/transform"
         },
-        "^.\u002B/underwater$": {
+        "^([^/]\u002B/)\u002Bunderwater$": {
           "$ref": "#/$defs/changes/underwater"
         },
-        "^.\u002B/wind$": {
+        "^([^/]\u002B/)\u002Bwind$": {
           "$ref": "#/$defs/changes/wind"
         }
       },

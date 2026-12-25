@@ -120,6 +120,17 @@ public static class SettingsCatalog
                 settings => settings.ShowGrid,
                 (settings, value) => settings.ShowGrid = value),
         ]),
+        new SettingsSection("Snapping",
+        [
+            new NumberSetting(
+                "scene-view.snap-step",
+                "Snap step",
+                "How far apart the places are that Snap to grid and a drag with Ctrl held put an entity at.",
+                ["grid", "snapping", "increment", "ctrl", "units"],
+                settings => settings.SnapStep,
+                (settings, value) => settings.SnapStep = value,
+                Min: 0.25f, Max: 4f, Step: 0.25f, Unit: ""),
+        ]),
         new SettingsSection("Picture",
         [
             new ToggleSetting(

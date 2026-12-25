@@ -7,6 +7,7 @@ using SuperEditor.Commands;
 using SuperEditor.Palette;
 using SuperEditor.Play;
 using SuperEditor.Records;
+using SuperEditor.SceneView;
 using SuperEditor.Settings;
 
 // --do, --commands and --describe answer in text and end without a window. The exit code is set rather than returned, as
@@ -75,6 +76,10 @@ var panels = new EditorPanels();
 panels.ShowLog(args.Contains("--log"));
 panels.ShowProblems(args.Contains("--problems"));
 
+// --draw wireframe starts with the scene view drawing that way, such as for a screenshot of it: shaded, wireframe,
+// shaded-wireframe or unlit.
+var drawing = new SceneDrawing { Mode = SceneDrawing.Named(After("--draw")) ?? DrawMode.Shaded };
+
 Game.Run<EditorGame>(
     new GameOptions
     {
@@ -95,4 +100,5 @@ Game.Run<EditorGame>(
         .AddSingleton(settingsWindow)
         .AddSingleton(panels)
         .AddSingleton(palette)
-        .AddSingleton(records));
+        .AddSingleton(records)
+        .AddSingleton(drawing));

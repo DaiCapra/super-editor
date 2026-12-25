@@ -11,12 +11,6 @@ namespace SuperEditor.SceneView;
 /// </summary>
 public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
 {
-    /// <summary>How far apart the places are that a drag stops at while it goes in steps, in the numbers of the file.</summary>
-    private const float Step = 0.25f;
-
-    /// <summary>How many digits after the point a position is written with, so a file doesn't fill with long tails.</summary>
-    private const int Digits = 3;
-
     private Hold? _hold;
     private int? _over;
 
@@ -49,11 +43,11 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
 
     /// <summary>
     /// Shows the entity where the point of the arrow that was taken hold of is under the mouse again, or a whole number
-    /// of steps from where it was with <paramref name="stepped"/>. Where the mouse says nothing useful, such as over
+    /// of steps from where it was with <paramref name="step"/>, in the numbers of the file. Where the mouse says nothing useful, such as over
     /// the horizon the arrow points at, the entity stays where it was last. It's false once there's nothing to move:
     /// the entity is gone, or something else was selected.
     /// </summary>
-    public bool To(Vector2 at, bool stepped)
+    public bool To(Vector2 at, float? step = null)
     {
         if (_hold is not { } hold || hold.Scene != session.Name || hold.Path != session.Selected || Place is not { } place)
         {
@@ -80,8 +74,8 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
         // Only the arrow's own number is rounded: the other two stay what the file has, however many digits that is.
         float from = start[hold.Axis];
         float by = (along - hold.Along) / unit.Length();
-        float moved = Rounded(from + (stepped ? MathF.Round(by / Step) * Step : by));
-        if (moved == Rounded(from))
+        float moved = SnapGrid.Rounded(from + (step is { } each ? MathF.Round(by / each) * each : by));
+        if (moved == SnapGrid.Rounded(from))
         {
             session.StopTrying();
         }
@@ -120,8 +114,6 @@ public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
             session.StopTrying();
         }
     }
-
-    private static float Rounded(float number) => (float)Math.Round(number, Digits);
 
     /// <summary>What was taken hold of: an arrow of an entity, how far along it, and where the mouse was.</summary>
     private sealed record Hold(string Scene, string Path, int Axis, float Along, Vector2 From);

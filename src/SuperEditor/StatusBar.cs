@@ -62,6 +62,7 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
     /// <summary>What's selected, or how many entities the open scene has while none of them is.</summary>
     private string? About() => Records.Showing
         ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
+        : Session.Selection.Count > 1 ? $"{Session.Selection.Count} entities selected"
         : Session.Selected ?? Session.Scene?.All.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
 
     /// <summary>Three slanted lines that grow towards the corner, as a window's grip has always looked.</summary>

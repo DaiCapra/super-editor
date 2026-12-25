@@ -5,10 +5,11 @@ namespace SuperEditor.Hierarchy;
 
 /// <summary>
 /// The hierarchy: the open scene's entities as a tree, each under its parent, with the one that's selected marked.
-/// A click selects an entity and the arrow beside one with children shows or hides them. An entity dragged onto another
-/// goes under it, and one dragged onto the empty part goes to the top of the scene.
+/// A click selects an entity, with Ctrl or Shift along with others, and the arrow beside one with children shows or
+/// hides them. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
+/// scene, with the other selected ones when it's one of them.
 /// </summary>
-public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, RecordSession Records) : UiView
+public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, RecordSession Records) : UiView
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
@@ -81,7 +82,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         var rows = Session.Rows;
         return new VStack(HorizontalAlignment.Leading, 0f)
         {
-            EditorLook.Rows(rows, row => new HierarchyRowView(Session, Edits, row), row => row.Path == Session.Revealed, reveals)
+            EditorLook.Rows(rows, row => new HierarchyRowView(Session, Edits, Clicks, row), row => row.Path == Session.Revealed, reveals)
                 .Frame(maxWidth: UiExtensions.Infinity, maxHeight: rows.Count * RowHeight, alignment: Alignment.TopLeading)
                 .LayoutPriority(1f),
             Empty(),
@@ -96,6 +97,6 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
     private UiView Empty() => new VStack()
         .Frame(minHeight: RowHeight, maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity)
         .Background(Environment.Theme.Colors.Surface)
-        .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, null), carried => HierarchyEdits.CanMove(carried.Path, null))
+        .DropTarget<CarriedEntity>(carried => Edits.Move(Edits.With(carried.Path), null), carried => HierarchyEdits.CanMove(Edits.With(carried.Path), null))
         .Id(EmptyId);
 }

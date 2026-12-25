@@ -275,6 +275,93 @@ public class HierarchyEditingTests
         Assert.Equal(["area", "crate-4", "crate-5", "handle"], host.Rows);
     }
 
+    /// <summary>A crate off the grid on every axis, a shelf on it with a jar of its own, a sign with no place, and a placed torch.</summary>
+    private const string Loose = """
+        {
+          "entities": {
+            "crate": { "transform": { "position": [1.1, -0.3, 2.62], "rotation": [0, 45, 0] }, "model": "models/crate.glb" },
+            "shelf": {
+              "transform": { "position": [2, 0.5, 0] },
+              "children": { "jar": { "transform": { "position": [0.4, 0.13, 0] } } },
+            },
+            "sign": { "text": "Fragile" },
+            "torch": { "scene": "props/torch" },
+          },
+        }
+        """;
+
+    [Fact]
+    public void Ctrl_G_puts_the_selected_entity_at_the_nearest_place_of_the_grid_and_undo_takes_it_back()
+    {
+        using var host = HierarchyHost.Start("crate", yard: Loose);
+
+        host.PressWithControl(Key.G);
+
+        Assert.Equal(Loose.Replace("[1.1, -0.3, 2.62]", "[1, -0.25, 2.5]"), host.Text);
+        Assert.Equal("crate", host.Session.Selected);
+
+        host.PressWithControl(Key.Z);
+        Assert.Equal(Loose, host.Text);
+    }
+
+    [Fact]
+    public void Snaps_an_entity_under_another_in_the_numbers_of_its_file_and_leaves_its_parent()
+    {
+        using var host = HierarchyHost.Start("shelf/jar", yard: Loose);
+
+        host.PressWithControl(Key.G);
+
+        Assert.Equal(Loose.Replace("[0.4, 0.13, 0]", "[0.5, 0.25, 0]"), host.Text);
+    }
+
+    [Fact]
+    public void Snaps_by_the_step_of_the_settings()
+    {
+        using var host = HierarchyHost.Start("crate", yard: Loose);
+        host.Game.Settings.Change(settings => settings.SnapStep = 2f);
+
+        host.PressWithControl(Key.G);
+
+        Assert.Equal(Loose.Replace("[1.1, -0.3, 2.62]", "[2, 0, 2]"), host.Text);
+    }
+
+    [Theory]
+    [InlineData("shelf")]
+    [InlineData("sign")]
+    public void Sends_nothing_for_an_entity_that_is_on_the_grid_already_or_has_no_place(string path)
+    {
+        using var host = HierarchyHost.Start(path, new NotingRunner(), Loose);
+
+        host.PressWithControl(Key.G);
+
+        Assert.Empty(host.Commands.Lines);
+    }
+
+    [Fact]
+    public void The_menu_on_a_row_snaps_to_the_grid_and_not_an_entity_with_no_place()
+    {
+        using var host = HierarchyHost.Start(commands: new NotingRunner(), yard: Loose);
+
+        host.Pick("crate", "Snap to grid");
+        Assert.Equal(["scene set yard crate transform.position [1, -0.25, 2.5]"], host.Commands.Lines);
+
+        host.Run.Click(HierarchyPanel.RowId("sign"), MouseButton.Right);
+        Assert.True(host.Run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == "Snap to grid").Disabled);
+    }
+
+    [Fact]
+    public void Snaps_an_entity_that_places_a_scene_from_where_that_scene_has_it()
+    {
+        using var host = HierarchyHost.Start(yard: Loose);
+        host.Project.Write("props/torch", """{ "entities": { "torch": { "transform": { "position": [0.2, 1.9, 0] } } } }""");
+        host.Run.Ticks(40);
+        host.Session.Select("torch");
+
+        host.PressWithControl(Key.G);
+
+        Assert.Equal(new System.Numerics.Vector3(0.25f, 2f, 0f), SuperEditor.Scenes.SceneTransform.Values(host.Session.Scene!.Find("torch")!)!.Value.Position);
+    }
+
     [Fact]
     public void Adds_an_entity_under_another_and_waits_for_its_name()
     {

@@ -62,6 +62,19 @@ internal static class WindowsApi
     public const uint TpmRightButton = 0x0002;
     public const uint TpmReturnCommand = 0x0100;
 
+    public const uint WmSetIcon = 0x0080;
+    public const nint IconSmall = 0;
+    public const nint IconBig = 1;
+    public const uint ImageIcon = 1;
+    public const uint LrShared = 0x8000;
+    public const int SmIconWidth = 11;
+    public const int SmIconHeight = 12;
+    public const int SmSmallIconWidth = 49;
+    public const int SmSmallIconHeight = 50;
+
+    /// <summary>The number .NET gives the icon it builds into a program, which is the one named in the project file.</summary>
+    public const nint ProgramIcon = 32512;
+
     public const uint TmeLeave = 0x0002;
     public const uint TmeNonClient = 0x0010;
 
@@ -153,6 +166,18 @@ internal static class WindowsApi
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetClassNameW(nint window, StringBuilder name, int capacity);
+
+    [DllImport("user32.dll")]
+    public static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
+
+    [DllImport("user32.dll")]
+    public static extern nint LoadImageW(nint module, nint name, uint kind, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint GetModuleHandleW(string? name);
 
     [DllImport("kernel32.dll")]
     public static extern uint GetCurrentThreadId();

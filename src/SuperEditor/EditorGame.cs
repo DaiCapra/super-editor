@@ -63,6 +63,7 @@ public sealed class EditorGame : IGame
     /// <param name="palette">The command palette as it starts, such as open with a command in it. Without one it starts closed.</param>
     /// <param name="records">The project's records as they start, such as with one selected. Without one, the open scene shows.</param>
     /// <param name="check">What checks the content of the game. Without one, it's a check of the game that's played.</param>
+    /// <param name="drawing">How the scene view draws as it starts. Without one it's shaded.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -75,7 +76,8 @@ public sealed class EditorGame : IGame
         EditorPanels? panels = null,
         CommandPaletteState? palette = null,
         RecordSession? records = null,
-        ContentCheck? check = null)
+        ContentCheck? check = null,
+        SceneDrawing? drawing = null)
     {
         _display = display;
         _input = input;
@@ -93,7 +95,7 @@ public sealed class EditorGame : IGame
         _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
         Palette = palette ?? new CommandPaletteState();
         _paletteKeys = new CommandPaletteKeys(input, Palette);
-        _hierarchyEdits = new HierarchyEdits(session, Commands);
+        _hierarchyEdits = new HierarchyEdits(session, Commands, Settings.Values);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
         // Field editors that were never built are loaded once they are, or in the first tick when nothing builds them.
         _pluginBuild = new FieldPluginBuild(play);
@@ -107,7 +109,7 @@ public sealed class EditorGame : IGame
         _recordClicks = new RecordClicks(input, Records, _recordNames);
         _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
-        Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels);
+        Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing);
 
         // Tab goes from one field of a form to the next, as anyone filling in three numbers expects.
         input.TabMovesFocus = true;
@@ -232,9 +234,9 @@ public sealed class EditorGame : IGame
         {
             new HStack(VerticalAlignment.Top, 0f)
             {
-                new SidePanel(Records, new RecordListPanel(Records, _recordNames, _recordClicks), new HierarchyPanel(_session, _hierarchyEdits, Records)),
+                new SidePanel(Records, new RecordListPanel(Records, _recordNames, _recordClicks), new HierarchyPanel(_session, _hierarchyEdits, new HierarchyClicks(_input, _session), Records)),
                 new Divider(),
-                new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play)),
+                new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing))),
                 new Divider(),
                 new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
             }

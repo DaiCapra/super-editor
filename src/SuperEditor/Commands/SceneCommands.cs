@@ -227,18 +227,32 @@ internal static class SceneCommands
     }
 
     /// <summary>
-    /// Takes an entity out of a scene file with everything under it. What still names it is left as it is and said, as only
-    /// whoever removed it knows what that should name now.
+    /// Takes an entity out of a scene file with everything under it, or several written as a JSON list. What still names
+    /// one is left as it is and said, as only whoever removed it knows what that should name now.
     /// </summary>
     public static CommandResult Remove(CommandCall call)
     {
         var tree = SceneTree.Next(call);
-        string entity = call.Arguments.Next();
+        var asked = call.Arguments.NextNames();
         call.Arguments.End();
-        tree.Remove(entity);
-        var naming = SceneTexts.Naming(tree.Read(), entity);
-        string still = naming.Count == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Count == 1 ? "names" : "name")} it.";
-        return new CommandResult(true, $"{tree.Name}: {entity} is removed.{still}");
+
+        // All of them have to be there before any is removed. One under another of them goes with that one.
+        foreach (string entity in asked)
+        {
+            tree.At(entity);
+        }
+
+        string[] entities = [.. asked.Where(entity => !asked.Any(other => ScenePath.IsUnder(entity, other)))];
+        foreach (string entity in entities)
+        {
+            tree.Remove(entity);
+        }
+
+        var scene = tree.Read();
+        string[] naming = [.. entities.SelectMany(entity => SceneTexts.Naming(scene, entity)).Distinct()];
+        bool one = entities.Length == 1;
+        string still = naming.Length == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Length == 1 ? "names" : "name")} {(one ? "it" : "them")}.";
+        return new CommandResult(true, $"{tree.Name}: {Wording.Listed(entities)} {(one ? "is" : "are")} removed.{still}");
     }
 
     /// <summary>Answers with a scene as text, for an agent to look at what it built.</summary>

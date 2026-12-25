@@ -16,8 +16,11 @@ public sealed class SceneViewRestTests : IDisposable
     /// <summary>The settings page of what the scene view shows. The settings on the others are the camera's and the interface's.</summary>
     private const string ScenePage = "scene-view";
 
+    /// <summary>The setting on that page that says where things are put, which the picture shows nothing of.</summary>
+    private const string SnapStep = "scene-view.snap-step";
+
     public static TheoryData<string> SceneSettings =>
-        [.. SettingsCatalog.Pages.Single(page => page.Id == ScenePage).Items.Select(setting => setting.Id)];
+        [.. SettingsCatalog.Pages.Single(page => page.Id == ScenePage).Items.Select(setting => setting.Id).Where(id => id != SnapStep)];
 
     /// <summary>The editor once its scene view has settled and rests.</summary>
     private readonly SceneViewHost<EditorGame> _host = StartEditor();
@@ -139,7 +142,7 @@ public sealed class SceneViewRestTests : IDisposable
     }
 
     /// <summary>
-    /// Every setting on the scene view's page, so one that's added there without the picture following it fails here.
+    /// Every setting on the scene view's page that the picture shows, so one that's added there without the picture following it fails here.
     /// </summary>
     [Theory]
     [MemberData(nameof(SceneSettings))]
@@ -156,6 +159,7 @@ public sealed class SceneViewRestTests : IDisposable
     public void Rests_through_what_the_picture_does_not_show()
     {
         _host.Run.Game.Settings.Change(values => values.TurnSpeed = 2f);
+        _host.Run.Game.Settings.Change(values => values.SnapStep = 1f);
         _host.Run.Input.MoveMouse(_host.Middle);
         _host.AssertRests();
     }

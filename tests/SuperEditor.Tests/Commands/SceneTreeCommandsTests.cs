@@ -144,6 +144,21 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     }
 
     [Fact]
+    public void Removes_several_entities_as_one_command_or_none_of_them()
+    {
+        var commands = Project.Commands();
+        string before = Project.Read("yard");
+
+        Assert.Equal("yard has no entity nothing. At its top it has gate, lever and zone.", commands.Refuses("scene remove yard [\"lever\", \"nothing\"]"));
+        Assert.Equal(before, Project.Read("yard"));
+
+        // One under another of them goes with that one.
+        Assert.Equal("yard: gate and zone are removed. lever opens and lever rope.ends still name them.", commands.Does("scene remove yard [\"gate/bell\", \"gate\", \"zone\"]").Text);
+        commands.Does("undo");
+        Assert.Equal(before, Project.Read("yard"));
+    }
+
+    [Fact]
     public void Removing_the_last_child_takes_the_place_for_children_too()
     {
         Project.Commands().Does("scene remove yard gate/bell");

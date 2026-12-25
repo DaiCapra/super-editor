@@ -194,6 +194,30 @@ public sealed class MoveHandleDragTests : IDisposable
         Assert.Empty(_host.Commands.Lines);
     }
 
+    [Theory]
+    [InlineData(Key.LeftShift)]
+    [InlineData(Key.RightControl)]
+    public void A_click_with_Shift_or_Ctrl_adds_what_it_hits_to_the_selected_ones_or_takes_it_out(Key held)
+    {
+        _host.Run.Input.Hold(held);
+        _host.ClickAt(new Vector3(3f, 0.5f, 0f));
+        Assert.Equal(["near", "aside"], _host.Session.Selection);
+        Assert.Equal("aside", _host.Session.Selected);
+
+        // A click on nothing leaves them as they are.
+        _host.Run.ClickAt(_host.OnScreen(Red) + new Vector2(0f, MoveHandle.Reach + 2f));
+        Assert.Equal(["near", "aside"], _host.Session.Selection);
+
+        // With Shift that goes for a click on the handle too. With Ctrl the handle is taken hold of, to move in steps.
+        _host.ClickAt(new Vector3(3f, 0.5f, 0f));
+        Assert.Equal(held == Key.LeftShift ? ["near"] : ["near", "aside"], _host.Session.Selection);
+        Assert.Equal(held == Key.LeftShift ? "near" : "aside", _host.Session.Selected);
+
+        _host.Run.Input.Release(held);
+        _host.Run.ClickAt(_host.OnScreen(Red) + new Vector2(0f, MoveHandle.Reach + 2f));
+        Assert.Empty(_host.Session.Selection);
+    }
+
     [Fact]
     public void Drags_an_entity_from_where_the_scene_it_places_has_it()
     {
@@ -272,6 +296,20 @@ public sealed class MoveHandleDragTests : IDisposable
         _host.LetGo();
 
         Assert.Equal(["scene set yard near transform.position [0.75, 0, 0]"], _host.Commands.Lines);
+    }
+
+    [Fact]
+    public void Moves_in_the_steps_of_the_settings_while_ctrl_is_held()
+    {
+        _host.Run.Game.Settings.Change(settings => settings.SnapStep = 0.5f);
+
+        _host.HoldAt(Red);
+        _host.Run.Input.Hold(Key.LeftControl);
+        _host.MoveTo(new Vector3(Grip + 0.66f, 0f, 0f));
+        AssertAt(new Vector3(0.5f, 0f, 0f), _host.PlaceOf("near"));
+        _host.LetGo();
+
+        Assert.Equal(["scene set yard near transform.position [0.5, 0, 0]"], _host.Commands.Lines);
     }
 
     [Fact]

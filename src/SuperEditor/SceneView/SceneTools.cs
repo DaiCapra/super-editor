@@ -1,0 +1,128 @@
+using System.Globalization;
+using System.Numerics;
+using Super;
+using Super.Ui;
+
+namespace SuperEditor.SceneView;
+
+/// <summary>
+/// Every tool on the scene view's toolbar, in the order they show, in the groups a line is drawn between. A new tool
+/// is an entry here and nothing else: the toolbar shows whatever this lists.
+/// </summary>
+public static class SceneTools
+{
+    /// <summary>The steps the toolbar offers to snap by. The settings window has every step there is.</summary>
+    private static readonly float[] Steps = [0.25f, 0.5f, 1f, 2f];
+
+    /// <summary>The tools in their groups. It's the same list every time.</summary>
+    public static IReadOnlyList<IReadOnlyList<SceneTool>> Groups { get; } =
+    [
+        [
+            new SceneToolButton("frame", "Frame selection", "Look at what's selected, or at the whole scene (F)", DrawFrame,
+                tools => tools.Session.FrameSelection()),
+        ],
+        [
+            Mode(DrawMode.Wireframe, "wireframe", "Wireframe", "Draw only the edges of things", DrawWireframe),
+            Mode(DrawMode.ShadedWireframe, "shaded-wireframe", "Shaded wireframe", "Draw things lit, with their edges over them", DrawShadedWireframe),
+            Mode(DrawMode.Unlit, "unlit", "Unlit", "Draw things in their own colours, with no light or shadow", DrawUnlit),
+            Mode(DrawMode.Shaded, "shaded", "Shaded", "Draw things lit by the sun and the sky", DrawShaded),
+        ],
+        [
+            new SceneToolButton("grid", "Grid", "Show the grid on the ground", DrawGrid,
+                tools => tools.Settings.Change(settings => settings.ShowGrid = !settings.ShowGrid))
+            {
+                State = tools => new ToolState(On: tools.Settings.Values.ShowGrid),
+            },
+            new SceneToolButton("snap", "Snap to grid", "Put what's selected at the nearest place of the snap grid (Ctrl+G)", DrawSnap,
+                tools => tools.Edits.Snap(tools.Session.Selection))
+            {
+                State = tools => new ToolState(Disabled: !tools.Session.Selection.Any(tools.Edits.CanSnap)),
+            },
+            new SceneToolMenu("snap-step", "How far apart the places of the snap grid are",
+                tools => Written(SnapGrid.StepOf(tools.Settings.Values)),
+                tools => [.. Steps.Select(step => new MenuItem(Written(step), () => tools.Settings.Change(settings => settings.SnapStep = step))
+                {
+                    Checked = step == tools.Settings.Values.SnapStep,
+                })]),
+        ],
+    ];
+
+    /// <summary>Every tool, in the order they show.</summary>
+    public static IEnumerable<SceneTool> All => Groups.SelectMany(group => group);
+
+    /// <summary>A button that picks one way of drawing the scene, and is on while that's the one.</summary>
+    private static SceneToolButton Mode(DrawMode mode, string id, string label, string tip, Action<CanvasDrawing, Color> glyph) =>
+        new(id, label, tip, glyph, tools => tools.Drawing.Mode = mode)
+        {
+            State = tools => new ToolState(On: tools.Drawing.Mode == mode),
+        };
+
+    private static string Written(float step) => step.ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>The four corners of a frame round a dot.</summary>
+    private static void DrawFrame(CanvasDrawing draw, Color ink)
+    {
+        const float near = 1.5f;
+        const float far = SceneToolbar.GlyphSize - near;
+        const float arm = 3.5f;
+        foreach (var (x, y) in new[] { (near, near), (far, near), (far, far), (near, far) })
+        {
+            float inX = x == near ? arm : -arm;
+            float inY = y == near ? arm : -arm;
+            ReadOnlySpan<Vector2> corner = [new(x + inX, y), new(x, y), new(x, y + inY)];
+            draw.Polyline(corner, ink, 1.3f);
+        }
+
+        draw.Circle(new Vector2(SceneToolbar.GlyphSize / 2f), 1.8f, ink);
+    }
+
+    private static readonly Vector2 Middle = new(SceneToolbar.GlyphSize / 2f);
+    private const float Ball = SceneToolbar.GlyphSize / 2f - 1f;
+
+    /// <summary>A ball as its outline and the lines round it.</summary>
+    private static void DrawWireframe(CanvasDrawing draw, Color ink)
+    {
+        EditorLook.DrawRing(draw, Middle, Ball, ink, 1.2f);
+        draw.Line(Middle - new Vector2(Ball, 0f), Middle + new Vector2(Ball, 0f), ink, 1.1f);
+        draw.Line(Middle - new Vector2(0f, Ball), Middle + new Vector2(0f, Ball), ink, 1.1f);
+    }
+
+    /// <summary>The same ball, filled in faintly.</summary>
+    private static void DrawShadedWireframe(CanvasDrawing draw, Color ink)
+    {
+        draw.Circle(Middle, Ball, ink with { A = ink.A * 0.45f });
+        DrawWireframe(draw, ink);
+    }
+
+    /// <summary>A ball in one flat colour.</summary>
+    private static void DrawUnlit(CanvasDrawing draw, Color ink) => draw.Circle(Middle, Ball + 0.5f, ink);
+
+    /// <summary>A ball that's light on one side and dark on the other.</summary>
+    private static void DrawShaded(CanvasDrawing draw, Color ink)
+    {
+        draw.Circle(Middle, Ball + 0.5f, ink with { A = ink.A * 0.4f });
+        draw.Circle(Middle + new Vector2(-1.6f, -1.6f), Ball - 2.2f, ink);
+        EditorLook.DrawRing(draw, Middle, Ball, ink, 1.2f);
+    }
+
+    /// <summary>Three lines each way.</summary>
+    private static void DrawGrid(CanvasDrawing draw, Color ink)
+    {
+        const float size = SceneToolbar.GlyphSize;
+        for (float at = 2.5f; at < size; at += 4.5f)
+        {
+            draw.Line(new Vector2(at, 0.5f), new Vector2(at, size - 0.5f), ink, 1.2f);
+            draw.Line(new Vector2(0.5f, at), new Vector2(size - 0.5f, at), ink, 1.2f);
+        }
+    }
+
+    /// <summary>Two lines that cross, and a dot where they do.</summary>
+    private static void DrawSnap(CanvasDrawing draw, Color ink)
+    {
+        const float size = SceneToolbar.GlyphSize;
+        const float middle = size / 2f;
+        draw.Line(new Vector2(middle, 0.5f), new Vector2(middle, size - 0.5f), ink, 1.2f);
+        draw.Line(new Vector2(0.5f, middle), new Vector2(size - 0.5f, middle), ink, 1.2f);
+        draw.Circle(new Vector2(middle), 3.2f, ink);
+    }
+}

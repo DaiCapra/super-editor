@@ -137,6 +137,7 @@ public sealed class WindowFrame
         }
 
         _window = window;
+        ShowIcon(window);
         _previous = SetWindowLongPtrW(window, GwlWindowProcedure, Marshal.GetFunctionPointerForDelegate(_procedure));
 
         // The grips go outside the picture, so the window grows by them and the picture keeps its size.
@@ -161,6 +162,27 @@ public sealed class WindowFrame
         if (_window != 0)
         {
             ShowWindow(_window, Maximized ? SwRestore : SwMaximize);
+        }
+    }
+
+    /// <summary>
+    /// Puts the editor's icon on the window, for the taskbar and Alt+Tab. GLFW gives its windows the system's stock icon
+    /// and not the one built into the program. Started some other way than from its own program, the editor has no icon
+    /// to load and the window keeps the stock one.
+    /// </summary>
+    private static void ShowIcon(nint window)
+    {
+        nint module = GetModuleHandleW(null);
+        nint big = LoadImageW(module, ProgramIcon, ImageIcon, GetSystemMetrics(SmIconWidth), GetSystemMetrics(SmIconHeight), LrShared);
+        nint small = LoadImageW(module, ProgramIcon, ImageIcon, GetSystemMetrics(SmSmallIconWidth), GetSystemMetrics(SmSmallIconHeight), LrShared);
+        if (big != 0)
+        {
+            SendMessageW(window, WmSetIcon, IconBig, big);
+        }
+
+        if (small != 0)
+        {
+            SendMessageW(window, WmSetIcon, IconSmall, small);
         }
     }
 

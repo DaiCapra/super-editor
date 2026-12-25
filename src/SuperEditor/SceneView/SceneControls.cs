@@ -10,8 +10,8 @@ namespace SuperEditor.SceneView;
 /// <summary>
 /// What the mouse and keys do over the scene view. The right button turns its camera: round its pivot, or on the spot as
 /// a person's head turns while Alt is held. The middle one slides the camera sideways, and the left one drags the
-/// selected entity by its handle, or picks when it's let go where it went down. The settings are read every tick, so a
-/// change to them shows without anyone passing it on.
+/// selected entity by its handle, or picks when it's let go where it went down, along with what's selected while Shift or
+/// Ctrl is held. The settings are read every tick, so a change to them shows without anyone passing it on.
 /// </summary>
 internal sealed class SceneControls(Input input, SceneSession session, EditorSettings settings, ICommandRunner commands)
 {
@@ -81,7 +81,7 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
                 if (Vector2.Distance(mouse.Position, _pressedAt) <= ClickSlack * scale
                     && pane is { Width: > 0f, Height: > 0f } && Handle.Screen != Vector2.Zero)
                 {
-                    session.Select(ScenePlacement.Pick(session.Placed, camera.Current.Ray(point, Handle.Screen)), reveal: true);
+                    Click(ScenePlacement.Pick(session.Placed, camera.Current.Ray(point, Handle.Screen)));
                 }
 
                 _button = null;
@@ -106,6 +106,22 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
         Handle.Hover(over && _button is null ? point : null);
     }
 
+    /// <summary>
+    /// Selects what a click hit, or nothing for a click on nothing. With Shift or Ctrl it's added to the selected ones,
+    /// or taken out when it's one of them, and a click on nothing leaves them as they are.
+    /// </summary>
+    private void Click(string? picked)
+    {
+        if (!input.Shift() && !input.Ctrl())
+        {
+            session.Select(picked, reveal: true);
+        }
+        else if (picked is not null)
+        {
+            session.Pick(picked, reveal: true);
+        }
+    }
+
     /// <summary>Starts what a button that went down at a point of the picture does, and says whether one did.</summary>
     private bool Begin(Vector2 point)
     {
@@ -116,7 +132,12 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
         if (_button == MouseButton.Left)
         {
             _pressedAt = input.Mouse.Position;
-            Handle.Take(point);
+
+            // With Shift it's a click that adds to what's selected or takes out of it, on the handle's own entity too.
+            if (!input.Shift())
+            {
+                Handle.Take(point);
+            }
         }
 
         return _button is not null;
@@ -167,13 +188,13 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
     private static float Times(float speed) => float.IsFinite(speed) && speed > 0f ? speed : 1f;
 
     /// <summary>
-    /// Moves the entity whose arrow is held to where the mouse is, in steps while Ctrl is held, and lets go of it there
+    /// Moves the entity whose arrow is held to where the mouse is, in steps of the settings' while Ctrl is held, and lets go of it there
     /// once the button is up. An arrow that was only clicked is a click on its entity: that stays selected, and the
     /// hierarchy shows where it is as it does for any other click on it.
     /// </summary>
     private void Move(Vector2 point)
     {
-        bool moves = Handle.To(point, stepped: input.Ctrl());
+        bool moves = Handle.To(point, input.Ctrl() ? SnapGrid.StepOf(settings) : null);
         if (moves && input.Down(MouseButton.Left))
         {
             return;
@@ -181,7 +202,7 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
 
         if (moves && !Handle.Drop())
         {
-            session.Select(session.Selected, reveal: true);
+            session.RevealSelected();
         }
 
         _button = null;

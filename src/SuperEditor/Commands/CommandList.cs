@@ -27,7 +27,7 @@ public static class CommandList
             "Gives an entity another name, and changes the components that name it by its path.",
             "scene rename crypt door gate", SceneCommands.Rename),
         new("scene remove", "<scene> <entity>",
-            "Removes an entity from a scene file, with everything under it.",
+            "Removes an entity from a scene file, with everything under it. Several go in a JSON list, such as [\"door\", \"lever\"].",
             "scene remove crypt pillars/pillar-4", SceneCommands.Remove),
         new("scene describe", "<scene>",
             "Prints a scene's tree with its components, and what's wrong with its files.",

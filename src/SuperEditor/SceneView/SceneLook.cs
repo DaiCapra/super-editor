@@ -14,12 +14,14 @@ namespace SuperEditor.SceneView;
 /// <param name="Revision">Which reading of the scene's files the world, the axes and the boxes round the selection come from.</param>
 /// <param name="Placed">What the world holds, which is another list once anything in it has moved. It follows the files and the mouse a tick later.</param>
 /// <param name="Handle">How the move handle shows, a tick later too.</param>
-/// <param name="Selected">The path of the selected entity, or null when nothing is selected.</param>
+/// <param name="Selected">The path of the selected entity that has the handle, or null when nothing is selected.</param>
+/// <param name="Selection">The path of every selected entity, which is another list once it has changed.</param>
 /// <param name="Grid">Whether the grid is drawn.</param>
 /// <param name="SunShadows">Whether things shade each other from the sun.</param>
 /// <param name="ContactShadows">Whether the small shadows where things touch are drawn.</param>
 /// <param name="AmbientOcclusion">Whether corners and creases are darkened.</param>
 /// <param name="AntiAliasing">Whether edges are smoothed.</param>
+/// <param name="Mode">Which way things are drawn: solid, as edges, lit or not.</param>
 public readonly record struct SceneLook(
     Camera Camera,
     float Distance,
@@ -28,8 +30,10 @@ public readonly record struct SceneLook(
     IReadOnlyList<PlacedEntity> Placed,
     HandleLook Handle,
     string? Selected,
+    IReadOnlyList<string> Selection,
     bool Grid,
     bool SunShadows,
     bool ContactShadows,
     bool AmbientOcclusion,
-    bool AntiAliasing);
+    bool AntiAliasing,
+    DrawMode Mode = DrawMode.Shaded);

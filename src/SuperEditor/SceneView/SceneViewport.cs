@@ -15,6 +15,7 @@ namespace SuperEditor.SceneView;
 /// </summary>
 /// <param name="commands">What changes the scene's files when something in the view is moved.</param>
 /// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
+/// <param name="drawing">How the view draws as it starts. Without one it's shaded.</param>
 public sealed class SceneViewport(
     InnerGames inner,
     Input input,
@@ -22,7 +23,8 @@ public sealed class SceneViewport(
     SceneSession session,
     EditorSettings settings,
     ICommandRunner commands,
-    EditorPanels panels)
+    EditorPanels panels,
+    SceneDrawing? drawing = null)
 {
     /// <summary>How many ticks the view keeps a new size before the picture is made again at it.</summary>
     public const int SettleTicks = 12;
@@ -38,6 +40,9 @@ public sealed class SceneViewport(
 
     /// <summary>What the view does and shows as someone set it, which may change at any time.</summary>
     public EditorSettings Settings => settings;
+
+    /// <summary>How the view draws, which may change at any time.</summary>
+    public SceneDrawing Drawing { get; } = drawing ?? new SceneDrawing();
 
     /// <summary>Where the view is in the window, in interface units.</summary>
     public UiRect Pane { get; private set; }
@@ -124,7 +129,7 @@ public sealed class SceneViewport(
         _controls.Handle.Screen = new Vector2(Pane.Width, Pane.Height);
         _game = inner.Start<SceneViewGame>(
             new InnerGameOptions(size.Width, size.Height) { Graphics = ViewGraphics() },
-            services => services.AddSingleton(session).AddSingleton(Settings).AddSingleton(_controls.Handle));
+            services => services.AddSingleton(session).AddSingleton(Settings).AddSingleton(Drawing).AddSingleton(_controls.Handle));
         Pictures++;
         _settled = 0;
         old?.Dispose();

@@ -4,11 +4,34 @@ using Super.Ui;
 
 namespace SuperEditor.Hierarchy;
 
-/// <summary>The entity a drag in the hierarchy carries.</summary>
+/// <summary>The entity a drag in the hierarchy carries. When it's one of several selected ones, they all go where it goes.</summary>
 internal sealed record CarriedEntity(string Path);
 
+/// <summary>
+/// What a click on an entity's row does: it selects the entity, with Ctrl it adds it to the selected ones or takes it
+/// out, and with Shift it selects every row from the last one clicked to this one.
+/// </summary>
+public sealed class HierarchyClicks(Input input, SceneSession session)
+{
+    public void Click(string path)
+    {
+        if (input.Shift())
+        {
+            session.SelectTo(path);
+        }
+        else if (input.Ctrl())
+        {
+            session.Pick(path);
+        }
+        else
+        {
+            session.Select(path);
+        }
+    }
+}
+
 /// <summary>One entity's row in the hierarchy, with a field in place of its name while that's being typed.</summary>
-internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edits, HierarchyRow Row) : UiView
+internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, HierarchyRow Row) : UiView
 {
     private const float Indent = 14f;
     private const float ArrowWidth = 18f;
@@ -16,13 +39,14 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
 
     protected override UiView Build()
     {
-        bool selected = Use(() => Session.Selected == Row.Path);
+        // What the menu and a drag are of is other entities when others are selected along with this one.
+        bool selected = Use(() => Session.IsSelected(Row.Path) ? Session.Selection : null) is not null;
         var colors = Environment.Theme.Colors;
         if (Row.Placed)
         {
             // It's the placed scene's own, so a click selects the entity of this scene that brought it here.
             var faint = new Text(Row.Name).FontSize(13f).Foreground(colors.MutedForeground).LineLimit(1);
-            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Session.Select(Scenes.WholeScene.OwnerOf(Row.Path)))
+            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Clicks.Click(Scenes.WholeScene.OwnerOf(Row.Path)))
                 .Semantics(UiRole.Option, Row.Name, "In a placed scene")
                 .Id(HierarchyPanel.RowId(Row.Path));
         }
@@ -33,23 +57,27 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
         }
 
         var name = new Text(Row.Name).FontSize(13f).Foreground(EditorLook.RowInk(selected, colors)).LineLimit(1);
-        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Session.Select(Row.Path))
+        var all = Edits.With(Row.Path);
+        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row.Path))
             .Semantics(UiRole.Option, Row.Name, Row.Note, selected)
-            .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(Row.Name, colors))
-            .DropTarget<CarriedEntity>(carried => Edits.Move(carried.Path, Row.Path), carried => HierarchyEdits.CanMove(carried.Path, Row.Path))
-            .ContextMenu(Actions())
+            .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(all.Count > 1 ? $"{all.Count} entities" : Row.Name, colors))
+            .DropTarget<CarriedEntity>(dropped => Edits.Move(Edits.With(dropped.Path), Row.Path), dropped => HierarchyEdits.CanMove(Edits.With(dropped.Path), Row.Path))
+            .ContextMenu(Actions(all, selected ? Session.Selection : all))
             .Id(HierarchyPanel.RowId(Row.Path));
     }
 
-    /// <summary>What can be done with the entity.</summary>
-    private MenuItem[] Actions() =>
+    /// <summary>What can be done with the entity. On one of several that are selected, all but the first and the fourth are of them all.</summary>
+    /// <param name="all">The entities that take everything selected along when they're copied, moved or removed.</param>
+    /// <param name="each">Every selected entity, as each is snapped by itself, also one under another.</param>
+    private MenuItem[] Actions(IReadOnlyList<string> all, IReadOnlyList<string> each) =>
     [
         new MenuItem("Rename", () => Edits.Rename(Row.Path)) { Shortcut = "F2" },
-        new MenuItem("Duplicate", () => Edits.Duplicate(Row.Path)) { Shortcut = "Ctrl+D" },
+        new MenuItem("Duplicate", () => Edits.Duplicate(all)) { Shortcut = "Ctrl+D" },
+        new MenuItem("Snap to grid", () => Edits.Snap(each)) { Shortcut = "Ctrl+G", Disabled = !each.Any(Edits.CanSnap) },
         new MenuItem("Add an entity under it", () => Edits.Add(Row.Path)),
-        new MenuItem("Move to the top", () => Edits.Move(Row.Path, null)) { Disabled = !HierarchyEdits.CanMove(Row.Path, null) },
+        new MenuItem("Move to the top", () => Edits.Move(all, null)) { Disabled = !HierarchyEdits.CanMove(all, null) },
         MenuItem.Divider,
-        new MenuItem("Delete", () => Edits.Remove(Row.Path)) { Shortcut = "Del", Destructive = true },
+        new MenuItem(all.Count == 1 ? "Delete" : $"Delete {all.Count} entities", () => Edits.Remove(all)) { Shortcut = "Del", Destructive = true },
     ];
 
     /// <summary>The row: the arrow, the drawing of what the entity is, its name or the field for that, and its note.</summary>

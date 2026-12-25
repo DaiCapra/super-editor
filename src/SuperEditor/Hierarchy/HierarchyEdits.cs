@@ -1,14 +1,17 @@
 using SuperEditor.Commands;
 using SuperEditor.Scenes;
+using SuperEditor.SceneView;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Hierarchy;
 
 /// <summary>
-/// What the hierarchy changes in the open scene. Each change is one command, so undo takes it back and an agent can do
-/// the same. A command that's refused changes nothing, and the status bar says why. It also keeps the name that's being
+/// What the hierarchy changes in the open scene. Each change to an entity is one command, so undo takes it back and an
+/// agent can do the same. Several entities are removed with one command, and copied, moved and snapped with one each. A command that's refused changes nothing, and the status bar says why. It also keeps the name that's being
 /// typed for an entity.
 /// </summary>
-public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands) : NameEdits
+/// <param name="settings">What says how far apart the places are that an entity is snapped to. Without any, it's the usual.</param>
+public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands, EditorSettings? settings = null) : NameEdits
 {
     /// <summary>What a new entity is called until it's given a name.</summary>
     public const string NewName = "entity";
@@ -41,7 +44,7 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
         if (Renaming is null)
         {
             // With another name it can have another place among its siblings.
-            session.Select(session.Selected, reveal: true);
+            session.RevealSelected();
         }
     }
 
@@ -59,22 +62,75 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
         else if (!Shows)
         {
             Shows = true;
-            session.Select(Renaming, reveal: true);
+            session.RevealSelected();
         }
     }
 
     protected override bool Give(string name) => Run("scene rename", Renaming!, name);
 
-    /// <summary>Removes an entity with everything under it.</summary>
-    public void Remove(string path) => Run("scene remove", path);
+    /// <summary>
+    /// What something done to an entity is done to: every selected one when it's one of several, and else it alone. Of
+    /// the selected ones it's those that aren't under another, as each takes what's under it along.
+    /// </summary>
+    public IReadOnlyList<string> With(string path) => session.Selection.Count > 1 && session.IsSelected(path) ? session.SelectedTops : [path];
 
-    /// <summary>Copies an entity to a free name beside it, and selects the copy.</summary>
-    public void Duplicate(string path)
+    /// <summary>Removes entities with everything under them, as one command, so one undo brings them all back.</summary>
+    public void Remove(IReadOnlyList<string> paths)
     {
-        string to = FreePath(ScenePath.ParentOf(path), ScenePath.NameOf(path));
-        if (Run("scene copy", path, to))
+        if (paths.Count > 0 && session.Name is { } scene)
         {
-            session.Select(to, reveal: true);
+            commands.Run($"scene remove {CommandArguments.Written(scene)} {CommandArguments.Written(paths)}");
+        }
+    }
+
+    /// <summary>Copies each of these entities to a free name beside it, and selects the copies.</summary>
+    public void Duplicate(IReadOnlyList<string> paths)
+    {
+        var copies = new List<string>();
+        foreach (string path in paths)
+        {
+            string to = FreePath(ScenePath.ParentOf(path), ScenePath.NameOf(path));
+            if (Run("scene copy", path, to))
+            {
+                copies.Add(to);
+            }
+        }
+
+        session.SelectSeveral(copies, reveal: true);
+    }
+
+    /// <summary>
+    /// Whether an entity has a position to snap: one of the scene's own with a transform, which can be the one of the
+    /// scene it places.
+    /// </summary>
+    public bool CanSnap(string path) => session.Scene?.Find(path) is not null && session.Whole?.Scene.Find(path) is { HasTransform: true };
+
+    /// <summary>
+    /// Puts an entity at the nearest place of the snap grid, on all three axes, and takes everything under it along.
+    /// One that's there already is left alone, with no command.
+    /// </summary>
+    public void Snap(string path)
+    {
+        if (!CanSnap(path) || session.Name is not { } scene)
+        {
+            return;
+        }
+
+        var position = SceneTransform.Values(session.Whole!.Scene.Find(path)!)!.Value.Position;
+        var snapped = SnapGrid.Nearest(position, SnapGrid.StepOf(settings ?? new EditorSettings()));
+        if (snapped != position)
+        {
+            string value = $"{SceneTransform.Component}.{SceneTransform.Position}";
+            commands.Run(SceneValue.Command(scene, path, value, SceneTransform.Json(snapped)));
+        }
+    }
+
+    /// <summary>Snaps each of these entities that has a position to snap.</summary>
+    public void Snap(IReadOnlyList<string> paths)
+    {
+        foreach (string path in paths)
+        {
+            Snap(path);
         }
     }
 
@@ -103,13 +159,24 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     public static bool CanMove(string path, string? parent) =>
         parent != ScenePath.ParentOf(path) && (parent is null || !ScenePath.IsWithin(parent, path));
 
-    /// <summary>Puts an entity under another one, or at the top for null, and selects it there.</summary>
-    public void Move(string path, string? parent)
+    /// <summary>Whether any of these entities can be put under another one, or at the top for null.</summary>
+    public static bool CanMove(IReadOnlyList<string> paths, string? parent) => paths.Any(path => CanMove(path, parent));
+
+    /// <summary>
+    /// Puts each of these entities that can go there under another one, or at the top for null, and selects them there.
+    /// </summary>
+    public void Move(IReadOnlyList<string> paths, string? parent)
     {
-        if (CanMove(path, parent) && Run("scene move", path, parent ?? SceneCommands.Top))
+        var moved = new List<string>();
+        foreach (string path in paths)
         {
-            session.Select(ScenePath.Join(parent ?? "", ScenePath.NameOf(path)), reveal: true);
+            if (CanMove(path, parent) && Run("scene move", path, parent ?? SceneCommands.Top))
+            {
+                moved.Add(ScenePath.Join(parent ?? "", ScenePath.NameOf(path)));
+            }
         }
+
+        session.SelectSeveral(moved, reveal: true);
     }
 
     /// <summary>Runs a command on the open scene, with these after the scene's name, and says whether it did it.</summary>

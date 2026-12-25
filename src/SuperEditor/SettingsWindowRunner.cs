@@ -26,7 +26,8 @@ internal sealed class SettingsWindowRunner(Input input, SettingsStore settings, 
         bool taken = window.TakesTick(hasKeys ? OpenOrClose : () => { });
 
         // Saving while it's open too, and not only as it closes, keeps a change when the editor is quit with it open.
-        if (taken && (!window.Open || time.Tick % SaveEvery == 0))
+        // A setting is changed with the window closed as well, such as from the scene view's toolbar.
+        if ((taken && !window.Open) || time.Tick % SaveEvery == 0)
         {
             Save();
         }

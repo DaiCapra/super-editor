@@ -38,6 +38,9 @@ public sealed class EditorSettings
     /// <summary>Whether the scene view draws its grid.</summary>
     public bool ShowGrid { get; set; } = true;
 
+    /// <summary>How far apart the places are that an entity is snapped to, in the numbers of its file.</summary>
+    public float SnapStep { get; set; } = 0.25f;
+
     /// <summary>Whether things in the scene view shade each other from the sun.</summary>
     public bool SunShadows { get; set; } = true;
 

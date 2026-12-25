@@ -23,6 +23,13 @@ public sealed class SceneSession
     /// <summary>The entities that place a scene and show what's in it. They start closed, as a level can place hundreds.</summary>
     private readonly HashSet<string> _openedPlaced = new(StringComparer.Ordinal);
     private IReadOnlyList<HierarchyRow>? _rows;
+    private IReadOnlyList<string>? _tops;
+
+    /// <summary>Every selected entity's path, for asking whether one is among them.</summary>
+    private readonly HashSet<string> _picked = new(StringComparer.Ordinal);
+
+    /// <summary>The entity a click with Shift selects from: the last one that was picked by itself or added.</summary>
+    private string? _anchor;
 
     /// <summary>What the open scene's files last held, or null when none is open.</summary>
     private SceneFiles? _files;
@@ -105,8 +112,52 @@ public sealed class SceneSession
     /// <summary>Rises each time an entity's children are shown or hidden in the hierarchy.</summary>
     public int Folds { get; private set; }
 
-    /// <summary>The path of the selected entity, or null when nothing is selected.</summary>
+    /// <summary>
+    /// The path of the selected entity, or null when nothing is selected. With several selected it's the one that was
+    /// picked last, which the properties and the move handle are of.
+    /// </summary>
     public string? Selected { get; private set; }
+
+    /// <summary>
+    /// The path of every selected entity, in the order they were picked, with <see cref="Selected"/> among them. It's a
+    /// new list whenever it changes.
+    /// </summary>
+    public IReadOnlyList<string> Selection { get; private set; } = [];
+
+    /// <summary>
+    /// The selected entities that aren't under another selected one, in the order the scene has them. What's done to
+    /// these is done to everything selected, as each takes what's under it along.
+    /// </summary>
+    public IReadOnlyList<string> SelectedTops => _tops ??=
+    [
+        .. (Scene?.All ?? []).Select(entity => entity.Path).Where(path => _picked.Contains(path) && !Ancestors(path).Any(_picked.Contains)),
+    ];
+
+    /// <summary>Whether the entity at a path is one of the selected ones.</summary>
+    public bool IsSelected(string path) => _picked.Contains(path);
+
+    /// <summary>Whether the entity at a path is one of the selected ones or under one of them.</summary>
+    public bool IsWithinSelection(string path)
+    {
+        // Asked of everything in the scene for every frame, so it makes nothing but the parents' paths.
+        for (string? at = path; at is not null && _picked.Count > 0; at = ScenePath.ParentOf(at))
+        {
+            if (_picked.Contains(at))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<string> Ancestors(string path)
+    {
+        for (string? above = ScenePath.ParentOf(path); above is not null; above = ScenePath.ParentOf(above))
+        {
+            yield return above;
+        }
+    }
 
     /// <summary>The selected entity when it was selected somewhere other than the hierarchy, which then scrolls to it.</summary>
     public string? Revealed { get; private set; }
@@ -171,10 +222,10 @@ public sealed class SceneSession
             return;
         }
 
-        string? selected = Selected;
         if (moved is not null && moved.Scene == Name)
         {
-            selected = selected is null ? null : moved.Moved(selected) ?? selected;
+            string? Now(string? path) => path is null ? null : moved.Moved(path) ?? path;
+            SetSelection([.. Selection.Select(path => Now(path)!)], Now(Selected), Now(_anchor));
             foreach (var folds in new[] { _collapsed, _openedPlaced })
             {
                 string[] paths = [.. folds.Select(path => moved.Moved(path) ?? path)];
@@ -184,10 +235,6 @@ public sealed class SceneSession
         }
 
         Load();
-        if (selected is not null && selected != Selected)
-        {
-            Select(selected);
-        }
     }
 
     /// <summary>
@@ -244,13 +291,111 @@ public sealed class SceneSession
     /// </summary>
     public void Select(string? path, bool reveal = false)
     {
-        Selected = path is not null && Scene?.Find(path) is not null ? path : null;
+        string? found = path is not null && Scene?.Find(path) is not null ? path : null;
+        SetSelection(found is null ? [] : [found], found, found, reveal);
+    }
+
+    /// <summary>
+    /// Selects these entities, leaving out the paths the scene doesn't have. The last of them is the selected one. None
+    /// leaves the selection as it is.
+    /// </summary>
+    public void SelectSeveral(IReadOnlyList<string> paths, bool reveal = false)
+    {
+        string[] found = [.. paths.Where(path => Scene?.Find(path) is not null).Distinct()];
+        if (found.Length > 0)
+        {
+            SetSelection(found, found[^1], found[^1], reveal);
+        }
+    }
+
+    /// <summary>
+    /// Adds an entity to the selected ones, or takes it out when it's one of them, as a click with Ctrl does. A path the
+    /// scene doesn't have changes nothing.
+    /// </summary>
+    public void Pick(string path, bool reveal = false)
+    {
+        if (Scene?.Find(path) is null)
+        {
+            return;
+        }
+
+        if (_picked.Contains(path))
+        {
+            string[] left = [.. Selection.Where(picked => picked != path)];
+            string? selected = Selected == path ? left.LastOrDefault() : Selected;
+            SetSelection(left, selected, selected);
+        }
+        else
+        {
+            SetSelection([.. Selection, path], path, path, reveal);
+        }
+    }
+
+    /// <summary>
+    /// Selects every row of the hierarchy from the one a click with Shift goes from to this one, which is then the
+    /// selected one. With nothing to go from, or with that folded away, it's this one alone.
+    /// </summary>
+    public void SelectTo(string path, bool reveal = false)
+    {
+        string[] rows = OwnRows();
+        int from = Array.IndexOf(rows, _anchor ?? Selected);
+        int to = Array.IndexOf(rows, path);
+        if (from < 0 || to < 0)
+        {
+            Select(path, reveal);
+            return;
+        }
+
+        SetSelection(rows[Math.Min(from, to)..(Math.Max(from, to) + 1)], path, _anchor ?? Selected, reveal);
+    }
+
+    /// <summary>
+    /// Selects every entity the hierarchy shows a row for. What's folded away is under one of them, so it's outlined and
+    /// goes where that one goes.
+    /// </summary>
+    public void SelectAll()
+    {
+        string[] rows = OwnRows();
+        if (rows.Length > 0)
+        {
+            SetSelection(rows, Selected is { } selected && rows.Contains(selected) ? selected : rows[0], _anchor);
+        }
+    }
+
+    /// <summary>Has the hierarchy open the selected entity's parents and scroll to it, with the selection as it is.</summary>
+    public void RevealSelected() => Reveal(true);
+
+    /// <summary>The paths of the rows that are the scene's own, from the top down.</summary>
+    private string[] OwnRows() => [.. Rows.Where(row => !row.Placed).Select(row => row.Path)];
+
+    /// <summary>
+    /// Makes these the selected entities, with one of them the one that was picked last and one the one that a click
+    /// with Shift goes from. With <paramref name="reveal"/>, the hierarchy shows where the selected one is.
+    /// </summary>
+    private void SetSelection(IReadOnlyList<string> paths, string? selected, string? anchor, bool reveal = false)
+    {
+        Selected = selected;
+        _anchor = anchor;
+        if (!paths.SequenceEqual(Selection))
+        {
+            Selection = [.. paths];
+            _picked.Clear();
+            _picked.UnionWith(paths);
+            _tops = null;
+        }
+
+        Reveal(reveal);
+    }
+
+    /// <summary>Has the hierarchy open the selected entity's parents and scroll to it, or leave its rows where they are.</summary>
+    private void Reveal(bool reveal)
+    {
         Revealed = reveal ? Selected : null;
         if (Revealed is { } revealed)
         {
             Reveals++;
             int opened = _collapsed.RemoveWhere(folded => ScenePath.IsUnder(revealed, folded));
-            for (string? above = ScenePath.ParentOf(revealed); above is not null; above = ScenePath.ParentOf(above))
+            foreach (string above in Ancestors(revealed))
             {
                 opened += Places(above) && _openedPlaced.Add(above) ? 1 : 0;
             }
@@ -297,11 +442,21 @@ public sealed class SceneSession
 
     /// <summary>
     /// Selects the row this many below the selected one in the hierarchy, or above it for a negative number, stopping
-    /// at the ends. With nothing selected it's the first row going down and the last going up.
+    /// at the ends. With nothing selected it's the first row going down and the last going up. With
+    /// <paramref name="extend"/> everything from where a click with Shift goes from to that row is selected.
     /// </summary>
-    public void SelectRow(int step)
+    public void SelectRow(int step, bool extend = false)
     {
-        if (HierarchyRows.Step([.. Rows.Where(row => !row.Placed).Select(row => row.Path)], Selected, step) is { } path)
+        if (HierarchyRows.Step(OwnRows(), Selected, step) is not { } path)
+        {
+            return;
+        }
+
+        if (extend)
+        {
+            SelectTo(path, reveal: true);
+        }
+        else
         {
             Select(path, reveal: true);
         }
@@ -350,12 +505,12 @@ public sealed class SceneSession
     }
 
     /// <summary>
-    /// Points the camera at the selected entity and everything under it, from far enough to see all of it. With nothing
+    /// Points the camera at the selected entities and everything under them, from far enough to see all of it. With nothing
     /// selected, or a selection that has nothing to show, it's the whole scene.
     /// </summary>
     public void FrameSelection()
     {
-        if (Selected is { } path && ScenePlacement.Bounds(Placed, placed => ScenePath.IsWithin(placed.Owner, path)) is { } selected)
+        if (ScenePlacement.Bounds(Placed, placed => IsWithinSelection(placed.Owner)) is { } selected)
         {
             Camera.Frame(selected.Center, selected.Radius);
         }
@@ -391,12 +546,16 @@ public sealed class SceneSession
             Try(tried.Path, tried.Position);
         }
 
-        if (Selected is not null && Scene?.Find(Selected) is null)
+        if (Selection.Any(path => Scene?.Find(path) is null))
         {
-            Select(null);
+            // What's left stays selected, and the last of it is the selected one when that one is gone.
+            string[] left = [.. Selection.Where(path => Scene?.Find(path) is not null)];
+            string? selected = left.Contains(Selected) ? Selected : left.LastOrDefault();
+            SetSelection(left, selected, left.Contains(_anchor) ? _anchor : selected);
         }
 
         Revision++;
         _rows = null;
+        _tops = null;
     }
 }

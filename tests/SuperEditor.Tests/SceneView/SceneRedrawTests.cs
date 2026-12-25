@@ -7,6 +7,8 @@ namespace SuperEditor.Tests.SceneView;
 
 public class SceneRedrawTests
 {
+    private static readonly string[] Doors = ["door"];
+
     private static readonly SceneLook Look = new(
         new Camera(new Vector3(0f, 2f, 10f), Vector3.Zero),
         Distance: 10f,
@@ -15,6 +17,7 @@ public class SceneRedrawTests
         Placed: [],
         new HandleLook(400f, Lit: null),
         Selected: "door",
+        Selection: Doors,
         Grid: true,
         SunShadows: true,
         ContactShadows: true,
@@ -33,11 +36,13 @@ public class SceneRedrawTests
         nameof(SceneLook.Placed) => Look with { Placed = new List<PlacedEntity>() },
         nameof(SceneLook.Handle) => Look with { Handle = new HandleLook(600f, Lit: null) },
         nameof(SceneLook.Selected) => Look with { Selected = null },
+        nameof(SceneLook.Selection) => Look with { Selection = ["door", "lever"] },
         nameof(SceneLook.Grid) => Look with { Grid = false },
         nameof(SceneLook.SunShadows) => Look with { SunShadows = false },
         nameof(SceneLook.ContactShadows) => Look with { ContactShadows = false },
         nameof(SceneLook.AmbientOcclusion) => Look with { AmbientOcclusion = false },
         nameof(SceneLook.AntiAliasing) => Look with { AntiAliasing = false },
+        nameof(SceneLook.Mode) => Look with { Mode = DrawMode.Wireframe },
         _ => throw new ArgumentException($"Say here how a look with another {what} differs."),
     };
 

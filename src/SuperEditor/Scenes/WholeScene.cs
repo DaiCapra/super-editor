@@ -41,6 +41,9 @@ public sealed class WholeScene
     private readonly HashSet<string> _missing = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyDictionary<string, JsonElement>> _given = new(StringComparer.Ordinal);
 
+    /// <summary>What a component written with a path, such as <c>flame/pointLight</c>, goes over, by the entity that writes it.</summary>
+    private readonly Dictionary<(string Key, string Component), JsonElement> _under = [];
+
     /// <summary>How many things have gone wrong so far, those in the files that were read too.</summary>
     private int _wrong;
 
@@ -76,6 +79,15 @@ public sealed class WholeScene
 
     /// <summary>The components that an entity has from the scene it places, before what's written for itself, by its key.</summary>
     public IReadOnlyDictionary<string, JsonElement> Given(string key) => _given.GetValueOrDefault(key) ?? SceneEntity.NoComponents;
+
+    /// <summary>
+    /// What an entity's component goes over, by the key of that entity and the name its file has for the component: the one
+    /// from the scene it places, which for <c>flame/pointLight</c> is that of an entity inside. Null when it's over nothing.
+    /// </summary>
+    public JsonElement? Under(string key, string component) =>
+        ScenePath.ParentOf(component) is null
+            ? Given(key).TryGetValue(component, out var given) ? given : null
+            : _under.TryGetValue((key, component), out var under) ? under : null;
 
     /// <summary>The path of the scene's own entity that the one with this key is in, or that it is.</summary>
     public static string OwnerOf(string key) => key.IndexOf(InnerSeparator, StringComparison.Ordinal) is >= 0 and var inside ? key[..inside] : key;
@@ -186,7 +198,12 @@ public sealed class WholeScene
             : null;
         if (changed is not null && wrong is null)
         {
-            changed.Components[name] = changed.Components.TryGetValue(name, out var under) ? SceneComponent.Over(under, value) : value;
+            bool over = changed.Components.TryGetValue(name, out var under);
+            changed.Components[name] = over ? SceneComponent.Over(under, value) : value;
+            if (over && inside is not null)
+            {
+                _under[(laid.Key, component)] = under;
+            }
         }
         else if (changed is not null || !laid.Unsure)
         {

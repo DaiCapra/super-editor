@@ -29,11 +29,14 @@ internal static class FieldStart
         _ => null,
     };
 
-    /// <summary>The fields an object has to have, each with a first value: null when it can be that, and otherwise as above.</summary>
+    /// <summary>
+    /// The fields an object has to have, each with a first value: null when it can be that, and otherwise as above. A text
+    /// that the schema says is the name of something, such as an effect, has none, as no such thing has an empty name.
+    /// </summary>
     public static IEnumerable<(string Name, string? Json)> Required(FieldSchema schema, int depth = 0) =>
         from name in schema.Names.Where(schema.Requires)
         let field = schema.Field(name)!
-        select (name, field.AllowsNull ? "null" : Of(field, depth));
+        select (name, field.AllowsNull ? "null" : field.IsOnly("string") && field.Kind is not null ? null : Of(field, depth));
 
     /// <summary>Zero, or the nearest to it that the field can be.</summary>
     private static string Number(FieldSchema schema)

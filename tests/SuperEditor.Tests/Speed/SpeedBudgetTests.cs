@@ -3,6 +3,7 @@ using Super.Testing;
 using SuperEditor.Browser;
 using SuperEditor.Hierarchy;
 using SuperEditor.Play;
+using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
 using SuperEditor.Tests.Play;
 using SuperEditor.Tests.Records;
@@ -64,6 +65,22 @@ public class SpeedBudgetTests(ITestOutputHelper output)
             Assert.Equal($"{round + 10}", host.Value("transform.position.x"));
             Assert.Equal(round + 10f, host.Session.Placed.First(placed => placed.Owner == "door/leaf").World.Translation.X);
         });
+    }
+
+    /// <summary>The entity has a form for each component that Super has, which is far more than any in a game.</summary>
+    [Fact]
+    public void An_edit_of_an_entity_with_every_component_shows_within_100_ms()
+    {
+        using var host = RecordHost.Start(before: project =>
+        {
+            string[] names = [.. FieldSchema.Read(project.ReadFile("content/.schemas/scenes.schema.json")).Definitions("components").Select(schema => schema.Name)];
+            string components = string.Join(", ", names.Select(name => $"\"{name}\": {(name == "pointLight" ? "{ \"range\": 1 }" : "{}")}"));
+            project.Write("crypt", $$"""{ "entities": { "all": { {{components}} } } }""");
+        });
+        host.Session.Select("all");
+        host.Run.Ticks(2);
+
+        ShowsInTime(host, round => $"scene set crypt all pointLight.range {round + 10}", round => Assert.Equal($"{round + 10}", host.Value("pointLight.range")));
     }
 
     /// <summary>The fields are of the kinds a game's records have most, as each kind has another control to lay out.</summary>

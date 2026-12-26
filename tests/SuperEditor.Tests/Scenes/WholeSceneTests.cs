@@ -224,6 +224,22 @@ public class WholeSceneTests
     }
 
     [Fact]
+    public void Knows_what_each_component_goes_over()
+    {
+        var whole = Whole(
+            """{ "one": { "scene": "twice", "flame/pointLight": { "range": 9 }, "model": "a.glb", "flame/static": {} } }""",
+            ("twice", """{ "entities": { "top": { "scene": "once", "flame/pointLight": { "range": 7 } } } }"""),
+            ("once", """{ "entities": { "post": { "model": "post.glb", "children": { "flame": { "pointLight": { "range": 5, "shadows": true } } } } } }"""));
+
+        // The nearest scene has changed the light already, and nothing has the last one.
+        Assert.Equal("""{ "range": 7, "shadows": true }""", whole.Under("one", "flame/pointLight")?.GetRawText());
+        Assert.Equal("\"post.glb\"", whole.Under("one", "model")?.GetRawText());
+        Assert.Null(whole.Under("one", "flame/static"));
+        Assert.Null(whole.Under("one", "static"));
+        Assert.Null(whole.Under("two", "model"));
+    }
+
+    [Fact]
     public void Finds_an_entity_by_the_path_it_has_from_where_its_scene_is_placed()
     {
         WholeScene Named(string json) => new("it", SceneReader.Read(json).Scene!, _ => null);

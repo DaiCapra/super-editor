@@ -69,7 +69,7 @@ internal sealed record EntryAdder(FormField Field, FieldEdits Edits, string? Sta
         string key = typed.Value.Trim();
         if (entered.Value)
         {
-            return new NamePicker(Edits, Field.Schema.Entries!, Open, json => Edits.Append(Field, key, json));
+            return NamePicker.For(Edits, Field.Schema.Entries!, Open, json => Edits.Append(Field, key, json));
         }
 
         string path = Field.Path + DictionaryEditor.KeyPath;

@@ -1,6 +1,8 @@
 using System.Text.Json;
+using SuperEditor.Browser;
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Records;
 
@@ -119,14 +121,22 @@ public sealed class RecordFolder(ProjectFolder project)
     }
 
     /// <summary>
-    /// Every model in the content folder by the name the engine has for it, which is its path from there with the
-    /// extension, such as <c>props/log.glb</c>.
+    /// Every name that a field with this schema can have, as far as the content folder says: the ids of records, or the
+    /// models, textures or sounds. The engine calls those by their paths from there with the extension, such as
+    /// <c>props/log.glb</c>.
     /// </summary>
-    public IReadOnlyList<string> Models() =>
+    public IReadOnlyList<string> Names(FieldSchema schema) => schema.FileKind switch
+    {
+        null => [],
+        FileKind.Record => [.. schema.To.SelectMany(Records).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct().Order(HierarchyRows.ByName)],
+        { } kind => Files(kind),
+    };
+
+    private IReadOnlyList<string> Files(FileKind kind) =>
     [
         .. FoldersInContent()
             .SelectMany(Directory.EnumerateFiles)
-            .Where(file => !Path.GetFileName(file).StartsWith('.') && ModelExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            .Where(file => !Path.GetFileName(file).StartsWith('.') && Browser.ContentFolder.KindOf(file) == kind)
             .Select(NameInContent)
             .Order(StringComparer.OrdinalIgnoreCase),
     ];

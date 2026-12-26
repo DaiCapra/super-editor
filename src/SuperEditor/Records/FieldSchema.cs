@@ -18,6 +18,8 @@ public sealed class FieldSchema : IFieldSchema
 
     private const string NullType = "null";
 
+    private static readonly JsonElement Nothing = JsonFiles.Parse("{}");
+
     /// <summary>The whole file, which a reference points into.</summary>
     private readonly JsonElement _file;
 
@@ -33,12 +35,16 @@ public sealed class FieldSchema : IFieldSchema
     /// </summary>
     private readonly ConcurrentDictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
 
+    /// <summary>What it is when the file says nothing, whatever the schema's default is, or null when only the schema says.</summary>
+    private readonly JsonElement? _given;
+
     private readonly Lazy<FieldSchema?> _items;
     private readonly Lazy<IReadOnlyList<FieldSchema>> _ways;
 
-    private FieldSchema(JsonElement file, JsonElement schema)
+    private FieldSchema(JsonElement file, JsonElement schema, JsonElement? given = null)
     {
         _file = file;
+        _given = given;
         _items = new(() => IsOnly("array") && Says("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(file, items) : null);
         _ways = new(() => [.. ItemsIn(Says("anyOf")).Where(way => way.ValueKind == JsonValueKind.Object).Select(way => new FieldSchema(file, way))]);
         _parts = Follow(file, schema);
@@ -76,11 +82,17 @@ public sealed class FieldSchema : IFieldSchema
     /// <summary>The catalogs that a reference can name a record of.</summary>
     public IReadOnlyList<string> To => TextsIn(Hint("to"));
 
-    /// <summary>Whether it's the name of a model or of a record.</summary>
-    public bool NamesSomething => IsOnly("string") && (IsModel || Kind == "ref");
+    /// <summary>Whether it's the name of something there's a list of: a file, a record, a scene or an entity of the open scene.</summary>
+    public bool NamesSomething => FileKind is not null || (IsOnly("string") && Kind is SceneKind or EntityKind);
 
     /// <summary>Whether it's the name of a model, by itself or for its skeleton.</summary>
     public bool IsModel => Kind is "modelRef" or "rig";
+
+    /// <summary>What <see cref="Kind"/> is for the name of a scene.</summary>
+    internal const string SceneKind = "scene";
+
+    /// <summary>What <see cref="Kind"/> is for the path of an entity in the same scene.</summary>
+    internal const string EntityKind = "entity";
 
     /// <summary>The kind of file it names, or null when it names none that the content browser tells from others.</summary>
     public FileKind? FileKind => !IsOnly("string") ? null : IsModel ? Browser.FileKind.Model : Kind switch
@@ -109,8 +121,13 @@ public sealed class FieldSchema : IFieldSchema
     /// <summary>Whether it's two to four numbers that belong together, such as a position.</summary>
     public bool IsVector => MinItems is >= 2 and <= 4 && MaxItems == MinItems && Items?.IsOnly("integer", "number") == true;
 
-    /// <summary>What it is when a record says nothing, or null when the schema has no default for it.</summary>
-    public JsonElement? Default => Says("default");
+    /// <summary>
+    /// What it is when a record says nothing, or null when the schema has no default for it. What an object is given counts
+    /// as its fields' defaults, so there's nothing in the object itself.
+    /// </summary>
+    public JsonElement? Default => _given is not { } given ? Says("default")
+        : given.ValueKind == JsonValueKind.Object && Names.Count > 0 ? Nothing
+        : given;
 
     /// <summary>The least a number can be, or null for no limit.</summary>
     public double? Minimum => Number("minimum");
@@ -161,11 +178,24 @@ public sealed class FieldSchema : IFieldSchema
     {
         var schema = _parts.Select(part => Member(Member(part, "properties"), name)).FirstOrDefault(field => field is not null)
             ?? _parts.Select(part => Member(part, "additionalProperties")).FirstOrDefault(value => value is { ValueKind: JsonValueKind.Object });
-        return schema is { } known ? new FieldSchema(_file, known) : null;
+        return schema is { } known ? new FieldSchema(_file, known, Member(_given, name)) : null;
     }
 
+    /// <summary>
+    /// The same for a value that's written over another, such as a component of an entity that has it from the scene it
+    /// places: what isn't written is what that other one has, at any depth.
+    /// </summary>
+    internal FieldSchema Over(JsonElement given) => new(_file, _parts[0], given);
+
+    /// <summary>Whether it's of a value that's written over another, as <see cref="Over"/> says.</summary>
+    internal bool IsOver => _given is not null;
+
+    /// <summary>The schemas that the file keeps under a name to refer to, such as those of a scene's <c>components</c>, in its order.</summary>
+    public IReadOnlyList<(string Name, FieldSchema Schema)> Definitions(string group) =>
+        [.. Members(Member(Member(_file, "$defs"), group)).DistinctBy(schema => schema.Name).Select(schema => (schema.Name, new FieldSchema(_file, schema.Value)))];
+
     /// <summary>Whether a field has to be there, as it has no default.</summary>
-    public bool Requires(string name) => _parts.Any(part => TextsIn(Member(part, "required")).Contains(name));
+    public bool Requires(string name) => Member(_given, name) is null && _parts.Any(part => TextsIn(Member(part, "required")).Contains(name));
 
     /// <summary>What the schema says under a word of JSON Schema's, such as <c>maximum</c>, or null when it doesn't.</summary>
     public JsonElement? Says(string word) => _words.TryGetValue(word, out var value) ? value : null;

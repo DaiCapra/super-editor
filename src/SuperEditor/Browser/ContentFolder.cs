@@ -65,6 +65,12 @@ public sealed class ContentFolder(ProjectFolder project, RecordFolder records)
             return IsIn(path, Scenes) ? FileKind.Scene : catalogs.Any(catalog => IsIn(path, catalog)) ? FileKind.Record : FileKind.Other;
         }
 
+        return KindOf(path);
+    }
+
+    /// <summary>The kind of a file that's no JSON, by its extension.</summary>
+    internal static FileKind KindOf(string path)
+    {
         string extension = Path.GetExtension(path);
         return Known.Where(known => known.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase)).Select(known => known.Kind).FirstOrDefault(FileKind.Other);
     }

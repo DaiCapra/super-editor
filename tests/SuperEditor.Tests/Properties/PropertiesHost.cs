@@ -44,6 +44,71 @@ internal sealed class PropertiesHost(TempProject project, HeadlessRun<EditorGame
         return new PropertiesHost(project, Editor.Start(project.Open(selected), commands: commands));
     }
 
+    /// <summary>
+    /// The same on a yard and a lamp of the test's own, in a project whose game has written which components a scene can
+    /// have: <see cref="Schema"/>. The commands are the real ones without a runner.
+    /// </summary>
+    public static PropertiesHost WithComponents(string yard, string? selected, ICommandRunner? commands = null, string schema = Schema)
+    {
+        var project = TempProject.YardWithLamp(yard);
+        project.WriteFile(SchemaFile, schema);
+        return new PropertiesHost(project, Editor.Start(project.Open(selected), commands: commands));
+    }
+
+    public const string SchemaFile = "content/.schemas/scenes.schema.json";
+
+    /// <summary>A few components as a game writes them: ones whose main value can stand for them, a tag, one with an object in it, and one with any keys.</summary>
+    public const string Schema = """
+        {
+          "type": "object",
+          "properties": { "entities": { "$ref": "#/$defs/entities" } },
+          "$defs": {
+            "entities": { "type": "object", "additionalProperties": { "$ref": "#/$defs/entity" } },
+            "entity": { "type": "object", "properties": { "children": { "$ref": "#/$defs/entities" }, "model": { "anyOf": [{ "$ref": "#/$defs/components/model" }, { "type": "null" }] } } },
+            "components": {
+              "transform": { "type": "object", "properties": { "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } }, "additionalProperties": false },
+              "static": { "type": "object", "additionalProperties": false },
+              "model": {
+                "anyOf": [
+                  { "type": "string", "x-super": { "kind": "modelRef" } },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "value": { "type": "string", "x-super": { "kind": "modelRef" } },
+                      "opacity": { "type": "number", "default": 1 },
+                      "range": { "type": ["object", "null"], "properties": { "from": { "type": "number", "default": 0 }, "to": { "type": "number", "default": 50 } }, "default": null }
+                    },
+                    "required": ["value"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "opens": {
+                "anyOf": [
+                  { "type": "string", "x-super": { "kind": "entity" } },
+                  { "type": "object", "properties": { "value": { "type": "string", "x-super": { "kind": "entity" } } }, "required": ["value"], "additionalProperties": false }
+                ]
+              },
+              "pointLight": {
+                "type": "object",
+                "properties": {
+                  "color": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+                  "range": { "type": "number" },
+                  "shadows": { "type": "boolean" },
+                  "falloff": { "type": "object", "properties": { "start": { "type": "number", "default": 0.85 }, "curve": { "type": "number", "default": 1 } } }
+                },
+                "required": ["color", "range"],
+                "additionalProperties": false
+              },
+              "sound": { "type": "object", "properties": { "clip": { "type": "string", "x-super": { "kind": "soundRef" } }, "volume": { "type": "number", "default": 1 } }, "required": ["clip"] },
+              "door": { "type": "object", "properties": { "leadsTo": { "type": ["string", "null"], "default": null, "x-super": { "kind": "scene" } } } },
+              "emitter": { "type": "object", "properties": { "effect": { "type": "string", "x-super": { "kind": "effect" } }, "every": { "type": "number" } }, "required": ["effect", "every"] },
+              "labels": { "type": "object", "additionalProperties": { "type": "string" } }
+            }
+          }
+        }
+        """;
+
     /// <summary>What the three fields of a row have in them, such as those of <c>position</c>.</summary>
     public string[] Row(string row) => [.. "xyz".Select(axis => Value($"transform.{row}.{axis}")!)];
 

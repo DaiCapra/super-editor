@@ -8,12 +8,13 @@ using SuperEditor.Scenes;
 namespace SuperEditor.Properties;
 
 /// <summary>
-/// The properties of the selected entity, along the right of the window: what it's called, its transform as numbers to
-/// type, its other components as the file has them, and the ones it has from the scene it places. It changes nothing
-/// itself. Each edit is one command, as <see cref="FieldEdits"/> says.
+/// The properties of the selected entity, along the right of the window: what it's called, and a form for each of its
+/// components, those it has from the scene it places too. A component that the game's schema says nothing of shows as the
+/// file has it. It changes nothing itself. Each edit is one command, as <see cref="FieldEdits"/> says.
 /// </summary>
+/// <param name="Edits">The edits of the components.</param>
 /// <param name="Names">What's typed in the hierarchy, as the keyboard is that's then.</param>
-public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, HierarchyEdits Names) : UiView
+public sealed record PropertiesPanel(SceneSession Session, ComponentSubject Components, FieldEdits Edits, HierarchyEdits Names) : UiView
 {
     /// <summary>The room between the panel's edges and what's in it, the same as before the header's title.</summary>
     internal const float Inset = 12f;
@@ -24,7 +25,7 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
     protected override UiView Build()
     {
         // The numbers are other numbers after the files are read again.
-        Use(() => Session.Revision);
+        Use(() => (Session.Revision, Components.Revision));
         string? selected = Use(() => Session.Selected);
         bool naming = Use(() => Names.Renaming is not null);
         return Framed(Content(selected, naming), Environment.Theme.Colors);
@@ -56,23 +57,51 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
             entity.PlacedScene is { } placed ? EditorLook.Note($"Places the scene {placed}.").LineLimit(2).Id("placed-scene") : null,
         ];
 
+        string[] own = [.. entity.Components.Keys.Where(name => name != SceneTransform.Component)];
+
+        // Null takes what a placed scene has out of it. Anywhere else it's a mistake, and shows as the file has it.
+        string[] takenOut = entity.PlacedScene is null ? [] : [.. own.Where(name => entity.Components[name].ValueKind == JsonValueKind.Null)];
+        own = [.. own.Except(takenOut)];
+        string[] fromPlaced = [.. given.Keys.Where(name => !entity.Has(name) && name != SceneTransform.Component)];
+        string from = $"From {entity.PlacedScene}";
+
         // Another entity's fields are other fields, with nothing left in them of what was typed for this one. They're
         // other ones while a name is typed in the hierarchy too, as only then the keyboard goes from them to that.
         return Parts(
             entity.Name,
             "entity-name",
             notes,
-            Transform(entity, SceneTransform.Values(given)),
-            Components("Other components", "component:", entity.Components),
-            Components($"From {entity.PlacedScene}", "given:", given))
+            [
+                Transform(entity),
+                .. Forms(own, null),
+                Rows("Other components", "component:", own, entity.Components, "Remove"),
+                .. Forms(fromPlaced, from),
+                Rows(from, "given:", fromPlaced, given, null),
+                Rows($"Taken out of {entity.PlacedScene}", "taken-out:", takenOut, null, "Put back"),
+                Components.Problem is { } problem ? EditorLook.Note(problem).Id("components-note") : new AddComponent(Edits, Components, entity),
+            ])
             .Id((entity.Path, naming));
-    }
 
-    /// <summary>The components that have no fields here, a row each under a title, or nothing when there are none.</summary>
-    private static VStack? Components(string title, string id, IReadOnlyDictionary<string, JsonElement> components)
-    {
-        UiView[] rows = [.. components.Where(component => component.Key != SceneTransform.Component).Select(component => Row(component.Key, FieldLook.Line(JsonValues.OneLine(component.Value))).Id(id + component.Key))];
-        return rows.Length == 0 ? null : new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title(title), rows };
+        IEnumerable<UiView> Forms(IEnumerable<string> names, string? placed) => names
+            .Select(name => Components.Field(entity, name))
+            .OfType<FormField>()
+            .Select(field => new ComponentForm(Edits, field, placed).Id((placed is null ? "component:" : "given:") + field.Path));
+
+        // The ones with no fields here have a row each under a title. With none of them there's no title either.
+        UiView? Rows(string title, string id, string[] names, IReadOnlyDictionary<string, JsonElement>? values, string? remove)
+        {
+            UiView[] rows =
+            [
+                .. names.Where(name => values is null || Components.Field(entity, name) is null).Select(name => Row(
+                    name,
+                    new HStack(VerticalAlignment.Center, 6f)
+                    {
+                        (values is null ? new Spacer() : FieldLook.Line(JsonValues.OneLine(values[name]))).Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+                        remove is null ? null : new RemoveComponent(Edits, name, remove),
+                    }).Id(id + name)),
+            ];
+            return rows.Length == 0 ? null : new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title(title), rows };
+        }
     }
 
     /// <summary>What the panel has for one thing: its name with notes under it, and then each part with a line over it.</summary>
@@ -90,16 +119,20 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
     private static UiView Part(UiView part) => part.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading).Padding(Inset);
 
     /// <summary>The transform's rows, or a button that adds one, and under either what a command refused to do.</summary>
-    /// <param name="given">The transform it has from the scene it places. What its own file writes changes that.</param>
-    private UiView Transform(SceneEntity entity, TransformValues? given)
+    private UiView Transform(SceneEntity entity)
     {
-        var transform = TransformSubject.Field(entity, given);
-        var written = transform.Set ?? (given is null ? null : JsonFiles.Parse("{}"));
+        var transform = Components.Field(entity, SceneTransform.Component)!;
+        bool given = Session.Whole!.Given(entity.Path).ContainsKey(SceneTransform.Component);
+        var written = transform.Set ?? (given ? ComponentForm.Unwritten : null);
         string? refused = Use(() => Edits.Refused(SceneTransform.Component));
         var add = new Button("Add transform", () => Edits.Set(transform, "{}")) { Style = ButtonStyle.Secondary };
         return new VStack(HorizontalAlignment.Leading, 8f)
         {
-            EditorLook.Title("Transform"),
+            new HStack(VerticalAlignment.Center, 6f)
+            {
+                EditorLook.Title("Transform").Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+                transform.Set is null ? null : new RemoveComponent(Edits, transform.Path, given ? ComponentForm.PutBack : "Remove"),
+            },
             written is { } values ? new FieldForm(Edits, transform.Schema, values, FormLook.Narrow, transform) : EditorLook.Note("This entity has no transform."),
             written is null ? add.ControlSize(ControlSize.Small).Id("add-transform") : null,
 

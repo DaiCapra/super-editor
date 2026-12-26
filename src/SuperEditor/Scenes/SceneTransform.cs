@@ -43,12 +43,14 @@ public static class SceneTransform
     public static TransformValues? Values(SceneEntity entity) => Values(entity.Components);
 
     /// <summary>The numbers of the transform among these components, or null when there's none.</summary>
-    public static TransformValues? Values(IReadOnlyDictionary<string, JsonElement> components) => components.TryGetValue(Component, out var json)
-        ? new TransformValues(
-            Vector(json, Position) ?? TransformValues.Unchanged.Position,
-            Vector(json, Rotation) ?? TransformValues.Unchanged.Rotation,
-            Sizes(json) ?? TransformValues.Unchanged.Scale)
-        : null;
+    public static TransformValues? Values(IReadOnlyDictionary<string, JsonElement> components) =>
+        components.TryGetValue(Component, out var json) ? Values(json) : null;
+
+    /// <summary>The numbers a transform has.</summary>
+    public static TransformValues Values(JsonElement transform) => new(
+        Vector(transform, Position) ?? TransformValues.Unchanged.Position,
+        Vector(transform, Rotation) ?? TransformValues.Unchanged.Rotation,
+        Sizes(transform) ?? TransformValues.Unchanged.Scale);
 
     /// <summary>Three numbers as a scene file writes them, such as <c>[0, 0.5, -2]</c>.</summary>
     public static string Json(Vector3 value) => $"[{Number(value.X)}, {Number(value.Y)}, {Number(value.Z)}]";

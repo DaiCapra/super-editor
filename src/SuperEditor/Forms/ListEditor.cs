@@ -64,7 +64,7 @@ internal sealed record AddButton(FormField Field, FieldEdits Edits, bool ToList)
         var button = new Button("Add", press) { Style = ButtonStyle.Secondary };
         return FieldLook.Small(button.Id("add:" + Field.Path), Environment.Theme)
             .Popover(picking.Value, () => picking.Value = false, entries is null
-                ? new NamePicker(Edits, schema, picking, json => add(Field, json))
+                ? NamePicker.For(Edits, schema, picking, json => add(Field, json))
                 : new EntryAdder(Field, Edits, start, picking));
     }
 }

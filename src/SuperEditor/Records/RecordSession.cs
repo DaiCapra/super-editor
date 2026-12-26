@@ -326,10 +326,9 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
 
     public string Command(object shown, string path, string? json) => RecordValue.Command(shown is RecordGroup group ? group.Records : [(RecordFile)shown], path, json);
 
-    /// <summary>Every name a field that names something can have: the ids in the catalogs it can name, or the project's models.</summary>
-    public IReadOnlyList<string> Names(FieldSchema schema) => Look(folder => schema.IsModel
-        ? folder.Models()
-        : [.. schema.To.SelectMany(folder.Records).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct().Order(HierarchyRows.ByName)]) ?? [];
+    /// <summary>Every name a field that names something can have: the ids in the catalogs it can name, the scenes, or the project's files of a kind.</summary>
+    public IReadOnlyList<string> Names(FieldSchema schema) =>
+        schema.Kind == FieldSchema.SceneKind ? scene.Names : Look(folder => folder.Names(schema)) ?? [];
 
     /// <summary>A model, a texture or a sound is called by its path in the content folder, and a record by the id in its file.</summary>
     public string? NameOf(FieldSchema schema, CarriedFile file)

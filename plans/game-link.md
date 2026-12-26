@@ -19,7 +19,7 @@ All the steps under [Order](#order) are built. The engine's side is `--link <pat
 - A game that was paused goes on when the editor lets go.
 - A value set in the Game tab changes the game alone, also for an entity from a scene file, and the panel says so. Writing it to the file comes with the live scene view in [scenes.md](scenes.md).
 - Such a change is no editor command, so it isn't in the history. Ctrl+Z and Ctrl+Y do nothing while the Game tab shows, as what they'd take back is in a file that doesn't show.
-- The fields are told from the values the game sends: numbers, texts, yes or no, vectors and lists. An enum is a text to type, and a wrong one is refused by the game. Pickers, sliders and units wait for the editor to read the component schemas, which [scenes.md](scenes.md) needs too.
+- The fields are told from the values the game sends: numbers, texts, yes or no, vectors and lists. An enum is a text to type, and a wrong one is refused by the game. Pickers, sliders and units are still to come: the Hierarchy tab has them now, from the component schemas, and the Game tab doesn't read those yet.
 - `scene capture` waits for the game's answer, five seconds at most, so that the command has its result like any other. It only works in the editor that runs the game, not with `--do`.
 
 ## What it carries

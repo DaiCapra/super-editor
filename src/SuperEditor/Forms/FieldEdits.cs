@@ -310,6 +310,21 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
     }
 
+    /// <summary>Takes all there is at a path out of the file, such as a component. What's typed for something in it is given up.</summary>
+    public void Remove(string path)
+    {
+        if (_edit is { } edit && IsIn(edit.Field.Path, path))
+        {
+            _edit = null;
+        }
+
+        Settle();
+        if (subject.Shown is { } shown)
+        {
+            Run(shown, path, subject.Command(shown, path, null));
+        }
+    }
+
     /// <summary>Takes a field out of the file, so that its default holds again, or an item out of its list.</summary>
     public void Reset(FormField field)
     {
@@ -424,10 +439,16 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
         else
         {
-            var result = commands.Run(subject.Command(On(shown, field), field.Named, json));
-            _refused = result.Ok ? null : new Refusal(shown, field.Path, result.Text, commands.Revision);
-            Reload();
+            Run(shown, field.Path, subject.Command(On(shown, field), field.Named, json));
         }
+    }
+
+    /// <summary>Runs a command, and keeps why it was refused for the row of the field at this path.</summary>
+    private void Run(object shown, string path, string command)
+    {
+        var result = commands.Run(command);
+        _refused = result.Ok ? null : new Refusal(shown, path, result.Text, commands.Revision);
+        Reload();
     }
 
     private sealed record Edit(object Shown, FormField Field, string Text, Func<FormField, string, TypedValue> Read, bool Slid);

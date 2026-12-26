@@ -51,7 +51,8 @@ public sealed class EditorGame : IGame
     private readonly CommandPaletteKeys _paletteKeys;
     private readonly HierarchyEdits _hierarchyEdits;
     private readonly HierarchyKeys _hierarchyKeys;
-    private readonly FieldEdits _transformEdits;
+    private readonly ComponentSubject _components;
+    private readonly FieldEdits _componentEdits;
     private readonly LiveEdits _liveComponents;
     private readonly FieldEdits _liveEdits;
     private readonly FieldEdits _recordEdits;
@@ -139,7 +140,8 @@ public sealed class EditorGame : IGame
         _fileRecords = new RecordSession(session, Check, Records.Folder);
         _fileForm = new FileForm(Files, _fileRecords);
         _fileEdits = new FieldEdits(_fileRecords, Commands, folds) { Editors = editors, Preview = models };
-        _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands) { Editors = editors };
+        _components = new ComponentSubject(session, _hierarchyEdits, Records.Folder);
+        _componentEdits = new FieldEdits(_components, Commands, folds) { Editors = editors, Preview = models };
         _liveComponents = new LiveEdits(Live);
         _liveEdits = new FieldEdits(_liveComponents, _liveComponents);
         _table = new CatalogTable(Records, _recordEdits);
@@ -218,7 +220,7 @@ public sealed class EditorGame : IGame
 
         if (load)
         {
-            _recordEdits.Editors = _fileEdits.Editors = _transformEdits.Editors = FieldPlugins.Load(_play.Profile, _play.Log);
+            _recordEdits.Editors = _fileEdits.Editors = _componentEdits.Editors = FieldPlugins.Load(_play.Profile, _play.Log);
         }
     }
 
@@ -233,6 +235,7 @@ public sealed class EditorGame : IGame
         if (time.IsEvery(RefreshEvery))
         {
             _session.Refresh();
+            _components.Refresh();
             Records.Refresh();
             _fileRecords.Refresh();
             Check.Refresh();
@@ -260,7 +263,7 @@ public sealed class EditorGame : IGame
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
         taken |= _settingsRunner.Update(hasKeys: !taken);
-        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
+        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_componentEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
         Viewport.Update(time, steer: toScene && !Records.Showing && !Files.Showing);
         Thumbnails.Update();
         Preview.Update();
@@ -356,7 +359,7 @@ public sealed class EditorGame : IGame
                         () => _fileForm.Shows,
                         new RecordPanel(_fileRecords, _fileEdits, _recordNames, Check) { OnOpen = record => Records.RevealFile(record.File) },
                         new FilePanel(Files, Preview)),
-                    otherwise: new EitherPart(() => Live.Showing, new LivePropertiesPanel(Live, _liveEdits, _liveComponents), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits))),
+                    otherwise: new EitherPart(() => Live.Showing, new LivePropertiesPanel(Live, _liveEdits, _liveComponents), new PropertiesPanel(_session, _components, _componentEdits, _hierarchyEdits))),
             }
             .Stretched(),
             new LogPanel(_play.Log, Panels),
@@ -409,7 +412,7 @@ public sealed class EditorGame : IGame
 
         _recordEdits.Follow();
         _fileEdits.Follow();
-        _transformEdits.Follow();
+        _componentEdits.Follow();
         _liveEdits.Follow();
     }
 
@@ -456,6 +459,7 @@ public sealed class EditorGame : IGame
         {
             _recordEdits.Settle();
             _fileEdits.Settle();
+            _componentEdits.Settle();
             Commands.Run("undo");
         }
     }

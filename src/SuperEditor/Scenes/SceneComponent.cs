@@ -9,7 +9,7 @@ namespace SuperEditor.Scenes;
 /// </summary>
 internal static class SceneComponent
 {
-    private const string ValueField = "value";
+    public const string ValueField = "value";
 
     /// <summary>What the field called <c>value</c> holds, whichever way the component is written, or null when it has none.</summary>
     public static JsonElement? ValueOf(JsonElement component) =>
@@ -24,6 +24,10 @@ internal static class SceneComponent
     /// is one, and nothing the editor shows comes from inside one.
     /// </remarks>
     public static JsonElement Over(JsonElement under, JsonElement written) => JsonFiles.Parse(Merged(Whole(under), Whole(written)));
+
+    /// <summary>A component as the object of its fields, whichever way it's written.</summary>
+    public static JsonElement AsObject(JsonElement component) =>
+        component.ValueKind == JsonValueKind.Object ? component : JsonFiles.Parse(Whole(component));
 
     private static string Whole(JsonElement component) => component.ValueKind == JsonValueKind.Object
         ? component.GetRawText()

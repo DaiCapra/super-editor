@@ -6,13 +6,12 @@ The editor's side is partly done, as the sections below say. A game can load, pl
 
 ## What's next
 
-In this order:
+Fields for every component, "add component" and "remove component" are built. The rest, in this order:
 
-1. Fields for every component. The schema that the game writes has them all, the engine's own and the game's, so they get the same form as a record's fields. "Add component" and "remove component" come with them.
-2. "Take out" and "put back" for what's inside a placed scene. The file says it with `null`, as under "The format", and `scene set` can write that already. The hierarchy needs to show what was taken out, so it can be put back.
-3. The models themselves in the scene view, starting with the built-in shapes, as a file can name one: `"model": "cube"`. A shape other than the cube still shows as a box. With models, the wireframe and unlit looks come from the engine's own views, `graphics.DebugView`.
-4. "Make this a scene" and "run this scene".
-5. The rest of what's open in "The scene view" and "Editor work" below.
+1. "Take out" and "put back" for what's inside a placed scene. The file says it with `null`, as under "The format", and `scene set` can write that already. The form lists what the placing entity takes out and puts it back. The hierarchy needs to show it too, and to take something out. A change to a component inside a placed scene can only be begun with `scene set`, as in `scene set crypt torch-left flame/pointLight.range 9`, so that belongs here as well.
+2. The models themselves in the scene view, starting with the built-in shapes, as a file can name one: `"model": "cube"`. A shape other than the cube still shows as a box. With models, the wireframe and unlit looks come from the engine's own views, `graphics.DebugView`.
+3. "Make this a scene" and "run this scene".
+4. The rest of what's open in "The scene view" and "Editor work" below.
 
 ## Where Super is today
 
@@ -129,9 +128,9 @@ The first three are merged in `super`'s `main`: the format, its loader and schem
 
 ## Editor work
 
-This is partly done. The scene commands below are there, with `scene unset` and `scene describe`, and the hierarchy is edited by hand through them. The editor reads a file by the engine's rules: a placed scene with one entity at its top is the entity that places it, and changes deeper inside, such as `flame/pointLight`, are read and set with `scene set`. With a game that reads scenes, `check` shows what the game's `--check-content` says of them, each problem once. The editor's own reader speaks only for what the game says nothing of, and for a folder of scenes with no game. The form has fields for the transform only. The other components show as the file has them, and only a command changes them.
+This is partly done. The scene commands below are there, with `scene unset` and `scene describe`, and the hierarchy is edited by hand through them. The editor reads a file by the engine's rules: a placed scene with one entity at its top is the entity that places it, and changes deeper inside, such as `flame/pointLight`, are read and set with `scene set`. With a game that reads scenes, `check` shows what the game's `--check-content` says of them, each problem once. The editor's own reader speaks only for what the game says nothing of, and for a folder of scenes with no game. The properties have a form for each component, from the schema that the game writes, `content/.schemas/scenes.schema.json`, with the same fields as a record's. What an entity has from the scene it places shows as the defaults, and only what's changed is written. "Add component" lists the components the entity doesn't have and starts one with the least it has to have, and the cross beside a component's name removes it. A component that the schema doesn't know shows as the file has it. Without a schema only the transform has fields, and the form says that the game has to be run once.
 
-Still open: fields for the other components, which the schemas now have, "add component", the components that Super adds by itself, "make this a scene" and "run this scene". The form lists what comes from a placed scene as read-only, under "From props/torch", and there is no "reset" or "apply to source". The hierarchy lists what's inside a placed scene under the entity that places it, closed at first, as rows that can't be selected or changed: a click selects the placing entity. Renaming or moving an entity inside a placed scene also changes the scenes that place it, and those that place them: the keys that change it there, such as `flame/pointLight`, and the values that name it. `scene rename` lists no lines of C# code, and there is no command to rename a scene itself. `scene capture` is there. A camera's name for `--screenshot`, dragging a hinted field in the view, and a running game that takes in an edit aren't started.
+Still open: the components that Super adds by itself, what a check finds wrong shown at the field it's in, "make this a scene" and "run this scene". The cross beside a value or a component that's written over a placed scene's takes the source's back, and there is no "apply to source". The hierarchy lists what's inside a placed scene under the entity that places it, closed at first, as rows that can't be selected or changed: a click selects the placing entity. Renaming or moving an entity inside a placed scene also changes the scenes that place it, and those that place them: the keys that change it there, such as `flame/pointLight`, and the values that name it. `scene rename` lists no lines of C# code, and there is no command to rename a scene itself. `scene capture` is there. A camera's name for `--screenshot`, dragging a hinted field in the view, and a running game that takes in an edit aren't started.
 
 - A scene tree panel, the viewport with picking and gizmos, and the form from [record-form.md](record-form.md) for the selected entity's components.
 - The main action on an entity is "add component", not "add child". A child is only for something with its own position.

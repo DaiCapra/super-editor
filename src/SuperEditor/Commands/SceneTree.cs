@@ -193,7 +193,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
 
     /// <summary>
     /// Follows an entity of a placed scene to another path there: the keys of the entity that places the scene which change
-    /// it, or something under it, such as <c>flame/pointLight</c>, are written with the new path. It gives the names of the
+    /// it or something under it, such as <c>flame/pointLight</c>, or take it out, are written with the new path. It gives the names of the
     /// ones that were, such as <c>torch-left flame/pointLight</c>.
     /// </summary>
     /// <param name="placing">The entity of this scene that places the other.</param>
@@ -205,9 +205,10 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
         var changed = new List<string>();
         foreach (string key in JsonValues.Keys(values.Get(File, at)))
         {
-            if (ScenePath.ParentOf(key) is { } inside && ScenePath.IsWithin(inside, from))
+            // A key is the path of what it changes with a component after it, or when it's null, of an entity it takes out.
+            if (ScenePath.IsUnder(key, from) || (key == from && values.Get(File, [.. at, key]) == "null"))
             {
-                values.Rename(File, [.. at, key], ScenePath.Join(to + inside[from.Length..], ScenePath.NameOf(key)));
+                values.Rename(File, [.. at, key], to + key[from.Length..]);
                 changed.Add($"{placing} {key}");
             }
         }

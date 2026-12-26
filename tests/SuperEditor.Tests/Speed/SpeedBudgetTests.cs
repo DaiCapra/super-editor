@@ -1,5 +1,6 @@
 using Super;
 using Super.Testing;
+using SuperEditor.Browser;
 using SuperEditor.Hierarchy;
 using SuperEditor.Play;
 using SuperEditor.Tests.Commands;
@@ -168,6 +169,40 @@ public class SpeedBudgetTests(ITestOutputHelper output)
             round => Edit(started!, EditAxe(round)),
             _ => started!.Run.Dispose(),
             before: _ => started = new RecordHost(project, Editor.Start(project.Open())));
+    }
+
+    /// <summary>From a click on a folder with 5,000 files to a frame that shows them, and the same for the look that's taken every now and then.</summary>
+    [Fact]
+    public void A_folder_of_5000_files_shows_within_100_ms()
+    {
+        using var host = RecordHost.Start(before: project =>
+        {
+            for (int i = 0; i < 5000; i++)
+            {
+                project.WriteFile($"content/textures/tile-{i}.png", "");
+            }
+        });
+        var files = host.Game.Files;
+        host.Click(SideTabs.FilesId);
+
+        SpeedBudget.Keeps(
+            output,
+            ToShowAnEdit,
+            _ =>
+            {
+                files.Enter("textures");
+                host.Run.Ticks(1);
+            },
+            _ =>
+            {
+                Assert.Equal(5000, files.Items.Count);
+                Assert.True(host.Has(ContentGridPanel.ItemId("textures/tile-0.png")));
+            },
+            before: _ =>
+            {
+                files.Enter("");
+                host.Run.Ticks(1);
+            });
     }
 
     /// <summary>Makes the sample's items a thousand. It has five of its own.</summary>

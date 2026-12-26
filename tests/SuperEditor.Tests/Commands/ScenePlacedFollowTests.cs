@@ -70,6 +70,29 @@ public class ScenePlacedFollowTests() : ProjectTests(TempProject.With(("crypt", 
     }
 
     [Fact]
+    public void What_a_placing_takes_out_is_followed_and_a_component_of_the_same_name_is_not()
+    {
+        const string Dark = """
+            {
+              "entities": {
+                "bare": { "scene": "props/torch", "flame/spark": null },
+                "dark": { "scene": "props/torch", "flame": null, "flames": null },
+                "odd": { "scene": "props/torch", "flame": { "range": 3 }, "flame/pointLight": null },
+              },
+            }
+
+            """;
+        Project.Write("dark", Dark);
+
+        string answer = Project.Commands().Does("scene rename props/torch torch/flame fire").Text;
+
+        Assert.EndsWith(", dark bare flame/spark, dark dark flame and dark odd flame/pointLight follow it.", answer);
+        Assert.Equal(
+            Dark.Replace("\"flame/", "\"fire/").Replace("\"flame\": null", "\"fire\": null"),
+            Project.Read("dark"));
+    }
+
+    [Fact]
     public void Renaming_the_one_top_entity_of_a_placed_scene_changes_no_other_scene()
     {
         string answer = Project.Commands().Does("scene rename props/torch torch stick").Text;

@@ -131,6 +131,38 @@ public class WholeSceneTests
         Assert.Equal("models/lamp.glb", whole.Scene.Find("right")!.Model);
     }
 
+    [Fact]
+    public void Takes_out_what_is_null_in_one_placing_only()
+    {
+        var whole = Whole("""
+            {
+              "whole": { "scene": "lamp" },
+              "dark": { "scene": "lamp", "flame": null, "model": null, "children": { "flame": { "model": "models/bulb.glb" } } },
+              "unlit": { "scene": "lamp", "flame/pointLight": null, "flame/tip": null },
+              "bare": { "scene": "torch", "flame": null },
+            }
+            """);
+
+        Assert.Empty(whole.Problems);
+        Assert.Equal(
+            ["whole", "whole//flame", "whole//flame/tip", "dark", "dark/flame", "unlit", "unlit//flame", "bare", "bare//bracket"],
+            Keys(whole));
+        Assert.False(whole.Scene.Find("dark")!.HasModel);
+        Assert.Equal(["transform"], whole.Scene.Find("unlit//flame")!.Components.Keys);
+        Assert.True(whole.Scene.Find("whole//flame")!.Has("pointLight"));
+    }
+
+    /// <summary>As the game does, when a component and an entity have the same path.</summary>
+    [Fact]
+    public void Takes_out_the_entity_and_not_the_component_with_the_same_path()
+    {
+        var whole = Whole("""{ "left": { "scene": "one", "glow": null } }""", ("one", """{ "entities": { "top": { "glow": 1, "children": { "glow": {} } } } }"""));
+
+        Assert.Empty(whole.Problems);
+        Assert.Equal(["left"], Keys(whole));
+        Assert.True(whole.Scene.Find("left")!.Has("glow"));
+    }
+
     [Theory]
     [InlineData("\"models/a.glb\"", "\"models/b.glb\"", """{ "value": "models/b.glb" }""")]
     [InlineData("\"models/a.glb\"", """{ "tint": [1, 0, 0] }""", """{ "value": "models/a.glb", "tint": [1, 0, 0] }""")]
@@ -149,6 +181,8 @@ public class WholeSceneTests
     [InlineData("""{ "scene": "lamp", "lamp/flame/pointLight": {} }""", "\"lamp/flame/pointLight\" changes \"lamp/flame\" in lamp, which has no entity there.")]
     [InlineData("""{ "scene": "torch", "soot/model": "a.glb", "children": { "soot": {} } }""", "\"soot/model\" changes \"soot\" in torch, which has no entity there.")]
     [InlineData("""{ "leaf/model": "a.glb", "children": { "leaf": {} } }""", "\"leaf/model\" changes \"leaf\" in a placed scene, and this entity places none.")]
+    [InlineData("""{ "scene": "lamp", "flam": null }""", "\"flam\" is null, which takes it out of lamp, and that has no entity or component there.")]
+    [InlineData("""{ "scene": "lamp", "flam/pointLight": null }""", "\"flam/pointLight\" is null, which takes it out of lamp, and that has no entity or component there.")]
     [InlineData("""{ "scene": "lamp", "flame/scene": "torch" }""", "\"flame/scene\" can't be changed from outside its scene. Only components can.")]
     [InlineData("""{ "scene": "lamp", "flame/children": {} }""", "\"flame/children\" can't be changed from outside its scene. Only components can.")]
     public void Says_what_is_wrong_with_a_change_to_a_placed_scene(string entity, string why)
@@ -180,7 +214,7 @@ public class WholeSceneTests
     public void Says_a_mistake_in_a_scene_once_however_often_that_is_placed_and_not_what_follows_from_it()
     {
         var whole = Whole(
-            """{ "one": { "scene": "post", "lost/model": "a.glb" }, "two": { "scene": "post" }, "three": { "scene": "broken", "arm/model": "a.glb" }, "four": { "scene": "gone", "arm/model": "a.glb" } }""",
+            """{ "one": { "scene": "post", "lost/model": "a.glb" }, "two": { "scene": "post" }, "three": { "scene": "broken", "arm/model": "a.glb", "arm": null }, "four": { "scene": "gone", "arm/model": "a.glb" } }""",
             ("post", """{ "entities": { "lamp": { "scene": "lamp", "flam/pointLight": {} } } }"""),
             ("broken", """{ "entities": { "arm": 3, "leg": {}, "foot": {} } }"""));
 

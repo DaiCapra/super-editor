@@ -1,4 +1,6 @@
+using System.Text;
 using SuperEditor.Files;
+using SuperEditor.Records;
 
 namespace SuperEditor.Commands;
 
@@ -13,15 +15,85 @@ public sealed class RecordedValues(ProjectFolder project)
     private readonly Dictionary<string, FileText> _files = new(StringComparer.Ordinal);
     private readonly List<ValueChange> _changes = [];
 
+    /// <summary>The files that have another name now, each by that name, with the one it has on disk.</summary>
+    private readonly Dictionary<string, string> _moved = new(StringComparer.Ordinal);
+
     /// <summary>What was changed, in the order it was.</summary>
     public IReadOnlyList<ValueChange> Changes => _changes;
 
     /// <summary>A whole file's text, or null when there's no such file.</summary>
     public string? Text(string file) => Look(file).Now;
 
+    /// <summary>
+    /// Reads many files on several threads at once, for a command that looks through all of them. One that can't be read is
+    /// left for whoever asks for its text.
+    /// </summary>
+    public void ReadTogether(IEnumerable<string> files)
+    {
+        string[] unread = [.. files.Where(file => !_files.ContainsKey(file)).Distinct()];
+        var read = new FileText?[unread.Length];
+        Parallel.For(0, unread.Length, i => TextFiles.Try(() => read[i] = OnDisk(unread[i])));
+        foreach (var (file, text) in unread.Zip(read).Where(pair => pair.Second is not null))
+        {
+            _files[file] = text!;
+        }
+    }
+
+    /// <summary>Whether there's a file of this name, in this case, which needn't be one with text in it.</summary>
+    public bool Exists(string file) =>
+        _files.TryGetValue(file, out var known) ? known.Now is not null
+        : _moved.ContainsKey(file) || (!IsLeft(file) && project.Called(file) == file && File.Exists(project.FileOf(file)));
+
+    /// <summary>
+    /// What's in the way of a new file of this name: a file or a folder that has it, in any case, or null when nothing is.
+    /// </summary>
+    /// <param name="but">A file that isn't in the way, as it's the one that gets the name.</param>
+    public string? Taken(string file, string but) =>
+        Exists(file) ? file : project.Called(file) is { } there && there != but && !IsLeft(there) ? there : null;
+
+    /// <summary>
+    /// Gives a file another name, which can be in another folder. What's in it stays, so it can be any file. One that's in
+    /// the way is never written over.
+    /// </summary>
+    public void Move(string file, string to)
+    {
+        if (!Exists(file))
+        {
+            throw new CommandRefused($"There's no {file} in the project.");
+        }
+
+        if (Taken(to, file) is { } there)
+        {
+            throw new CommandRefused($"There's a {there} already. Nothing is ever written over it.");
+        }
+
+        // A file that has its old name again is back where it was.
+        string disk = _moved.Remove(file, out string? from) ? from : file;
+        if (disk != to)
+        {
+            _moved[to] = disk;
+        }
+
+        _files.Remove(to);
+        if (_files.Remove(file, out var text))
+        {
+            _files[to] = text;
+        }
+
+        _changes.Add(new ValueChange(file, []) { MovedTo = to });
+    }
+
+    /// <summary>Whether the file that has this name on disk has another now.</summary>
+    private bool IsLeft(string file) => _moved.ContainsValue(file);
+
     /// <summary>Makes a file with this text, or gives one that's there this text, or takes it away for null.</summary>
     public void SetText(string file, string? text)
     {
+        if (text is not null && IsLeft(file))
+        {
+            throw new InvalidOperationException($"{file} is moved away by the same command, which takes it away last.");
+        }
+
         var known = Look(file);
         if (known.Now != text)
         {
@@ -75,6 +147,55 @@ public sealed class RecordedValues(ProjectFolder project)
         _changes.Add(added with { Room = JsonText.Room(was, Open(file), at, added.Above) });
         return true;
     }
+
+    /// <summary>
+    /// The values at several paths as their file writes them, each null where there's none, in one reading of the file. A
+    /// big scene can name one model hundreds of times.
+    /// </summary>
+    public IReadOnlyList<string?> GetEach(string file, IEnumerable<IReadOnlyList<string>> paths)
+    {
+        string text = Open(file);
+        var top = Working(file, JsonOutline.Read);
+        return [.. paths.Select(path => path.Aggregate((JsonPlace?)top, (holder, key) => holder?.IndexOf(key) is >= 0 and var index ? holder.Members[index].Value : null)?.In(text))];
+    }
+
+    /// <summary>Sets several values that are there, in one reading of the file. None may be inside another.</summary>
+    public void SetEach(string file, IReadOnlyList<(IReadOnlyList<string> Path, string Json)> values)
+    {
+        string text = Open(file);
+        var top = Working(file, JsonOutline.Read);
+        var places = values.Select(value => (Place: Place(file, top, value.Path), value.Path, value.Json)).OrderBy(value => value.Place.Start);
+        var changed = new StringBuilder();
+        int end = 0;
+        foreach (var (place, path, json) in places)
+        {
+            changed.Append(text, end, place.Start - end).Append(json);
+            end = place.End;
+            _changes.Add(new ValueChange(file, path, place.In(text), json));
+        }
+
+        Look(file).Now = changed.Append(text, end, text.Length - end).ToString();
+    }
+
+    /// <summary>Where a value that's there stands in a file.</summary>
+    private static JsonPlace Place(string file, JsonPlace top, IReadOnlyList<string> path)
+    {
+        var place = top;
+        for (int keys = 1; keys <= path.Count; keys++)
+        {
+            if (place.Members.Count(member => member.Key == path[keys - 1]) > 1)
+            {
+                throw Twice(file, [.. path.Take(keys)]);
+            }
+
+            place = place.Members[place.IndexOf(path[keys - 1])].Value;
+        }
+
+        return place;
+    }
+
+    private static CommandRefused Twice(string file, IReadOnlyList<string> at) =>
+        new($"{Name(file, at)} is there twice, so it isn't clear which is meant. Take one of them out by hand first.");
 
     /// <summary>
     /// Removes a value and its key, and says whether it was there. With <paramref name="above"/> the comments on the
@@ -141,44 +262,40 @@ public sealed class RecordedValues(ProjectFolder project)
     /// </summary>
     public void Write(Action record)
     {
-        var written = new List<(string File, string? Before)>();
+        var steps = new FileSteps();
         try
         {
-            // New files come first and old ones go last, so a running game never finds something named that isn't there.
+            // New files come first and old ones go last, so a running game never finds something named that isn't there. Only
+            // a name in another case can't be there beside the old one.
+            foreach (var (to, from) in _moved)
+            {
+                Action<string, string> move = to.Equals(from, StringComparison.OrdinalIgnoreCase) ? steps.Recase : steps.Copy;
+                move(project.FileOf(from), project.FileOf(to));
+            }
+
             foreach (var (name, text) in _files.Where(file => file.Value.Now != file.Value.Before).OrderBy(file => (file.Value.Now is null, file.Value.Before is not null)))
             {
-                string file = project.FileOf(name);
-                Put(file, text.Now);
-                written.Add((file, text.Before));
+                steps.Write(project.FileOf(name), text.Before, text.Now);
+            }
+
+            foreach (var (to, from) in _moved.Where(move => !move.Key.Equals(move.Value, StringComparison.OrdinalIgnoreCase)))
+            {
+                steps.TakeAway(project.FileOf(from));
             }
 
             record();
         }
         catch (Exception exception) when (TextFiles.IsFailure(exception))
         {
-            foreach (var (file, before) in written.AsEnumerable().Reverse())
-            {
-                Put(file, before);
-            }
-
+            steps.Back();
             throw;
         }
+
+        steps.Done(project.FileOf(RecordFolder.ContentFolder));
     }
 
     /// <summary>What a sentence calls a value, such as <c>entities.door.model in content/scenes/crypt.json</c>.</summary>
     public static string Name(string file, IReadOnlyList<string> path) => path.Count == 0 ? file : $"{string.Join('.', path)} in {file}";
-
-    private static void Put(string file, string? text)
-    {
-        if (text is null)
-        {
-            File.Delete(file);
-        }
-        else
-        {
-            TextFiles.Write(file, text);
-        }
-    }
 
     private void Change(string file, IReadOnlyList<string> path, Func<string, string> change)
     {
@@ -187,7 +304,7 @@ public sealed class RecordedValues(ProjectFolder project)
             string[] at = [.. path.Take(keys)];
             if (Siblings(file, at).Count(key => key == at[^1]) > 1)
             {
-                throw new CommandRefused($"{Name(file, at)} is there twice, so it isn't clear which is meant. Take one of them out by hand first.");
+                throw Twice(file, at);
             }
         }
 
@@ -208,12 +325,18 @@ public sealed class RecordedValues(ProjectFolder project)
     {
         if (!_files.TryGetValue(file, out var text))
         {
-            string full = project.FileOf(file);
-            text = new FileText(File.Exists(full) ? TextFiles.Read(full) : null);
+            text = OnDisk(file);
             _files[file] = text;
         }
 
         return text;
+    }
+
+    /// <summary>A file as it's on disk. One that has another name now is no longer there under the one it has on disk.</summary>
+    private FileText OnDisk(string file)
+    {
+        string full = project.FileOf(_moved.GetValueOrDefault(file, file));
+        return new FileText((_moved.ContainsKey(file) || !IsLeft(file)) && File.Exists(full) ? TextFiles.Read(full) : null);
     }
 
     /// <summary>Does something with a file's JSON, and refuses the command when it isn't JSON that can be worked with.</summary>

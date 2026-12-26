@@ -16,7 +16,7 @@ public class CommandSearchTests
 
     /// <summary>The names of the commands a search finds, with a comma between them.</summary>
     private static string Found(IReadOnlyList<EditorCommand> commands, string query) =>
-        string.Join(", ", CommandSearch.Find(commands, query).Select(command => command.Name));
+        string.Join(", ", CommandSearch.Find(commands, query).Select(match => ((CommandMatch)match).Command.Name));
 
     [Theory]
     [InlineData("", "light add, scene unset, scene set, undo")]
@@ -64,6 +64,7 @@ public class CommandSearchTests
     [InlineData("undo", "undo")]
     [InlineData("scene set", "scene set")]
     [InlineData("sst", "scene set")]
+    [InlineData("set", "set")]
     public void Finds_the_editors_own_commands(string query, string expected) =>
-        Assert.Equal(expected, CommandSearch.Find(CommandList.All, query)[0].Name);
+        Assert.Equal(expected, Found(CommandList.All, query).Split(", ")[0]);
 }

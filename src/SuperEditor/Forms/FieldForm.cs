@@ -145,16 +145,17 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         var control = editor is null || (folded && !startsFolded)
             ? Field.Mixed ? FieldLook.Line(FieldLook.Differs) : FieldLook.Value(Field.Value)
             : editor.Beside(field).Opacity(opacity);
+        var line = new HStack(VerticalAlignment.Center, 6f)
+        {
+            // An item with nothing under it has the whole line, as its place in the list says which it is.
+            Field.IsItem && under is null ? null : Label(canFold, folded, startsFolded),
+            control.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+            new ClearButton(Edits, Field, CanClear),
+        }
+        .Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity);
         return new VStack(HorizontalAlignment.Leading, 4f)
         {
-            new HStack(VerticalAlignment.Center, 6f)
-            {
-                // An item with nothing under it has the whole line, as its place in the list says which it is.
-                Field.IsItem && under is null ? null : Label(canFold, folded, startsFolded),
-                control.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
-                new ClearButton(Edits, Field, CanClear),
-            }
-            .Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity),
+            editor is null ? line : FileDrop.On(Edits, Field, line),
             folded ? null : under?.Opacity(startsFolded ? 1f : opacity).Padding(0f, 0f, 0f, Indent),
             FieldLook.Fixable(
                 FieldLook.Refused(refused ?? (Field.IsMissing ? "This has no default, so it has to be set." : null), Field.Path, Environment.Theme.Colors),

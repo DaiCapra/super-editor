@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Files;
@@ -19,7 +20,8 @@ public sealed record RecordRow(string Catalog, ListedRecord? Listed, int Count, 
 /// it knows as <see cref="Shown"/> is a <see cref="RecordFile"/> or a <see cref="RecordGroup"/>.
 /// </summary>
 /// <param name="check">What was found wrong with the records, or null for nothing.</param>
-public sealed class RecordSession(SceneSession scene, ContentCheck? check = null) : IFormSubject
+/// <param name="folder">What another session reads the same records through, so that no file is read twice.</param>
+public sealed class RecordSession(SceneSession scene, ContentCheck? check = null, RecordFolder? folder = null) : IFormSubject
 {
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private IReadOnlyList<(string Name, IReadOnlyList<ListedRecord> Records)> _catalogs = [];
@@ -41,7 +43,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     private readonly HashSet<string> _referred = new(StringComparer.Ordinal);
 
     /// <summary>What the records are read through, or null when no project is open. The editor's commands read them through it too.</summary>
-    public RecordFolder? Folder { get; } = scene.Folder is { } scenes ? new RecordFolder(ProjectFolder.Of(scenes)) : null;
+    public RecordFolder? Folder { get; } = folder ?? (scene.Folder is { } scenes ? new RecordFolder(ProjectFolder.Of(scenes)) : null);
 
     /// <summary>Whether a project is open, which can have records.</summary>
     public bool HasProject => Folder is not null;
@@ -329,6 +331,20 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         ? folder.Models()
         : [.. schema.To.SelectMany(folder.Records).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct().Order(HierarchyRows.ByName)]) ?? [];
 
+    /// <summary>A model, a texture or a sound is called by its path in the content folder, and a record by the id in its file.</summary>
+    public string? NameOf(FieldSchema schema, CarriedFile file)
+    {
+        if (schema.FileKind != file.Kind)
+        {
+            return null;
+        }
+
+        string name = ContentFolder.InProject(file.Path);
+        return file.Kind == FileKind.Record
+            ? schema.To.SelectMany(Of).FirstOrDefault(listed => listed.Readable && listed.Record.File == name)?.Record.Id
+            : file.Path;
+    }
+
     /// <summary>Looks for records and catalogs that came, went or got another id. It only looks while they show.</summary>
     public void RefreshNames()
     {
@@ -352,7 +368,9 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         string[] left = [.. _picked.Where(file => Listed(file) is { } known && (known.Readable || _picked.Count == 1))];
         if (Listed(Selected) is not { } listed)
         {
-            Pick(Listed(left.FirstOrDefault()), left);
+            // A record that was put in another folder has another file, and stays selected.
+            var moved = All.FirstOrDefault(known => known.Readable && known.Record.Name == Open?.Record.Name);
+            Pick(moved ?? Listed(left.FirstOrDefault()), left);
             return;
         }
 

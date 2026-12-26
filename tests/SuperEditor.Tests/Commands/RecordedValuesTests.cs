@@ -48,6 +48,66 @@ public class RecordedValuesTests() : ProjectTests(TempProject.With(("yard", Yard
     }
 
     [Fact]
+    public void Sets_several_values_at_once_and_keeps_everything_between_them()
+    {
+        const string text = """{ "a": 1, /* one */ "b": { "c": [1, 2], "d": "x" }, "e": 5 }""";
+        Project.Write("yard", text);
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
+
+        values.SetEach(YardFile, [(["e"], "6"), (["b", "d"], "\"longer\""), (["a"], "2")]);
+
+        string changed = text.Replace("1, /*", "2, /*").Replace("\"x\"", "\"longer\"").Replace("5", "6");
+        Assert.Equal(changed, values.Text(YardFile));
+        new CommandHistory([new JournalEntry(1, "daniel", "changes") { Changes = [.. values.Changes] }], "daniel", values).Undo();
+        Assert.Equal(text, values.Text(YardFile));
+    }
+
+    [Fact]
+    public void Refuses_to_set_one_of_several_values_that_is_there_twice()
+    {
+        Project.Write("yard", """{ "a": { "b": 1, "b": 2 } }""");
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
+
+        var refused = Assert.Throws<CommandRefused>(() => values.SetEach(YardFile, [(["a", "b"], "3")]));
+
+        Assert.Equal("a.b in content/scenes/yard.json is there twice, so it isn't clear which is meant. Take one of them out by hand first.", refused.Message);
+    }
+
+    [Fact]
+    public void Knows_a_moved_file_by_its_new_name_only()
+    {
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
+        const string barn = "content/scenes/barn.json";
+
+        values.Move(YardFile, barn);
+
+        Assert.False(values.Exists(YardFile));
+        Assert.Null(values.Text(YardFile));
+        Assert.Equal(Yard, values.Text(barn));
+        values.Set(barn, ["entities", "gate", "open"], "false");
+        values.Move(barn, "content/scenes/shed.json");
+        Assert.Equal(Yard, Project.Read("yard"));
+
+        values.Write(() => { });
+        Assert.Equal(["content/scenes/shed.json"], Project.Files().Keys);
+        Assert.Equal(Yard.Replace("true", "false"), Project.Read("shed"));
+    }
+
+    [Fact]
+    public void Puts_a_moved_file_back_when_that_could_not_be_noted_in_the_history()
+    {
+        var before = Project.Files();
+        var values = new RecordedValues(new ProjectFolder(Project.Root));
+        values.Set(YardFile, ["entities", "gate", "open"], "false");
+        values.Move(YardFile, "content/scenes/new/yard.json");
+
+        Assert.Throws<IOException>(() => values.Write(() => throw new IOException("The disk is full.")));
+
+        Assert.Equal(before, Project.Files());
+        Assert.False(Directory.Exists(Path.Combine(Project.Scenes, "new")));
+    }
+
+    [Fact]
     public void Undo_and_redo_give_any_text_to_the_character_after_any_changes()
     {
         string file = Project.FileOf("yard");

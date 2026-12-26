@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Rendition;
 using Super;
 using SuperEditor;
+using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Palette;
@@ -59,6 +60,18 @@ if (After("--show-record") is { } record)
     records.Reveal(record);
 }
 
+// --show-files starts with the project's files showing, --show-files models with that folder open, and --show-files
+// models/axe.glb with that file selected, such as for a screenshot of it.
+ContentBrowser? files = null;
+if (args.Contains("--show-files"))
+{
+    files = new ContentBrowser(session, records);
+    files.Show(true);
+    string shown = After("--show-files") is { } path && !path.StartsWith('-') ? path : "";
+    files.Enter(shown);
+    files.Select(shown);
+}
+
 // --settings starts with the settings window open, and --settings camera on that page, such as for a screenshot of it.
 var settingsWindow = new SettingsWindowState();
 if (args.Contains("--settings"))
@@ -98,6 +111,11 @@ Game.Run<EditorGame>(
             .AddSingleton(settingsWindow)
             .AddSingleton(palette)
             .AddSingleton(records);
+
+        if (files is not null)
+        {
+            services.AddSingleton(files);
+        }
 
         // Panels or a drawing given here neither start from what the editor remembers nor change it. A screenshot gets
         // both, as it's of the editor as it's asked for, not as the last run happened to leave it.

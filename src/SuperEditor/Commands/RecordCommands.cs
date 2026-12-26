@@ -1,5 +1,6 @@
 using SuperEditor.Files;
 using SuperEditor.Forms;
+using SuperEditor.Records;
 
 namespace SuperEditor.Commands;
 
@@ -74,9 +75,8 @@ internal static class RecordCommands
     }
 
     /// <summary>Gives a content record another id, in every record that names it too.</summary>
-    public static CommandResult Rename(CommandCall call)
+    public static CommandResult Rename(CommandCall call, RecordFile record)
     {
-        var record = call.Records.Find(call.Arguments.Next());
         string id = call.Arguments.Next();
         call.Arguments.End();
         NewRecord.CheckId(id);

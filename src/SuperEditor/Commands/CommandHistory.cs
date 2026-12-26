@@ -41,13 +41,74 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
     /// <summary>Takes everything a command changed back, the last first, or makes it again.</summary>
     private JournalEntry Go(JournalEntry command, bool undo)
     {
-        foreach (var change in undo ? Changes(command).Reverse() : Changes(command))
+        foreach (var changes in Together(undo ? Changes(command).Reverse() : Changes(command)))
         {
-            Make(command, change, undo);
+            if (changes is [var change])
+            {
+                Make(command, change, undo);
+            }
+            else
+            {
+                SetTogether(command, changes, undo);
+            }
         }
 
         _went = (command.Number, undo);
         return command;
+    }
+
+    /// <summary>
+    /// The changes in their order, with those together that only set values of one file, none of which is inside another.
+    /// A model that hundreds of entities name would otherwise have its scene read again for each.
+    /// </summary>
+    private static IEnumerable<List<ValueChange>> Together(IEnumerable<ValueChange> changes)
+    {
+        List<ValueChange> together = [];
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        var holders = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var change in changes)
+        {
+            // The key of each value on the way there, the change's own last.
+            string[] way = [.. change.Path.Select((_, last) => JsonValues.List(change.Path.Take(last + 1).Select(JsonValues.Text)))];
+            bool fits = together.Count > 0 && IsSet(change) && IsSet(together[0]) && change.File == together[0].File
+                && !way.Any(set.Contains) && !holders.Contains(way[^1]);
+            if (!fits && together.Count > 0)
+            {
+                yield return together;
+                together = [];
+                set.Clear();
+                holders.Clear();
+            }
+
+            together.Add(change);
+            if (way.Length > 0)
+            {
+                set.Add(way[^1]);
+                holders.UnionWith(way[..^1]);
+            }
+        }
+
+        if (together.Count > 0)
+        {
+            yield return together;
+        }
+    }
+
+    /// <summary>Whether a change gave a value that was there another one, and nothing else.</summary>
+    private static bool IsSet(ValueChange change) => change is { Path.Count: > 0, Renamed: null, Before: not null, After: not null };
+
+    /// <summary>Gives several values of one file back what they had, or what they got, once each is what the history left.</summary>
+    private void SetTogether(JournalEntry command, List<ValueChange> changes, bool undo)
+    {
+        string file = changes[0].File;
+        CheckThere(command, changes[0], undo);
+        var there = values.GetEach(file, changes.Select(change => change.Path));
+        foreach (var (change, value) in changes.Zip(there))
+        {
+            Check(command, change, undo, JsonValues.Same(value, undo ? change.After : change.Before));
+        }
+
+        values.SetEach(file, [.. changes.Select(change => (change.Path, (undo ? change.Before : change.After)!))]);
     }
 
     /// <summary>
@@ -91,6 +152,16 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
     /// <summary>Takes a change of a command back, or makes it again. It's refused when what's there isn't what the history left.</summary>
     private void Make(JournalEntry command, ValueChange change, bool undo)
     {
+        if (change.MovedTo is { } moved)
+        {
+            // What's in the file may have changed since, such as a model that was exported again. It goes along.
+            var (from, to) = Ends(change, moved, undo);
+            Check(command, from, undo, values.Exists(from.File));
+            Check(command, to, undo, values.Taken(to.File, from.File) is null);
+            values.Move(from.File, to.File);
+            return;
+        }
+
         var (was, now) = undo ? (change.After, change.Before) : (change.Before, change.After);
         if (change.IsFile)
         {
@@ -99,6 +170,7 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
             return;
         }
 
+        CheckThere(command, change, undo);
         if (change.Renamed is { } renamed)
         {
             var (from, to) = Ends(change, renamed, undo);
@@ -127,6 +199,18 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
         }
     }
 
+    /// <summary>
+    /// Refuses to go on when someone moved the file of a change since, and says who. When nobody did in the editor, reading
+    /// the file says that it's gone.
+    /// </summary>
+    private void CheckThere(JournalEntry command, ValueChange change, bool undo)
+    {
+        if (!values.Exists(change.File) && ChangedBy(command, change) is not null)
+        {
+            Check(command, change, undo, asLeft: false);
+        }
+    }
+
     /// <summary>Refuses to go on when what a change is of isn't as it should be.</summary>
     private void Check(JournalEntry command, ValueChange change, bool undo, bool asLeft)
     {
@@ -137,10 +221,11 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
         }
     }
 
-    /// <summary>What a rename takes a value from and to, which is the other way round when it's undone.</summary>
+    /// <summary>What a rename takes a value or a file from and to, which is the other way round when it's undone.</summary>
+    /// <param name="renamed">The other last key of the value, or the other name of the file.</param>
     private static (ValueChange From, ValueChange To) Ends(ValueChange change, string renamed, bool undo)
     {
-        var other = change with { Path = [.. change.Path.SkipLast(1), renamed] };
+        var other = change.MovedTo is null ? change with { Path = [.. change.Path.SkipLast(1), renamed] } : change with { File = renamed };
         return undo ? (other, change) : (change, other);
     }
 
@@ -164,30 +249,39 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
             var touching = Results(entry).Where(result => Touch(result.Change, change)).ToList();
             if (touching.Count > 0)
             {
-                return touching.Any(result => IsNow(result.Change, result.Value)) ? entry : null;
+                return touching.Any(result => result.IsNow()) ? entry : null;
             }
         }
 
         return null;
     }
 
-    /// <summary>What an entry left in the files: what its command wrote, or for an undo what was there before that.</summary>
-    private IEnumerable<(ValueChange Change, string? Value)> Results(JournalEntry entry)
+    /// <summary>
+    /// What an entry left in the files, and whether that's what is there now: what its command wrote, or for an undo what
+    /// was there before that.
+    /// </summary>
+    private IEnumerable<(ValueChange Change, Func<bool> IsNow)> Results(JournalEntry entry)
     {
         bool undone = entry.Undoes is not null;
         var command = (entry.Undoes ?? entry.Redoes) is { } number ? entries.FirstOrDefault(other => other.Number == number) : entry;
         foreach (var change in Changes(command))
         {
-            if (change.Renamed is { } renamed)
+            if (change.MovedTo is { } moved)
+            {
+                var (gone, there) = Ends(change, moved, undone);
+                yield return (gone, () => !values.Exists(gone.File));
+                yield return (there, () => values.Exists(there.File));
+            }
+            else if (change.Renamed is { } renamed)
             {
                 // A rename changed no value: nothing has the one name, and the other has whatever is there now.
                 var (gone, there) = Ends(change, renamed, undone);
-                yield return (gone, null);
-                yield return (there, values.Get(there.File, there.Path));
+                yield return (gone, () => IsNow(gone, null));
+                yield return (there, () => true);
             }
             else
             {
-                yield return (change, undone ? change.Before : change.After);
+                yield return (change, () => IsNow(change, undone ? change.Before : change.After));
             }
         }
     }

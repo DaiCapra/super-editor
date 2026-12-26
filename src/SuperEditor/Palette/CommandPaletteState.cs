@@ -11,11 +11,32 @@ public sealed class CommandPaletteState(IReadOnlyList<EditorCommand>? commands =
 {
     private readonly IReadOnlyList<EditorCommand> _commands = commands ?? CommandList.All;
 
+    /// <summary>What finds the project's files and records, or null for commands alone. Set in an open palette, it searches again with it.</summary>
+    public QuickOpen? Things
+    {
+        get;
+        set
+        {
+            field = value;
+            if (Open)
+            {
+                value?.Look();
+                Fill(Query);
+            }
+        }
+    }
+
+    /// <summary>Whether there's a project whose files it finds along with the commands.</summary>
+    public bool FindsFiles => Things is { HasProject: true };
+
     /// <summary>What's in the box.</summary>
     public string Query { get; private set; } = "";
 
-    /// <summary>The commands that fit what's in the box, the best first. While one is being written it's that one alone.</summary>
-    public IReadOnlyList<EditorCommand> Matches { get; private set; } = commands ?? CommandList.All;
+    /// <summary>
+    /// The commands and the files that fit what's in the box, the best first, or every command for an empty box. While a
+    /// command is being written it's that one alone.
+    /// </summary>
+    public IReadOnlyList<PaletteMatch> Matches { get; private set; } = CommandSearch.Find(commands ?? CommandList.All, "");
 
     /// <summary>
     /// The command whose arguments are being written: the box has its whole name and at least a space after that. Enter
@@ -35,10 +56,14 @@ public sealed class CommandPaletteState(IReadOnlyList<EditorCommand>? commands =
     /// <summary>Rises each time the box should take the keyboard again, such as after a click on a row took it away.</summary>
     public int Focuses { get; private set; }
 
-    /// <summary>Opens the palette with this in the box, or an empty one, and the best match highlighted.</summary>
+    /// <summary>
+    /// Opens the palette with this in the box, or an empty one, and the best match highlighted. The files are looked up
+    /// from here on and not for every letter that's typed.
+    /// </summary>
     public override void Show(string? query = null)
     {
         Open = true;
+        Things?.Look();
         Fill(query ?? "");
         Focuses++;
     }
@@ -85,6 +110,20 @@ public sealed class CommandPaletteState(IReadOnlyList<EditorCommand>? commands =
         }
     }
 
+    /// <summary>Picks something from the list: opens a file, or does what <see cref="Pick(EditorCommand, ICommandRunner)"/> does with a command.</summary>
+    public void Pick(PaletteMatch match, ICommandRunner runner)
+    {
+        if (match is CommandMatch { Command: var command })
+        {
+            Pick(command, runner);
+        }
+        else if (Open && match is FileMatch file)
+        {
+            Close();
+            Things?.Open(file);
+        }
+    }
+
     /// <summary>
     /// Picks a command from the list. One that takes nothing after its name is run. Any other is put in the box with a
     /// space after it, for its arguments to be written.
@@ -124,7 +163,7 @@ public sealed class CommandPaletteState(IReadOnlyList<EditorCommand>? commands =
         Query = query;
         Refusal = null;
         Written = WrittenIn(query);
-        Matches = Written is { } written ? [written] : CommandSearch.Find(_commands, query);
+        Matches = Written is { } written ? [new CommandMatch(written)] : CommandSearch.Find(_commands, query, Things);
         Highlighted = 0;
     }
 

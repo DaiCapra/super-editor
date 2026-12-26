@@ -7,46 +7,36 @@ namespace SuperEditor.Commands;
 /// <summary>Finds the records that name others, which the schemas say they do, and changes the names in them.</summary>
 internal static class RecordReferences
 {
-    /// <summary>How many lines that mention an id are listed.</summary>
-    private const int MostMentions = 20;
-
-    /// <summary>Folders with nothing in them that a person wrote.</summary>
-    private static readonly string[] Built = ["bin", "obj", "node_modules"];
-
     /// <summary>Every place in the project's records that names one of these: the record, its field and the id of the one it names.</summary>
     public static IEnumerable<(RecordFile Record, string Field, string Id)> To(CommandCall call, string catalog, IReadOnlySet<string> ids) =>
-        from place in Look(call, catalog, ids)
-        from id in Ids(place.Value, place.Schema, catalog)
-        where ids.Contains(id)
-        select (place.Record, place.Field, id);
+        from holder in Holding(call, ids, $"{catalog}/{ids.First()}")
+        from found in holder.Texts.InFields(holder.Value)
+        where IsOf(found.Schema, catalog) && ids.Contains(found.Text)
+        select (holder.Record, found.Field, found.Text);
 
     /// <summary>Whether a value has this record's name anywhere in it.</summary>
-    public static bool Names(JsonElement value, FieldSchema schema, RecordFile record) => Ids(value, schema, record.Catalog).Contains(record.Id);
+    public static bool Names(JsonElement value, FieldSchema schema, RecordFile record) =>
+        new SchemaTexts(schema).In(value).Any(found => found.Text == record.Id && IsOf(found.Schema, record.Catalog));
 
     /// <summary>Has every record that names this one name it by another id, and gives how many did.</summary>
     public static int Rename(CommandCall call, RecordFile record, string id)
     {
         var changed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (user, field, value, schema) in Look(call, record.Catalog, new HashSet<string> { record.Id }))
+        foreach (var (user, _, texts) in Holding(call, [record.Id], record.Name))
         {
-            Change([field], value, schema);
-
-            // An object keeps what's round its fields, so each is changed by itself. Anything in a list goes with the list.
-            void Change(string[] at, JsonElement value, FieldSchema schema)
+            bool any = texts.Change(call.Values, user.File, (field, text, schema) =>
             {
-                if (value.ValueKind == JsonValueKind.Object)
+                if (text != record.Id || !IsOf(schema, record.Catalog))
                 {
-                    foreach (var (name, member, inside) in Fields(value, schema))
-                    {
-                        Change([.. at, name], member, inside);
-                    }
+                    return null;
                 }
-                else if (Rewritten(value, schema, record.Catalog, name => name == record.Id ? id : null) is { } json)
-                {
-                    CheckClear(call, record, user, field, schema);
-                    call.Values.Set(user.File, at, JsonListText.Change(call.Values.Get(user.File, at)!, json));
-                    changed.Add(user.File);
-                }
+
+                CheckClear(call, record, user, field, schema);
+                return id;
+            });
+            if (any)
+            {
+                changed.Add(user.File);
             }
         }
 
@@ -60,104 +50,56 @@ internal static class RecordReferences
     public static IReadOnlyList<string> Mentions(ProjectFolder project, string id)
     {
         string text = JsonValues.Text(id);
-        string[] lines =
-        [
-            .. Sources(project.Root).Concat(Scenes(project))
-                .SelectMany(file => File.ReadLines(file).Index()
-                    .Where(line => line.Item.Contains(text, StringComparison.Ordinal))
-                    .Select(line => $"{project.NameOf(file)}:{line.Index + 1}"))
-                .Take(MostMentions + 1),
-        ];
-        return lines.Length > MostMentions ? [.. lines[..MostMentions], "and more"] : lines;
+        return FileLines.Named(FileLines.Code(project).Concat(Scenes(project)).Select(file => (project.NameOf(file), File.ReadLines(file))), line => line.Contains(text, StringComparison.Ordinal));
     }
 
-    /// <summary>Each field of each record that may name one of these.</summary>
-    private static IEnumerable<(RecordFile Record, string Field, JsonElement Value, FieldSchema Schema)> Look(CommandCall call, string catalog, IReadOnlySet<string> ids)
+    /// <summary>
+    /// Each record that may have one of these texts in it, with what it holds and what its schema says of that.
+    /// </summary>
+    /// <param name="named">What the texts name, for the refusal when a record that has one can't be read.</param>
+    public static IEnumerable<(RecordFile Record, JsonElement Value, SchemaTexts Texts)> Holding(CommandCall call, IReadOnlyCollection<string> texts, string named)
     {
         foreach (string users in call.Records.Catalogs())
         {
-            FieldSchema? schema = null;
-            foreach (var (record, readable, _) in call.Records.Records(users))
+            SchemaTexts? schema = null;
+            var records = call.Records.Records(users);
+            call.Values.ReadTogether(records.Select(listed => listed.Record.File));
+            foreach (var (record, readable, _) in records)
             {
                 string text = call.Values.Text(record.File) ?? "";
-
-                // Most records name none, and looking for the letters is quicker than reading them. An escape could hide those.
-                if (!text.Contains('\\') && !ids.Any(id => text.Contains(id, StringComparison.Ordinal)))
+                if (!MayHave(text, texts))
                 {
                     continue;
                 }
 
                 if (!readable)
                 {
-                    throw new CommandRefused($"{record.File} can't be read, so whether it names {catalog}/{ids.First()} isn't known. Fix it by hand first.");
+                    throw Unreadable(record.File, named);
                 }
 
-                schema ??= RecordValue.SchemaOf(call.Records, record);
-                foreach (var (name, value, field) in Fields(JsonFiles.Parse(text), schema))
-                {
-                    yield return (record, name, value, field);
-                }
+                schema ??= new SchemaTexts(RecordValue.SchemaOf(call.Records, record));
+                yield return (record, JsonFiles.Parse(text), schema);
             }
         }
-    }
-
-    /// <summary>The members of an object that its schema has as fields, each with its own schema.</summary>
-    private static IEnumerable<(string Name, JsonElement Value, FieldSchema Schema)> Fields(JsonElement holder, FieldSchema schema)
-    {
-        foreach (var member in holder.EnumerateObject())
-        {
-            if (schema.Field(member.Name) is { } field)
-            {
-                yield return (member.Name, member.Value, field);
-            }
-        }
-    }
-
-    /// <summary>The ids of this catalog's records in a value.</summary>
-    private static List<string> Ids(JsonElement value, FieldSchema schema, string catalog)
-    {
-        var ids = new List<string>();
-        Rewritten(value, schema, catalog, id =>
-        {
-            ids.Add(id);
-            return null;
-        });
-        return ids;
     }
 
     /// <summary>
-    /// A value with the ids of this catalog's records in it changed, or null when none was. <paramref name="change"/>
-    /// gives the new one, or null to leave it.
+    /// Whether a file may have one of these texts in it. Most have none, and looking for the letters is quicker than
+    /// reading them. An escape could hide those.
     /// </summary>
-    private static string? Rewritten(JsonElement value, FieldSchema schema, string catalog, Func<string, string?> change)
-    {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.String when schema.Kind == "ref" && schema.To.Contains(catalog):
-                return JsonValues.TextOf(value) is { } id && change(id) is { } other ? JsonValues.Text(other) : null;
-            case JsonValueKind.Array when schema.Items is { } items:
-                var all = value.EnumerateArray().Select(item => (item, now: Rewritten(item, items, catalog, change))).ToList();
-                return all.Exists(item => item.now is not null) ? JsonValues.List(all.Select(item => item.now ?? JsonValues.Spaced(item.item))) : null;
-            case JsonValueKind.Object:
-                var members = value.EnumerateObject()
-                    .Select(member => (member, now: schema.Field(member.Name) is { } field ? Rewritten(member.Value, field, catalog, change) : null))
-                    .ToList();
-                return members.Exists(member => member.now is not null)
-                    ? JsonValues.Object(members.Select(member => (member.member.Name, member.now ?? JsonValues.Spaced(member.member.Value))))
-                    : null;
-            default:
-                return null;
-        }
-    }
+    public static bool MayHave(string text, IEnumerable<string> texts) =>
+        text.Contains('\\') || texts.Any(wanted => text.Contains(wanted, StringComparison.Ordinal));
+
+    /// <summary>The refusal for a file that has a name in it and can't be read, so nobody knows what it means there.</summary>
+    public static CommandRefused Unreadable(string file, string named) =>
+        new($"{file} can't be read, so whether it names {named} isn't known. Fix it by hand first.");
+
+    /// <summary>Whether a text is the id of a record in this catalog.</summary>
+    private static bool IsOf(FieldSchema schema, string catalog) => schema.Kind == "ref" && schema.To.Contains(catalog);
 
     /// <summary>Refuses when the name could mean a record of another catalog, as only a person knows which was meant.</summary>
     private static void CheckClear(CommandCall call, RecordFile record, RecordFile user, string field, FieldSchema schema)
     {
-        while (schema.Items is { } items)
-        {
-            schema = items;
-        }
-
         if (schema.To.FirstOrDefault(to => to != record.Catalog && call.Records.Records(to).Any(listed => listed.Record.Id == record.Id)) is { } other)
         {
             throw new CommandRefused($"{user.Name} names {record.Id} in {field}, which could be {record.Name} or {other}/{record.Id}. Change that by hand first.");
@@ -169,11 +111,4 @@ internal static class RecordReferences
         string scenes = Path.Combine(project.Root, "content", "scenes");
         return Directory.Exists(scenes) ? Directory.EnumerateFiles(scenes, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
     }
-
-    private static IEnumerable<string> Sources(string folder) =>
-        Directory.EnumerateFiles(folder, "*.cs").Order(StringComparer.Ordinal)
-            .Concat(Directory.EnumerateDirectories(folder).Where(IsWritten).Order(StringComparer.Ordinal).SelectMany(Sources));
-
-    private static bool IsWritten(string folder) =>
-        Path.GetFileName(folder) is var name && !name.StartsWith('.') && !Built.Contains(name, StringComparer.OrdinalIgnoreCase);
 }

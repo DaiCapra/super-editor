@@ -1,6 +1,4 @@
 using Super.Ui;
-using SuperEditor.Live;
-using SuperEditor.Records;
 
 namespace SuperEditor.Hierarchy;
 
@@ -10,7 +8,7 @@ namespace SuperEditor.Hierarchy;
 /// hides them. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
 /// scene, with the other selected ones when it's one of them.
 /// </summary>
-public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, RecordSession Records, LiveView Live) : UiView
+public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, SideTabs Tabs) : UiView
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
@@ -39,23 +37,24 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         var names = Use(() => Session.Names);
         bool naming = Use(() => Edits.Renaming is not null);
 
-        // A menu picked with the keys gets the keyboard back when it closes. Another header while a name is typed doesn't
+        // A menu picked with the keys gets the keyboard back when it closes. Other menus while a name is typed don't
         // have it, so it's the name's.
-        return EditorLook.Panel(EditorLayout.HierarchyWidth, Header(names).Id(naming), Tree(reveals), Environment.Theme.Colors).Id("hierarchy");
+        var content = new VStack(HorizontalAlignment.Leading, 0f) { Menus(names)?.Id(naming), Tree(reveals) }.Stretched();
+        return EditorLook.Panel(EditorLayout.HierarchyWidth, Tabs.AsHeader(), content, Environment.Theme.Colors).Id("hierarchy");
     }
 
-    private UiView Header(IReadOnlyList<string> names) => new HStack(VerticalAlignment.Center, 8f)
+    /// <summary>The menus over the tree, on a line of their own as the tabs leave no room for a scene's name. It's null for none.</summary>
+    private UiView? Menus(IReadOnlyList<string> names)
     {
-        new SideTabs(Records, Live),
-        new Spacer(),
-        Session.Scene is null ? null : new Menu("Add", Additions(names)).ControlSize(ControlSize.Small).Id(AddId),
-
         // With no other scene there's nothing to choose between, and the scene view already says which is open.
-        Session.Name is { } open && names.Any(name => name != open)
+        var scenes = Session.Name is { } open && names.Any(name => name != open)
             ? new Menu(open, [.. names.Select(name => new MenuItem(name, () => Session.Open(name)) { Checked = name == open })]).ControlSize(ControlSize.Small).Id("scenes")
-            : null,
+            : null;
+        var add = Session.Scene is null ? null : new Menu("Add", Additions(names)).ControlSize(ControlSize.Small).Id(AddId);
+        return scenes is null && add is null
+            ? null
+            : new HStack(VerticalAlignment.Center, 8f) { scenes, new Spacer(), add }.AsHeader();
     }
-    .AsHeader();
 
     /// <summary>What can be added at the top of the scene: an entity, or one that places another scene.</summary>
     private MenuItem[] Additions(IReadOnlyList<string> names)

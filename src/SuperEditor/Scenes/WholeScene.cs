@@ -24,6 +24,8 @@ public sealed record PlacingProblem(string Scene, SceneProblem Problem);
 /// <item>One that places a scene with several at its top holds them all.</item>
 /// <item>A component with a path before its name, such as <c>flame/pointLight</c>, changes an entity inside, in this
 /// copy of the scene only.</item>
+/// <item>A path that's set to null takes the entity it leads to out of this copy, with everything under that, or the
+/// component when no entity has that path.</item>
 /// <item>The children written beside <c>scene</c> are added to what's under it, and can't have a name that's there.</item>
 /// </list>
 /// </summary>
@@ -165,6 +167,17 @@ public sealed class WholeScene
     {
         string name = ScenePath.NameOf(component);
         string? inside = ScenePath.ParentOf(component);
+        if (entity.PlacedScene is { } from && value.ValueKind == JsonValueKind.Null)
+        {
+            var holder = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
+            if (!(holder?.Children.RemoveAll(child => child.Name == name) > 0 || holder?.Components.Remove(name) == true || laid.Unsure))
+            {
+                Problem(file, entity.LineOf(component), entity.Path, $"\"{component}\" is null, which takes it out of {from}, and that has no entity or component there.");
+            }
+
+            return;
+        }
+
         var changed = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
         string? wrong = inside is null ? null
             : entity.PlacedScene is not { } placed ? $"\"{component}\" changes \"{inside}\" in a placed scene, and this entity places none."

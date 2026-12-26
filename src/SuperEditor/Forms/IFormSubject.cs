@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SuperEditor.Browser;
 using SuperEditor.Records;
 
 namespace SuperEditor.Forms;
@@ -45,6 +46,9 @@ public interface IFormSubject
 
     /// <summary>Every name a field that names something can have, such as the project's models.</summary>
     IReadOnlyList<string> Names(FieldSchema schema) => [];
+
+    /// <summary>What a field with this schema calls a file, or null when it can't name that one.</summary>
+    string? NameOf(FieldSchema schema, CarriedFile file) => null;
 
     /// <summary>Another number each time <see cref="Referred"/> or <see cref="Users"/> may give something else.</summary>
     int References => 0;

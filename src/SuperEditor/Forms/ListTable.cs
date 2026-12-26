@@ -128,6 +128,7 @@ internal sealed record TableCell(FieldEdits Edits, FormField Field, bool Applies
         }
 
         cell = cell.Frame(maxWidth: UiExtensions.Infinity, minHeight: FieldLook.Height, alignment: Alignment.Leading);
+        cell = Applies ? FileDrop.On(Edits, Field, cell) : cell;
         return (Field.Required || Field.Set is null ? cell : cell.ContextMenu([new MenuItem("Reset to the default", () => Edits.Reset(Field))]))
             .Id(FieldLook.RowId(Field.Path));
     }

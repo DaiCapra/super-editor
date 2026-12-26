@@ -1,6 +1,7 @@
 using SuperEditor.Files;
 using SuperEditor.Logging;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
@@ -96,14 +97,56 @@ public sealed class EditorCommands(
             }
 
             values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes, result.Moved)));
-            foreach (var change in values.Changes)
+            foreach (string file in values.Changes.SelectMany(change => new[] { change.File, change.MovedTo }).OfType<string>())
             {
-                _records.Forget(change.File);
+                _records.Forget(file);
             }
 
-            session.Reload(result.Moved);
+            if (values.Changes.Any(change => change.MovedTo is not null))
+            {
+                session.RefreshNames();
+            }
+
+            if (OpenNow(scenes, project, values.Changes) is { } scene)
+            {
+                Follow(scene);
+            }
+            else
+            {
+                session.Reload(result.Moved);
+            }
+
             return result;
         }
+    }
+
+    /// <summary>What the open scene is called now that its file was moved, or null when it wasn't.</summary>
+    private string? OpenNow(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes) =>
+        session.Name is { } open && changes.LastOrDefault(change => change.File == project.NameOf(scenes.FileOf(open)))?.MovedTo is { } to
+            ? scenes.NameOf(project.FileOf(to))
+            : null;
+
+    /// <summary>
+    /// Opens the scene that was open under its new name. What's selected and folded stays so, and the camera where it is, as
+    /// nothing in the scene has changed.
+    /// </summary>
+    private void Follow(string scene)
+    {
+        string[] selected = [.. session.Selection.OrderBy(path => path == session.Selected)];
+        var folded = Entities().Where(session.IsCollapsed).ToHashSet(StringComparer.Ordinal);
+        var camera = session.Camera;
+        var (pivot, yaw, pitch, distance) = (camera.Pivot, camera.Yaw, camera.Pitch, camera.Distance);
+
+        session.Open(scene);
+        session.SelectSeveral(selected);
+        foreach (string path in Entities().Where(path => session.IsCollapsed(path) != folded.Contains(path)))
+        {
+            session.Toggle(path);
+        }
+
+        (camera.Pivot, camera.Yaw, camera.Pitch, camera.Distance) = (pivot, yaw, pitch, distance);
+
+        string[] Entities() => [.. (session.Whole?.Scene ?? session.Scene)?.All.Select(entity => entity.Path) ?? []];
     }
 
     /// <summary>The command a line starts with the name of, and what comes after the name.</summary>

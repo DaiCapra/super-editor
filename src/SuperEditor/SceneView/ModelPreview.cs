@@ -10,9 +10,13 @@ namespace SuperEditor.SceneView;
 /// is an inner game's, as the scene view's is, and it's only drawn while something keeps asking for it. The model is the
 /// one the project's game was last built with, as Super draws what a build cooked and not the file it's made from.
 /// </summary>
-public sealed class ModelPreview(InnerGames inner, GamePlay play)
+/// <param name="detail">
+/// How many pixels the picture has for each unit of <see cref="Width"/> and <see cref="Height"/>. More than one smooths
+/// its edges and keeps it sharp when the interface is scaled up, and a picture that also shows large needs more of them.
+/// </param>
+public sealed class ModelPreview(InnerGames inner, GamePlay play, int detail = 2)
 {
-    /// <summary>How big it shows, in interface units.</summary>
+    /// <summary>How big it shows over a list of names, in interface units.</summary>
     public const int Width = 250;
     public const int Height = 160;
 
@@ -21,9 +25,6 @@ public sealed class ModelPreview(InnerGames inner, GamePlay play)
     /// has fewer of those than ticks.
     /// </summary>
     public const int RestAfter = 30;
-
-    /// <summary>How many pixels it has for each unit, which smooths its edges, and keeps it sharp when the interface is scaled up.</summary>
-    private const int Detail = 2;
 
     private readonly ModelPreviewFiles _files = new();
     private InnerGame<ModelPreviewGame>? _game;
@@ -95,7 +96,7 @@ public sealed class ModelPreview(InnerGames inner, GamePlay play)
     private InnerGame<ModelPreviewGame> Start()
     {
         var game = inner.Start<ModelPreviewGame>(
-            new InnerGameOptions(Width * Detail, Height * Detail) { Graphics = SceneViewport.ViewGraphics() },
+            new InnerGameOptions(Width * detail, Height * detail) { Graphics = SceneViewport.ViewGraphics() },
             services => services.AddSingleton(this).AddContentFiles(_files));
         game.Hidden = true;
         return game;

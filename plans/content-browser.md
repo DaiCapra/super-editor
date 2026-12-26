@@ -2,7 +2,26 @@
 
 Part of the [Super Editor plan](editor.md). How project files are viewed and found.
 
-This isn't started, but for `rename` on a record. It changes every record that names it, and lists the lines of code and scenes that may still say the old id. There is no `move` yet, and no `rename` for a model or any other file. The command palette finds commands only, not files or records.
+This is done, but for the few things at the end of the list. The code is in `src/SuperEditor/Browser/`, quick open in `Palette/`, and the commands in `Commands/`.
+
+- The Files tab, beside Hierarchy and Records, shows the `content` folder: its folders as a tree on the left, what's in one in the middle, and the selected file on the right. What starts with a dot, such as `.schemas`, is left out, as the engine leaves it out too.
+- The slider goes from a list to big tiles, and the size is remembered. The buttons ask for one kind of file or several, and then the files in the folders under the open one show too.
+- Thumbnails: textures, models, and the model a record names. They're made in the background, only for what's near what shows, and kept in `.super-editor/thumbnails`, up to 100 MB. The GPU's pictures can't be read back, so a model is drawn by a small rasteriser on the CPU, `ThumbnailModel.cs`. Raise `ThumbnailCache.Version` when pictures are made another way.
+- Models show as the game's last build cooked them. One that no build has yet keeps the drawing of its kind.
+- Preview: a texture, a turning model, or a sound with Play and Stop on the right, and large with Space, Enter or a double click. A sound plays as music, which is the one thing the engine can stop.
+- A record's form shows beside the files, and stays while the person goes through the folders. A model, a texture, a sound or a record can be dropped on a field that names one, or on a list of them. Each drop is one command.
+- Quick open: Ctrl+P or F1 finds files and records along with the commands. A scene or a record opens where it's edited, and anything else shows in the Files tab.
+- `rename` and `move` work on any one file. They change the records, scenes and `$schema` paths that name it, take its cook settings along, and list the lines of code that still have the old name. A file is moved, not copied into the journal, so undo gives back whatever is in it then.
+- `--show-files models/axe.glb` starts the editor there, such as for a screenshot.
+
+Still open:
+
+- Moving a whole folder. It's refused now.
+- `rename` and `move` from the Files tab itself. They're commands only, so they're run from the palette or by an agent.
+- Dragging a file into the scene view to place it.
+- `move` and `rename` read every content file, which takes 0.2 to 0.35 s with 2,000 records. That's over the 100 ms of the speed budget.
+
+The rest of this page is the plan as it was.
 
 It takes the best part of four apps: quick open from VS Code, thumbnails with filters from Unreal and Unity, space to preview from Finder, and real folders from Godot.
 

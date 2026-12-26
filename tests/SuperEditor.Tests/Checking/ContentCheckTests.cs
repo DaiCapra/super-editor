@@ -486,6 +486,22 @@ public sealed class ContentCheckTests : IDisposable
         Assert.Equal(("cellar", "hall/ghost", false), (scenes.Name, scenes.Selected, run.Game.Records.Showing));
     }
 
+    [Fact]
+    public void A_click_on_a_mistake_in_the_open_scene_itself_puts_the_files_away()
+    {
+        _readsScenes = true;
+        _game.WriteFile("content/scenes/cellar.json", """{ "lights": {}, "entities": {} }""");
+        using var run = Checked("scenes/cellar.json:1: lights isn't something a scene has");
+        run.Click(SideTabs.FilesId);
+        Assert.True(run.Game.Files.Showing);
+
+        run.Click(ProblemsPanel.RowId(0));
+        run.Ticks(2);
+
+        Assert.False(run.Game.Files.Showing);
+        Assert.True(run.Has("hierarchy"));
+    }
+
     /// <summary>Gives the watch time to look at the code more than twice, with someone at the editor or not.</summary>
     private void Watch(SchemaWatch watch, bool awake = true, Func<bool>? until = null)
     {

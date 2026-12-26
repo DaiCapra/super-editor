@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
+using SuperEditor.Browser;
 using SuperEditor.Fields;
 using SuperEditor.Files;
 
@@ -33,11 +34,13 @@ public sealed class FieldSchema : IFieldSchema
     private readonly ConcurrentDictionary<string, FieldSchema?> _fields = new(StringComparer.Ordinal);
 
     private readonly Lazy<FieldSchema?> _items;
+    private readonly Lazy<IReadOnlyList<FieldSchema>> _ways;
 
     private FieldSchema(JsonElement file, JsonElement schema)
     {
         _file = file;
         _items = new(() => IsOnly("array") && Says("items") is { ValueKind: JsonValueKind.Object } items ? new FieldSchema(file, items) : null);
+        _ways = new(() => [.. ItemsIn(Says("anyOf")).Where(way => way.ValueKind == JsonValueKind.Object).Select(way => new FieldSchema(file, way))]);
         _parts = Follow(file, schema);
         foreach (var (word, value) in _parts.SelectMany(part => Members(part)))
         {
@@ -79,8 +82,20 @@ public sealed class FieldSchema : IFieldSchema
     /// <summary>Whether it's the name of a model, by itself or for its skeleton.</summary>
     public bool IsModel => Kind is "modelRef" or "rig";
 
+    /// <summary>The kind of file it names, or null when it names none that the content browser tells from others.</summary>
+    public FileKind? FileKind => !IsOnly("string") ? null : IsModel ? Browser.FileKind.Model : Kind switch
+    {
+        "ref" => Browser.FileKind.Record,
+        "textureRef" => Browser.FileKind.Texture,
+        "soundRef" => Browser.FileKind.Sound,
+        _ => null,
+    };
+
     /// <summary>What each item of a list is, or null when it's no list or the schema doesn't say.</summary>
     public FieldSchema? Items => _items.Value;
+
+    /// <summary>Each way its value can be written when it has several, such as a component with one field, or none.</summary>
+    internal IReadOnlyList<FieldSchema> Ways => _ways.Value;
 
     /// <summary>The fewest items a list can have.</summary>
     public int MinItems => (int)Math.Clamp(Number("minItems") ?? 0, 0, int.MaxValue);

@@ -27,6 +27,36 @@ public class CommandJournalTests() : ProjectTests(CommandProject.Sample())
     }
 
     [Fact]
+    public void Notes_a_moved_file_by_its_two_names_and_not_what_is_in_it()
+    {
+        Project.Commands("daniel").Does("move models/axe.glb models/tools");
+
+        Assert.Equal(
+            """{"number":1,"author":"daniel","command":"move models/axe.glb models/tools","changes":[{"file":"content/items/axe.json","path":["model"],"before":"\"models/axe.glb\"","after":"\"models/tools/axe.glb\""},{"file":"content/models/axe.glb","path":[],"movedTo":"content/models/tools/axe.glb"}]}""",
+            Assert.Single(Project.Journal()));
+    }
+
+    [Fact]
+    public void Reads_what_an_editor_wrote_before_files_could_be_moved()
+    {
+        Project.Commands().Does("scene set crypt door locked true");
+        File.WriteAllLines(Project.State("journal.jsonl"),
+        [
+            """{"number":1,"author":"daniel","command":"scene set crypt door locked true","changes":[{"file":"content/scenes/crypt.json","path":["entities","door","locked"],"after":"true","next":"children"}]}""",
+            """{"number":2,"author":"daniel","command":"copy items/axe hatchet","changes":[{"file":"content/items/hatchet.json","path":[],"after":"{ \"id\": \"hatchet\" }"}]}""",
+            """{"number":3,"author":"daniel","command":"nothing","changes":[{"file":"content/items/hatchet.json","path":[]}]}""",
+        ]);
+        Project.WriteFile("content/items/hatchet.json", """{ "id": "hatchet" }""");
+
+        Assert.Equal([1, 2], Project.Entries().Select(entry => entry.Number));
+        Project.Commands("daniel").Does("undo");
+        Project.Commands("daniel").Does("undo");
+
+        Assert.DoesNotContain("content/items/hatchet.json", Project.Files().Keys);
+        Assert.DoesNotContain("locked", Project.Read("crypt"));
+    }
+
+    [Fact]
     public void Passes_over_a_line_that_was_cut_short_and_goes_on_after_it()
     {
         var before = Project.Files();

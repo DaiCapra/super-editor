@@ -18,7 +18,7 @@ public sealed class RecordFolder(ProjectFolder project)
     internal const string SchemasFolder = ContentFolder + "/.schemas";
 
     /// <summary>The files the engine cooks a model from.</summary>
-    private static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
+    internal static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
 
     /// <summary>How many changed files are still read one after the other, as threads cost more than that saves.</summary>
     private const int FewFiles = 16;
@@ -273,7 +273,7 @@ public sealed class RecordFolder(ProjectFolder project)
     /// Whether the engine takes a file for a record. It skips one whose name starts with a dot, and the settings for how
     /// content is cooked, which are in a <c>cook.json</c> or beside a file, such as in <c>axe.glb.cook.json</c>.
     /// </summary>
-    private static bool IsRecord(string name) =>
+    internal static bool IsRecord(string name) =>
         name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
         && !name.StartsWith('.')
         && name != "cook.json"
@@ -282,7 +282,7 @@ public sealed class RecordFolder(ProjectFolder project)
     private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values);
 
     /// <summary>A folder and all the ones under it, but for those whose names start with a dot, which the engine skips too.</summary>
-    private static IEnumerable<string> FoldersFrom(string folder) => Directory.EnumerateDirectories(folder)
+    internal static IEnumerable<string> FoldersFrom(string folder) => Directory.EnumerateDirectories(folder)
         .Where(inside => !Path.GetFileName(inside).StartsWith('.'))
         .SelectMany(FoldersFrom)
         .Prepend(folder);

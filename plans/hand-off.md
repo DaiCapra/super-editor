@@ -1,6 +1,6 @@
 # Hand-off: the next parts of the plan
 
-The engine now reads scene files, follows a saved file and has a `Guarded` view, all merged in `super`'s `main`. The editor is committed and pushed. What's next is the build order in [editor.md](editor.md), starting with the content browser.
+The engine now reads scene files, follows a saved file and has a `Guarded` view, all merged in `super`'s `main`. The editor is committed and pushed. What's next is the build order in [editor.md](editor.md), starting with the rest of [scenes.md](scenes.md).
 
 ## Done
 
@@ -16,18 +16,19 @@ All committed and pushed, in both repos.
   - The hierarchy lists what a placed scene holds, and a rename or move follows into the scenes that place it (`Commands/SceneCommands.cs`, `FollowWherePlaced`).
   - Speed tests in `tests/SuperEditor.Tests/Speed/`.
   - The game link, [game-link.md](game-link.md): the Game tab shows the running game's entities and changes them, Pause and Step, and `scene capture`. The engine's side is merged as #564 and #567.
+  - The content browser, [content-browser.md](content-browser.md), with quick open, thumbnails, previews, dragging onto fields, and `move` and `rename` for files.
   - Selecting several entities, a scene view toolbar and snapping to a grid. Another session wrote this last part; it was committed here without its tests being run.
 
 ## State
 
-- Editor: `master` at `31548c1`. All 1,438 tests pass linked to the engine's `main` at `844ad481`, and the Release build is from that commit.
+- Editor: `master`, with the content browser and new icons in it. All 1,634 tests pass linked to the engine's `main` at `a2d5505a`, and the Release build is from the same code.
 - Engine: `main`, clean, level with `origin`.
 - The editor builds against the engine's source through the git-ignored `Super.local.props`. So does the sample game in `samples/crypt`. A change in the engine is used by pulling its `main`; nothing waits for a NuGet release.
 - The real start time (the 3-second budget in `editor.md`) has no fair number. Hidden starts took 11 to 30 s while a game ran on the same machine. With no window a start takes 0.55 s.
 
 ## Decisions
 
-- `Animated` can't be written in a scene file. An animator comes from a controller built in code, so a game gives the entity a component of its own and adds `Animated` when that's added.
+- An `animated` in a scene file plays one clip round and round. For states and actions the controller is built in code, so a game gives the entity a component of its own and adds `Animated` when that's added.
 - A `Guarded` view that failed stays failed until it gets another `Id`. Don't go back to trying again each frame: the fallback's buttons couldn't be clicked then.
 - A body's `kind` must be written in a scene file. `"body": { "mass": 20 }` is a mistake on purpose.
 - Rows of entities inside a placed scene can't be selected or changed in the hierarchy. They're changed in that scene's own file.
@@ -35,9 +36,8 @@ All committed and pushed, in both repos.
 
 ## Next steps
 
-1. Build the content browser, [content-browser.md](content-browser.md). It's next in the order and was skipped before.
-2. Then the rest of [scenes.md](scenes.md). On the editing side: fields for the other components, "add component", "make this a scene", "run this scene". On the view side: showing the models, a box to select, moving several entities at once, rotate and scale handles. A running game that takes in an edit is unblocked now, as the engine follows a saved file.
-3. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
+1. Build the rest of [scenes.md](scenes.md), in the order under "What's next" there. It starts with fields for every component. A running game that takes in an edit is unblocked now, as the engine follows a saved file.
+2. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
 
 ## Gotchas
 

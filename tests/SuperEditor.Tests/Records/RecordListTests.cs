@@ -11,6 +11,21 @@ public class RecordListTests
     private static string[] Listed(RecordHost host) => host.Ids("records");
 
     [Fact]
+    public void A_record_that_is_put_in_another_folder_stays_selected()
+    {
+        using var host = RecordHost.Start("items/axe");
+
+        Assert.True(host.Game.Commands.Run("move items/axe items/tools").Ok);
+        host.Run.Ticks(3);
+        Assert.Equal("content/items/tools/axe.json", host.Records.Selected);
+        Assert.Equal("items/axe", host.Records.Open?.Record.Name);
+
+        host.Undo();
+        host.Run.Ticks(3);
+        Assert.Equal("content/items/axe.json", host.Records.Selected);
+    }
+
+    [Fact]
     public void The_tabs_choose_between_the_scene_and_the_records()
     {
         using var host = RecordHost.Start();

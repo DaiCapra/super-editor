@@ -5,8 +5,8 @@ using SuperEditor.Properties;
 namespace SuperEditor.Palette;
 
 /// <summary>
-/// The command palette: a box to type in over a list of the commands that fit. It takes no room where it's put, and
-/// opens as a popup under that place, over everything else in the window.
+/// The command palette: a box to type in over a list of the commands and the project's files that fit. It takes no room
+/// where it's put, and opens as a popup under that place, over everything else in the window.
 /// </summary>
 /// <remarks>
 /// It's one of Super's popups and not an overlay as the settings window is, because a popup takes the keyboard from
@@ -31,6 +31,9 @@ public sealed record CommandPalette(CommandPaletteState State, ICommandRunner Co
 
     /// <summary>The id of the row for the command with this name.</summary>
     public static string RowId(string command) => "palette:" + command;
+
+    /// <summary>The id of the row for the file with this path from the content folder.</summary>
+    public static string FileRowId(string path) => "palette-file:" + path;
 
     protected override UiView Build()
     {
@@ -78,8 +81,8 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
     }
 
     /// <summary>
-    /// The commands that fit, or how the one being written is written. Naming the list after the search makes it a new
-    /// one for each, so each starts at its top.
+    /// What fits, or how the command being written is written. Naming the list after the search makes it a new one for
+    /// each, so each starts at its top.
     /// </summary>
     private UiView Found(string query)
     {
@@ -90,7 +93,7 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
         }
 
         return matches.Count == 0
-            ? EditorLook.Note("No command matches.", 13f).Padding(Inset, 4f).Id(CommandPalette.EmptyId)
+            ? EditorLook.Note(Use(() => State.FindsFiles) ? "No command, file or record matches." : "No command matches.", 13f).Padding(Inset, 4f).Id(CommandPalette.EmptyId)
             : new CommandPaletteList(State, Commands, matches).Id("palette-list:" + query);
     }
 
@@ -113,7 +116,7 @@ internal sealed record CommandPaletteField(CommandPaletteState State, ICommandRu
     protected override UiView Build()
     {
         // The arrows, Escape and the shortcuts are the editor's to read while someone types here.
-        var field = new TextField("Type a command", Query, State.Search)
+        var field = new TextField(Use(() => State.FindsFiles) ? "Type a command, or the name of a file or record" : "Type a command", Query, State.Search)
         {
             SharesKeys = true,
             OnSubmit = text => State.Enter(text, Commands),

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Super;
 using Super.Ui;
+using SuperEditor.Browser;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.SceneView;
@@ -41,6 +42,9 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     /// <summary>Whether the field that last got the keyboard still has it.</summary>
     private State<bool>? _keyboard;
+
+    /// <summary>Whether Enter was pressed in a field just now. The field has let go of the keyboard by the time the editor sees that key.</summary>
+    private bool _submitted;
 
     /// <summary>The path of a field that's to have the keyboard as soon as it's there, or null.</summary>
     private string? _wanted;
@@ -221,6 +225,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         Type(field, text, read);
         Settle();
         LetGo(field.Path);
+        _submitted = true;
     }
 
     /// <summary>A field was left, which finishes what was typed there.</summary>
@@ -247,7 +252,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
             LetGo(_active);
         }
 
-        return typing;
+        return typing || _submitted;
     }
 
     /// <summary>Sets a field at once, as a toggle does, or takes it out for null.</summary>
@@ -257,6 +262,28 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         if (subject.Shown is { } shown)
         {
             Send(shown, field, json);
+        }
+    }
+
+    /// <summary>The JSON that a field names a file with, or one more item of a list does. It's null for a file that's nothing to it.</summary>
+    public string? Dropped(FormField field, CarriedFile file) =>
+        subject.NameOf(field.Schema.Items ?? field.Schema, file) is { } name ? JsonValues.Text(name) : null;
+
+    /// <summary>Has a field name a file that was dropped on it, or puts that after the last item of a list. The keyboard stays where it is.</summary>
+    public void Drop(FormField field, CarriedFile file)
+    {
+        if (Dropped(field, file) is not { } json)
+        {
+            return;
+        }
+
+        if (field.Schema.Items is null)
+        {
+            Set(field, json);
+        }
+        else
+        {
+            Add(field, now => now.Item(now.Count), json);
         }
     }
 
@@ -303,6 +330,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     public void Follow()
     {
         _renamed = null;
+        _submitted = false;
         if (_edit is { } edit && (!Shows(edit.Shown) || (edit.Slid && ++_rested > SliderRest)))
         {
             Settle();
@@ -339,15 +367,20 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
 
     private bool IsMixed(object shown, FormField field) => field.Part is null && subject.Mixed(On(shown, field), field.Named);
 
-    private void Append(FormField holder, Func<FormField, FormField> part, string json)
+    private void Append(FormField holder, Func<FormField, FormField> part, string json) => _wanted = Add(holder, part, json);
+
+    /// <summary>Puts one more thing in a list or a dictionary, and gives the path of its field, or null when it was refused.</summary>
+    private string? Add(FormField holder, Func<FormField, FormField> part, string json)
     {
         Settle();
-        if (subject.Shown is { } shown)
+        if (subject.Shown is not { } shown)
         {
-            var added = part(holder with { Set = Now(shown, holder) });
-            Send(shown, added, json);
-            _wanted = _refused is null ? added.Path : null;
+            return null;
         }
+
+        var added = part(holder with { Set = Now(shown, holder) });
+        Send(shown, added, json);
+        return _refused is null ? added.Path : null;
     }
 
     /// <summary>What says that a field's record is open. An item of a list can move, so its place doesn't count.</summary>

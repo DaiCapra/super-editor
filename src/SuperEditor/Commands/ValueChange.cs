@@ -3,7 +3,7 @@ using SuperEditor.Files;
 
 namespace SuperEditor.Commands;
 
-/// <summary>One value a command changed: enough to take the change back or make it again without knowing the command.</summary>
+/// <summary>One value or file a command changed: enough to take the change back or make it again without knowing the command.</summary>
 /// <param name="File">The file's path from the project's folder, with forward slashes.</param>
 /// <param name="Path">The keys that lead to the value from the top of the file.</param>
 /// <param name="Before">The value as the file wrote it before, or null when there was none.</param>
@@ -13,7 +13,13 @@ public sealed record ValueChange(string File, IReadOnlyList<string> Path, string
 {
     /// <summary>Whether it's a whole file that came, went or got another text. Its path has no keys then.</summary>
     [JsonIgnore]
-    public bool IsFile => Path.Count == 0;
+    public bool IsFile => Path.Count == 0 && MovedTo is null;
+
+    /// <summary>
+    /// The path from the project's folder that a whole file has now, when that's what changed. The path has no keys and the
+    /// other values are null then. What was in the file isn't noted: moving it back keeps whatever is.
+    /// </summary>
+    public string? MovedTo { get; init; }
 
     /// <summary>What the last key of the path is called now, when that's all that changed. The other values are null then.</summary>
     public string? Renamed { get; init; }

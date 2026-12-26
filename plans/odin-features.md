@@ -117,4 +117,4 @@ The Fix button also shows beside the field in the form. Still open: a Fix button
 
 - Stage 1 is part of the record form, [record-form.md](record-form.md), and came with it. Stage 2, the catalog table, followed right after, before the better forms of stage 3, so many records can be balanced early.
 - Stage 4 needs `check` from [shell.md](shell.md) and the game process that writes schemas. The buttons in stage 5 need the game link.
-- Scene components get the same forms once the engine writes schemas for them, as [scenes.md](scenes.md) plans.
+- Scene components get the same forms. The engine writes schemas for them now, and it's the next step in [scenes.md](scenes.md).

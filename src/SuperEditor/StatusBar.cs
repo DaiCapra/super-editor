@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Logging;
 using SuperEditor.Records;
@@ -12,7 +13,7 @@ namespace SuperEditor;
 /// thing the editor or a command said, on the right what's selected, and in the corner a grip that resizes the window.
 /// <see cref="WindowFrame"/> makes the grip work, as it makes the title bar move the window.
 /// </summary>
-public sealed record StatusBar(SceneSession Session, RecordSession Records, WindowFrame Window, EditorLog Log, EditorPanels Panels, ContentCheck Check) : UiView
+public sealed record StatusBar(SceneSession Session, RecordSession Records, ContentBrowser Files, WindowFrame Window, EditorLog Log, EditorPanels Panels, ContentCheck Check) : UiView
 {
     public const float Height = 24f;
 
@@ -59,9 +60,10 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Wind
         .Id("status-bar");
     }
 
-    /// <summary>What's selected, or how many entities the open scene has while none of them is.</summary>
-    private string? About() => Records.Showing
-        ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
+    /// <summary>What's selected, the folder that's open while no file in it is, or how many entities the open scene has while none of them is.</summary>
+    private string? About() => Files.Showing
+        ? ContentFolder.InProject(Files.Selected ?? Files.Folder)
+        : Records.Showing ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
         : Session.Selection.Count > 1 ? $"{Session.Selection.Count} entities selected"
         : Session.Selected ?? Session.Scene?.All.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
 

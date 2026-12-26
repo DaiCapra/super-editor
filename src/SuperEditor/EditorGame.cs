@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Forms;
@@ -22,7 +23,8 @@ namespace SuperEditor;
 /// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
 /// the middle, the selected entity's properties on the right, the log or the problems under those three when they show, and the status bar along the bottom.
 /// While the records show, it's their list on the left, a catalog as a table in the middle and the form on the right.
-/// While the running game shows, its entities are on the left and the components of the selected one on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
+/// While the project's files show, it's the tree of folders on the left, what's in one in the middle and what there is to
+/// know about a file on the right, which for a record is its form. While the running game shows, its entities are on the left and the components of the selected one on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
 /// from it while it's open. The command palette opens under the title bar over all of that, the settings window
 /// included, and then the mouse and keys are the palette's.
 /// </summary>
@@ -53,6 +55,9 @@ public sealed class EditorGame : IGame
     private readonly LiveEdits _liveComponents;
     private readonly FieldEdits _liveEdits;
     private readonly FieldEdits _recordEdits;
+    private readonly RecordSession _fileRecords;
+    private readonly FileForm _fileForm;
+    private readonly FieldEdits _fileEdits;
     private readonly FieldPluginBuild _pluginBuild;
     private bool _pluginsWait;
     private readonly bool _pluginsLoaded;
@@ -60,6 +65,7 @@ public sealed class EditorGame : IGame
     private readonly RecordNames _recordNames;
     private readonly RecordClicks _recordClicks;
     private readonly RecordKeys _recordKeys;
+    private readonly BrowserKeys _browserKeys;
     private readonly SchemaWatch _schemas;
     private readonly WindowFrame _window;
     private UiView? _ui;
@@ -77,6 +83,7 @@ public sealed class EditorGame : IGame
     /// <param name="records">The project's records as they start, such as with one selected. Without one, the open scene shows.</param>
     /// <param name="check">What checks the content of the game. Without one, it's a check of the game that's played.</param>
     /// <param name="drawing">How the scene view draws as it starts. Without one, it's as the last run left it.</param>
+    /// <param name="files">The content browser as it starts, such as open on a folder. Without one it looks as the last run left it, and the open scene shows.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -85,13 +92,16 @@ public sealed class EditorGame : IGame
         SceneSession session,
         GamePlay play,
         UserData userData,
+        Content content,
+        Audio audio,
         SettingsWindowState? settingsWindow = null,
         ICommandRunner? commands = null,
         EditorPanels? panels = null,
         CommandPaletteState? palette = null,
         RecordSession? records = null,
         ContentCheck? check = null,
-        SceneDrawing? drawing = null)
+        SceneDrawing? drawing = null,
+        ContentBrowser? files = null)
     {
         _display = display;
         _input = input;
@@ -105,12 +115,16 @@ public sealed class EditorGame : IGame
         Check = check ?? new ContentCheck(play, session);
         _schemas = new SchemaWatch(play, Check);
         Records = records ?? new RecordSession(session, Check);
+        Files = files ?? new ContentBrowser(session, Records, Memory.Of<KeptBrowser>("How the files show"));
         Live = new LiveView(play.Live, Records, session);
         Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder, running: play.Live);
         Settings = new SettingsStore(Memory.Of<EditorSettings>("The settings"));
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
         _settingsRunner = new SettingsWindowRunner(input, SettingsWindow);
         Palette = palette ?? new CommandPaletteState();
+        Palette.Things = new QuickOpen(Files, new SideTabs(Records, Live, Files));
+        Thumbnails = new Thumbnails(session, Records, play, content);
+        Preview = new FilePreview(Files, play, inner, content, audio);
         _paletteKeys = new CommandPaletteKeys(input, Palette);
         _hierarchyEdits = new HierarchyEdits(session, Commands, Settings.Values);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
@@ -119,7 +133,12 @@ public sealed class EditorGame : IGame
         _pluginsWait = FieldPluginBuild.IsStale(play.Profile);
         _pluginsLoaded = !_pluginsWait || File.Exists(play.Profile!.FieldEditorAssembly(GameBuild.Configuration));
         var editors = _pluginsLoaded ? FieldPlugins.Load(play.Profile, play.Log) : FieldEditors.Own;
-        _recordEdits = new FieldEdits(Records, Commands, Folds(Memory, session)) { Editors = editors, Preview = new ModelPreview(inner, play) };
+        var folds = Folds(Memory, session);
+        var models = new ModelPreview(inner, play);
+        _recordEdits = new FieldEdits(Records, Commands, folds) { Editors = editors, Preview = models };
+        _fileRecords = new RecordSession(session, Check, Records.Folder);
+        _fileForm = new FileForm(Files, _fileRecords);
+        _fileEdits = new FieldEdits(_fileRecords, Commands, folds) { Editors = editors, Preview = models };
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands) { Editors = editors };
         _liveComponents = new LiveEdits(Live);
         _liveEdits = new FieldEdits(_liveComponents, _liveComponents);
@@ -127,6 +146,7 @@ public sealed class EditorGame : IGame
         _recordNames = new RecordNames(Records, Commands);
         _recordClicks = new RecordClicks(input, Records, _recordNames);
         _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
+        _browserKeys = new BrowserKeys(input, Files, Preview);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         drawing ??= new SceneDrawing(Memory.Of<KeptDrawing>("How the scene view draws"));
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing);
@@ -157,6 +177,15 @@ public sealed class EditorGame : IGame
 
     /// <summary>The project's records, for a test to look at.</summary>
     public RecordSession Records { get; }
+
+    /// <summary>The project's files, for a test to look at.</summary>
+    public ContentBrowser Files { get; }
+
+    /// <summary>The small pictures of the project's files, for a test to look at.</summary>
+    public Thumbnails Thumbnails { get; }
+
+    /// <summary>What shows of the selected file itself, for a test to look at.</summary>
+    public FilePreview Preview { get; }
 
     /// <summary>What shows of the running game's inside, for a test to look at.</summary>
     public LiveView Live { get; }
@@ -189,7 +218,7 @@ public sealed class EditorGame : IGame
 
         if (load)
         {
-            _recordEdits.Editors = _transformEdits.Editors = FieldPlugins.Load(_play.Profile, _play.Log);
+            _recordEdits.Editors = _fileEdits.Editors = _transformEdits.Editors = FieldPlugins.Load(_play.Profile, _play.Log);
         }
     }
 
@@ -205,6 +234,7 @@ public sealed class EditorGame : IGame
         {
             _session.Refresh();
             Records.Refresh();
+            _fileRecords.Refresh();
             Check.Refresh();
         }
 
@@ -212,6 +242,8 @@ public sealed class EditorGame : IGame
         {
             _session.RefreshNames();
             Records.RefreshNames();
+            _fileRecords.RefreshNames();
+            Files.Refresh();
         }
 
         _play.Update();
@@ -228,8 +260,11 @@ public sealed class EditorGame : IGame
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
         taken |= _settingsRunner.Update(hasKeys: !taken);
-        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
-        Viewport.Update(time, steer: toScene && !Records.Showing);
+        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
+        Viewport.Update(time, steer: toScene && !Records.Showing && !Files.Showing);
+        Thumbnails.Update();
+        Preview.Update();
+        Files.Width = ContentGridPanel.RoomIn(Viewport.Pane.Width);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
         // nothing else.
@@ -240,7 +275,11 @@ public sealed class EditorGame : IGame
                 UndoAndRedo();
             }
 
-            if (Records.Showing)
+            if (Files.Showing)
+            {
+                _browserKeys.Update();
+            }
+            else if (Records.Showing)
             {
                 _recordKeys.Update();
             }
@@ -250,7 +289,7 @@ public sealed class EditorGame : IGame
             }
         }
 
-        FollowRecords();
+        FollowWhatShows(time);
     }
 
     /// <summary>
@@ -291,7 +330,9 @@ public sealed class EditorGame : IGame
     /// nothing changed builds nothing. Nothing fills the window behind them, as that would take the mouse from the
     /// scene view.
     /// </summary>
-    public UiView? Ui => _ui ??= new WheelSpeed(Settings, new VStack(HorizontalAlignment.Leading, 0f)
+    public UiView? Ui => _ui ??= Window(new SideTabs(Records, Live, Files));
+
+    private WheelSpeed Window(SideTabs tabs) => new(Settings, new VStack(HorizontalAlignment.Leading, 0f)
     {
         new TitleBar("Super Editor", _session, _window, _play, _display.Quit, SettingsWindow.Toggle),
         new Divider(),
@@ -299,24 +340,41 @@ public sealed class EditorGame : IGame
         {
             new HStack(VerticalAlignment.Top, 0f)
             {
-                new SidePanel(Records, new RecordListPanel(Records, _recordNames, _recordClicks, Live), new LivePart(Live, new LiveTreePanel(Live, new SideTabs(Records, Live)), new HierarchyPanel(_session, _hierarchyEdits, new HierarchyClicks(_input, _session), Records, Live))),
+                Part(
+                    forRecords: new RecordListPanel(Records, _recordNames, _recordClicks, tabs),
+                    forFiles: new FolderTreePanel(Files, tabs),
+                    otherwise: new EitherPart(() => Live.Showing, new LiveTreePanel(Live, tabs), new HierarchyPanel(_session, _hierarchyEdits, new HierarchyClicks(_input, _session), tabs))),
                 new Divider(),
-                new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing))),
+                Part(
+                    forRecords: new CatalogPanel(Records, _table, _recordNames, _recordClicks),
+                    forFiles: new ContentGridPanel(Files, Thumbnails),
+                    otherwise: new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing))),
                 new Divider(),
-                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new LivePart(Live, new LivePropertiesPanel(Live, _liveEdits, _liveComponents), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits))),
+                Part(
+                    forRecords: new RecordPanel(Records, _recordEdits, _recordNames, Check),
+                    forFiles: new EitherPart(
+                        () => _fileForm.Shows,
+                        new RecordPanel(_fileRecords, _fileEdits, _recordNames, Check) { OnOpen = record => Records.RevealFile(record.File) },
+                        new FilePanel(Files, Preview)),
+                    otherwise: new EitherPart(() => Live.Showing, new LivePropertiesPanel(Live, _liveEdits, _liveComponents), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits))),
             }
             .Stretched(),
             new LogPanel(_play.Log, Panels),
-            new ProblemsPanel(Check, _session, Records, Commands, Panels),
+            new ProblemsPanel(Check, _session, tabs, Commands, Panels),
         }
         .Stretched()
+        .Overlay(new LargePreview(Preview))
         .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
         .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
         new Divider(),
-        new StatusBar(_session, Records, _window, _play.Log, Panels, Check),
+        new StatusBar(_session, Records, Files, _window, _play.Log, Panels, Check),
     }
     .Stretched()
     .Theme(Theme.Dark));
+
+    /// <summary>One part of the window, such as its left side: what it has for the records or the files while those show, and what it has otherwise.</summary>
+    private EitherPart Part(UiView forRecords, UiView forFiles, UiView otherwise) =>
+        new(() => Records.Showing, forRecords, new EitherPart(() => Files.Showing, forFiles, otherwise));
 
     /// <summary>
     /// Looks at the whole scene again for a field of view the session didn't know of when it opened the scene, as that
@@ -337,17 +395,20 @@ public sealed class EditorGame : IGame
     private static FormFolds Folds(EditorMemory memory, SceneSession session) =>
         new(memory.Of<FoldedParts>("What's folded in the forms"), session.Folder is { } scenes ? ProjectFolder.Of(scenes).Root : "");
 
-    /// <summary>Has the records and the running game keep up with the scene and the commands, whoever ran those.</summary>
-    private void FollowRecords()
+    /// <summary>Has the records, the files and the running game keep up with the scene and the commands, whoever ran those.</summary>
+    private void FollowWhatShows(GameTime time)
     {
         Records.Follow();
         Live.Follow();
-        if (Records.Showing || Live.Showing)
+        Files.Follow(time, othersShow: Records.Showing || Live.Showing);
+        _fileForm.Follow();
+        if (Records.Showing || Files.Showing || Live.Showing)
         {
             _hierarchyEdits.Leave();
         }
 
         _recordEdits.Follow();
+        _fileEdits.Follow();
         _transformEdits.Follow();
         _liveEdits.Follow();
     }
@@ -394,6 +455,7 @@ public sealed class EditorGame : IGame
         else if (_input.Pressed(Key.Z))
         {
             _recordEdits.Settle();
+            _fileEdits.Settle();
             Commands.Run("undo");
         }
     }

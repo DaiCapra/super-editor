@@ -28,7 +28,7 @@ public class CommandPaletteStateTests
         var palette = new CommandPaletteState();
 
         Assert.False(palette.Open);
-        Assert.Equal(CommandList.All, palette.Matches);
+        Assert.Equal(CommandList.All, palette.Matches.Select(match => ((CommandMatch)match).Command));
     }
 
     [Theory]
@@ -52,7 +52,7 @@ public class CommandPaletteStateTests
         palette.Search(query);
 
         Assert.Equal(written, palette.Written?.Name);
-        Assert.Equal(written is null ? CommandSearch.Find(Commands, query) : [palette.Written!], palette.Matches);
+        Assert.Equal(written is null ? CommandSearch.Find(Commands, query) : [new CommandMatch(palette.Written!)], palette.Matches);
     }
 
     [Fact]

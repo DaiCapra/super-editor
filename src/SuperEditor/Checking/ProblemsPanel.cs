@@ -1,7 +1,6 @@
 using Super.Ui;
 using SuperEditor.Commands;
 using SuperEditor.Logging;
-using SuperEditor.Records;
 
 namespace SuperEditor.Checking;
 
@@ -9,7 +8,7 @@ namespace SuperEditor.Checking;
 /// Every problem the last check found, along the bottom of the window where the log shows otherwise. A click on one
 /// goes to its record or its scene, and one with a fix has a button that runs that.
 /// </summary>
-public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, RecordSession Records, ICommandRunner Commands, EditorPanels Panels) : UiView
+public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, SideTabs Tabs, ICommandRunner Commands, EditorPanels Panels) : UiView
 {
     public const string PanelId = "problems";
     public const string CheckId = "problems-check";
@@ -36,7 +35,7 @@ public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, Reco
             new LogButton(CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f)),
             () => Panels.ShowProblems(false),
             problems.Count > 0
-                ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Check, Scenes, Records, Commands, row.Problem, row.Index), RowHeight) }.Stretched()
+                ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Check, Scenes, Tabs, Commands, row.Problem, row.Index), RowHeight) }.Stretched()
                 : EditorLook.Note(Note(running, answer)).Padding(12f, 8f).Id(NoteId),
             Environment.Theme.Colors);
     }
@@ -51,7 +50,7 @@ public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, Reco
 }
 
 /// <summary>One problem: the record or file it's in, what's wrong, and what fixes it when the game says so.</summary>
-internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, RecordSession Records, ICommandRunner Commands, ContentProblem Problem, int Index) : UiView
+internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, SideTabs Tabs, ICommandRunner Commands, ContentProblem Problem, int Index) : UiView
 {
     private const float PlaceWidth = 260f;
 
@@ -91,11 +90,11 @@ internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, Recor
 
         if (Scenes.RevealFile(file, Problem.Entity))
         {
-            Records.Show(false);
+            Tabs.Show();
         }
         else
         {
-            Records.RevealFile(file);
+            Tabs.Records.RevealFile(file);
         }
     }
 }

@@ -14,7 +14,7 @@ public enum TitleBarPart
     /// <summary>The empty part, which moves the window.</summary>
     Handle,
 
-    /// <summary>Play, Stop and Record, in the middle.</summary>
+    /// <summary>Play, Stop, Pause, Step and Record, in the middle.</summary>
     Controls,
 
     /// <summary>The gear, which opens the settings window.</summary>
@@ -25,14 +25,17 @@ public enum TitleBarPart
 }
 
 /// <summary>
-/// The editor's own title bar, in place of the system's: the title, the game's Play, Stop and Record in the middle,
-/// the gear that opens the settings, and on Windows the buttons that minimize, maximize and close the window.
-/// <see cref="WindowFrame"/> makes its empty part move the window.
+/// The editor's own title bar, in place of the system's: the title, the open scene's name, the game's Play, Stop and
+/// Record in the middle, the gear that opens the settings, and on Windows the buttons that minimize, maximize and close
+/// the window. <see cref="WindowFrame"/> makes its empty part move the window.
 /// </summary>
-public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, Action Close, Action Settings) : UiView
+public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Window, GamePlay Play, Action Close, Action Settings) : UiView
 {
     public const float Height = 36f;
     public const float ButtonWidth = 46f;
+
+    /// <summary>The id of the open scene's name.</summary>
+    public const string SceneNameId = "scene-name";
 
     private const float GlyphSize = 10f;
 
@@ -71,9 +74,11 @@ public sealed record TitleBar(string Title, WindowFrame Window, GamePlay Play, A
     protected override UiView Build()
     {
         bool maximized = Use(() => Window.Maximized);
+        string? scene = Use(() => Session.Name);
         var row = new HStack(VerticalAlignment.Center, 0f)
         {
             EditorLook.Note(Title).Padding(12f, 0f),
+            scene is null ? null : new Text(scene).FontSize(13f).Foreground(Environment.Theme.Colors.Foreground).LineLimit(1).Id(SceneNameId),
             new Spacer(),
             CaptionButton("open-settings", "Settings", Settings, DrawGear, size: GearSize).Tooltip(EditorLook.Tip("Settings (Ctrl+,)", Environment.Theme.Colors)),
         };

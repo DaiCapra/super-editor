@@ -50,7 +50,7 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
         view = view.IgnoresPointer();
         if (name is not null)
         {
-            view = view.Overlay(new SceneToolbar(name, Tools), Alignment.TopLeading);
+            view = view.Overlay(new SceneToolbar(Tools), Alignment.TopLeading);
         }
 
         return view.Id("scene-view");

@@ -71,7 +71,7 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
     /// <summary>The components that have no fields here, a row each under a title, or nothing when there are none.</summary>
     private static VStack? Components(string title, string id, IReadOnlyDictionary<string, JsonElement> components)
     {
-        UiView[] rows = [.. components.Where(component => component.Key != SceneTransform.Component).Select(component => Row(component.Key, component.Value).Id(id + component.Key))];
+        UiView[] rows = [.. components.Where(component => component.Key != SceneTransform.Component).Select(component => Row(component.Key, FieldLook.Line(JsonValues.OneLine(component.Value))).Id(id + component.Key))];
         return rows.Length == 0 ? null : new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title(title), rows };
     }
 
@@ -108,11 +108,11 @@ public sealed record PropertiesPanel(SceneSession Session, FieldEdits Edits, Hie
         };
     }
 
-    /// <summary>A component the panel has no fields for: its name, and its value as the file has it, on one line.</summary>
-    private static UiView Row(string name, JsonElement value) => new HStack(VerticalAlignment.Center, 8f)
+    /// <summary>What the panel has no field for, such as a component: its name and its value, on one line.</summary>
+    internal static UiView Row(string name, UiView value) => new HStack(VerticalAlignment.Center, 8f)
     {
         new Text(name).FontSize(13f).LineLimit(1).Frame(minWidth: NameWidth, alignment: Alignment.Leading).LayoutPriority(1f),
-        FieldLook.Line(JsonValues.OneLine(value)),
+        value,
     }
     .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading);
 }

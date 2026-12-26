@@ -2,6 +2,7 @@ using System.Numerics;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.SceneView;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Tests.SceneView;
 
@@ -27,12 +28,15 @@ public sealed class SceneToolbarTests : IDisposable
     private void Click(string id) => _host.Run.Click("scene-tool:" + id);
 
     [Fact]
-    public void Shows_the_scenes_name_and_every_tool_in_the_corner_of_the_view()
+    public void Shows_the_badge_and_every_tool_in_the_corner_of_the_view_and_the_scenes_name_in_the_title_bar()
     {
         var bar = _host.Run.FrameOf("scene-toolbar");
         var view = _host.Run.FrameOf("scene-view");
 
-        Assert.True(_host.Shows("Scene") && _host.Shows("yard"));
+        Assert.True(_host.Shows("Scene"));
+        var name = _host.Run.FrameOf(TitleBar.SceneNameId);
+        Assert.Equal("yard", _host.Run.ShownText.Single(shown => shown.Frame == name).Text);
+        Assert.True(name.Bottom <= TitleBar.Height && name.Right < bar.Right);
         Assert.InRange(bar.X - view.X, 0f, 20f);
         Assert.InRange(bar.Y - view.Y, 0f, 20f);
         Assert.Equal(SceneTools.All.Select(tool => tool.Id).Distinct(), SceneTools.All.Select(tool => tool.Id));
@@ -92,6 +96,21 @@ public sealed class SceneToolbarTests : IDisposable
     }
 
     [Fact]
+    public void Switches_snapping_while_moving_on_and_off_and_keeps_that_for_the_next_run()
+    {
+        Assert.False(Tool("snap-moves").Checked == true);
+
+        Click("snap-moves");
+        Assert.True(_host.Game.Settings.Values.SnapWhileMoving);
+        Assert.True(Tool("snap-moves").Checked);
+        _host.Run.Ticks(40);
+        Assert.False(_host.Game.Settings.Unsaved);
+
+        Click("snap-moves");
+        Assert.False(_host.Game.Settings.Values.SnapWhileMoving);
+    }
+
+    [Fact]
     public void Picks_the_step_that_things_are_snapped_by()
     {
         Assert.Equal("0.25", Tool("snap-step").Label);
@@ -103,6 +122,32 @@ public sealed class SceneToolbarTests : IDisposable
 
         Click("snap");
         Assert.Equal(Yard.Replace("[1.1, 0, 0.4]", "[1, 0, 0]"), _host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Picks_a_profile_that_sets_what_a_frame_costs_and_says_Custom_when_the_settings_are_none_of_them()
+    {
+        var settings = _host.Game.Settings;
+        Assert.Equal("Best", Tool("picture-profile").Label);
+        Assert.Same(PictureProfile.All[^1], PictureProfile.Of(new EditorSettings()));
+
+        Click("picture-profile");
+        _host.Run.PickItem("Fast");
+        Assert.Equal("Fast", Tool("picture-profile").Label);
+        Assert.Equal(0.75f, settings.Values.RenderScale);
+        Assert.False(settings.Values.SunShadows || settings.Values.ContactShadows || settings.Values.AmbientOcclusion || settings.Values.AntiAliasing);
+        _host.Run.Ticks(3);
+        Assert.Equal(0.75f, _host.Viewport.Game!.Graphics.Screen.RenderScale);
+        Assert.False(_host.Viewport.Game.Graphics.Shadowing.SunShadows);
+
+        settings.Change(values => values.SunShadows = true);
+        _host.Run.Ticks(2);
+        Assert.Equal("Custom", Tool("picture-profile").Label);
+
+        Click("picture-profile");
+        _host.Run.PickItem("Balanced");
+        Assert.Equal((1f, true, false, false, true),
+            (settings.Values.RenderScale, settings.Values.SunShadows, settings.Values.ContactShadows, settings.Values.AmbientOcclusion, settings.Values.AntiAliasing));
     }
 
     [Fact]

@@ -168,9 +168,13 @@ public sealed class SettingsWindowTests : IDisposable
                 var left = page.Items.ToList();
                 Assert.NotEmpty(CheckShownRows(run, left));
 
-                // On the small screen the rest is further down.
-                run.Wheel(run.FrameOf("settings-content").Middle, -40f);
-                CheckShownRows(run, left);
+                // On the small screen the rest is further down, a few rows at a time so none is passed over.
+                for (int i = 0; i < 20 && left.Count > 0; i++)
+                {
+                    run.Wheel(run.FrameOf("settings-content").Middle, -2f);
+                    CheckShownRows(run, left);
+                }
+
                 Assert.Empty(left);
             }
         }

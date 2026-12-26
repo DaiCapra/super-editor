@@ -33,10 +33,6 @@ public sealed class HierarchyClicks(Input input, SceneSession session)
 /// <summary>One entity's row in the hierarchy, with a field in place of its name while that's being typed.</summary>
 internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, HierarchyRow Row) : UiView
 {
-    private const float Indent = 14f;
-    private const float ArrowWidth = 18f;
-    private const float GlyphSize = 12f;
-
     protected override UiView Build()
     {
         // What the menu and a drag are of is other entities when others are selected along with this one.
@@ -81,38 +77,42 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
     ];
 
     /// <summary>The row: the arrow, the drawing of what the entity is, its name or the field for that, and its note.</summary>
-    private UiView Line(UiView name, bool selected, bool hovered, ThemeColors colors)
+    private UiView Line(UiView name, bool selected, bool hovered, ThemeColors colors) =>
+        TreeRow.Line(Row.HasChildren ? TreeRow.Arrow(Row.Name, Row.Open, selected, () => Session.Toggle(Row.Path), colors).Id(HierarchyPanel.ArrowId(Row.Path)) : null,
+            Row.Kind, name, Row.Note, Row.Depth, selected, hovered, colors);
+}
+
+/// <summary>What a row looks like in a tree of entities, those of a scene or of the running game.</summary>
+internal static class TreeRow
+{
+    private const float Indent = 14f;
+    private const float ArrowWidth = 18f;
+    private const float GlyphSize = 12f;
+
+    /// <param name="arrow">The arrow that shows and hides the entity's children, or null for one that has none.</param>
+    public static UiView Line(UiView? arrow, EntityKind kind, UiView name, string? note, int depth, bool selected, bool hovered, ThemeColors colors)
     {
-        var ink = selected ? colors.Foreground : colors.MutedForeground;
+        var ink = Ink(selected, colors);
         return new HStack(VerticalAlignment.Center, 6f)
         {
-            Arrow(ink),
-            new Canvas(draw => DrawKind(draw, Row.Kind, ink)).Frame(GlyphSize, GlyphSize),
+            arrow ?? new VStack().Frame(width: ArrowWidth),
+            new Canvas(draw => DrawKind(draw, kind, ink)).Frame(GlyphSize, GlyphSize),
             name,
-            Row.Note is { } note ? new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1) : null,
+            note is null ? null : new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1),
         }
-        .Padding(0f, 8f, 0f, 6f + Row.Depth * Indent)
+        .Padding(0f, 8f, 0f, 6f + depth * Indent)
         .AsRow(HierarchyPanel.RowHeight, selected, hovered, colors);
     }
 
-    /// <summary>The arrow that shows and hides the entity's children, or the room for one when it has none.</summary>
-    private UiView Arrow(Color ink)
-    {
-        if (!Row.HasChildren)
-        {
-            return new VStack().Frame(width: ArrowWidth);
-        }
+    public static UiView Arrow(string name, bool open, bool selected, Action toggle, ThemeColors colors) => EditorLook.Clickable(
+        look => new Icon(open ? IconName.ChevronDown : IconName.ChevronRight)
+            .FontSize(12f)
+            .Foreground(look.Hovered ? colors.Foreground : Ink(selected, colors))
+            .Frame(ArrowWidth, HierarchyPanel.RowHeight),
+        toggle)
+        .Semantics(UiRole.Disclosure, name, isChecked: open);
 
-        var colors = Environment.Theme.Colors;
-        return EditorLook.Clickable(
-            look => new Icon(Row.Open ? IconName.ChevronDown : IconName.ChevronRight)
-                .FontSize(12f)
-                .Foreground(look.Hovered ? colors.Foreground : ink)
-                .Frame(ArrowWidth, HierarchyPanel.RowHeight),
-            () => Session.Toggle(Row.Path))
-            .Semantics(UiRole.Disclosure, Row.Name, isChecked: Row.Open)
-            .Id(HierarchyPanel.ArrowId(Row.Path));
-    }
+    private static Color Ink(bool selected, ThemeColors colors) => selected ? colors.Foreground : colors.MutedForeground;
 
     /// <summary>A small drawing that says what kind of thing the entity is.</summary>
     private static void DrawKind(CanvasDrawing draw, EntityKind kind, Color ink)

@@ -194,7 +194,9 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
     /// </summary>
     private void Move(Vector2 point)
     {
-        bool moves = Handle.To(point, input.Ctrl() ? SnapGrid.StepOf(settings) : null);
+        // Ctrl does the other of what the toolbar's toggle says.
+        bool snaps = settings.SnapWhileMoving != input.Ctrl();
+        bool moves = Handle.To(point, snaps ? SnapGrid.StepOf(settings) : null);
         if (moves && input.Down(MouseButton.Left))
         {
             return;

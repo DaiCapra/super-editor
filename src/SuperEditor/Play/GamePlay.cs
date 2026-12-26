@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using SuperEditor.Live;
 using SuperEditor.Logging;
 
 namespace SuperEditor.Play;
@@ -78,6 +79,9 @@ public sealed class GamePlay : IDisposable
     /// <summary>Where every line the build and the game print is written, and each <see cref="Status"/> between them.</summary>
     public EditorLog Log { get; }
 
+    /// <summary>The inside of the game while it plays: whether it's paused, and its entities.</summary>
+    public LiveGame Live { get; } = new();
+
     /// <summary>What starts the build and the game.</summary>
     internal IPrograms Programs { get; }
 
@@ -149,7 +153,8 @@ public sealed class GamePlay : IDisposable
     {
         if (_recording is { Video: not null })
         {
-            // Killed mid-video, the game would leave a file no player opens.
+            // Killed mid-video, the game would leave a file no player opens. A paused one would never finish it.
+            Live.Resume();
             _recording.End();
             _videoWaitFrom = Stopwatch.GetTimestamp();
             Set(PlayState.Stopping, "Stopping: the game is finishing its video.");
@@ -203,6 +208,7 @@ public sealed class GamePlay : IDisposable
         }
 
         _output.Drain();
+        Live.Update();
         switch (State)
         {
             case PlayState.Building when _running is null && _stamp is { IsCompleted: true } stamp && !Taken():
@@ -241,6 +247,7 @@ public sealed class GamePlay : IDisposable
     {
         _recording?.End();
         _running?.Kill();
+        Live.Dispose();
     }
 
     /// <summary>The game of the project that a folder or a file is in, or why there's none.</summary>
@@ -306,7 +313,7 @@ public sealed class GamePlay : IDisposable
             environment[GameRecording.EnvironmentVariable] = _recording.Marker;
         }
 
-        Run(new ProgramCommand(exe, profile.StartArguments, profile.Root, environment), LogKind.Game, PlayState.Playing, $"Playing {profile.Name}");
+        Run(new ProgramCommand(exe, [.. profile.StartArguments, .. Live.Open(exe)], profile.Root, environment), LogKind.Game, PlayState.Playing, $"Playing {profile.Name}");
     }
 
     private void Ended(GameProfile profile, int code)
@@ -373,6 +380,11 @@ public sealed class GamePlay : IDisposable
     /// <param name="problem">Whether the status says something went wrong, which the log marks.</param>
     private void Set(PlayState state, string status, bool problem = false)
     {
+        if (state is PlayState.Stopped or PlayState.Building)
+        {
+            Live.Close();
+        }
+
         State = state;
         Status = status;
         Log.Add(LogKind.Editor, status, problem);

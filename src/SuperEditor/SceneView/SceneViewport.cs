@@ -85,7 +85,7 @@ public sealed class SceneViewport(
             session.Camera.FieldOfView = float.DegreesToRadians(Math.Clamp(Settings.FieldOfView, NarrowestView, WidestView));
         }
 
-        Fit(scale);
+        Fit(scale, time.Scaled(SettleTicks));
 
         Moving = _controls.Handle.Holds;
         if (steer)
@@ -107,7 +107,7 @@ public sealed class SceneViewport(
     }
 
     /// <summary>Starts the picture at the view's size in pixels, and again once the view has kept another size for a while.</summary>
-    private void Fit(float scale)
+    private void Fit(float scale, int settleTicks)
     {
         (int Width, int Height) size = ((int)MathF.Round(Pane.Width * scale), (int)MathF.Round(Pane.Height * scale));
 
@@ -120,7 +120,7 @@ public sealed class SceneViewport(
 
         _settled = size == _wanted ? _settled + 1 : 0;
         _wanted = size;
-        if (_game is not null && _settled < SettleTicks)
+        if (_game is not null && _settled < settleTicks)
         {
             return;
         }

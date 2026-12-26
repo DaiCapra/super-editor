@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Live;
 using SuperEditor.Records;
 
 namespace SuperEditor.Hierarchy;
@@ -9,7 +10,7 @@ namespace SuperEditor.Hierarchy;
 /// hides them. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
 /// scene, with the other selected ones when it's one of them.
 /// </summary>
-public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, RecordSession Records) : UiView
+public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, RecordSession Records, LiveView Live) : UiView
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
@@ -45,7 +46,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
 
     private UiView Header(IReadOnlyList<string> names) => new HStack(VerticalAlignment.Center, 8f)
     {
-        new SideTabs(Records),
+        new SideTabs(Records, Live),
         new Spacer(),
         Session.Scene is null ? null : new Menu("Add", Additions(names)).ControlSize(ControlSize.Small).Id(AddId),
 

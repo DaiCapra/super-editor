@@ -1,8 +1,21 @@
 # Game link
 
-Part of the [Super Editor plan](editor.md). The link between a running game and the editor. [live-game.md](live-game.md) and [scenes.md](scenes.md) depend on it, and Super doesn't have it yet.
+Part of the [Super Editor plan](editor.md). The link between a running game and the editor. [live-game.md](live-game.md) and [scenes.md](scenes.md) depend on it.
 
-This isn't started, in the editor or in the engine. What the game prints already reaches the log panel, but that is read from its output and not over a link.
+The first two steps under [Order](#order) are built. The engine's side is on the branch `feat/game-link` in `super` and isn't merged: `--link <path>`, described in its `docs/game-link.md`. The editor's side is in `src/SuperEditor/Live/`. It speaks lines over a socket and needs nothing new from Super to build, so it works with the released Super too, but a game has a link only when it's built with a Super that has one.
+
+## What's built
+
+- The game listens on a socket that is a file, so nothing is open on the network. `GamePlay` picks the path, starts the game with it and takes the file away afterwards.
+- The Game tab, beside Hierarchy and Records, shows the running game's entities as a tree. The components of the selected one are in the properties, as they are now, and can't be changed. The editor asks for the entities only while the tab shows.
+- Pause and Step are in the title bar, after Play and Stop.
+- In the engine's test, 5,000 entities that all move add about 0.2 ms to a tick with a program on the link. The game copies its components and another thread does the rest.
+
+## Decided while building
+
+- The log panel still reads what the game prints from its output, though the link carries it too. The output also has what comes before the link is up and what a crash leaves, and both would show every line twice. The link's log is for tools that didn't start the game.
+- The link needs the `content.dev.json` that a build writes beside a game and never publishes. A published game has the link's code, but nothing can turn it on. A game with no content has no such file, so it has no link either, and the editor starts it without one.
+- A game that was paused goes on when the editor lets go.
 
 ## What it carries
 
@@ -28,6 +41,6 @@ This isn't started, in the editor or in the engine. What the game prints already
 
 ## Order
 
-- First the log and a read-only list of entities, which is all [live-game.md](live-game.md) needs.
-- Then pause and step.
+- First the log and a read-only list of entities, which is all [live-game.md](live-game.md) needs. Done.
+- Then pause and step. Done.
 - Then setting values and writing out a scene, when the scene work reaches them.

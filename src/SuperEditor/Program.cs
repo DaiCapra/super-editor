@@ -23,9 +23,12 @@ if (CommandLine.Run(args, Console.Out) is { } exitCode)
 var graphics = Graphics.Fastest();
 graphics.Screen.Backend = GpuBackend.Vulkan;
 
-// Frames come no faster than the display shows them, as more would only keep the GPU busy. While someone works in another
-// program a few a second are enough, which still follow files changing on disk.
-graphics.Screen.Vsync = true;
+// Frames show at once and don't wait for the display, which would keep one or two in a queue and so show the scene
+// view's camera where the hand was a few hundredths of a second ago. EditorGame limits how many come in a second, and
+// follows the setting that makes them wait. While someone works in another program a few a second are enough, which
+// still follow files changing on disk.
+graphics.Screen.Vsync = false;
+graphics.Screen.MaxFramesPerSecond = EditorGame.FramesWithoutVsync;
 graphics.Screen.UnfocusedMaxFramesPerSecond = 10;
 
 #if SUPER_SOURCE
@@ -87,8 +90,10 @@ Game.Run<EditorGame>(
         Id = "super-editor",
         Width = 1600,
         Height = 900,
-        // Twice Super's usual rate, so the scene view's camera follows the hand closely.
-        TicksPerSecond = 60,
+        // Twice as many ticks as a 60 Hz display shows frames, so the scene view's camera follows the hand closely. The
+        // mouse is read once a tick, and at the display's own rate a frame now and then comes before its tick and shows
+        // the camera where it was, and the next one shows it two steps on, which is felt as a stutter.
+        TicksPerSecond = EditorGame.FramesWithoutVsync,
         // The editor draws its own title bar there; see WindowFrame.
         Borderless = WindowFrame.IsSupported,
         Graphics = graphics,

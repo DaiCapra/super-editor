@@ -21,6 +21,7 @@ namespace SuperEditor.SceneView;
 /// <param name="ContactShadows">Whether the small shadows where things touch are drawn.</param>
 /// <param name="AmbientOcclusion">Whether corners and creases are darkened.</param>
 /// <param name="AntiAliasing">Whether edges are smoothed.</param>
+/// <param name="RenderScale">How much of the picture's width and height the scene is drawn with.</param>
 /// <param name="Mode">Which way things are drawn: solid, as edges, lit or not.</param>
 public readonly record struct SceneLook(
     Camera Camera,
@@ -36,4 +37,5 @@ public readonly record struct SceneLook(
     bool ContactShadows,
     bool AmbientOcclusion,
     bool AntiAliasing,
+    float RenderScale = 1f,
     DrawMode Mode = DrawMode.Shaded);

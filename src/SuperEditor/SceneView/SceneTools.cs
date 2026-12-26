@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
 
@@ -38,11 +39,25 @@ public static class SceneTools
             {
                 State = tools => new ToolState(Disabled: !tools.Session.Selection.Any(tools.Edits.CanSnap)),
             },
+            new SceneToolButton("snap-moves", "Snap while moving",
+                "Move things in steps of the snap grid when you drag them. Ctrl while dragging does the other", DrawMagnet,
+                tools => tools.Settings.Change(settings => settings.SnapWhileMoving = !settings.SnapWhileMoving))
+            {
+                State = tools => new ToolState(On: tools.Settings.Values.SnapWhileMoving),
+            },
             new SceneToolMenu("snap-step", "How far apart the places of the snap grid are",
                 tools => Written(SnapGrid.StepOf(tools.Settings.Values)),
                 tools => [.. Steps.Select(step => new MenuItem(Written(step), () => tools.Settings.Change(settings => settings.SnapStep = step))
                 {
                     Checked = step == tools.Settings.Values.SnapStep,
+                })]),
+        ],
+        [
+            new SceneToolMenu("picture-profile", "How finely the scene is drawn: a cheaper profile for a view that lags",
+                tools => PictureProfile.Of(tools.Settings.Values)?.Name ?? PictureProfile.Custom,
+                tools => [.. PictureProfile.All.Select(profile => new MenuItem(profile.Name, () => tools.Settings.Change(profile.Apply))
+                {
+                    Checked = profile.Matches(tools.Settings.Values),
                 })]),
         ],
     ];
@@ -114,6 +129,25 @@ public static class SceneTools
             draw.Line(new Vector2(at, 0.5f), new Vector2(at, size - 0.5f), ink, 1.2f);
             draw.Line(new Vector2(0.5f, at), new Vector2(size - 0.5f, at), ink, 1.2f);
         }
+    }
+
+    /// <summary>A horseshoe magnet with its two poles up.</summary>
+    private static void DrawMagnet(CanvasDrawing draw, Color ink)
+    {
+        const float size = SceneToolbar.GlyphSize;
+        const float left = 3f;
+        const float right = size - 3f;
+        const float bend = size - 6f;
+        ReadOnlySpan<Vector2> shoe =
+        [
+            new(left, 4.5f), new(left, bend), new(left + 1.2f, bend + 2.8f), new(size / 2f, bend + 4f),
+            new(right - 1.2f, bend + 2.8f), new(right, bend), new(right, 4.5f),
+        ];
+        draw.Polyline(shoe, ink, 2.6f);
+
+        // The poles, apart from the shoe.
+        draw.Line(new Vector2(left, 0.8f), new Vector2(left, 2.6f), ink, 2.6f);
+        draw.Line(new Vector2(right, 0.8f), new Vector2(right, 2.6f), ink, 2.6f);
     }
 
     /// <summary>Two lines that cross, and a dot where they do.</summary>

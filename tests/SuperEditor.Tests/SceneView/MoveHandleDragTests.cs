@@ -313,6 +313,27 @@ public sealed class MoveHandleDragTests : IDisposable
     }
 
     [Fact]
+    public void Moves_in_steps_without_ctrl_while_snapping_is_on_and_freely_with_it()
+    {
+        _host.Run.Game.Settings.Change(settings =>
+        {
+            settings.SnapStep = 0.5f;
+            settings.SnapWhileMoving = true;
+        });
+
+        _host.HoldAt(Red);
+        _host.MoveTo(new Vector3(Grip + 0.66f, 0f, 0f));
+        AssertAt(new Vector3(0.5f, 0f, 0f), _host.PlaceOf("near"));
+
+        // Ctrl does the other: the same drag moves freely.
+        _host.Run.Input.Hold(Key.LeftControl);
+        _host.MoveTo(new Vector3(Grip + 0.66f, 0f, 0f));
+        AssertAt(new Vector3(0.66f, 0f, 0f), _host.PlaceOf("near"));
+        _host.Run.Input.Release(Key.LeftControl);
+        _host.LetGo();
+    }
+
+    [Fact]
     public void Stays_in_sight_when_it_is_dragged_past_the_horizon_and_comes_back_from_there()
     {
         _host.Camera.Pitch = 0.3f;

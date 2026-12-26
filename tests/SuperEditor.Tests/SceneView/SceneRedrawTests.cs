@@ -36,6 +36,7 @@ public class SceneRedrawTests
         nameof(SceneLook.Placed) => Look with { Placed = new List<PlacedEntity>() },
         nameof(SceneLook.Handle) => Look with { Handle = new HandleLook(600f, Lit: null) },
         nameof(SceneLook.Selected) => Look with { Selected = null },
+        nameof(SceneLook.RenderScale) => Look with { RenderScale = 0.75f },
         nameof(SceneLook.Selection) => Look with { Selection = ["door", "lever"] },
         nameof(SceneLook.Grid) => Look with { Grid = false },
         nameof(SceneLook.SunShadows) => Look with { SunShadows = false },

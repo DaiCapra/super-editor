@@ -1,0 +1,180 @@
+using System.Text.Json;
+using SuperEditor.Files;
+
+namespace SuperEditor.Live;
+
+/// <summary>An entity of the running game, as the game last told of it.</summary>
+/// <param name="id">What the game's link calls it, such as <c>#12.0</c>.</param>
+/// <param name="scene">The scene file it's from, or null for one the game made itself.</param>
+/// <param name="path">Its path in that scene.</param>
+public sealed class LiveEntity(string id, string? scene, string? path)
+{
+    private readonly SortedDictionary<string, string> _components = new(StringComparer.Ordinal);
+
+    public string Id { get; } = id;
+
+    public string? Scene { get; } = scene;
+
+    public string? Path { get; } = path;
+
+    /// <summary>The first number of its id, which later entities have a higher one of, unless they took over a free one.</summary>
+    public int Number { get; } = int.TryParse(id.AsSpan(1, Math.Max(id.IndexOf('.') - 1, 0)), out int number) ? number : 0;
+
+    /// <summary>Its components by name, each with its value as JSON.</summary>
+    public IReadOnlyDictionary<string, string> Components => _components;
+
+    /// <summary>The id of the entity it's under, or null at the top.</summary>
+    public string? Parent { get; private set; }
+
+    /// <summary>Rises with every change to a component.</summary>
+    public int Revision { get; private set; }
+
+    /// <summary>
+    /// What to call it: its name in the scene file, else the model it shows, else its first component, which for one the
+    /// game made says most about it.
+    /// </summary>
+    public string Name => Path is { } path ? path[(path.LastIndexOf('/') + 1)..]
+        : ModelName() ?? _components.Keys.FirstOrDefault(name => name is not (LiveWorld.Parent or LiveWorld.Transform)) ?? "entity";
+
+    /// <summary>Gives a component a value, or takes it away with null. Returns whether the tree may look different now.</summary>
+    internal bool Set(string component, string? value)
+    {
+        bool had = _components.ContainsKey(component);
+        if (value is null)
+        {
+            _components.Remove(component);
+        }
+        else
+        {
+            _components[component] = value;
+        }
+
+        Revision++;
+        if (component == LiveWorld.Parent)
+        {
+            Parent = Value(value);
+        }
+
+        return component is LiveWorld.Parent or LiveWorld.Model || had != value is not null;
+    }
+
+    private string? ModelName() => Value(_components.GetValueOrDefault(LiveWorld.Model)) is { Length: > 0 } file
+        ? System.IO.Path.GetFileNameWithoutExtension(file)
+        : null;
+
+    /// <summary>The text in a component that has only a value, such as a model.</summary>
+    private static string? Value(string? json) =>
+        json is not null && JsonFiles.Parse(json) is { ValueKind: JsonValueKind.Object } parts && parts.TryGetProperty("value", out var value)
+            ? JsonValues.TextOf(value)
+            : null;
+}
+
+/// <summary>The entities of the running game, kept up to date from the lines its link sends.</summary>
+public sealed class LiveWorld
+{
+    public const string Parent = "parent";
+    public const string Model = "model";
+    public const string Transform = "transform";
+
+    private readonly Dictionary<string, LiveEntity> _entities = [];
+    private bool _reshaped;
+
+    /// <summary>The entities by id.</summary>
+    public IReadOnlyDictionary<string, LiveEntity> Entities => _entities;
+
+    /// <summary>The tick the game was at when it last told of them, or null before it has.</summary>
+    public long? Tick { get; private set; }
+
+    /// <summary>Rises when entities came, went, moved in the tree or may be called something else.</summary>
+    public int Shape { get; private set; }
+
+    /// <summary>Takes in one line, which is of the entities, and skips what it doesn't know.</summary>
+    public void Read(LinkWords line)
+    {
+        switch (line.Take())
+        {
+            case "spawn" when line.Take() is { } id:
+                _entities[id] = new LiveEntity(id, line.Take(), line.Take());
+                _reshaped = true;
+                break;
+            case "destroy" when line.Take() is { } id:
+                _reshaped |= _entities.Remove(id);
+                break;
+            case "set" when line.Take() is { } id && line.Take() is { } component && _entities.TryGetValue(id, out var entity):
+                _reshaped |= entity.Set(component, line.Rest);
+                break;
+            case "unset" when line.Take() is { } id && line.Take() is { } component && _entities.TryGetValue(id, out var entity):
+                _reshaped |= entity.Set(component, null);
+                break;
+            case "tick" when long.TryParse(line.Take(), out long tick):
+                Tick = tick;
+                Settle();
+                break;
+        }
+    }
+
+    /// <summary>Forgets everything, before the game tells of it all anew.</summary>
+    public void Clear()
+    {
+        _entities.Clear();
+        Tick = null;
+        _reshaped = true;
+        Settle();
+    }
+
+    /// <summary>The tree is only another one once a tick is whole, so nothing shows halfway through one.</summary>
+    private void Settle()
+    {
+        if (_reshaped)
+        {
+            _reshaped = false;
+            Shape++;
+        }
+    }
+}
+
+/// <summary>The words of one line of the game's link, taken one after another.</summary>
+public sealed class LinkWords(string line)
+{
+    private int _at;
+
+    /// <summary>What's left of the line, as it is.</summary>
+    public string Rest => line[_at..];
+
+    /// <summary>The next word, without the quotes it may have, or null when there are no more.</summary>
+    public string? Take()
+    {
+        while (_at < line.Length && line[_at] == ' ')
+        {
+            _at++;
+        }
+
+        if (_at == line.Length)
+        {
+            return null;
+        }
+
+        int start = _at;
+        bool quoted = line[_at] == '"';
+        for (_at++; _at < line.Length && (quoted || line[_at] != ' '); _at++)
+        {
+            if (quoted && line[_at] == '\\')
+            {
+                _at++;
+            }
+            else if (quoted && line[_at] == '"')
+            {
+                quoted = false;
+            }
+        }
+
+        _at = Math.Min(_at, line.Length);
+        string word = line[start.._at];
+        if (_at < line.Length)
+        {
+            _at++;
+        }
+
+        return word[0] == '"' && JsonValues.IsValue(word) ? JsonValues.TextOf(word) ?? word : word;
+    }
+}

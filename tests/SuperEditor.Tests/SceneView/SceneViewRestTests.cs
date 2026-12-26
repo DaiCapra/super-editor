@@ -16,11 +16,11 @@ public sealed class SceneViewRestTests : IDisposable
     /// <summary>The settings page of what the scene view shows. The settings on the others are the camera's and the interface's.</summary>
     private const string ScenePage = "scene-view";
 
-    /// <summary>The setting on that page that says where things are put, which the picture shows nothing of.</summary>
-    private const string SnapStep = "scene-view.snap-step";
+    /// <summary>The settings on that page that say where things are put, which the picture shows nothing of.</summary>
+    private static readonly string[] Snapping = ["scene-view.snap-step", "scene-view.snap-while-moving"];
 
     public static TheoryData<string> SceneSettings =>
-        [.. SettingsCatalog.Pages.Single(page => page.Id == ScenePage).Items.Select(setting => setting.Id).Where(id => id != SnapStep)];
+        [.. SettingsCatalog.Pages.Single(page => page.Id == ScenePage).Items.Select(setting => setting.Id).Where(id => !Snapping.Contains(id))];
 
     /// <summary>The editor once its scene view has settled and rests.</summary>
     private readonly SceneViewHost<EditorGame> _host = StartEditor();
@@ -148,8 +148,19 @@ public sealed class SceneViewRestTests : IDisposable
     [MemberData(nameof(SceneSettings))]
     public void Draws_when_a_setting_the_picture_shows_changes(string id)
     {
-        var toggle = Assert.IsType<ToggleSetting>(SettingsCatalog.All.Single(setting => setting.Id == id));
-        void Toggle() => _host.Run.Game.Settings.Change(values => toggle.Set(values, !toggle.Get(values)));
+        var setting = SettingsCatalog.All.Single(setting => setting.Id == id);
+        void Toggle() => _host.Run.Game.Settings.Change(values =>
+        {
+            if (setting is ChoiceSetting choice)
+            {
+                choice.Set(values, choice.Choices.First(option => option != choice.Get(values)));
+            }
+            else
+            {
+                var toggle = Assert.IsType<ToggleSetting>(setting);
+                toggle.Set(values, !toggle.Get(values));
+            }
+        });
 
         AssertWakes(Toggle);
         AssertWakes(Toggle);
@@ -160,6 +171,7 @@ public sealed class SceneViewRestTests : IDisposable
     {
         _host.Run.Game.Settings.Change(values => values.TurnSpeed = 2f);
         _host.Run.Game.Settings.Change(values => values.SnapStep = 1f);
+        _host.Run.Game.Settings.Change(values => values.SnapWhileMoving = true);
         _host.Run.Input.MoveMouse(_host.Middle);
         _host.AssertRests();
     }

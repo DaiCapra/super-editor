@@ -135,7 +135,7 @@ public sealed class EditorGameTests : IDisposable
         var door = Run.ShownText.Single(shown => shown.Text == "door");
         var handle = Run.ShownText.Single(shown => shown.Text == "handle");
         Assert.True(handle.Frame.X > door.Frame.X, "A child's name should start further in than its parent's.");
-        Assert.True(Run.Shows("yard"), "The scene view should say which scene it shows.");
+        Assert.True(Run.Shows("yard"), "The title bar should say which scene is open.");
         Assert.True(Run.Shows("Scene"), "The scene view should say it shows the file, not a running game.");
     }
 

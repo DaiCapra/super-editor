@@ -1,9 +1,11 @@
+using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
+using SuperEditor.Live;
 using SuperEditor.Logging;
 using SuperEditor.Palette;
 using SuperEditor.Play;
@@ -18,7 +20,8 @@ namespace SuperEditor;
 /// <summary>
 /// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
 /// the middle, the selected entity's properties on the right, the log or the problems under those three when they show, and the status bar along the bottom.
-/// While the records show, it's their list on the left, a catalog as a table in the middle and the form on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
+/// While the records show, it's their list on the left, a catalog as a table in the middle and the form on the right.
+/// While the running game shows, its entities are on the left and the components of the selected one on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
 /// from it while it's open. The command palette opens under the title bar over all of that, the settings window
 /// included, and then the mouse and keys are the palette's.
 /// </summary>
@@ -27,11 +30,18 @@ public sealed class EditorGame : IGame
     /// <summary>How many ticks pass between looks at the open scene's files for a change.</summary>
     private const int RefreshEvery = 15;
 
+    /// <summary>
+    /// The most frames a second while they don't wait for the display. It's the ticks a second the editor is started
+    /// with, as nothing moves between two ticks, so more frames would show nothing new.
+    /// </summary>
+    public const int FramesWithoutVsync = 120;
+
     /// <summary>How many ticks pass between looks at the folder for scenes that came or went.</summary>
     private const int NamesEvery = 120;
 
     private readonly GameDisplay _display;
     private readonly Input _input;
+    private readonly Graphics _graphics;
     private readonly SceneSession _session;
     private readonly GamePlay _play;
     private readonly SettingsWindowRunner _settingsRunner;
@@ -68,6 +78,7 @@ public sealed class EditorGame : IGame
         GameDisplay display,
         Input input,
         InnerGames inner,
+        Graphics graphics,
         SceneSession session,
         GamePlay play,
         UserData userData,
@@ -81,6 +92,7 @@ public sealed class EditorGame : IGame
     {
         _display = display;
         _input = input;
+        _graphics = graphics;
         _session = session;
         _play = play;
         Panels = panels ?? new EditorPanels();
@@ -89,6 +101,7 @@ public sealed class EditorGame : IGame
         Check = check ?? new ContentCheck(play, session);
         _schemas = new SchemaWatch(play, Check);
         Records = records ?? new RecordSession(session, Check);
+        Live = new LiveView(play.Live, Records, session);
         Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder);
         Settings = SettingsStore.From(userData);
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
@@ -116,6 +129,7 @@ public sealed class EditorGame : IGame
 
         // Set in here, it's the scale of the very first frame.
         FollowScale();
+        FollowPacing();
         FrameScene();
     }
 
@@ -133,6 +147,9 @@ public sealed class EditorGame : IGame
 
     /// <summary>The project's records, for a test to look at.</summary>
     public RecordSession Records { get; }
+
+    /// <summary>What shows of the running game's inside, for a test to look at.</summary>
+    public LiveView Live { get; }
 
     /// <summary>What checks the content of the project's game, for a test to look at.</summary>
     public ContentCheck Check { get; }
@@ -174,14 +191,14 @@ public sealed class EditorGame : IGame
             _window.Attach();
         }
 
-        if (time.Tick % RefreshEvery == 0)
+        if (time.IsEvery(RefreshEvery))
         {
             _session.Refresh();
             Records.Refresh();
             Check.Refresh();
         }
 
-        if (time.Tick % NamesEvery == 0)
+        if (time.IsEvery(NamesEvery))
         {
             _session.RefreshNames();
             Records.RefreshNames();
@@ -196,6 +213,7 @@ public sealed class EditorGame : IGame
         }
 
         FollowScale();
+        FollowPacing();
 
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
@@ -212,7 +230,7 @@ public sealed class EditorGame : IGame
             {
                 _recordKeys.Update();
             }
-            else
+            else if (!Live.Showing)
             {
                 _hierarchyKeys.Update();
             }
@@ -222,23 +240,44 @@ public sealed class EditorGame : IGame
     }
 
     /// <summary>
+    /// What <c>--script</c> can play: <c>orbit</c> turns the scene view's camera round its pivot for ten seconds, such
+    /// as for <c>--profile</c> to measure what a frame of a moving scene costs.
+    /// </summary>
+    public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript> { ["orbit"] = Orbit() };
+
+    private static InputScript Orbit()
+    {
+        const int ticks = 600;
+        const float pixelsATick = 4f;
+        // The view has no place before the interface is first laid out.
+        var script = new InputScript().Wait(5).MoveMouse(ui => ui.ScreenMiddle("scene-view")).Wait(2).Hold(MouseButton.Right).Wait(1);
+        for (int i = 1; i <= ticks; i++)
+        {
+            float along = i * pixelsATick;
+            script = script.MoveMouse(ui => ui.ScreenMiddle("scene-view") + new Vector2(along, 0f)).Wait(1);
+        }
+
+        return script.Release(MouseButton.Right);
+    }
+
+    /// <summary>
     /// The same views every frame: each part reads what it shows from the session or the settings, so a frame where
     /// nothing changed builds nothing. Nothing fills the window behind them, as that would take the mouse from the
     /// scene view.
     /// </summary>
     public UiView? Ui => _ui ??= new WheelSpeed(Settings, new VStack(HorizontalAlignment.Leading, 0f)
     {
-        new TitleBar("Super Editor", _window, _play, _display.Quit, SettingsWindow.Toggle),
+        new TitleBar("Super Editor", _session, _window, _play, _display.Quit, SettingsWindow.Toggle),
         new Divider(),
         new VStack(HorizontalAlignment.Leading, 0f)
         {
             new HStack(VerticalAlignment.Top, 0f)
             {
-                new SidePanel(Records, new RecordListPanel(Records, _recordNames, _recordClicks), new HierarchyPanel(_session, _hierarchyEdits, new HierarchyClicks(_input, _session), Records)),
+                new SidePanel(Records, new RecordListPanel(Records, _recordNames, _recordClicks, Live), new LivePart(Live, new LiveTreePanel(Live, new SideTabs(Records, Live)), new HierarchyPanel(_session, _hierarchyEdits, new HierarchyClicks(_input, _session), Records, Live))),
                 new Divider(),
                 new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing))),
                 new Divider(),
-                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits)),
+                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new LivePart(Live, new LivePropertiesPanel(Live), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits))),
             }
             .Stretched(),
             new LogPanel(_play.Log, Panels),
@@ -272,17 +311,30 @@ public sealed class EditorGame : IGame
     private static FormFolds Folds(UserData userData, SceneSession session) =>
         new(userData.Get<FoldedParts>(), userData.Save<FoldedParts>, session.Folder is { } scenes ? ProjectFolder.Of(scenes).Root : "");
 
-    /// <summary>Has the records keep up with the scene and the commands, whoever ran those.</summary>
+    /// <summary>Has the records and the running game keep up with the scene and the commands, whoever ran those.</summary>
     private void FollowRecords()
     {
         Records.Follow();
-        if (Records.Showing)
+        Live.Follow();
+        if (Records.Showing || Live.Showing)
         {
             _hierarchyEdits.Leave();
         }
 
         _recordEdits.Follow();
         _transformEdits.Follow();
+    }
+
+    /// <summary>
+    /// Shows frames as the settings say: in step with the display, or each one at once and no more of them a second than
+    /// <see cref="FramesWithoutVsync"/>. The window draws only when something changed, so the limit only counts while
+    /// something moves.
+    /// </summary>
+    private void FollowPacing()
+    {
+        bool vsync = Settings.Values.Vsync;
+        _graphics.Screen.Vsync = vsync;
+        _graphics.Screen.MaxFramesPerSecond = vsync ? 0 : FramesWithoutVsync;
     }
 
     /// <summary>Takes the interface scale from the settings when that changes, and leaves one set elsewhere until then.</summary>

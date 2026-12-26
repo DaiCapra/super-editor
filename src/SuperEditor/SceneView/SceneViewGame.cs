@@ -133,6 +133,12 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         // The history only smooths the occlusion's grain, so it has nothing to do without it.
         graphics.Lighting.OcclusionHistory = graphics.Lighting.AmbientOcclusion;
         graphics.Screen.AntiAliasing = settings.AntiAliasing;
+
+        // Kept to what the picture can be drawn at. One that isn't a number leaves it as it is.
+        if (!float.IsNaN(settings.RenderScale))
+        {
+            graphics.Screen.RenderScale = Math.Clamp(settings.RenderScale, 0.5f, 1f);
+        }
     }
 
     /// <summary>Lights the world for a mode: by the sun and the sky, or evenly from every side for the unlit one.</summary>
@@ -168,6 +174,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         graphics.Shadowing.ContactShadows,
         graphics.Lighting.AmbientOcclusion,
         graphics.Screen.AntiAliasing,
+        graphics.Screen.RenderScale,
         _mode);
 
     public void Draw(View view)

@@ -5,10 +5,10 @@ namespace SuperEditor.SceneView;
 
 /// <summary>
 /// The bar over the top left corner of the scene view: a badge that says the view shows the file and not a running
-/// game, the scene's name, and the tools of <see cref="SceneTools"/>, with a line between two groups of them. Unlike
-/// the rest of what's over the view, it takes the mouse.
+/// game, and the tools of <see cref="SceneTools"/>, with a line between two groups of them. The scene's name is in the
+/// title bar. Unlike the rest of what's over the view, it takes the mouse.
 /// </summary>
-internal sealed record SceneToolbar(string Scene, SceneToolContext Context) : UiView
+internal sealed record SceneToolbar(SceneToolContext Context) : UiView
 {
     /// <summary>How wide and tall a tool's button is, and how tall the bar is inside its edge.</summary>
     public const float ButtonSize = 24f;
@@ -23,16 +23,12 @@ internal sealed record SceneToolbar(string Scene, SceneToolContext Context) : Ui
         var colors = Environment.Theme.Colors;
         var bar = new HStack(VerticalAlignment.Center, 2f)
         {
-            new HStack(VerticalAlignment.Center, 8f)
-            {
-                new Text("Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
-                    .Padding(2f, 7f)
-                    .Background(EditorLook.Accent)
-                    .CornerRadius(4f)
-                    .Id("scene-badge"),
-                new Text(Scene).FontSize(13f).Foreground(colors.Foreground).Id("scene-name"),
-            }
-            .Padding(0f, 6f, 0f, 2f),
+            new Text("Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
+                .Padding(2f, 7f)
+                .Background(EditorLook.Accent)
+                .CornerRadius(4f)
+                .Id("scene-badge")
+                .Padding(0f, 6f, 0f, 2f),
         };
         foreach (var group in SceneTools.Groups)
         {

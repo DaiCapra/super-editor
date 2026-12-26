@@ -1,5 +1,6 @@
 using Super.Ui;
 using SuperEditor.Hierarchy;
+using SuperEditor.Live;
 
 namespace SuperEditor.Records;
 
@@ -8,7 +9,7 @@ namespace SuperEditor.Records;
 /// its records under it. A click on a record selects it, and one on a catalog
 /// shows it as the table, or folds it when it is that already.
 /// </summary>
-public sealed record RecordListPanel(RecordSession Records, RecordNames Names, RecordClicks Clicks) : UiView
+public sealed record RecordListPanel(RecordSession Records, RecordNames Names, RecordClicks Clicks, LiveView Live) : UiView
 {
     /// <summary>The id of the button that adds a record.</summary>
     public const string AddId = "record-add";
@@ -40,7 +41,7 @@ public sealed record RecordListPanel(RecordSession Records, RecordNames Names, R
 
     private UiView Header(string? catalog) => new HStack(VerticalAlignment.Center, 8f)
     {
-        new SideTabs(Records),
+        new SideTabs(Records, Live),
         new Spacer(),
         catalog is null ? null : new Button("Add", () => Names.Add(catalog)) { Style = ButtonStyle.Secondary }
             .ControlSize(ControlSize.Small)

@@ -11,6 +11,12 @@ public sealed class EditorSettings
     /// <summary>How many times bigger than usual the interface is drawn.</summary>
     public float InterfaceScale { get; set; } = 1f;
 
+    /// <summary>
+    /// Whether each frame waits for the display before it shows. Waiting keeps a frame or two in a queue, so the picture
+    /// follows the hand later.
+    /// </summary>
+    public bool Vsync { get; set; }
+
     /// <summary>How far one notch of the wheel scrolls a list, times the usual distance.</summary>
     public float ScrollSpeed { get; set; } = 1f;
 
@@ -40,6 +46,18 @@ public sealed class EditorSettings
 
     /// <summary>How far apart the places are that an entity is snapped to, in the numbers of its file.</summary>
     public float SnapStep { get; set; } = 0.25f;
+
+    /// <summary>
+    /// Whether an entity dragged by its handle moves in steps of <see cref="SnapStep"/>. Ctrl held during the drag
+    /// does the other of the two.
+    /// </summary>
+    public bool SnapWhileMoving { get; set; }
+
+    /// <summary>
+    /// How much of the scene view's width and height the scene is drawn with, from 0.5 to 1. Under 1 it's drawn with
+    /// fewer pixels and stretched, which is faster and softer.
+    /// </summary>
+    public float RenderScale { get; set; } = 1f;
 
     /// <summary>Whether things in the scene view shade each other from the sun.</summary>
     public bool SunShadows { get; set; } = true;

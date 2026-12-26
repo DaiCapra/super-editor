@@ -24,6 +24,13 @@ public static class SettingsCatalog
                 settings => settings.InterfaceScale,
                 (settings, value) => settings.InterfaceScale = value,
                 [0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f]),
+            new ToggleSetting(
+                "interface.vsync",
+                "Wait for the display",
+                "Shows each frame in step with the display, which is steadier and follows the mouse a little later.",
+                ["vsync", "latency", "lag", "sluggish", "responsive", "tearing", "frame rate", "fps"],
+                settings => settings.Vsync,
+                (settings, value) => settings.Vsync = value),
         ]),
         new SettingsSection("Scrolling",
         [
@@ -122,10 +129,17 @@ public static class SettingsCatalog
         ]),
         new SettingsSection("Snapping",
         [
+            new ToggleSetting(
+                "scene-view.snap-while-moving",
+                "Snap while moving",
+                "Moves an entity in steps when it's dragged by its handle, and freely while Ctrl is held.",
+                ["grid", "snapping", "drag", "handle", "ctrl", "magnet"],
+                settings => settings.SnapWhileMoving,
+                (settings, value) => settings.SnapWhileMoving = value),
             new NumberSetting(
                 "scene-view.snap-step",
                 "Snap step",
-                "How far apart the places are that Snap to grid and a drag with Ctrl held put an entity at.",
+                "How far apart the places are that Snap to grid and a drag that snaps put an entity at.",
                 ["grid", "snapping", "increment", "ctrl", "units"],
                 settings => settings.SnapStep,
                 (settings, value) => settings.SnapStep = value,
@@ -133,6 +147,14 @@ public static class SettingsCatalog
         ]),
         new SettingsSection("Picture",
         [
+            new ChoiceSetting(
+                "scene-view.render-scale",
+                "Resolution",
+                "Draws the scene with fewer pixels and stretches it, which is faster and softer.",
+                ["render scale", "pixels", "quality", "profile", "lag", "slow", "fps", "graphics", "performance"],
+                settings => settings.RenderScale,
+                (settings, value) => settings.RenderScale = value,
+                [0.5f, 0.75f, 1f]),
             new ToggleSetting(
                 "scene-view.sun-shadows",
                 "Sun shadows",

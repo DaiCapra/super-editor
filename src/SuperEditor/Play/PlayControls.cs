@@ -5,15 +5,19 @@ using Super.Ui;
 namespace SuperEditor.Play;
 
 /// <summary>
-/// Play, Stop and Record, in the middle of the title bar. Play and Stop are the two halves of one switch, and the
-/// filled half says where the game is: Play while it builds or plays, Stop while it doesn't. Record is red while the
-/// running game saves a video of itself. A control that can do nothing now is dim, and says why when pointed at.
+/// Play, Stop, Pause, Step and Record, in the middle of the title bar. Play and Stop are the two halves of one switch,
+/// and the filled half says where the game is: Play while it builds or plays, Stop while it doesn't. Pause is filled
+/// while the running game stands still, and Step plays one tick of it. Record is red while the running game saves a
+/// video of itself. A control that can do nothing now is dim, and says why when pointed at.
 /// </summary>
 public sealed record PlayControls(GamePlay Play) : UiView
 {
     public const float SegmentWidth = 34f;
     public const float ControlHeight = 24f;
     public const float RecordWidth = 30f;
+
+    /// <summary>How wide Pause is, and Step.</summary>
+    public const float PauseWidth = 30f;
 
     /// <summary>The line round the switch and the room inside it, on each side.</summary>
     private const float Inset = 2f;
@@ -27,10 +31,12 @@ public sealed record PlayControls(GamePlay Play) : UiView
     /// How wide the whole group is. Windows is told where it is from this, before the interface sees the mouse, so
     /// that pressing it doesn't move the window.
     /// </summary>
-    public const float Width = 2f * SegmentWidth + 2f * Inset + Gap + RecordWidth;
+    public const float Width = 2f * SegmentWidth + 2f * Inset + 3f * Gap + 2f * PauseWidth + RecordWidth;
 
     public const string PlayId = "play";
     public const string StopId = "stop";
+    public const string PauseId = "pause";
+    public const string StepId = "step";
     public const string RecordId = "record";
 
     private static readonly Color Green = Color.Hex("#2F8F5B");
@@ -40,6 +46,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
     protected override UiView Build()
     {
         Use(() => Play.Revision);
+        Use(() => Play.Live.Revision);
         var colors = Environment.Theme.Colors;
         bool going = Play.State is PlayState.Building or PlayState.Playing;
         string name = Play.Profile?.Name ?? "the game";
@@ -53,6 +60,15 @@ public sealed record PlayControls(GamePlay Play) : UiView
             Play.Unavailable ?? (Play.State == PlayState.Building ? "Stop the build" : $"Stop {name}"),
             going ? default : colors.Hover, colors.Foreground, DrawStop);
 
+        var live = Play.Live;
+        string? closed = Play.Unavailable ?? live.Unavailable(name, Play.State == PlayState.Playing);
+        var pause = Control(PauseId, "Pause", live.Paused, closed is null, live.Paused ? live.Resume : live.Pause,
+            closed ?? (live.Paused ? $"Have {name} go on" : $"Pause {name}"),
+            live.Paused ? colors.Hover : default, live.Paused ? colors.Foreground : colors.MutedForeground, DrawPause, PauseWidth);
+        var step = Control(StepId, "Step", false, closed is null, live.Step,
+            closed ?? "Play one tick and stay paused",
+            default, colors.MutedForeground, DrawStep, PauseWidth);
+
         string? cant = Play.CantRecord;
         bool recording = Play.Recording;
         var record = Control(RecordId, "Record", recording, cant is null, Play.ToggleRecording,
@@ -65,6 +81,8 @@ public sealed record PlayControls(GamePlay Play) : UiView
                 .Padding(1f)
                 .Border(1f, colors.Border)
                 .CornerRadius(5f),
+            pause,
+            step,
             record,
         }
         .Frame(width: Width, height: ControlHeight)
@@ -114,6 +132,22 @@ public sealed record PlayControls(GamePlay Play) : UiView
     }
 
     private static void DrawStop(CanvasDrawing draw, Color ink) => draw.Rectangle(new UiRect(1.5f, 1.5f, 7f, 7f), ink);
+
+    private static void DrawPause(CanvasDrawing draw, Color ink)
+    {
+        draw.Rectangle(new UiRect(1.5f, 1f, 2.5f, 8f), ink);
+        draw.Rectangle(new UiRect(6f, 1f, 2.5f, 8f), ink);
+    }
+
+    /// <summary>A bar with an arrowhead after it.</summary>
+    private static void DrawStep(CanvasDrawing draw, Color ink)
+    {
+        draw.Rectangle(new UiRect(1f, 1f, 2f, 8f), ink);
+        for (float y = 1f; y < 9f; y += 0.5f)
+        {
+            draw.Rectangle(new UiRect(4.5f, y, 5f * (1f - MathF.Abs(y + 0.25f - 5f) / 4f), 0.5f), ink);
+        }
+    }
 
     /// <summary>A ring with a dot in it.</summary>
     private static void DrawRecord(CanvasDrawing draw, Color ink)

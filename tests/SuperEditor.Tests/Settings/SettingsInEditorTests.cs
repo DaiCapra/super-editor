@@ -20,14 +20,14 @@ public sealed class SettingsInEditorTests : IDisposable
           "entities": {
             "near": { "transform": { "position": [0, 0, 0] }, "model": "models/crate.glb" },
             "aside": { "transform": { "position": [3, 0, 0] }, "model": "models/crate.glb" },
-            "far-above": { "transform": { "position": [0, 4.4, 0] }, "model": "models/crate.glb" },
+            "far-above": { "transform": { "position": [1.5, 4.4, 0] }, "model": "models/crate.glb" },
           },
         }
         """;
 
     private static readonly Vector3 Near = new(0f, 0.5f, 0f);
     private static readonly Vector3 Aside = new(3f, 0.5f, 0f);
-    private static readonly Vector3 FarAbove = new(0f, 4.9f, 0f);
+    private static readonly Vector3 FarAbove = new(1.5f, 4.9f, 0f);
 
     /// <summary>More ticks than pass between two saves while the window is open.</summary>
     private const int UntilSaved = 40;

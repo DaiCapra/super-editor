@@ -69,6 +69,42 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
         return [.. _schemas.Names.Where(name => !IsTransform(name) && !entity.Has(name) && !given.ContainsKey(name))];
     }
 
+    /// <summary>
+    /// The components of the entities inside the scene that an entity places which it doesn't change yet, each by its path,
+    /// such as <c>flame/pointLight</c>. One with no fields has nothing to change.
+    /// </summary>
+    public IReadOnlyList<string> Changeable(SceneEntity entity) =>
+    [
+        .. from inside in session.Whole!.AllInside(entity.Path)
+           from component in inside.Entity.Components.Keys.Order(StringComparer.OrdinalIgnoreCase)
+           let path = ScenePath.Join(inside.Path, component)
+           where !entity.Has(path) && Field(entity, path) is { Schema.Names.Count: > 0 }
+           select path,
+    ];
+
+    /// <summary>
+    /// What an entity can take out of the scene it places: the entities inside, and the components that scene gives them and
+    /// the entity itself. A component that's only written here is removed instead, and one with the path of an entity can't be named.
+    /// </summary>
+    public IReadOnlyList<string> Removable(SceneEntity entity)
+    {
+        var whole = session.Whole!;
+        var inside = whole.AllInside(entity.Path).ToList();
+        var entities = inside.Select(one => one.Path).Concat(whole.TakenOut(entity.Path).Select(one => one.Name)).ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. whole.Given(entity.Path).Keys.Order(StringComparer.OrdinalIgnoreCase).Where(name => !entities.Contains(name) && !IsTakenOut(entity, name)),
+            .. inside.SelectMany(one => one.Entity.Components.Keys.Order(StringComparer.OrdinalIgnoreCase)
+                .Select(name => ScenePath.Join(one.Path, name))
+                .Where(path => !entities.Contains(path) && (!entity.Has(path) || whole.Under(entity.Path, path) is not null))
+                .Prepend(one.Path)),
+        ];
+    }
+
+    /// <summary>Whether an entity has null for a key, which takes that out of the scene it places. Without a scene it's a mistake.</summary>
+    public static bool IsTakenOut(SceneEntity entity, string key) =>
+        entity.PlacedScene is not null && entity.Components.TryGetValue(key, out var written) && written.ValueKind == JsonValueKind.Null;
+
     /// <summary>The least a component has to have in it, as JSON. A value that only a person can say is left out.</summary>
     public string Start(string component) => (_schemas.Of(component) is { } schema ? FieldStart.Of(schema.Fields) : null) ?? "{}";
 
@@ -78,13 +114,18 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
 
     public bool Holds(object shown, string path) =>
         Find(shown) is { } entity
-        && ComponentOf(path) is var component
+        && ComponentOf(entity, path) is var component
         && (path == component || Written(entity, component) is not null || session.Whole!.Under(entity.Path, component) is not null);
 
     public JsonElement? Value(object shown, string path)
     {
-        string component = ComponentOf(path);
-        var values = Find(shown) is { } entity ? Values(entity, component) : null;
+        if (Find(shown) is not { } entity)
+        {
+            return null;
+        }
+
+        string component = ComponentOf(entity, path);
+        var values = Values(entity, component);
         return path == component ? values : RecordSession.At(values, path[(component.Length + 1)..]);
     }
 
@@ -95,8 +136,7 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
     public string Command(object shown, string path, string? json)
     {
         var (scene, name) = (Place)shown;
-        string component = ComponentOf(path);
-        if (path != component && !IsTransform(component) && Find(shown) is { } entity)
+        if (Find(shown) is { } entity && ComponentOf(entity, path) is var component && path != component && !IsTransform(component))
         {
             string field = path[(component.Length + 1)..];
             var written = Written(entity, component);
@@ -139,8 +179,13 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
 
     private static bool IsTransform(string component) => ScenePath.NameOf(component) == SceneTransform.Component;
 
-    /// <summary>The component a path is in. Its own name can have slashes in it and no dot.</summary>
-    private static string ComponentOf(string path) => path.IndexOf('.') is >= 0 and var dot ? path[..dot] : path;
+    /// <summary>
+    /// The component a path is in. The way to it can have dots in it as well as slashes, as an entity's name can, so it's the
+    /// longest key of the entity that the path starts with, and up to the first dot when it has none.
+    /// </summary>
+    private static string ComponentOf(SceneEntity entity, string path) =>
+        entity.Components.Keys.Where(key => path == key || (path.StartsWith(key, StringComparison.Ordinal) && path[key.Length] == '.')).MaxBy(key => key.Length)
+        ?? (path.IndexOf('.', path.LastIndexOf(ScenePath.Separator) + 1) is >= 0 and var dot ? path[..dot] : path);
 
     private SceneEntity? Find(object shown) => shown is Place place && place.Scene == session.Name ? session.Scene?.Find(place.Entity) : null;
 

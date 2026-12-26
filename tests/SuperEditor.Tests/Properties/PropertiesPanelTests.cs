@@ -48,7 +48,7 @@ public class PropertiesPanelTests
     {
         using var host = PropertiesHost.Noting("torch");
 
-        Assert.Equal(["Properties", "torch", "Places the scene props/torch.", "Transform"], Texts(host.Run).Take(4));
+        Assert.Equal(["Properties", "torch", "Places the scene props/torch.", "Change inside", "Take out", "Transform"], Texts(host.Run).Take(6));
         Assert.Equal(["-2", "1", "0"], host.Row("position"));
     }
 

@@ -155,6 +155,28 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
         }
     }
 
+    /// <summary>
+    /// Takes an entity or a component out of the scene that an entity places, there only, and selects the entity that
+    /// places it, whose properties list what's taken out.
+    /// </summary>
+    /// <param name="path">Its path from that entity, such as <c>flame</c> or <c>flame/pointLight</c>.</param>
+    public void TakeOut(string owner, string path)
+    {
+        if (Run("scene take-out", owner, path))
+        {
+            session.Select(owner);
+        }
+    }
+
+    /// <summary>Puts back what <see cref="TakeOut"/> took out, as the placed scene has it.</summary>
+    public void PutBack(string owner, string path)
+    {
+        if (session.Name is { } scene && commands.Run(SceneValue.Command(scene, owner, path, null)).Ok)
+        {
+            session.Select(owner);
+        }
+    }
+
     /// <summary>Whether putting an entity under another one, or at the top for null, would be a change that can be made.</summary>
     public static bool CanMove(string path, string? parent) =>
         parent != ScenePath.ParentOf(path) && (parent is null || !ScenePath.IsWithin(parent, path));
@@ -186,9 +208,9 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
 
     private string FreePath(string? parent, string name)
     {
-        // What's in a placed scene has its names too.
+        // What's in a placed scene has its names too, and so has what's taken out of it, as that can be put back.
         var whole = session.Whole?.Scene;
-        var siblings = parent is null ? whole?.Entities : whole?.Find(parent)?.Children;
+        var siblings = parent is null ? whole?.Entities : whole?.Find(parent)?.Children.Concat(session.Whole!.TakenOut(parent));
         return ScenePath.Join(parent ?? "", EntityNames.Free(name, (siblings ?? []).Select(sibling => sibling.Name)));
     }
 }

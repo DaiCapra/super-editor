@@ -67,19 +67,17 @@ internal sealed record RemoveComponent(FieldEdits Edits, string Component, strin
     }
 }
 
-/// <summary>A button that gives the entity a component, picked from the ones the game has. It starts with the least it has to have.</summary>
-internal sealed record AddComponent(FieldEdits Edits, ComponentSubject Components, SceneEntity Entity) : UiView
+/// <summary>A button that opens a list of names to pick one from, such as the components to add.</summary>
+/// <param name="Find">Every name there is to pick, looked for as the list opens.</param>
+/// <param name="Nothing">What the list says when there's none.</param>
+internal sealed record PickButton(string Label, string Key, Func<IReadOnlyList<string>> Find, string Nothing, Action<string> OnPick) : UiView
 {
     protected override UiView Build()
     {
         var picking = UseState(false);
-        var button = new Button("Add component", () => picking.Value = true) { Style = ButtonStyle.Secondary };
-        return button.ControlSize(ControlSize.Small)
-            .Id("add-component")
-            .Popover(picking.Value, () => picking.Value = false, new NamePicker(
-                () => Components.Addable(Entity),
-                "It has every component there is.",
-                picking,
-                name => Edits.Set(Components.Field(Entity, name)!, Components.Start(name))));
+        return new Button(Label, () => picking.Value = true) { Style = ButtonStyle.Secondary }
+            .ControlSize(ControlSize.Small)
+            .Id(Key)
+            .Popover(picking.Value, () => picking.Value = false, new NamePicker(Find, Nothing, picking, OnPick));
     }
 }

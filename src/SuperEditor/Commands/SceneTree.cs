@@ -64,6 +64,52 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
         }
     }
 
+    /// <summary>Whether the scene that an entity places has an entity at this path from it.</summary>
+    public bool HasInside(string entity, string inside) => PlacedBy(At(entity)) is { } placed && Placed(placed)?.FindInside(inside) is not null;
+
+    /// <summary>
+    /// Takes an entity or a component out of the scene that an entity places, by writing null for it there. When both have the
+    /// path it's the entity, as the game takes it. It says which it was, and which changes to it were taken out of
+    /// the file.
+    /// </summary>
+    public (bool IsEntity, IReadOnlyList<string> Dropped) TakeOut(string entity, string path)
+    {
+        string[] at = At(entity);
+        string[] names = Names(path);
+        if (PlacedBy(at) is not { } placed)
+        {
+            throw new CommandRefused($"{Name}: {entity} places no scene, so there's nothing to take out of it. scene remove removes an entity of {Name} itself, and scene unset a component.");
+        }
+
+        string[] keys = [.. JsonValues.Keys(values.Get(File, at))];
+        if (keys.FirstOrDefault(key => ScenePath.IsWithin(path, key) && values.Get(File, [.. at, key]) == "null") is { } already)
+        {
+            throw new CommandRefused($"{Name}: {already} is taken out of {entity} already.");
+        }
+
+        if (Placed(placed) is not { } whole)
+        {
+            throw new CommandRefused($"{Name}: {entity} places {placed}, which can't be read, so there's no telling what's in it.");
+        }
+
+        bool isEntity = whole.FindInside(path) is not null;
+        var holder = ScenePath.ParentOf(path) is { } inside ? whole.FindInside(inside) : whole.Scene.Entities is [var top] ? top : null;
+        if (!isEntity && holder?.Has(names[^1]) != true)
+        {
+            string written = keys.Contains(path) && !SceneReader.IsOwnKey(path) ? $" It's only written here, and scene unset removes it." : "";
+            throw new CommandRefused($"{Name}: {entity} places {placed}, which has no entity or component {path}.{written}");
+        }
+
+        string[] dropped = isEntity ? [.. keys.Where(key => ScenePath.IsUnder(key, path))] : [];
+        foreach (string key in dropped)
+        {
+            values.Remove(File, [.. at, key], above: true);
+        }
+
+        values.Set(File, [.. at, path], "null", [path, SceneReader.ChildrenKey]);
+        return (isEntity, keys.Contains(path) ? [path, .. dropped] : dropped);
+    }
+
     /// <summary>The scene that the entity at these keys places, or null when it places none.</summary>
     private string? PlacedBy(string[] at) => JsonValues.TextOf(values.Get(File, [.. at, SceneReader.SceneKey]));
 

@@ -169,7 +169,7 @@ public sealed class SceneSession
     public SceneCamera Camera { get; } = new();
 
     /// <summary>The hierarchy's rows, as the scene and the folding stand.</summary>
-    public IReadOnlyList<HierarchyRow> Rows => _rows ??= Scene is null ? [] : HierarchyRows.Of(Shown!, IsCollapsed, Scene);
+    public IReadOnlyList<HierarchyRow> Rows => _rows ??= Scene is null ? [] : HierarchyRows.Of(Shown!, IsCollapsed, Scene, Whole is { } whole ? whole.TakenOut : null);
 
     /// <summary>The scene with what it places laid out in it, which is what the hierarchy lists, or the file alone.</summary>
     private Scene? Shown => Whole?.Scene ?? Scene;
@@ -433,6 +433,9 @@ public sealed class SceneSession
     /// <summary>Whether the entity at a path places a scene.</summary>
     private bool Places(string path) => (Scene?.Find(path) ?? Shown?.Find(path)) is { PlacedScene: not null };
 
+    /// <summary>Whether the hierarchy has anything to show under an entity: its children, or what's taken out from under it.</summary>
+    private bool HasRowsUnder(string path) => Shown?.Find(path) is { Children.Count: > 0 } || Whole?.TakenOut(path).Count > 0;
+
     /// <summary>Shows an entity's children in the hierarchy, or hides them when they show.</summary>
     public void Toggle(string path)
     {
@@ -468,7 +471,7 @@ public sealed class SceneSession
     /// </summary>
     public void OpenSelected()
     {
-        if (Selected is not { } path || Shown?.Find(path) is not { Children.Count: > 0 })
+        if (Selected is not { } path || !HasRowsUnder(path))
         {
             return;
         }
@@ -494,7 +497,7 @@ public sealed class SceneSession
             return;
         }
 
-        if (Shown?.Find(path) is { Children.Count: > 0 } && !IsCollapsed(path))
+        if (HasRowsUnder(path) && !IsCollapsed(path))
         {
             Toggle(path);
         }

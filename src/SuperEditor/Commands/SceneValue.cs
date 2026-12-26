@@ -26,7 +26,22 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
         var tree = SceneTree.Next(call);
         string entity = call.Arguments.Next();
         string value = call.Arguments.Next();
-        return new SceneValue(call.Values, tree, entity, tree.At(entity), ValueAt(value), $"{tree.Name}: {entity} {value}");
+        string[] at = tree.At(entity);
+        return new SceneValue(call.Values, tree, entity, at, KeysOf(), $"{tree.Name}: {entity} {value}");
+
+        // An entity's name can have a dot in it, such as flame.001. What's there says where the component's name ends.
+        string[] KeysOf()
+        {
+            int slash = value.LastIndexOf(ScenePath.Separator);
+            int dot = value.IndexOf('.');
+            if (dot >= 0 && dot < slash && tree.HasInside(entity, value[..slash]))
+            {
+                string[] after = ValueAt(value[(slash + 1)..]);
+                return [value[..(slash + 1)] + after[0], .. after[1..]];
+            }
+
+            return dot >= 0 && call.Values.Get(tree.File, [.. at, value]) is not null ? [value] : ValueAt(value);
+        }
     }
 
     /// <summary>
@@ -35,7 +50,7 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
     /// </summary>
     public static string Command(string scene, string entity, string value, string? json)
     {
-        string named = $"{CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {value}";
+        string named = $"{CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {CommandArguments.Written(value)}";
         return json is null ? $"scene unset {named}" : $"scene set {named} {json}";
     }
 

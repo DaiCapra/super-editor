@@ -42,9 +42,15 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
         if (Row.Placed)
         {
             // It's the placed scene's own, so a click selects the entity of this scene that brought it here.
-            var faint = new Text(Row.Name).FontSize(13f).Foreground(colors.MutedForeground).LineLimit(1);
-            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Clicks.Click(Scenes.WholeScene.OwnerOf(Row.Path)))
-                .Semantics(UiRole.Option, Row.Name, "In a placed scene")
+            string owner = Scenes.WholeScene.OwnerOf(Row.Path);
+            string inside = Scenes.WholeScene.PathInside(Row.Path)!;
+            var faint = new Text(Row.Name).FontSize(13f).Foreground(Row.TakenOut ? colors.MutedForeground with { A = 0.5f } : colors.MutedForeground).LineLimit(1);
+            var action = Row.TakenOut
+                ? new MenuItem($"Put back in {owner}", () => Edits.PutBack(owner, inside))
+                : new MenuItem($"Take out of {owner}", () => Edits.TakeOut(owner, inside));
+            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Clicks.Click(owner))
+                .Semantics(UiRole.Option, Row.Name, Row.TakenOut ? "Taken out of a placed scene" : "In a placed scene")
+                .ContextMenu([action])
                 .Id(HierarchyPanel.RowId(Row.Path));
         }
 

@@ -55,12 +55,13 @@ public sealed record PropertiesPanel(SceneSession Session, ComponentSubject Comp
         [
             entity.Path == entity.Name ? null : EditorLook.Note(entity.Path).LineLimit(2).Id("entity-path"),
             entity.PlacedScene is { } placed ? EditorLook.Note($"Places the scene {placed}.").LineLimit(2).Id("placed-scene") : null,
+            entity.PlacedScene is { } source && !Session.Whole.IsMissing(entity.Path) ? Inside(entity, source).Padding(6f, 0f, 0f, 0f) : null,
         ];
 
         string[] own = [.. entity.Components.Keys.Where(name => name != SceneTransform.Component)];
 
         // Null takes what a placed scene has out of it. Anywhere else it's a mistake, and shows as the file has it.
-        string[] takenOut = entity.PlacedScene is null ? [] : [.. own.Where(name => entity.Components[name].ValueKind == JsonValueKind.Null)];
+        string[] takenOut = [.. entity.Components.Keys.Where(name => ComponentSubject.IsTakenOut(entity, name))];
         own = [.. own.Except(takenOut)];
         string[] fromPlaced = [.. given.Keys.Where(name => !entity.Has(name) && name != SceneTransform.Component)];
         string from = $"From {entity.PlacedScene}";
@@ -72,13 +73,13 @@ public sealed record PropertiesPanel(SceneSession Session, ComponentSubject Comp
             "entity-name",
             notes,
             [
-                Transform(entity),
+                takenOut.Contains(SceneTransform.Component) ? null : Transform(entity),
                 .. Forms(own, null),
                 Rows("Other components", "component:", own, entity.Components, "Remove"),
                 .. Forms(fromPlaced, from),
                 Rows(from, "given:", fromPlaced, given, null),
                 Rows($"Taken out of {entity.PlacedScene}", "taken-out:", takenOut, null, "Put back"),
-                Components.Problem is { } problem ? EditorLook.Note(problem).Id("components-note") : new AddComponent(Edits, Components, entity),
+                Components.Problem is { } problem ? EditorLook.Note(problem).Id("components-note") : Add(entity),
             ])
             .Id((entity.Path, naming));
 
@@ -103,6 +104,38 @@ public sealed record PropertiesPanel(SceneSession Session, ComponentSubject Comp
             return rows.Length == 0 ? null : new VStack(HorizontalAlignment.Leading, 8f) { EditorLook.Title(title), rows };
         }
     }
+
+    /// <summary>A button that gives the entity a component, picked from the ones the game has. It starts with the least it has to have.</summary>
+    private PickButton Add(SceneEntity entity) => new(
+        "Add component",
+        "add-component",
+        () => Components.Addable(entity),
+        "It has every component there is.",
+        name => Edits.Set(Components.Field(entity, name)!, Components.Start(name)));
+
+    /// <summary>
+    /// What can be done with what's inside the scene the entity places, in this place only. A change starts with nothing in it,
+    /// and its form then has what the scene gives as the defaults.
+    /// </summary>
+    private HStack Inside(SceneEntity entity, string source) => new(VerticalAlignment.Center, 8f)
+    {
+        new PickButton(
+            "Change inside",
+            "change-inside",
+            () => Components.Changeable(entity),
+            $"There's nothing more in {source} to change here.",
+            path => Edits.Set(Components.Field(entity, path)!, "{}")),
+        new PickButton(
+            "Take out",
+            "take-out",
+            () => Components.Removable(entity),
+            $"There's nothing in {source} to take out.",
+            path =>
+            {
+                Edits.Settle();
+                Names.TakeOut(entity.Path, path);
+            }),
+    };
 
     /// <summary>What the panel has for one thing: its name with notes under it, and then each part with a line over it.</summary>
     internal static UiView Parts(string name, string nameId, UiView?[] notes, params UiView?[] parts) => new ScrollView

@@ -234,6 +234,112 @@ public class ComponentFormTests
     }
 
     [Fact]
+    public void Begins_a_change_inside_a_placed_scene_with_its_values_as_the_defaults()
+    {
+        using var host = PropertiesHost.WithComponents(Yard("""
+            "lamp": { "scene": "props/lamp" }, "crate": {}
+            """), "lamp");
+        host.Click("change-inside");
+        Assert.True(host.Has("name:flame/transform"));
+
+        // The lamp's own model has its form already.
+        Assert.False(host.Has("name:model"));
+        host.Click("name:flame/pointLight");
+
+        Assert.Equal("6", host.Value("flame/pointLight.range"));
+        Assert.False(host.Has("reset:flame/pointLight.range"));
+        Assert.False(host.Shows("This has no default, so it has to be set."));
+        host.Enter("flame/pointLight.range", "9");
+        Assert.Equal(Yard("""
+            "lamp": { "scene": "props/lamp", "flame/pointLight": { "range": 9 } }, "crate": {}
+            """), host.Project.Read("yard"));
+
+        // What's changed already isn't in the list again.
+        host.Click("change-inside");
+        Assert.False(host.Has("name:flame/pointLight"));
+        Assert.True(host.Has("name:flame/transform"));
+        host.Press(Key.Escape);
+
+        // Only an entity that places a scene has something inside.
+        host.Session.Select("crate");
+        host.Run.Ticks(2);
+        Assert.False(host.Has("change-inside"));
+        Assert.False(host.Has("take-out"));
+    }
+
+    [Fact]
+    public void Takes_things_out_of_a_placed_scene_and_puts_them_back()
+    {
+        using var host = PropertiesHost.WithComponents(Yard("""
+            "lamp": { "scene": "props/lamp", "static": {}, "flame/static": {}, "flame/pointLight": { "range": 9 } }
+            """), "lamp");
+        string before = host.Project.Read("yard");
+        host.Click("take-out");
+        Assert.True(host.Has("name:flame"));
+        Assert.True(host.Has("name:flame/pointLight"));
+        Assert.True(host.Has("name:transform"));
+
+        // What's only written here has a cross of its own.
+        Assert.False(host.Has("name:static"));
+        Assert.False(host.Has("name:flame/static"));
+        host.Click("name:model");
+        Assert.True(host.Has("taken-out:model"));
+        Assert.False(host.Has("given:model"));
+
+        host.Click("take-out");
+        Assert.False(host.Has("name:model"));
+        host.Click("name:transform");
+        Assert.True(host.Has("taken-out:transform"));
+        Assert.False(host.Has("edit:transform.position.x"));
+
+        host.Click("take-out");
+        host.Click("name:flame");
+        Assert.Equal(Yard("""
+            "lamp": { "scene": "props/lamp", "static": {}, "model": null, "transform": null, "flame": null }
+            """), host.Project.Read("yard"));
+        Assert.False(host.Has("component:flame/pointLight"));
+
+        host.Click("remove-component:transform");
+        Assert.Equal("2", host.Value("transform.position.y"));
+        host.Click("remove-component:flame");
+        host.Click("remove-component:model");
+        Assert.Equal(Yard("""
+            "lamp": { "scene": "props/lamp", "static": {} }
+            """), host.Project.Read("yard"));
+
+        for (int i = 0; i < 6; i++)
+        {
+            host.PressWithControl(Key.Z);
+        }
+
+        Assert.Equal(before, host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Changes_an_entity_with_a_dot_or_a_space_in_its_name()
+    {
+        using var host = PropertiesHost.WithComponents(Yard("""
+            "row": { "scene": "row" }
+            """), null);
+        host.Project.Write("row", """{ "entities": { "bulb.001": { "pointLight": { "color": [1, 1, 1], "range": 5 } }, "big bulb": { "model": "a.glb" } } }""");
+        host.Run.Ticks(40);
+        host.Session.Select("row");
+        host.Run.Ticks(2);
+
+        host.Click("change-inside");
+        host.Click("name:bulb.001/pointLight");
+        host.Enter("bulb.001/pointLight.range", "7");
+        host.Click("change-inside");
+        host.Click("name:big bulb/model");
+        host.Enter("big bulb/model.opacity", "0.5");
+
+        Assert.Equal(Yard("""
+            "row": { "scene": "row", "bulb.001/pointLight": { "range": 7 }, "big bulb/model": { "opacity": 0.5 } }
+            """), host.Project.Read("yard"));
+        Assert.Equal("7", host.Value("bulb.001/pointLight.range"));
+    }
+
+    [Fact]
     public void Shows_a_component_that_the_schema_says_nothing_of_as_the_file_has_it()
     {
         using var host = Noting("""

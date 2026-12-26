@@ -44,6 +44,12 @@ public sealed class WholeScene
     /// <summary>What a component written with a path, such as <c>flame/pointLight</c>, goes over, by the entity that writes it.</summary>
     private readonly Dictionary<(string Key, string Component), JsonElement> _under = [];
 
+    /// <summary>The entities the scene's own file takes out of the scenes it places, by the key of the one each was under.</summary>
+    private readonly Dictionary<string, List<SceneEntity>> _takenOut = new(StringComparer.Ordinal);
+
+    /// <summary>The scene's own name.</summary>
+    private readonly string _name;
+
     /// <summary>How many things have gone wrong so far, those in the files that were read too.</summary>
     private int _wrong;
 
@@ -53,6 +59,7 @@ public sealed class WholeScene
     public WholeScene(string name, Scene scene, Func<string, SceneReading?> find)
     {
         _find = find;
+        _name = name;
         _open = new HashSet<string>(StringComparer.Ordinal) { name };
         Scene = new Scene([.. scene.Entities.Select(entity => Lay(entity, name, entity.Path, $"{ScenePath.Separator}", "").Done())]);
 
@@ -91,6 +98,23 @@ public sealed class WholeScene
 
     /// <summary>The path of the scene's own entity that the one with this key is in, or that it is.</summary>
     public static string OwnerOf(string key) => key.IndexOf(InnerSeparator, StringComparison.Ordinal) is >= 0 and var inside ? key[..inside] : key;
+
+    /// <summary>
+    /// The path that an entity inside a placed scene has from the scene's own entity that it's in, such as <c>flame</c>, or
+    /// null for one of the scene's own.
+    /// </summary>
+    public static string? PathInside(string key) =>
+        OwnerOf(key) is { } owner && owner != key ? key[(owner.Length + InnerSeparator.Length)..].Replace(InnerSeparator, $"{ScenePath.Separator}", StringComparison.Ordinal) : null;
+
+    /// <summary>
+    /// The entities that the scene's own file takes out from under the one with this key, each with the key it would have.
+    /// What a placed scene's file takes out isn't among them, as that isn't put back from here.
+    /// </summary>
+    public IReadOnlyList<SceneEntity> TakenOut(string key) => _takenOut.GetValueOrDefault(key) ?? [];
+
+    /// <summary>Everything inside the scene that one of the scene's own entities places, by its path from that entity.</summary>
+    public IEnumerable<(string Path, SceneEntity Entity)> AllInside(string owner) =>
+        Scene.All.Where(entity => entity.Path.StartsWith(owner + InnerSeparator, StringComparison.Ordinal)).Select(entity => (PathInside(entity.Path)!, entity));
 
     /// <summary>What's straight under an entity that places this scene.</summary>
     public IReadOnlyList<SceneEntity> Inside => Scene.Entities is [var top] ? top.Children : Scene.Entities;
@@ -179,12 +203,22 @@ public sealed class WholeScene
     {
         string name = ScenePath.NameOf(component);
         string? inside = ScenePath.ParentOf(component);
-        if (entity.PlacedScene is { } from && value.ValueKind == JsonValueKind.Null)
+        if (entity.PlacedScene is { } source && value.ValueKind == JsonValueKind.Null)
         {
             var holder = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
+            if (file == _name && holder?.Children.Find(child => child.Name == name) is { } gone)
+            {
+                if (!_takenOut.TryGetValue(holder.Key, out var from))
+                {
+                    _takenOut[holder.Key] = from = [];
+                }
+
+                from.Add(gone.Done());
+            }
+
             if (!(holder?.Children.RemoveAll(child => child.Name == name) > 0 || holder?.Components.Remove(name) == true || laid.Unsure))
             {
-                Problem(file, entity.LineOf(component), entity.Path, $"\"{component}\" is null, which takes it out of {from}, and that has no entity or component there.");
+                Problem(file, entity.LineOf(component), entity.Path, $"\"{component}\" is null, which takes it out of {source}, and that has no entity or component there.");
             }
 
             return;

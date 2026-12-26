@@ -25,7 +25,8 @@ public enum EntityKind
 /// Whether the entity is inside a scene that the open one places. It shows what the placed scene brings, and is changed
 /// in that scene's own file, so the row can't be selected, renamed or moved.
 /// </param>
-public sealed record HierarchyRow(string Path, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open, bool Placed = false);
+/// <param name="TakenOut">Whether the open scene takes the entity out of the one it places, so only this row is left of it.</param>
+public sealed record HierarchyRow(string Path, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open, bool Placed = false, bool TakenOut = false);
 
 /// <summary>Lays a scene's tree out as the rows the hierarchy shows.</summary>
 public static class HierarchyRows
@@ -45,11 +46,34 @@ public static class HierarchyRows
     /// The scene as its file has it, when <paramref name="scene"/> is that with what it places laid out. An entity that
     /// stands for the one at the top of the scene it places only says there that it places one.
     /// </param>
-    public static IReadOnlyList<HierarchyRow> Of(Scene scene, Func<string, bool> isCollapsed, Scene? file = null)
+    /// <param name="takenOut">What the scene takes out of the ones it places, by the path of the entity it was under, for a row each.</param>
+    public static IReadOnlyList<HierarchyRow> Of(Scene scene, Func<string, bool> isCollapsed, Scene? file = null, Func<string, IReadOnlyList<SceneEntity>>? takenOut = null)
     {
         var rows = new List<HierarchyRow>();
-        Add(scene.Entities, 0, isCollapsed, file, rows);
+        Add(scene.Entities, [], 0);
         return rows;
+
+        void Add(IReadOnlyList<SceneEntity> entities, IReadOnlyList<SceneEntity> gone, int depth)
+        {
+            foreach (var entity in entities.Concat(gone).OrderBy(entity => entity.Name, ByName).ThenBy(entity => entity.Name, StringComparer.Ordinal))
+            {
+                if (gone.Contains(entity))
+                {
+                    rows.Add(new HierarchyRow(entity.Path, entity.Name, depth, KindOf(entity), "taken out", HasChildren: false, Open: false, Placed: true, TakenOut: true));
+                    continue;
+                }
+
+                var left = takenOut?.Invoke(entity.Path) ?? [];
+                bool any = entity.Children.Count + left.Count > 0;
+                bool open = any && !isCollapsed(entity.Path);
+                string? places = entity.PlacedScene ?? file?.Find(entity.Path)?.PlacedScene;
+                rows.Add(new HierarchyRow(entity.Path, entity.Name, depth, places is null ? KindOf(entity) : EntityKind.Scene, places, any, open, WholeScene.OwnerOf(entity.Path) != entity.Path));
+                if (open)
+                {
+                    Add(entity.Children, left, depth + 1);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -61,20 +85,6 @@ public static class HierarchyRows
         int at = Array.IndexOf(rows, from);
         int to = at < 0 ? (step > 0 ? 0 : rows.Length - 1) : Math.Clamp(at + step, 0, rows.Length - 1);
         return rows.ElementAtOrDefault(to);
-    }
-
-    private static void Add(IReadOnlyList<SceneEntity> entities, int depth, Func<string, bool> isCollapsed, Scene? file, List<HierarchyRow> rows)
-    {
-        foreach (var entity in entities.OrderBy(entity => entity.Name, ByName).ThenBy(entity => entity.Name, StringComparer.Ordinal))
-        {
-            bool open = entity.Children.Count > 0 && !isCollapsed(entity.Path);
-            string? places = entity.PlacedScene ?? file?.Find(entity.Path)?.PlacedScene;
-            rows.Add(new HierarchyRow(entity.Path, entity.Name, depth, places is null ? KindOf(entity) : EntityKind.Scene, places, entity.Children.Count > 0, open, WholeScene.OwnerOf(entity.Path) != entity.Path));
-            if (open)
-            {
-                Add(entity.Children, depth + 1, isCollapsed, file, rows);
-            }
-        }
     }
 
     private static EntityKind KindOf(SceneEntity entity) => entity switch

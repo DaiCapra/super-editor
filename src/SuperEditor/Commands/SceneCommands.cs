@@ -255,6 +255,24 @@ internal static class SceneCommands
         return new CommandResult(true, $"{tree.Name}: {Wording.Listed(entities)} {(one ? "is" : "are")} removed.{still}");
     }
 
+    /// <summary>
+    /// Takes an entity or a component out of the scene that an entity places, in that place only. What was changed in it there
+    /// goes too, as that would change something that's gone. What still names an entity is left as it is and said.
+    /// </summary>
+    public static CommandResult TakeOut(CommandCall call)
+    {
+        var tree = SceneTree.Next(call);
+        string entity = call.Arguments.Next();
+        string path = call.Arguments.Next();
+        call.Arguments.End();
+
+        var (isEntity, dropped) = tree.TakeOut(entity, path);
+        string gone = dropped.Count == 0 ? "" : $" What was changed in it there is gone too: {Wording.Listed(dropped)}.";
+        var naming = isEntity ? SceneTexts.Naming(tree.Read(), ScenePath.Join(entity, path)) : [];
+        string still = naming.Count == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Count == 1 ? "names" : "name")} it.";
+        return new CommandResult(true, $"{tree.Name}: {path} is taken out of {entity}.{gone}{still}");
+    }
+
     /// <summary>Answers with a scene as text, for an agent to look at what it built.</summary>
     public static CommandResult Describe(CommandCall call)
     {

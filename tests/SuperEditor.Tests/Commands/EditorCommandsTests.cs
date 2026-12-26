@@ -13,9 +13,9 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         var commands = Project.Commands();
 
-        Assert.Equal("There's no command paint. The commands are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene capture, scene describe, set, unset, add, copy, rename, move, remove, check, schemas refresh, undo, redo.", commands.Refuses("paint door red"));
-        Assert.Equal("There's no command scene sett. The ones that start with scene are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene capture, scene describe.", commands.Refuses("scene sett crypt"));
-        Assert.Equal("There's no command scene. The ones that start with scene are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene capture, scene describe.", commands.Refuses("scene"));
+        Assert.Equal("There's no command paint. The commands are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe, set, unset, add, copy, rename, move, remove, check, schemas refresh, undo, redo.", commands.Refuses("paint door red"));
+        Assert.Equal("There's no command scene sett. The ones that start with scene are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene sett crypt"));
+        Assert.Equal("There's no command scene. The ones that start with scene are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene"));
         Assert.StartsWith("There's no command here.", commands.Refuses("  "));
     }
 

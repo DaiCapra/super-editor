@@ -9,7 +9,7 @@ public enum PlacedLook
     /// <summary>Nothing: it has no place of its own, or it only holds the scene placed on it.</summary>
     None,
 
-    /// <summary>A box standing on the entity's origin, in place of its model.</summary>
+    /// <summary>Its model, or a box standing on the entity's origin while there's none to show.</summary>
     Model,
 
     /// <summary>Its three axes, for an entity with a place and no model.</summary>
@@ -36,14 +36,21 @@ public sealed record PlacedEntity(string Key, string Owner, string? Parent, Tran
     /// <summary>A stand-in box counted from its entity: one unit wide, standing on the entity's origin.</summary>
     public static Transform StandIn { get; } = Transform.At(new Vector3(0f, 0.5f, 0f));
 
+    /// <summary>The box round its model, or null while that isn't known. A <see cref="StandIn"/> shows for it then.</summary>
+    public ModelBox? Size { get; init; }
+
+    /// <summary>What its <c>model</c> component changes about how the model looks.</summary>
+    public ModelDress Dress { get; init; } = ModelDress.None;
+
     /// <summary>
-    /// The box that stands for it in the world, as the cube one unit wide moved by this, or null when nothing shows. It's
+    /// The box round it in the world, as the cube one unit wide moved by this, or null when nothing shows. It's
     /// what a click hits and what a selection is drawn round.
     /// </summary>
     public Matrix4x4? Box => Look switch
     {
         PlacedLook.None => null,
         PlacedLook.Marker => Matrix4x4.CreateScale(2f * MarkerSize) * World,
+        PlacedLook.Model when Size is { } size => size.Matrix * World,
         _ => StandIn.Matrix * World,
     };
 }
@@ -69,7 +76,11 @@ public static class ScenePlacement
                 var local = SceneTransform.Of(entity) ?? Transform.Identity;
                 var world = local.Matrix * parentWorld;
                 var look = LookOf(entity, whole.IsMissing(entity.Path));
-                placed.Add(new PlacedEntity(entity.Path, WholeScene.OwnerOf(entity.Path), parent, local, world, look, entity.Model));
+                placed.Add(new PlacedEntity(entity.Path, WholeScene.OwnerOf(entity.Path), parent, local, world, look, entity.Model)
+                {
+                    Size = ModelBox.OfShape(entity.Model),
+                    Dress = ModelDress.Of(entity),
+                });
                 Lay(entity.Children, entity.Path, world);
             }
         }
@@ -85,6 +96,10 @@ public static class ScenePlacement
         { HasTransform: true } => PlacedLook.Marker,
         _ => PlacedLook.None,
     };
+
+    /// <summary>The same entities, each with the box round its model from <paramref name="boxes"/>, by the model's name.</summary>
+    public static IReadOnlyList<PlacedEntity> Sized(IReadOnlyList<PlacedEntity> placed, IReadOnlyDictionary<string, ModelBox> boxes) =>
+        boxes.Count == 0 ? placed : [.. placed.Select(one => one.Model is { } model && boxes.TryGetValue(model, out var box) ? one with { Size = box } : one)];
 
     /// <summary>What's placed under a key, or null when nothing is.</summary>
     public static PlacedEntity? Find(IReadOnlyList<PlacedEntity> placed, string key) => placed.FirstOrDefault(entity => entity.Key == key);

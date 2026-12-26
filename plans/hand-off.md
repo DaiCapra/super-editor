@@ -19,11 +19,12 @@ All committed and pushed, in both repos.
   - The content browser, [content-browser.md](content-browser.md), with quick open, thumbnails, previews, dragging onto fields, and `move` and `rename` for files.
   - Fields for every component of a scene's entity, with "Add component" and a cross that removes one (`src/SuperEditor/Properties/ComponentSubject.cs`).
   - Taking something out of a placed scene and putting it back, and changing a component inside one, from the properties and the hierarchy (`scene take-out`, `SceneTree.TakeOut`).
+  - The models themselves in the scene view, from the game's last build, with Super's own wireframe and unlit views (`src/SuperEditor/SceneView/SceneModels.cs`).
   - Selecting several entities, a scene view toolbar and snapping to a grid. Another session wrote this last part; it was committed here without its tests being run.
 
 ## State
 
-- Editor: `master`, with the content browser and new icons in it. All 1,669 tests pass linked to the engine's `main` at `a2d5505a`, and the Release build is from the same code.
+- Editor: `master`, with the content browser and new icons in it. All 1,699 tests pass linked to the engine's `main` at `e14bad3e`, and the Release build is from the same code.
 - Engine: `main`, clean, level with `origin`.
 - The editor builds against the engine's source through the git-ignored `Super.local.props`. So does the sample game in `samples/crypt`. A change in the engine is used by pulling its `main`; nothing waits for a NuGet release.
 - The real start time (the 3-second budget in `editor.md`) has no fair number. Hidden starts took 11 to 30 s while a game ran on the same machine. With no window a start takes 0.55 s.
@@ -38,7 +39,7 @@ All committed and pushed, in both repos.
 
 ## Next steps
 
-1. Build the rest of [scenes.md](scenes.md), in the order under "What's next" there. It starts with the models themselves in the scene view. A running game that takes in an edit is unblocked now, as the engine follows a saved file.
+1. Build the rest of [scenes.md](scenes.md), in the order under "What's next" there. It starts with "make this a scene" and "run this scene". A running game that takes in an edit is unblocked now, as the engine follows a saved file.
 2. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
 
 ## Gotchas

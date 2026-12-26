@@ -1,3 +1,4 @@
+using Rendition;
 using SuperEditor.Remembering;
 
 namespace SuperEditor.SceneView;
@@ -8,13 +9,13 @@ public enum DrawMode
     /// <summary>Solid and lit by the editor's sun and sky, with the shadows and shading the settings have on.</summary>
     Shaded,
 
-    /// <summary>Only the edges of things, so what's behind one shows through it.</summary>
+    /// <summary>Only the edges of every triangle of things, in their own colours, so what's behind one shows through it.</summary>
     Wireframe,
 
-    /// <summary>As <see cref="Shaded"/>, with the edges drawn over it.</summary>
+    /// <summary>As <see cref="Shaded"/>, with the edges of the box round each thing drawn over it.</summary>
     ShadedWireframe,
 
-    /// <summary>Solid in each thing's own colour, the same from every side, with no sun, shadows or shading.</summary>
+    /// <summary>Solid in each thing's own colours and pictures, with no light, shadows or shading.</summary>
     Unlit,
 }
 
@@ -47,11 +48,16 @@ public sealed class SceneDrawing(Remembered<KeptDrawing>? kept = null)
         }
     }
 
-    /// <summary>Whether things are drawn solid in this mode.</summary>
-    public static bool IsSolid(DrawMode mode) => mode != DrawMode.Wireframe;
+    /// <summary>Whether things are lit in this mode, so that shadows and shading show.</summary>
+    public static bool IsLit(DrawMode mode) => mode is DrawMode.Shaded or DrawMode.ShadedWireframe;
 
-    /// <summary>Whether the edges of things are drawn in this mode.</summary>
-    public static bool HasEdges(DrawMode mode) => mode is DrawMode.Wireframe or DrawMode.ShadedWireframe;
+    /// <summary>Which of Super's own views of a frame the mode is, which is none for the lit ones.</summary>
+    public static DebugView ViewOf(DrawMode mode) => mode switch
+    {
+        DrawMode.Wireframe => DebugView.Wireframe,
+        DrawMode.Unlit => DebugView.Unlit,
+        _ => DebugView.None,
+    };
 
     /// <summary>
     /// The mode by the name the command line has for it, such as <c>shaded-wireframe</c>, or null for a name that's

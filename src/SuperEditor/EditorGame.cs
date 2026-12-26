@@ -151,7 +151,7 @@ public sealed class EditorGame : IGame
         _browserKeys = new BrowserKeys(input, Files, Preview);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         drawing ??= new SceneDrawing(Memory.Of<KeptDrawing>("How the scene view draws"));
-        Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing);
+        Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing, play);
 
         // Tab goes from one field of a form to the next, as anyone filling in three numbers expects.
         input.TabMovesFocus = true;

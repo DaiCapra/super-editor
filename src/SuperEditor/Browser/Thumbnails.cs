@@ -44,7 +44,7 @@ public sealed class Thumbnails
         _content = content;
         if (records.HasProject)
         {
-            string? built = play.Profile is { } game ? Path.Combine(Path.GetDirectoryName(game.Exe(GameBuild.Configuration))!, "content") : null;
+            string? built = play.Profile?.ContentFolder(GameBuild.Configuration);
             _maker = new ThumbnailMaker(ProjectFolder.Of(session.Folder!), built);
             _manifest = built is null ? null : ThumbnailMaker.ManifestIn(built);
             LookAtBuild();

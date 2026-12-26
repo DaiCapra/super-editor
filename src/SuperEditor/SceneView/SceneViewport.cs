@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Super;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Play;
 using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
@@ -16,6 +17,7 @@ namespace SuperEditor.SceneView;
 /// <param name="commands">What changes the scene's files when something in the view is moved.</param>
 /// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
 /// <param name="drawing">How the view draws as it starts. Without one it's shaded.</param>
+/// <param name="play">The project's game, whose last build has the models. Without one only the built-in shapes show, and boxes for the rest.</param>
 public sealed class SceneViewport(
     InnerGames inner,
     Input input,
@@ -24,7 +26,8 @@ public sealed class SceneViewport(
     EditorSettings settings,
     ICommandRunner commands,
     EditorPanels panels,
-    SceneDrawing? drawing = null)
+    SceneDrawing? drawing = null,
+    GamePlay? play = null)
 {
     /// <summary>How many ticks the view keeps a new size before the picture is made again at it.</summary>
     public const int SettleTicks = 12;
@@ -43,6 +46,9 @@ public sealed class SceneViewport(
 
     /// <summary>How the view draws, which may change at any time.</summary>
     public SceneDrawing Drawing { get; } = drawing ?? new SceneDrawing();
+
+    /// <summary>The models of the open scene, for a test to look at.</summary>
+    public SceneModels Models { get; } = new(session, play);
 
     /// <summary>Where the view is in the window, in interface units.</summary>
     public UiRect Pane { get; private set; }
@@ -91,6 +97,8 @@ public sealed class SceneViewport(
             session.Camera.FieldOfView = float.DegreesToRadians(Math.Clamp(Settings.FieldOfView, NarrowestView, WidestView));
         }
 
+        // Only a window someone sees has a size. In a screenshot everything is there from the first frame.
+        Models.Update(wait: display.Size is null);
         Fit(scale, time.Scaled(SettleTicks));
 
         Dragging = _controls.Dragging;
@@ -135,7 +143,12 @@ public sealed class SceneViewport(
         _controls.Handle.Screen = new Vector2(Pane.Width, Pane.Height);
         _game = inner.Start<SceneViewGame>(
             new InnerGameOptions(size.Width, size.Height) { Graphics = ViewGraphics() },
-            services => services.AddSingleton(session).AddSingleton(Settings).AddSingleton(Drawing).AddSingleton(_controls.Handle));
+            services =>
+            {
+                var files = new SceneModelFiles();
+                services.AddSingleton(session).AddSingleton(Settings).AddSingleton(Drawing).AddSingleton(_controls.Handle)
+                    .AddSingleton(Models).AddSingleton(files).AddContentFiles(files);
+            });
         Pictures++;
         _settled = 0;
         old?.Dispose();

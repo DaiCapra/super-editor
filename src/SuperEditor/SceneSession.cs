@@ -35,7 +35,16 @@ public sealed class SceneSession
     private SceneFiles? _files;
 
     /// <summary>Where everything stands as the files have it, whatever is being tried.</summary>
-    private IReadOnlyList<PlacedEntity> LaidOut => _files?.Placed ?? [];
+    private IReadOnlyList<PlacedEntity> _laidOut = [];
+
+    /// <summary>The boxes round the models that are known, by the models' names.</summary>
+    private IReadOnlyDictionary<string, ModelBox> _boxes = new Dictionary<string, ModelBox>();
+
+    /// <summary>
+    /// How the camera stood once it was put on all of a scene that was just opened, or null once that has been done for
+    /// the models as big as they really are.
+    /// </summary>
+    private CameraPlace? _opened;
 
     /// <summary>
     /// Opens <paramref name="scene"/> from a folder of scenes. When it names none, it's the first scene by name at the
@@ -190,6 +199,7 @@ public sealed class SceneSession
         _openedPlaced.Clear();
         Folded();
         Load();
+        _opened = CameraPlace.Of(Camera);
         FrameAll();
     }
 
@@ -254,7 +264,7 @@ public sealed class SceneSession
         if (tried != Tried)
         {
             Tried = tried;
-            Placed = ScenePlacement.Moved(LaidOut, path, position);
+            Placed = ScenePlacement.Moved(_laidOut, path, position);
         }
 
         return true;
@@ -264,7 +274,45 @@ public sealed class SceneSession
     public void StopTrying()
     {
         Tried = null;
-        Placed = LaidOut;
+        Placed = _laidOut;
+    }
+
+    /// <summary>
+    /// Takes over how big the models are, by their names, for what's clicked, outlined and framed. A model that isn't
+    /// among them has a box one unit wide in its place.
+    /// </summary>
+    public void Measure(IReadOnlyDictionary<string, ModelBox> boxes)
+    {
+        _boxes = boxes;
+        LayOut();
+    }
+
+    /// <summary>
+    /// Says that every model of the scene that can be measured is. A scene that was just opened is framed again then, as
+    /// it was framed by the boxes that stood in for them. It's left alone when someone has moved the camera since.
+    /// </summary>
+    public void Measured()
+    {
+        if (_opened is { } opened)
+        {
+            _opened = null;
+            if (opened == CameraPlace.Of(Camera))
+            {
+                FrameAll();
+            }
+        }
+    }
+
+    /// <summary>Works out where everything stands from the files again, with what's tried still tried.</summary>
+    private void LayOut()
+    {
+        _laidOut = ScenePlacement.Sized(_files?.Placed ?? [], _boxes);
+        var tried = Tried;
+        StopTrying();
+        if (tried is not null)
+        {
+            Try(tried.Path, tried.Position);
+        }
     }
 
     /// <summary>
@@ -530,6 +578,11 @@ public sealed class SceneSession
         {
             Camera.Frame(all.Center, all.Radius);
         }
+
+        if (_opened is not null)
+        {
+            _opened = CameraPlace.Of(Camera);
+        }
     }
 
     private void Folded()
@@ -542,13 +595,7 @@ public sealed class SceneSession
     private void Load()
     {
         _files = new SceneFiles(Folder!, Name!, Scene);
-        var tried = Tried;
-        StopTrying();
-        if (tried is not null)
-        {
-            Try(tried.Path, tried.Position);
-        }
-
+        LayOut();
         if (Selection.Any(path => Scene?.Find(path) is null))
         {
             // What's left stays selected, and the last of it is the selected one when that one is gone.
@@ -560,5 +607,11 @@ public sealed class SceneSession
         Revision++;
         _rows = null;
         _tops = null;
+    }
+
+    /// <summary>Where a camera is and which way it looks. How wide it sees isn't part of it, as nobody moves it by that.</summary>
+    private readonly record struct CameraPlace(Vector3 Pivot, float Yaw, float Pitch, float Distance)
+    {
+        public static CameraPlace Of(SceneCamera camera) => new(camera.Pivot, camera.Yaw, camera.Pitch, camera.Distance);
     }
 }

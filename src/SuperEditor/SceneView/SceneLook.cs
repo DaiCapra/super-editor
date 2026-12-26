@@ -23,6 +23,7 @@ namespace SuperEditor.SceneView;
 /// <param name="AntiAliasing">Whether edges are smoothed.</param>
 /// <param name="RenderScale">How much of the picture's width and height the scene is drawn with.</param>
 /// <param name="Mode">Which way things are drawn: solid, as edges, lit or not.</param>
+/// <param name="Models">Which reading of the models the world has, as they arrive after the scene and change when the game is built.</param>
 public readonly record struct SceneLook(
     Camera Camera,
     float Distance,
@@ -38,4 +39,5 @@ public readonly record struct SceneLook(
     bool AmbientOcclusion,
     bool AntiAliasing,
     float RenderScale = 1f,
-    DrawMode Mode = DrawMode.Shaded);
+    DrawMode Mode = DrawMode.Shaded,
+    int Models = 0);

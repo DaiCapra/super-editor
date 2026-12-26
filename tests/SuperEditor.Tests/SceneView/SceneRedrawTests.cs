@@ -44,6 +44,7 @@ public class SceneRedrawTests
         nameof(SceneLook.AmbientOcclusion) => Look with { AmbientOcclusion = false },
         nameof(SceneLook.AntiAliasing) => Look with { AntiAliasing = false },
         nameof(SceneLook.Mode) => Look with { Mode = DrawMode.Wireframe },
+        nameof(SceneLook.Models) => Look with { Models = 1 },
         _ => throw new ArgumentException($"Say here how a look with another {what} differs."),
     };
 

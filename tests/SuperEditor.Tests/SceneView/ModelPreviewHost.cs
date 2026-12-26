@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.Security.Cryptography;
 using Microsoft.Extensions.DependencyInjection;
 using Rendition;
 using Super;
@@ -61,23 +60,8 @@ internal sealed class ModelPreviewHost(TempProject project, HeadlessRun<RecordFo
     }
 
     /// <summary>Builds the project's game with these models, each a triangle, but for one that's called broken.</summary>
-    public static void Build(TempProject project, params string[] models)
-    {
-        string content = Path.Combine(project.Root, "src", "Crypt", "bin", "Debug", "net10.0", "content");
-        var assets = new Dictionary<string, ManifestEntry>();
-        foreach (string model in models)
-        {
-            byte[] cooked = model.Contains("broken") ? [1, 2, 3, 4, 5, 6, 7, 8] : Triangle.ToBytes();
-            string hash = Convert.ToHexStringLower(SHA256.HashData(cooked));
-            string file = Path.Combine(content, ContentManifest.ObjectPath(hash));
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllBytes(file, cooked);
-            assets.Add(model, new ManifestEntry(ContentKind.Model, hash, cooked.Length));
-        }
-
-        Directory.CreateDirectory(content);
-        File.WriteAllBytes(Path.Combine(content, ContentManifest.FileName), new ContentManifest("desktop", assets).Serialize());
-    }
+    public static void Build(TempProject project, params string[] models) =>
+        CookedBuild.Write(project, [.. models.Select(model => (model, model.Contains("broken") ? null : Triangle))]);
 
     /// <summary>Plays until something is so, as a model is read beside the game.</summary>
     public void Until(Func<bool> so)
@@ -107,13 +91,5 @@ internal sealed class ModelPreviewHost(TempProject project, HeadlessRun<RecordFo
     }
 
     /// <summary>Ten units wide and far from the origin.</summary>
-    private static ModelData Triangle { get; } = new()
-    {
-        Vertices = [.. new Vector3[] { new(100f, 0f, 0f), new(110f, 0f, 0f), new(105f, 4f, 3f) }
-            .Select(point => new Vertex(point, Vector3.UnitY, new Vector4(1f, 0f, 0f, 1f), Vector2.Zero))],
-        Indices = [0, 1, 2],
-        Parts = [new ModelPart { IndexCount = 3 }],
-        Materials = [new ModelMaterial { BaseColor = Vector4.One, BaseColorTexture = -1, NormalTexture = -1, SurfaceTexture = -1, EmissiveTexture = -1 }],
-        Textures = [],
-    };
+    private static ModelData? Triangle { get; } = CookedBuild.Triangle(new(100f, 0f, 0f), new(110f, 0f, 0f), new(105f, 4f, 3f));
 }

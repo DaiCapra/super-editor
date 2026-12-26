@@ -23,7 +23,7 @@ public static class SceneTools
         ],
         [
             Mode(DrawMode.Wireframe, "Wireframe", "Draw only the edges of things", EditorIcon.Globe),
-            Mode(DrawMode.ShadedWireframe, "Shaded wireframe", "Draw things lit, with their edges over them", EditorIcon.Globe, EditorIcon.Disc),
+            Mode(DrawMode.ShadedWireframe, "Shaded wireframe", "Draw things lit, with the box round each over them", EditorIcon.Globe, EditorIcon.Disc),
             Mode(DrawMode.Unlit, "Unlit", "Draw things in their own colours, with no light or shadow", EditorIcon.Disc),
             Mode(DrawMode.Shaded, "Shaded", "Draw things lit by the sun and the sky", EditorIcon.HalfLit),
         ],

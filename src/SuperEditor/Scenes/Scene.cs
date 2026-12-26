@@ -27,7 +27,7 @@ public sealed class Scene(IReadOnlyList<SceneEntity> entities)
 /// <summary>One entity of a <see cref="Scene"/>: its components as the file writes them, and its children.</summary>
 public sealed class SceneEntity
 {
-    private const string ModelComponent = "model";
+    internal const string ModelComponent = "model";
 
     internal static readonly IReadOnlyDictionary<string, JsonElement> NoComponents = new Dictionary<string, JsonElement>();
 

@@ -41,6 +41,9 @@ public sealed record GameProfile(
     public string Exe(string configuration) =>
         Path.Combine(GameFolder, "bin", configuration, TargetFramework, ExeName + (OperatingSystem.IsWindows() ? ".exe" : ""));
 
+    /// <summary>The folder with the content that a build cooks.</summary>
+    public string ContentFolder(string configuration) => Path.Combine(Path.GetDirectoryName(Exe(configuration))!, "content");
+
     /// <summary>The assembly that a build makes of the project's own field editors, or null when it has none.</summary>
     public string? FieldEditorAssembly(string configuration) => FieldEditorProject is { } project
         ? Path.Combine(Path.GetDirectoryName(project)!, "bin", configuration, TargetFramework, Path.GetFileNameWithoutExtension(project) + ".dll")

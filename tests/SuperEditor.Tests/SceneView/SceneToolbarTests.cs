@@ -1,4 +1,5 @@
 using System.Numerics;
+using Rendition;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.SceneView;
@@ -179,19 +180,22 @@ public sealed class SceneToolbarTests : IDisposable
     }
 
     [Fact]
-    public void Builds_the_world_without_anything_solid_for_the_wireframe_and_with_it_again_after()
+    public void Has_the_engine_draw_the_wireframe_and_the_unlit_colours_of_the_same_world()
     {
         var game = _host.Viewport.Game!;
         int builds = game.Builds;
+        Assert.Equal(DebugView.None, game.Graphics.DebugView);
 
-        Click("shaded-wireframe", ticks: 2);
+        foreach (var (id, view) in new[]
+        {
+            ("wireframe", DebugView.Wireframe), ("shaded-wireframe", DebugView.None), ("unlit", DebugView.Unlit), ("shaded", DebugView.None),
+        })
+        {
+            Click(id, ticks: 2);
+            Assert.Equal(view, game.Graphics.DebugView);
+        }
+
         Assert.Equal(builds, game.Builds);
-
-        Click("wireframe", ticks: 2);
-        Assert.Equal(builds + 1, game.Builds);
-
-        Click("unlit", ticks: 2);
-        Assert.Equal(builds + 2, game.Builds);
     }
 
     [Fact]

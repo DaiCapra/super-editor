@@ -1,8 +1,10 @@
 using System.Numerics;
 using Microsoft.Extensions.DependencyInjection;
+using Rendition;
 using Super;
 using Super.Testing;
 using SuperEditor.Commands;
+using SuperEditor.Play;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
 
@@ -59,6 +61,18 @@ internal static class SceneViewHost
         camera.Yaw = 0f;
         camera.Pitch = 0f;
         camera.Distance = distance;
+    }
+
+    /// <summary>
+    /// The whole editor on a yard whose game was built with these models, seen as it shows a scene that was just opened.
+    /// </summary>
+    public static SceneViewHost<EditorGame> StartBuilt(string yard, params (string Name, ModelData? Model)[] models)
+    {
+        var project = TempProject.Yard(yard);
+        CookedBuild.AddGame(project);
+        CookedBuild.Write(project, models);
+        var run = Editor.Start(project.Open(), GamePlay.For(project.Root));
+        return new SceneViewHost<EditorGame>(project, run, run.Game.Viewport);
     }
 
     private static SceneSession Open(TempProject project, string? selected)

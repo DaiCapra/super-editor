@@ -6,12 +6,21 @@ using SuperEditor.Settings;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The game inside the scene view: a world with a stand-in for each thing the open scene places, lit by the editor's
-/// own sun and seen from the editor's own camera. It only shows what the <see cref="SceneSession"/> holds, the way the
+/// The game inside the scene view: a world with the model of each thing the open scene places, or a box that stands in
+/// for one that isn't there, lit by the editor's own sun and seen from the editor's own camera. It only shows what the <see cref="SceneSession"/> holds, the way the
 /// <see cref="EditorSettings"/> say and in the <see cref="DrawMode"/> the toolbar has picked, with the handle that a <see cref="MoveDrag"/> moves the selected entity by. It
-/// builds its world again when the session has read the files again, and only moves what's in it while a place is tried.
+/// builds its world again when the session has read the files again or a model has arrived, and only moves what's in it while a place is tried.
 /// </summary>
-public sealed class SceneViewGame(World world, Graphics graphics, SceneSession session, EditorSettings settings, SceneDrawing drawing, MoveDrag move) : IGame
+public sealed class SceneViewGame(
+    World world,
+    Content content,
+    Graphics graphics,
+    SceneSession session,
+    EditorSettings settings,
+    SceneDrawing drawing,
+    MoveDrag move,
+    SceneModels models,
+    SceneModelFiles files) : IGame
 {
     /// <summary>How far round the camera the sharpest of the sun's shadows reach, against how far away its pivot is.</summary>
     private const float ShadowReach = 0.75f;
@@ -29,41 +38,29 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
     internal static readonly Sun Sun = new(new Vector3(-0.5f, 1.3f, 0.8f), new Vector3(2.6f));
 
-    /// <summary>
-    /// The sky of the unlit mode: as bright from every side, so a thing is one colour all over. Super has no way to draw
-    /// a thing unlit, so it's lit evenly, by a sky and no sun.
-    /// </summary>
-    internal static readonly Sky EvenSky = new(new SkySettings
-    {
-        Zenith = new Vector3(EvenLight),
-        Horizon = new Vector3(EvenLight),
-        Ground = new Vector3(EvenLight),
-    });
-
-    private const float EvenLight = 0.55f;
-
-    /// <summary>The edges of things: light where nothing solid is behind them, and dark over what's shaded.</summary>
-    private static readonly Color EdgesOverShaded = new(0f, 0f, 0f, 0.7f);
+    /// <summary>The edges of the box round a thing, which are dark so that they show over what's lit.</summary>
+    private static readonly Color EdgeColor = new(0f, 0f, 0f, 0.7f);
     private static readonly DebugLook Edge = new(Thickness: 1.5f);
 
     private static readonly Color Selection = Color.Hex("#FF9D2E");
     private static readonly Color SelectionInside = Selection with { A = 0.45f };
     private static readonly Vector3 MissingColor = new(0.85f, 0.2f, 0.6f);
-    private static readonly Color MissingInk = Color.Hex("#EE7CCB");
     private static readonly DebugLook Outline = new(Thickness: 2f, OnTop: true);
 
     /// <summary>The world's entity for each of <see cref="_placed"/>, by its key.</summary>
     private readonly Dictionary<string, Entity> _shown = new(StringComparer.Ordinal);
+
+    /// <summary>What the content has under each name, by the models' names.</summary>
+    private readonly Dictionary<string, (SceneModel Model, ModelRef Ref)> _named = new(StringComparer.Ordinal);
     private readonly SceneRedraw _redraw = new();
-    private Entity _sky;
     private Entity _light;
     private int _revision = -1;
 
-    /// <summary>The mode the picture is drawn in, which the world was built for.</summary>
-    private DrawMode _mode;
+    /// <summary>Which reading of the models the world was built with.</summary>
+    private int _models = -1;
 
-    /// <summary>Whether the sun and the sky light the world, or null before anything does.</summary>
-    private bool? _lit;
+    /// <summary>The mode the picture is drawn in.</summary>
+    private DrawMode _mode;
 
     /// <summary>
     /// What the world holds, as it was taken from the session. The outlines and the handle are drawn from it too, so
@@ -93,7 +90,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
     public void Load()
     {
-        _sky = world.Spawn(Sky);
+        world.Spawn(Sky);
         _light = world.Spawn(Sun, SunShadows());
 
         // The first frame is drawn before the first tick, so it can't wait for that.
@@ -105,11 +102,8 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// <summary>Takes over what the picture is drawn from as the session, the drag and the settings have it now.</summary>
     private void TakeOver()
     {
-        // A mode with nothing solid in it has another world: one without the stand-ins.
-        var mode = drawing.Mode;
-        bool rebuilt = SceneDrawing.IsSolid(mode) != SceneDrawing.IsSolid(_mode);
-        _mode = mode;
-        if (_revision != session.Revision || rebuilt)
+        _mode = drawing.Mode;
+        if (_revision != session.Revision || _models != models.Revision)
         {
             Build();
         }
@@ -120,11 +114,11 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
         _handle = move.Look;
         world.Get<Shadows>(_light) = SunShadows();
-        Light(mode);
+        graphics.DebugView = SceneDrawing.ViewOf(_mode);
 
         // The effects someone can choose, which the next frame follows. What SceneViewport started the picture with
-        // decides the rest. Unlit has none of what shades one thing by another.
-        bool lit = mode != DrawMode.Unlit;
+        // decides the rest. A mode without light has no use for what shades one thing by another.
+        bool lit = SceneDrawing.IsLit(_mode);
         graphics.Shadowing.SunShadows = lit && settings.SunShadows;
         graphics.Shadowing.ContactShadows = lit && settings.ContactShadows;
         graphics.Lighting.AmbientOcclusion = lit && settings.AmbientOcclusion;
@@ -138,18 +132,6 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         if (!float.IsNaN(settings.RenderScale))
         {
             graphics.Screen.RenderScale = Math.Clamp(settings.RenderScale, 0.5f, 1f);
-        }
-    }
-
-    /// <summary>Lights the world for a mode: by the sun and the sky, or evenly from every side for the unlit one.</summary>
-    private void Light(DrawMode mode)
-    {
-        bool lit = mode != DrawMode.Unlit;
-        if (lit != _lit)
-        {
-            world.Get<Sky>(_sky) = lit ? Sky : EvenSky;
-            world.Get<Sun>(_light) = lit ? Sun : Sun with { Color = Vector3.Zero };
-            _lit = lit;
         }
     }
 
@@ -175,7 +157,8 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         graphics.Lighting.AmbientOcclusion,
         graphics.Screen.AntiAliasing,
         graphics.Screen.RenderScale,
-        _mode);
+        _mode,
+        _models);
 
     public void Draw(View view)
     {
@@ -188,12 +171,11 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         }
 
         string? selected = session.Selected;
-        bool edges = SceneDrawing.HasEdges(_mode);
         foreach (var placed in _placed)
         {
-            if (edges && placed.Look is PlacedLook.Model or PlacedLook.Missing && placed.Box is { } solid)
+            if (_mode == DrawMode.ShadedWireframe && placed.Look is PlacedLook.Model or PlacedLook.Missing && placed.Box is { } solid)
             {
-                view.Debug.Box(solid, SceneDrawing.IsSolid(_mode) ? EdgesOverShaded : InkOf(placed), Edge);
+                view.Debug.Box(solid, EdgeColor, Edge);
             }
 
             if (placed.Look == PlacedLook.Marker)
@@ -216,7 +198,7 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
 
     /// <summary>
     /// Makes the world hold what the scene places: an entity for each, counting its place from its parent's as the
-    /// game's own would, and under it a box for one that has a model.
+    /// game's own would, and under it what shows for it.
     /// </summary>
     private void Build()
     {
@@ -229,20 +211,68 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
         _shown.Clear();
         _placed = session.Placed;
         _whole = session.Whole;
+        TakeModels();
         foreach (var placed in _placed)
         {
             var entity = placed.Parent is { } parent
                 ? world.Spawn(placed.Local, new Parent(_shown[parent]))
                 : world.Spawn(placed.Local);
             _shown.Add(placed.Key, entity);
-            if (SceneDrawing.IsSolid(_mode) && placed.Look is PlacedLook.Model or PlacedLook.Missing)
+            if (placed.Look is PlacedLook.Model or PlacedLook.Missing)
             {
-                world.Spawn(PlacedEntity.StandIn, new Model(ModelRef.Cube, ColorOf(placed)), new Parent(entity));
+                var (place, model) = placed.Look == PlacedLook.Model && RefOf(placed.Model) is { } named
+                    ? (Transform.Identity, Dressed(named, placed.Dress))
+                    : (PlacedEntity.StandIn, new Model(ModelRef.Cube, ColorOf(placed)));
+                world.Spawn(place, model, new Parent(entity));
             }
         }
 
         _revision = session.Revision;
+        _models = models.Revision;
         Builds++;
+    }
+
+    /// <summary>
+    /// Names the models of what's placed, and lets go of those that nothing is of any more and of those that another
+    /// build has made another model of. Nothing in the world has one just then.
+    /// </summary>
+    private void TakeModels()
+    {
+        var wanted = _placed.Select(placed => placed.Model).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Select(models.Of).OfType<SceneModel>().ToDictionary(model => model.Name, StringComparer.Ordinal);
+        foreach (var (model, named) in _named.Values.Where(named => wanted.GetValueOrDefault(named.Model.Name) != named.Model).ToArray())
+        {
+            content.Models.Unload(named);
+            _named.Remove(model.Name);
+        }
+
+        foreach (var model in wanted.Values.Where(model => !_named.ContainsKey(model.Name)))
+        {
+            files.Put(model);
+            _named.Add(model.Name, (model, content.Model(model.Name)));
+        }
+    }
+
+    /// <summary>What Super draws for the name of a model, or null while there's none to show.</summary>
+    private ModelRef? RefOf(string? model) =>
+        BuiltInShape.Named(model)?.Model ?? (model is not null && _named.TryGetValue(model, out var named) ? named.Ref : null);
+
+    /// <summary>A model with what its entity changes about it. Meshes it doesn't have are the game's to complain about, and it shows whole.</summary>
+    private Model Dressed(ModelRef model, ModelDress dress)
+    {
+        MeshMask? shown = null;
+        if (dress.Meshes.Count > 0 && !model.IsBuiltIn)
+        {
+            try
+            {
+                shown = content.Models.Meshes(model, [.. dress.Meshes]);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+            }
+        }
+
+        return new Model(model, dress.Color, shown, Opacity: dress.Opacity);
     }
 
     /// <summary>
@@ -267,17 +297,14 @@ public sealed class SceneViewGame(World world, Graphics graphics, SceneSession s
     /// A stand-in's colour: the same for everything with the same model, so a row of pillars reads as one kind of
     /// thing.
     /// </summary>
-    private static Vector3 ColorOf(PlacedEntity placed) => placed.Look == PlacedLook.Missing ? MissingColor : InkOf(placed).Linear;
-
-    /// <summary>The colour a stand-in's edges have where they're all that's drawn of it, which is the stand-in's own.</summary>
-    private static Color InkOf(PlacedEntity placed)
+    private static Vector3 ColorOf(PlacedEntity placed)
     {
         if (placed.Look == PlacedLook.Missing)
         {
-            return MissingInk;
+            return MissingColor;
         }
 
         uint hash = (placed.Model ?? "").Aggregate(2166136261, (mixed, letter) => (mixed ^ letter) * 16777619);
-        return Color.Oklch(0.74f, 0.045f, hash % 360u);
+        return Color.Oklch(0.74f, 0.045f, hash % 360u).Linear;
     }
 }

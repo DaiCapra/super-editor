@@ -74,7 +74,7 @@ public sealed class ModelPreview(InnerGames inner, GamePlay play, int detail = 2
 
         if (_reading is null && _sought != _wanted)
         {
-            string content = Path.Combine(Path.GetDirectoryName(play.Profile!.Exe(GameBuild.Configuration))!, "content");
+            string content = play.Profile!.ContentFolder(GameBuild.Configuration);
             string model = _sought = _wanted!;
             _reading = Task.Run(() => ModelPreviewData.Read(content, model));
         }

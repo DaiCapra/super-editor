@@ -72,13 +72,14 @@ public static class SceneTransform
     private static Vector3? Sizes(JsonElement transform) =>
         Number(Written(transform, Scale)) is { } all ? new Vector3(all) : Vector(transform, Scale);
 
-    private static Vector3? Vector(JsonElement transform, string name) =>
-        Written(transform, name) is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 3
+    /// <summary>The three numbers a component has under a name, or null when that isn't what's there.</summary>
+    internal static Vector3? Vector(JsonElement component, string name) =>
+        Written(component, name) is { ValueKind: JsonValueKind.Array } list && list.GetArrayLength() == 3
             && (Number(list[0]), Number(list[1]), Number(list[2])) is ({ } x, { } y, { } z) ? new Vector3(x, y, z) : null;
 
-    private static JsonElement? Written(JsonElement transform, string name) =>
-        transform.ValueKind == JsonValueKind.Object && transform.TryGetProperty(name, out var value) ? value : null;
+    internal static JsonElement? Written(JsonElement component, string name) =>
+        component.ValueKind == JsonValueKind.Object && component.TryGetProperty(name, out var value) ? value : null;
 
-    private static float? Number(JsonElement? value) =>
+    internal static float? Number(JsonElement? value) =>
         value is { ValueKind: JsonValueKind.Number } written && written.TryGetSingle(out float number) && float.IsFinite(number) ? number : null;
 }

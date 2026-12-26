@@ -1,14 +1,16 @@
+using System.Diagnostics;
 using System.Text;
+using SuperEditor.Commands;
 using SuperEditor.Files;
 
 namespace SuperEditor.Live;
 
 /// <summary>
 /// The inside of the game that's playing, over the link Super games have with <c>--link</c>: whether it's paused, and
-/// its entities while something shows them. Nothing here waits for the game. What it says is taken in by
+/// its entities while something shows them. Only <see cref="Capture"/> waits for the game. What it says is taken in by
 /// <see cref="Update"/>, and a game without a link, such as one on an older Super, just never answers.
 /// </summary>
-public sealed class LiveGame : IDisposable
+public sealed class LiveGame : IRunningGame, IDisposable
 {
     /// <summary>The version of the link this reads. A game says a higher one when this couldn't follow it.</summary>
     private const int Version = 1;
@@ -22,15 +24,22 @@ public sealed class LiveGame : IDisposable
     /// <summary>The most lines taken in at once, so a busy game doesn't hold up the editor's own frame.</summary>
     private const int MostAtOnce = 20_000;
 
+    /// <summary>How long <see cref="Capture"/> waits. The window stands still meanwhile, and a game answers in a frame or two unless it's stuck.</summary>
+    private static readonly TimeSpan CaptureLimit = TimeSpan.FromSeconds(5);
+
     private static int _opened;
+
+    /// <summary>Who waits for the answers to which requests. Each is told why the game refused, or null when it did as asked.</summary>
+    private readonly Dictionary<long, Action<string?>> _waiting = [];
+
+    /// <summary>What the game has said of its world as a scene since its last answer.</summary>
+    private readonly List<LeftOut> _leftOut = [];
+    private string? _scene;
 
     private LiveLine? _line;
     private string? _path;
     private string? _broken;
     private long _sent;
-
-    /// <summary>The number of the request after whose answer the game tells of every entity, or 0 for none.</summary>
-    private long _afresh;
     private bool _watching;
 
     /// <summary>Whether the game answered and is still there.</summary>
@@ -88,7 +97,7 @@ public sealed class LiveGame : IDisposable
         _line?.Dispose();
         _line = null;
         _broken = null;
-        _sent = _afresh = 0;
+        _sent = 0;
         if (_path is { } path)
         {
             // A game that was stopped had no chance to.
@@ -106,6 +115,44 @@ public sealed class LiveGame : IDisposable
 
     /// <summary>Plays one tick, and pauses a game that was playing.</summary>
     public void Step() => Ask("step");
+
+    /// <summary>
+    /// Changes values of an entity's component in the running game. Nothing is saved. The new values come as any change
+    /// the game tells of does.
+    /// </summary>
+    /// <param name="entity">The entity's id.</param>
+    /// <param name="fields">The fields that change, as a JSON object.</param>
+    /// <param name="answered">Told why the game refused, or null when it did it, once it has answered. It isn't when the game ends first.</param>
+    public void Set(string entity, string component, string fields, Action<string?> answered) => Ask($"set {entity} {component} {fields}", answered);
+
+    /// <summary>The running game's entities as they are now, as a scene file. It waits for the game's answer.</summary>
+    /// <exception cref="CommandRefused">There's no game to ask, or it can't.</exception>
+    public GameCapture Capture()
+    {
+        if (!Linked)
+        {
+            throw new CommandRefused(_broken ?? "There's no running game to take the entities of. Play it in the editor first.");
+        }
+
+        GameCapture? captured = null;
+        string? refused = null;
+        Ask("capture", why =>
+        {
+            refused = why;
+            captured = why is null && _scene is { } scene ? new GameCapture(scene, [.. _leftOut]) : null;
+        });
+
+        long request = _sent;
+        long asked = Stopwatch.GetTimestamp();
+        while (_waiting.ContainsKey(request) && Stopwatch.GetElapsedTime(asked) < CaptureLimit)
+        {
+            Update();
+            Thread.Sleep(1);
+        }
+
+        return captured ?? throw new CommandRefused(refused
+            ?? (Linked ? "The game doesn't answer, so there's nothing to save. Look at whether it's stuck." : "The game ended before it could answer."));
+    }
 
     /// <summary>
     /// Starts or stops following the entities. The game copies its world for that, so it's only asked while something
@@ -147,19 +194,35 @@ public sealed class LiveGame : IDisposable
 
     public void Dispose() => Close();
 
-    private void Ask(string request)
+    private void Ask(string request, Action<string?>? answered = null)
     {
         if (Linked)
         {
             _line!.Send(request);
             _sent++;
+            if (answered is not null)
+            {
+                _waiting[_sent] = answered;
+            }
         }
     }
 
     private void AskForEntities()
     {
-        Ask(_watching ? "watch entities" : "unwatch entities");
-        _afresh = _watching ? _sent : 0;
+        if (!_watching)
+        {
+            Ask("unwatch entities");
+            return;
+        }
+
+        Ask("watch entities", refused =>
+        {
+            // What came before the answer was of the last time it was asked.
+            if (refused is null)
+            {
+                World.Clear();
+            }
+        });
     }
 
     private void Read(string line)
@@ -176,17 +239,44 @@ public sealed class LiveGame : IDisposable
             case "paused" when _broken is null:
                 Stand(paused: true);
                 break;
-            case "ok" when long.TryParse(words.Take(), out long answered) && answered == _afresh:
-                // What came before this was of the last time it was asked.
-                World.Clear();
+            case "ok" when long.TryParse(words.Take(), out long done):
+                Answer(done, null);
                 break;
-            case "refused" when words.Take() == "0":
-                _broken = words.Take();
+            case "refused" when long.TryParse(words.Take(), out long refused):
+                Answer(refused, words.Take() ?? "The game refused.");
+                break;
+            case "left-out" when words.Take() is { } component && int.TryParse(words.Take(), out int entities):
+                _leftOut.Add(new LeftOut(component, entities, words.Take() ?? ""));
+                break;
+            case "scene":
+                _scene = words.Rest;
                 break;
             case "spawn" or "destroy" or "set" or "unset" or "tick":
                 World.Read(new LinkWords(line));
                 break;
         }
+    }
+
+    /// <summary>Takes in the answer to a request, of which 0 is the call itself. What the game told before it belongs to it.</summary>
+    /// <param name="refused">Why the game refused, or null when it did as asked.</param>
+    private void Answer(long request, string? refused)
+    {
+        if (request == 0)
+        {
+            _broken = refused;
+        }
+        else if (_waiting.Remove(request, out var answered))
+        {
+            answered(refused);
+        }
+
+        ForgetTold();
+    }
+
+    private void ForgetTold()
+    {
+        _leftOut.Clear();
+        _scene = null;
     }
 
     private void Stand(bool paused)
@@ -205,6 +295,8 @@ public sealed class LiveGame : IDisposable
     {
         Linked = false;
         Paused = false;
+        _waiting.Clear();
+        ForgetTold();
         World.Clear();
         Revision++;
     }

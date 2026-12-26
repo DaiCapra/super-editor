@@ -13,14 +13,14 @@ These are built, but for what their plans list as open:
 
 These are partly built:
 
-- [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the Game tab shows what's inside the running game, over the link in [game-link.md](game-link.md).
+- [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the Game tab shows what's inside the running game and changes it, over the link in [game-link.md](game-link.md).
 - [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them. The editor has a first part of its side, on a reader of its own.
 
 What is left is built in this order:
 
 1. The scene format in the engine, from [scenes.md](scenes.md).
 2. [content-browser.md](content-browser.md): viewing and finding project files. It was skipped before.
-3. The last step of [game-link.md](game-link.md): setting values in the running game and writing it out as a scene. The rest of it is built, and its engine side waits to be merged.
+3. Merging the engine's side of the last step of [game-link.md](game-link.md): setting values in the running game and writing it out as a scene. The editor's side is built.
 4. The rest of [scenes.md](scenes.md).
 5. [packages.md](packages.md): NuGet packages and updating Super.
 6. Agents in a running editor, the last section of [commands.md](commands.md).

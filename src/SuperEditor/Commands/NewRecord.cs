@@ -22,13 +22,16 @@ internal static class NewRecord
     /// <summary>Refuses an id that can't be a file's name.</summary>
     public static void CheckId(string id)
     {
-        if (id.Length == 0 || id != id.Trim() || id[0] == '.' || id[^1] == '.' || id.Any(c => char.IsControl(c) || NotInFiles.Contains(c))
-            || id == "cook" || id.EndsWith(".cook", StringComparison.Ordinal)
-            || Devices.Contains(id.Split('.')[0], StringComparer.OrdinalIgnoreCase))
+        if (!CanBeFile(id) || id == "cook" || id.EndsWith(".cook", StringComparison.Ordinal))
         {
             throw new CommandRefused($"{CommandArguments.Written(id)} can't be an id, as the record's file is called that too. Use letters, numbers and dashes, such as steel-axe.");
         }
     }
+
+    /// <summary>Whether a file or a folder can be called this on every system.</summary>
+    public static bool CanBeFile(string name) =>
+        name.Length > 0 && name == name.Trim() && name[0] != '.' && name[^1] != '.' && !name.Any(c => char.IsControl(c) || NotInFiles.Contains(c))
+        && !Devices.Contains(name.Split('.')[0], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The record itself. An id that another record of the catalog has is refused.</summary>
     public static RecordFile Free(CommandCall call, RecordFile record) =>

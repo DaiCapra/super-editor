@@ -50,6 +50,8 @@ public sealed class EditorGame : IGame
     private readonly HierarchyEdits _hierarchyEdits;
     private readonly HierarchyKeys _hierarchyKeys;
     private readonly FieldEdits _transformEdits;
+    private readonly LiveEdits _liveComponents;
+    private readonly FieldEdits _liveEdits;
     private readonly FieldEdits _recordEdits;
     private readonly FieldPluginBuild _pluginBuild;
     private bool _pluginsWait;
@@ -104,7 +106,7 @@ public sealed class EditorGame : IGame
         _schemas = new SchemaWatch(play, Check);
         Records = records ?? new RecordSession(session, Check);
         Live = new LiveView(play.Live, Records, session);
-        Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder);
+        Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder, running: play.Live);
         Settings = new SettingsStore(Memory.Of<EditorSettings>("The settings"));
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
         _settingsRunner = new SettingsWindowRunner(input, SettingsWindow);
@@ -119,6 +121,8 @@ public sealed class EditorGame : IGame
         var editors = _pluginsLoaded ? FieldPlugins.Load(play.Profile, play.Log) : FieldEditors.Own;
         _recordEdits = new FieldEdits(Records, Commands, Folds(Memory, session)) { Editors = editors, Preview = new ModelPreview(inner, play) };
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands) { Editors = editors };
+        _liveComponents = new LiveEdits(Live);
+        _liveEdits = new FieldEdits(_liveComponents, _liveComponents);
         _table = new CatalogTable(Records, _recordEdits);
         _recordNames = new RecordNames(Records, Commands);
         _recordClicks = new RecordClicks(input, Records, _recordNames);
@@ -224,14 +228,18 @@ public sealed class EditorGame : IGame
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
         taken |= _settingsRunner.Update(hasKeys: !taken);
-        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input);
+        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
         Viewport.Update(time, steer: toScene && !Records.Showing);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
         // nothing else.
         if (toScene && !Viewport.Dragging)
         {
-            UndoAndRedo();
+            if (!Live.Showing)
+            {
+                UndoAndRedo();
+            }
+
             if (Records.Showing)
             {
                 _recordKeys.Update();
@@ -295,7 +303,7 @@ public sealed class EditorGame : IGame
                 new Divider(),
                 new SidePanel(Records, new CatalogPanel(Records, _table, _recordNames, _recordClicks), new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing))),
                 new Divider(),
-                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new LivePart(Live, new LivePropertiesPanel(Live), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits))),
+                new SidePanel(Records, new RecordPanel(Records, _recordEdits, _recordNames, Check), new LivePart(Live, new LivePropertiesPanel(Live, _liveEdits, _liveComponents), new PropertiesPanel(_session, _transformEdits, _hierarchyEdits))),
             }
             .Stretched(),
             new LogPanel(_play.Log, Panels),
@@ -341,6 +349,7 @@ public sealed class EditorGame : IGame
 
         _recordEdits.Follow();
         _transformEdits.Follow();
+        _liveEdits.Follow();
     }
 
     /// <summary>
@@ -368,7 +377,8 @@ public sealed class EditorGame : IGame
 
     /// <summary>
     /// Ctrl+Z takes back the last command and Ctrl+Y, or Ctrl+Shift+Z, does it again. Both are commands themselves, so
-    /// a key does nothing an agent can't.
+    /// a key does nothing an agent can't. They do nothing while the running game shows: a change there is no command, and
+    /// what they'd take back is in a file that doesn't show.
     /// </summary>
     private void UndoAndRedo()
     {

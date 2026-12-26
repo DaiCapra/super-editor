@@ -1,6 +1,6 @@
-using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Icons;
 
 namespace SuperEditor.Play;
 
@@ -22,7 +22,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
     /// <summary>The line round the switch and the room inside it, on each side.</summary>
     private const float Inset = 2f;
     private const float Gap = 6f;
-    private const float Glyph = 10f;
+    private const float IconSize = 12f;
 
     /// <summary>How wide a tooltip gets before its text wraps, as what stops the game from playing can take a sentence.</summary>
     private const float TipWidth = 320f;
@@ -55,25 +55,25 @@ public sealed record PlayControls(GamePlay Play) : UiView
             Play.Unavailable ?? (Play.State == PlayState.Playing
                 ? $"Stop {name}, build what changed and play it again"
                 : $"Play {name}: build what changed and start it"),
-            going ? Green : default, going ? Color.White : GreenInk, DrawPlay);
+            going ? Green : default, going ? Color.White : GreenInk, EditorIcon.Play);
         var stop = Control(StopId, "Stop", !going, Play.CanStop, Play.Stop,
             Play.Unavailable ?? (Play.State == PlayState.Building ? "Stop the build" : $"Stop {name}"),
-            going ? default : colors.Hover, colors.Foreground, DrawStop);
+            going ? default : colors.Hover, colors.Foreground, EditorIcon.Stop);
 
         var live = Play.Live;
         string? closed = Play.Unavailable ?? live.Unavailable(name, Play.State == PlayState.Playing);
         var pause = Control(PauseId, "Pause", live.Paused, closed is null, live.Paused ? live.Resume : live.Pause,
             closed ?? (live.Paused ? $"Have {name} go on" : $"Pause {name}"),
-            live.Paused ? colors.Hover : default, live.Paused ? colors.Foreground : colors.MutedForeground, DrawPause, PauseWidth);
+            live.Paused ? colors.Hover : default, live.Paused ? colors.Foreground : colors.MutedForeground, EditorIcon.Pause, PauseWidth);
         var step = Control(StepId, "Step", false, closed is null, live.Step,
             closed ?? "Play one tick and stay paused",
-            default, colors.MutedForeground, DrawStep, PauseWidth);
+            default, colors.MutedForeground, EditorIcon.Step, PauseWidth);
 
         string? cant = Play.CantRecord;
         bool recording = Play.Recording;
         var record = Control(RecordId, "Record", recording, cant is null, Play.ToggleRecording,
             cant ?? (recording ? "Stop recording and save the video" : $"Record {name} to a video"),
-            default, recording ? Red : colors.MutedForeground, recording ? DrawRecording : DrawRecord, RecordWidth);
+            default, recording ? Red : colors.MutedForeground, recording ? EditorIcon.Disc : EditorIcon.Record, RecordWidth);
 
         return new HStack(VerticalAlignment.Center, Gap)
         {
@@ -89,7 +89,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
         .Id("play-controls");
     }
 
-    private UiView Control(string id, string label, bool on, bool enabled, Action click, string tip, Color fill, Color ink, Action<CanvasDrawing, Color> glyph, float width = SegmentWidth)
+    private UiView Control(string id, string label, bool on, bool enabled, Action click, string tip, Color fill, Color ink, EditorIcon icon, float width = SegmentWidth)
     {
         var colors = Environment.Theme.Colors;
         return EditorLook.Clickable(look =>
@@ -101,8 +101,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
             }
 
             var drawn = enabled ? ink : ink with { A = ink.A * 0.35f };
-            return new Canvas(draw => glyph(draw, drawn))
-                .Frame(Glyph, Glyph)
+            return EditorIcons.View(icon, IconSize, drawn)
                 .Frame(width, ControlHeight - 2f * Inset)
                 .Background(back)
                 .CornerRadius(3f);
@@ -112,50 +111,4 @@ public sealed record PlayControls(GamePlay Play) : UiView
         .Tooltip(EditorLook.Tip(tip, colors, TipWidth))
         .Id(id);
     }
-
-    /// <summary>A filled triangle pointing right. The canvas has no polygon, so it's laid in thin strips with a line round them.</summary>
-    private static void DrawPlay(CanvasDrawing draw, Color ink)
-    {
-        const float left = 1.5f;
-        const float tip = 9.5f;
-        const float middle = Glyph / 2f;
-        const float half = 4.5f;
-        const float strip = 0.5f;
-        for (float y = middle - half; y < middle + half; y += strip)
-        {
-            float reach = (tip - left) * (1f - MathF.Abs(y + strip / 2f - middle) / half);
-            draw.Rectangle(new UiRect(left, y, reach, strip), ink);
-        }
-
-        ReadOnlySpan<Vector2> outline = [new(left, middle - half), new(tip, middle), new(left, middle + half), new(left, middle - half)];
-        draw.Polyline(outline, ink, 1f);
-    }
-
-    private static void DrawStop(CanvasDrawing draw, Color ink) => draw.Rectangle(new UiRect(1.5f, 1.5f, 7f, 7f), ink);
-
-    private static void DrawPause(CanvasDrawing draw, Color ink)
-    {
-        draw.Rectangle(new UiRect(1.5f, 1f, 2.5f, 8f), ink);
-        draw.Rectangle(new UiRect(6f, 1f, 2.5f, 8f), ink);
-    }
-
-    /// <summary>A bar with an arrowhead after it.</summary>
-    private static void DrawStep(CanvasDrawing draw, Color ink)
-    {
-        draw.Rectangle(new UiRect(1f, 1f, 2f, 8f), ink);
-        for (float y = 1f; y < 9f; y += 0.5f)
-        {
-            draw.Rectangle(new UiRect(4.5f, y, 5f * (1f - MathF.Abs(y + 0.25f - 5f) / 4f), 0.5f), ink);
-        }
-    }
-
-    /// <summary>A ring with a dot in it.</summary>
-    private static void DrawRecord(CanvasDrawing draw, Color ink)
-    {
-        var middle = new Vector2(Glyph / 2f);
-        EditorLook.DrawRing(draw, middle, 4.4f, ink, 1.2f);
-        draw.Circle(middle, 2.1f, ink);
-    }
-
-    private static void DrawRecording(CanvasDrawing draw, Color ink) => draw.Circle(new Vector2(Glyph / 2f), 5f, ink);
 }

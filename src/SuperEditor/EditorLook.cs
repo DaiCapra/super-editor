@@ -1,4 +1,3 @@
-using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Hierarchy;
@@ -123,20 +122,4 @@ internal static class EditorLook
             .Border(1f, colors.Border)
             .CornerRadius(5f);
     }
-
-    /// <summary>Draws a circle's outline, laid in short lines as the canvas only has filled ones.</summary>
-    public static void DrawRing(CanvasDrawing draw, Vector2 middle, float radius, Color ink, float width)
-    {
-        const int sides = 24;
-        Span<Vector2> ring = stackalloc Vector2[sides + 1];
-        for (int i = 0; i <= sides; i++)
-        {
-            ring[i] = middle + radius * Turned(i / (float)sides);
-        }
-
-        draw.Polyline(ring, ink, width);
-    }
-
-    /// <summary>The way that's this much of a whole turn clockwise from the right, one unit long.</summary>
-    public static Vector2 Turned(float turns) => new(MathF.Cos(turns * MathF.Tau), MathF.Sin(turns * MathF.Tau));
 }

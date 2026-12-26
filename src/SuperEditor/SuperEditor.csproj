@@ -11,6 +11,12 @@
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The icons are Lucide's, whose license asks to be in every copy. -->
+    <EmbeddedResource Include="Icons\icons.ttf" LogicalName="icons.ttf" />
+    <None Include="Icons\LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="LUCIDE-LICENSE.txt" />
+  </ItemGroup>
+
   <Import Project="..\..\Super.props" />
   <PropertyGroup Condition="'$(SuperSource)' != ''">
     <DefineConstants>$(DefineConstants);SUPER_SOURCE</DefineConstants>

@@ -1,6 +1,7 @@
 using Super;
 using Super.Ui;
 using SuperEditor.Hierarchy;
+using SuperEditor.Icons;
 using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
@@ -26,17 +27,19 @@ public abstract record SceneTool(string Id)
     public abstract UiView View(SceneToolContext context);
 }
 
-/// <summary>A tool that's a small drawing to click: it does something, or switches something on and off.</summary>
-/// <param name="Label">What it's called, for whoever can't see the drawing.</param>
+/// <summary>A tool that's an icon to click: it does something, or switches something on and off.</summary>
+/// <param name="Label">What it's called, for whoever can't see the icon.</param>
 /// <param name="Tip">What it does, with its key if it has one, which shows when it's pointed at.</param>
-/// <param name="Glyph">Draws it in a box <see cref="SceneToolbar.GlyphSize"/> wide and tall, in this ink.</param>
 public sealed record SceneToolButton(
     string Id,
     string Label,
     string Tip,
-    Action<CanvasDrawing, Color> Glyph,
+    EditorIcon Icon,
     Action<SceneToolContext> Click) : SceneTool(Id)
 {
+    /// <summary>An icon that shows faintly behind its own, if any.</summary>
+    public EditorIcon? Fill { get; init; }
+
     /// <summary>Whether what it switches is on now. Without this it never is, as for one that only does something.</summary>
     public Func<SceneToolContext, bool> IsOn { get; init; } = _ => false;
 
@@ -73,8 +76,7 @@ internal sealed record SceneToolButtonView(SceneToolButton Tool, SceneToolContex
                 : on || look.Hovered ? colors.Foreground
                 : colors.MutedForeground;
             var back = on ? EditorLook.Accent : look.Hovered && !disabled ? colors.Hover : default;
-            return new Canvas(draw => Tool.Glyph(draw, ink))
-                .Frame(SceneToolbar.GlyphSize, SceneToolbar.GlyphSize)
+            return EditorIcons.View(Tool.Icon, SceneToolbar.IconSize, ink, Tool.Fill)
                 .Frame(SceneToolbar.ButtonSize, SceneToolbar.ButtonSize)
                 .Background(back)
                 .CornerRadius(4f);

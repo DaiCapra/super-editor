@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Icons;
 
 namespace SuperEditor.Hierarchy;
 
@@ -76,7 +77,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
         new MenuItem(all.Count == 1 ? "Delete" : $"Delete {all.Count} entities", () => Edits.Remove(all)) { Shortcut = "Del", Destructive = true },
     ];
 
-    /// <summary>The row: the arrow, the drawing of what the entity is, its name or the field for that, and its note.</summary>
+    /// <summary>The row: the arrow, the icon of what the entity is, its name or the field for that, and its note.</summary>
     private UiView Line(UiView name, bool selected, bool hovered, ThemeColors colors) =>
         TreeRow.Line(Row.HasChildren ? TreeRow.Arrow(Row.Name, Row.Open, selected, () => Session.Toggle(Row.Path), colors).Id(HierarchyPanel.ArrowId(Row.Path)) : null,
             Row.Kind, name, Row.Note, Row.Depth, selected, hovered, colors);
@@ -87,7 +88,7 @@ internal static class TreeRow
 {
     private const float Indent = 14f;
     private const float ArrowWidth = 18f;
-    private const float GlyphSize = 12f;
+    private const float IconSize = 14f;
 
     /// <param name="arrow">The arrow that shows and hides the entity's children, or null for one that has none.</param>
     public static UiView Line(UiView? arrow, EntityKind kind, UiView name, string? note, int depth, bool selected, bool hovered, ThemeColors colors)
@@ -96,7 +97,7 @@ internal static class TreeRow
         return new HStack(VerticalAlignment.Center, 6f)
         {
             arrow ?? new VStack().Frame(width: ArrowWidth),
-            new Canvas(draw => DrawKind(draw, kind, ink)).Frame(GlyphSize, GlyphSize),
+            KindIcon(kind, ink),
             name,
             note is null ? null : new Text(note).FontSize(12f).Foreground(colors.MutedForeground).LineLimit(1),
         }
@@ -114,43 +115,12 @@ internal static class TreeRow
 
     private static Color Ink(bool selected, ThemeColors colors) => selected ? colors.Foreground : colors.MutedForeground;
 
-    /// <summary>A small drawing that says what kind of thing the entity is.</summary>
-    private static void DrawKind(CanvasDrawing draw, EntityKind kind, Color ink)
+    /// <summary>An icon that says what kind of thing the entity is.</summary>
+    private static UiView KindIcon(EntityKind kind, Color ink) => kind switch
     {
-        const float size = GlyphSize;
-        var middle = new Vector2(size * 0.5f, size * 0.5f);
-        switch (kind)
-        {
-            case EntityKind.Model:
-                // A box seen from above its corner: the outline, and the three edges that meet in front.
-                Span<Vector2> outline =
-                [
-                    new(size * 0.5f, 0.5f), new(size - 1f, size * 0.25f), new(size - 1f, size * 0.75f),
-                    new(size * 0.5f, size - 0.5f), new(1f, size * 0.75f), new(1f, size * 0.25f), new(size * 0.5f, 0.5f),
-                ];
-                draw.Polyline(outline, ink, 1.2f);
-                draw.Line(middle, new Vector2(size * 0.5f, size - 0.5f), ink, 1.2f);
-                draw.Line(middle, new Vector2(1f, size * 0.25f), ink, 1.2f);
-                draw.Line(middle, new Vector2(size - 1f, size * 0.25f), ink, 1.2f);
-                break;
-            case EntityKind.Place:
-                // Three axes from one corner, as the scene view draws a place with nothing to show at it.
-                var origin = new Vector2(3.5f, size - 3.5f);
-                draw.Line(origin, new Vector2(origin.X, 1f), ink, 1.2f);
-                draw.Line(origin, new Vector2(size - 1f, origin.Y), ink, 1.2f);
-                draw.Line(origin, new Vector2(1f, size - 1f), ink, 1.2f);
-                break;
-            case EntityKind.Scene:
-                // A frame with a thing in it: a scene placed in this one.
-                draw.Rectangle(new UiRect(1f, 1f, size - 2f, 1.2f), ink);
-                draw.Rectangle(new UiRect(1f, size - 2.2f, size - 2f, 1.2f), ink);
-                draw.Rectangle(new UiRect(1f, 1f, 1.2f, size - 2f), ink);
-                draw.Rectangle(new UiRect(size - 2.2f, 1f, 1.2f, size - 2f), ink);
-                draw.Rectangle(new UiRect(size * 0.5f - 1.5f, size * 0.5f - 1.5f, 3f, 3f), ink);
-                break;
-            default:
-                draw.Circle(middle, 2f, ink);
-                break;
-        }
-    }
+        EntityKind.Model => EditorIcons.View(EditorIcon.Box, IconSize, ink),
+        EntityKind.Place => EditorIcons.View(EditorIcon.Axes, IconSize, ink),
+        EntityKind.Scene => EditorIcons.View(EditorIcon.Clapperboard, IconSize, ink),
+        _ => new Canvas(draw => draw.Circle(new Vector2(IconSize / 2f), 2f, ink)).Frame(IconSize, IconSize),
+    };
 }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Icons;
 using SuperEditor.Play;
 
 namespace SuperEditor;
@@ -39,8 +40,8 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
 
     private const float GlyphSize = 10f;
 
-    /// <summary>The gear is bigger than the other glyphs, as its teeth run together at their size.</summary>
-    private const float GearSize = 14f;
+    /// <summary>The gear is bigger than the window's own buttons, as its teeth run together at their size.</summary>
+    private const float GearSize = 16f;
 
     private static readonly Color CloseHover = Color.Hex("#C42B1C");
 
@@ -80,15 +81,15 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
             EditorLook.Note(Title).Padding(12f, 0f),
             scene is null ? null : new Text(scene).FontSize(13f).Foreground(Environment.Theme.Colors.Foreground).LineLimit(1).Id(SceneNameId),
             new Spacer(),
-            CaptionButton("open-settings", "Settings", Settings, DrawGear, size: GearSize).Tooltip(EditorLook.Tip("Settings (Ctrl+,)", Environment.Theme.Colors)),
+            CaptionButton("open-settings", "Settings", Settings, ink => EditorIcons.View(EditorIcon.Settings, GearSize, ink)).Tooltip(EditorLook.Tip("Settings (Ctrl+,)", Environment.Theme.Colors)),
         };
 
         // Elsewhere the system's own frame stays, with its own buttons.
         if (WindowFrame.IsSupported)
         {
-            row.Add(CaptionButton("minimize", "Minimize", Window.Minimize, DrawMinimize));
-            row.Add(CaptionButton("maximize", maximized ? "Restore" : "Maximize", Window.ToggleMaximized, maximized ? DrawRestore : DrawMaximize));
-            row.Add(CaptionButton("close", "Close", Close, DrawClose, CloseHover));
+            row.Add(CaptionButton("minimize", "Minimize", Window.Minimize, Drawn(DrawMinimize)));
+            row.Add(CaptionButton("maximize", maximized ? "Restore" : "Maximize", Window.ToggleMaximized, Drawn(maximized ? DrawRestore : DrawMaximize)));
+            row.Add(CaptionButton("close", "Close", Close, Drawn(DrawClose), CloseHover));
         }
 
         // Over the row and not in it, so they stay on the middle however wide the title and the buttons are.
@@ -99,15 +100,14 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
             .Id("title-bar");
     }
 
-    private UiView CaptionButton(string id, string name, Action click, Action<CanvasDrawing, Color> glyph, Color? hover = null, float size = GlyphSize)
+    private UiView CaptionButton(string id, string name, Action click, Func<Color, UiView> icon, Color? hover = null)
     {
         var colors = Environment.Theme.Colors;
         return EditorLook.Clickable(look =>
         {
             var fill = look.Hovered ? hover ?? colors.Hover : default;
             var ink = look.Hovered ? colors.Foreground : colors.MutedForeground;
-            return new Canvas(draw => glyph(draw, ink))
-                .Frame(size, size)
+            return icon(ink)
                 .Frame(ButtonWidth, Height)
                 .Background(look.Pressed ? EditorLook.Pressed(fill, colors) : fill);
         }, click)
@@ -115,23 +115,9 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
         .Id(id);
     }
 
-    /// <summary>
-    /// A ring with eight teeth. None points straight up or across, as one that did would fall on the pixels otherwise
-    /// than the ones between and look longer than they do.
-    /// </summary>
-    private static void DrawGear(CanvasDrawing draw, Color ink)
-    {
-        const int teeth = 8;
-        const float root = 4.6f;
-        const float tip = 5.8f;
-        var middle = new Vector2(GearSize / 2f);
-        EditorLook.DrawRing(draw, middle, 3.9f, ink, 1.7f);
-        for (int i = 0; i < teeth; i++)
-        {
-            var outwards = EditorLook.Turned((i + 0.5f) / teeth);
-            draw.Line(middle + root * outwards, middle + tip * outwards, ink, 1.8f);
-        }
-    }
+    /// <summary>One of the window's own buttons, which are drawn here to fall on whole pixels as the system's do.</summary>
+    private static Func<Color, UiView> Drawn(Action<CanvasDrawing, Color> glyph) =>
+        ink => new Canvas(draw => glyph(draw, ink)).Frame(GlyphSize, GlyphSize);
 
     private static void DrawMinimize(CanvasDrawing draw, Color ink) =>
         draw.Rectangle(new UiRect(0f, 5f, GlyphSize, 1f), ink);

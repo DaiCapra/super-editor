@@ -13,8 +13,8 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
     /// <summary>How wide and tall a tool's button is, and how tall the bar is inside its edge.</summary>
     public const float ButtonSize = 24f;
 
-    /// <summary>How wide and tall the drawing on a button is.</summary>
-    public const float GlyphSize = 14f;
+    /// <summary>How wide and tall the icon on a button is.</summary>
+    public const float IconSize = 16f;
 
     protected override UiView Build()
     {

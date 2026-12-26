@@ -2,13 +2,14 @@
 
 Part of the [Super Editor plan](editor.md). The link between a running game and the editor. [live-game.md](live-game.md) and [scenes.md](scenes.md) depend on it.
 
-The first two steps under [Order](#order) are built. The engine's side is on the branch `feat/game-link` in `super` and isn't merged: `--link <path>`, described in its `docs/game-link.md`. The editor's side is in `src/SuperEditor/Live/`. It speaks lines over a socket and needs nothing new from Super to build, so it works with the released Super too, but a game has a link only when it's built with a Super that has one.
+All the steps under [Order](#order) are built. The engine's side is `--link <path>`, described in its `docs/game-link.md`. The first two steps of it are merged in `super`'s `main`, and the last one, setting values and writing out a scene, is on the branch `feat/link-set-and-capture` in `super`, not merged. The editor's side is in `src/SuperEditor/Live/`. It speaks lines over a socket and needs nothing new from Super to build, so it works with the released Super too, but a game has a link only when it's built with a Super that has one.
 
 ## What's built
 
 - The game listens on a socket that is a file, so nothing is open on the network. `GamePlay` picks the path, starts the game with it and takes the file away afterwards.
-- The Game tab, beside Hierarchy and Records, shows the running game's entities as a tree. The components of the selected one are in the properties, as they are now, and can't be changed. The editor asks for the entities only while the tab shows.
+- The Game tab, beside Hierarchy and Records, shows the running game's entities as a tree. The components of the selected one are in the properties, as they are now, in fields that change them in the game. What the game refuses is said under the field, in the game's words. The editor asks for the entities only while the tab shows.
 - Pause and Step are in the title bar, after Play and Stop.
+- `scene capture <new scene>` saves the running game's entities as a scene file, and answers with what no scene file can hold. Undo takes the file away again.
 - In the engine's test, 5,000 entities that all move add about 0.2 ms to a tick with a program on the link. The game copies its components and another thread does the rest.
 
 ## Decided while building
@@ -16,6 +17,10 @@ The first two steps under [Order](#order) are built. The engine's side is on the
 - The log panel still reads what the game prints from its output, though the link carries it too. The output also has what comes before the link is up and what a crash leaves, and both would show every line twice. The link's log is for tools that didn't start the game.
 - The link needs the `content.dev.json` that a build writes beside a game and never publishes. A published game has the link's code, but nothing can turn it on. A game with no content has no such file, so it has no link either, and the editor starts it without one.
 - A game that was paused goes on when the editor lets go.
+- A value set in the Game tab changes the game alone, also for an entity from a scene file, and the panel says so. Writing it to the file comes with the live scene view in [scenes.md](scenes.md).
+- Such a change is no editor command, so it isn't in the history. Ctrl+Z and Ctrl+Y do nothing while the Game tab shows, as what they'd take back is in a file that doesn't show.
+- The fields are told from the values the game sends: numbers, texts, yes or no, vectors and lists. An enum is a text to type, and a wrong one is refused by the game. Pickers, sliders and units wait for the editor to read the component schemas, which [scenes.md](scenes.md) needs too.
+- `scene capture` waits for the game's answer, five seconds at most, so that the command has its result like any other. It only works in the editor that runs the game, not with `--do`.
 
 ## What it carries
 
@@ -43,4 +48,4 @@ The first two steps under [Order](#order) are built. The engine's side is on the
 
 - First the log and a read-only list of entities, which is all [live-game.md](live-game.md) needs. Done.
 - Then pause and step. Done.
-- Then setting values and writing out a scene, when the scene work reaches them.
+- Then setting values and writing out a scene. Done, but for merging the engine's side.

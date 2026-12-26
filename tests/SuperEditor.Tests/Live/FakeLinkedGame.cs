@@ -14,6 +14,7 @@ internal sealed class FakeLinkedGame : IDisposable
 {
     private readonly ConcurrentQueue<string> _asked = new();
     private readonly CancellationTokenSource _ended = new();
+    private readonly ConcurrentDictionary<string, string[]> _answers = new();
     private Socket? _listener;
     private Socket? _editor;
 
@@ -37,6 +38,9 @@ internal sealed class FakeLinkedGame : IDisposable
 
         return [.. asked];
     }
+
+    /// <summary>Has the game say these lines as soon as it's asked this, for an editor that waits for them.</summary>
+    public void Answer(string request, params string[] lines) => _answers[request] = lines;
 
     /// <summary>Plays the game and answers the editor's call.</summary>
     /// <param name="step">What moves the editor on, or null when it's only the game's own part of it.</param>
@@ -66,6 +70,10 @@ internal sealed class FakeLinkedGame : IDisposable
                 while (reader.ReadLineAsync(_ended.Token).AsTask().GetAwaiter().GetResult() is { } line)
                 {
                     _asked.Enqueue(line);
+                    if (_answers.TryGetValue(line, out string[]? answer))
+                    {
+                        Say(answer);
+                    }
                 }
             }
             catch (Exception ended) when (ended is IOException or OperationCanceledException or ObjectDisposedException)

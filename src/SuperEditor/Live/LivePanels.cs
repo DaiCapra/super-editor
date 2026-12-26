@@ -9,7 +9,7 @@ namespace SuperEditor.Live;
 
 /// <summary>
 /// The entities of the running game as a tree, along the left of the window where the hierarchy is while the scene
-/// shows. They can be looked at and not changed.
+/// shows. What's in them is changed in <see cref="LivePropertiesPanel"/>.
 /// </summary>
 public sealed record LiveTreePanel(LiveView Live, SideTabs Tabs) : UiView
 {
@@ -55,8 +55,10 @@ internal sealed record LiveRowView(LiveView Live, LiveRow Row) : UiView
     }
 }
 
-/// <summary>The components of the entity that's selected in the running game, as they are now.</summary>
-public sealed record LivePropertiesPanel(LiveView Live) : UiView
+/// <summary>The components of the entity that's selected in the running game, as they are now, with fields that change them there.</summary>
+/// <param name="Edits">What's typed in the fields.</param>
+/// <param name="Components">What the fields are of, which sends the values to the game.</param>
+public sealed record LivePropertiesPanel(LiveView Live, FieldEdits Edits, LiveEdits Components) : UiView
 {
     /// <summary>The id of a component's part of the panel.</summary>
     public static string ComponentId(string component) => "live-component:" + component;
@@ -82,20 +84,27 @@ public sealed record LivePropertiesPanel(LiveView Live) : UiView
         [
             EditorLook.Note(entity.Path is null ? $"{entity.Id}, made by the game" : $"{entity.Id}, from the scene {entity.Scene}").LineLimit(2).Id("live-origin"),
             entity.Path is { } path && path != entity.Name ? EditorLook.Note(path).LineLimit(2) : null,
+            EditorLook.Note("What you change here is only in the running game, and isn't saved.").LineLimit(3).Id("live-unsaved"),
         ];
         UiView?[] components = [.. entity.Components.Select(component => Component(component.Key, JsonFiles.Parse(component.Value)))];
         return PropertiesPanel.Parts(entity.Name, "live-name", notes, components).Id(entity.Id);
     }
 
-    /// <summary>A component's name with a row for each thing in it, or with just its value when it's a single one.</summary>
+    /// <summary>
+    /// A component's name with a field for each thing in it. One the game has no values for shows what it says instead,
+    /// and an entity's parent is said by name, as its id says little.
+    /// </summary>
     private VStack Component(string name, JsonElement value)
     {
-        JsonProperty[] fields = value.ValueKind == JsonValueKind.Object ? [.. value.EnumerateObject()] : [];
-        UiView[] rows = value.ValueKind != JsonValueKind.Object ? [FieldLook.Line(Shown(value))]
-            : fields is [{ Name: "value" } only] ? [FieldLook.Line(name == LiveWorld.Parent ? Named(Shown(only.Value)) : Shown(only.Value))]
-            : [.. fields.Select(field => PropertiesPanel.Row(field.Name, FieldLook.Line(Shown(field.Value))))];
-        return new VStack(HorizontalAlignment.Leading, 6f) { EditorLook.Title(name).Id(ComponentId(name)), rows };
+        UiView? content = value.ValueKind != JsonValueKind.Object ? FieldLook.Line(Shown(value))
+            : name == LiveWorld.Parent && Live.Entity?.Parent is { } parent ? FieldLook.Line(Named(parent))
+            : value.EnumerateObject().Any() ? Form(Components.Field(name, value))
+            : null;
+        return new VStack(HorizontalAlignment.Leading, 6f) { EditorLook.Title(name).Id(ComponentId(name)), content };
     }
+
+    private FieldForm Form(FormField component) =>
+        new(Edits, component.Schema, component.Set!.Value, component.Path == LiveWorld.Transform ? FormLook.Narrow : FormLook.Wide, component);
 
     /// <summary>An entity by its name, with its id after that.</summary>
     private string Named(string id) => Live.Game.World.Entities.TryGetValue(id, out var entity) ? $"{entity.Name} {id}" : id;

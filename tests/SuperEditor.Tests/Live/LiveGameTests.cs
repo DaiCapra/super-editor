@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using SuperEditor.Commands;
 using SuperEditor.Play;
 using SuperEditor.Tests.Play;
 
@@ -109,6 +111,73 @@ public class LiveGameTests
 
         game.Until(() => game.Play.Live.Unavailable("Demo", playing: true) == why, why);
         Assert.False(game.Play.Live.Linked);
+    }
+
+    [Fact]
+    public void Sets_values_in_the_game_and_tells_whoever_set_each_how_the_game_took_it()
+    {
+        using var game = new FakeLinkedGame();
+        game.Start();
+        var live = game.Play.Live;
+        var answers = new List<string>();
+
+        live.Pause();
+        live.Set("#3.0", "health", "{\"amount\":4}", why => answers.Add($"four: {why ?? "done"}"));
+        live.Set("#3.0", "health", "{\"amount\":\"x\"}", why => answers.Add($"x: {why ?? "done"}"));
+        var asked = new List<string>();
+        game.Until(() => { asked.AddRange(game.TakeAsked()); return asked.Count == 3; }, "the editor to ask");
+        Assert.Equal(["pause", "set #3.0 health {\"amount\":4}", "set #3.0 health {\"amount\":\"x\"}"], asked);
+
+        game.Say("ok 1", "ok 2", "refused 3 \"health.amount must be a whole number\"");
+        game.Until(() => answers.Count == 2, "the answers");
+        Assert.Equal(["four: done", "x: health.amount must be a whole number"], answers);
+        Assert.True(live.Linked);
+    }
+
+    [Fact]
+    public void Captures_the_game_as_a_scene_with_what_no_file_can_hold()
+    {
+        using var game = new FakeLinkedGame();
+        game.Answer("capture", "left-out model.texture 2 \"was made in code\"", "tick 4", "scene {\"entities\":{\"big door\":{}}}", "ok 1");
+        game.Start();
+
+        var captured = game.Play.Live.Capture();
+
+        Assert.Equal("{\"entities\":{\"big door\":{}}}", captured.Scene);
+        Assert.Equal([new LeftOut("model.texture", 2, "was made in code")], captured.LeftOut);
+
+        // What came with one answer isn't in the next.
+        game.Answer("capture", "scene {\"entities\":{}}", "ok 2");
+        Assert.Empty(game.Play.Live.Capture().LeftOut);
+    }
+
+    [Fact]
+    public void Says_why_it_captures_nothing()
+    {
+        using var game = new FakeLinkedGame();
+        Assert.Equal("There's no running game to take the entities of. Play it in the editor first.", Assert.Throws<CommandRefused>(game.Play.Live.Capture).Message);
+
+        game.Answer("capture", "refused 1 \"There's no request capture.\"");
+        game.Start();
+        Assert.Equal("There's no request capture.", Assert.Throws<CommandRefused>(game.Play.Live.Capture).Message);
+    }
+
+    [Fact]
+    public void Stops_waiting_for_a_game_that_ends_while_it_captures()
+    {
+        using var game = new FakeLinkedGame();
+        game.Start();
+        var hangsUp = new Thread(() =>
+        {
+            SpinWait.SpinUntil(() => game.TakeAsked().Contains("capture"), TimeSpan.FromSeconds(10));
+            game.HangUp();
+        });
+        hangsUp.Start();
+        long asked = Stopwatch.GetTimestamp();
+
+        Assert.Equal("The game ended before it could answer.", Assert.Throws<CommandRefused>(game.Play.Live.Capture).Message);
+        Assert.True(Stopwatch.GetElapsedTime(asked) < TimeSpan.FromSeconds(4), "It waited as long as for a game that's stuck.");
+        hangsUp.Join();
     }
 
     [Fact]

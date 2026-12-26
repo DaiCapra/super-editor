@@ -17,13 +17,15 @@ namespace SuperEditor.Commands;
 /// The records of the session's project as whoever shows them has read them, so that the first command doesn't read them
 /// all again. Without them, the commands read them for themselves.
 /// </param>
+/// <param name="running">The project's game while it plays, or null where none can.</param>
 public sealed class EditorCommands(
     SceneSession session,
     EditorLog? log = null,
     string? author = null,
     IGameRuns? game = null,
     IReadOnlyList<EditorCommand>? commands = null,
-    RecordFolder? records = null)
+    RecordFolder? records = null,
+    IRunningGame? running = null)
     : ICommandRunner
 {
     private readonly string _author = author ?? Environment.UserName;
@@ -82,7 +84,7 @@ public sealed class EditorCommands(
             var values = new RecordedValues(project);
             var history = new CommandHistory(entries, _author, values);
             _records ??= new RecordFolder(project);
-            var result = command.Run(new CommandCall(arguments, scenes, project, _records, values, history, game));
+            var result = command.Run(new CommandCall(arguments, scenes, project, _records, values, history, game, running));
             if (!result.Ok || values.Changes.Count == 0)
             {
                 return result;

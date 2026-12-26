@@ -26,9 +26,9 @@ internal static class CommandProject
         return project;
     }
 
-    /// <summary>The commands of a project as an editor started now has them.</summary>
+    /// <summary>The commands of a project as an editor started now has them, with a game running that has one entity.</summary>
     public static EditorCommands Commands(this TempProject project, string author = "daniel") =>
-        new(project.Open(), author: author);
+        new(project.Open(), author: author, running: new FakeRunningGame("""{"entities":{"ghost":{"transform":{}}}}"""));
 
     /// <summary>Every file of the project by name with its bytes as text, without the editor's own folder.</summary>
     public static SortedDictionary<string, string> Files(this TempProject project, bool withState = false)

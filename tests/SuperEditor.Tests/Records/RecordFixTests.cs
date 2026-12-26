@@ -46,8 +46,8 @@ public class RecordFixTests
         host.Click("fix:chopPower");
         Assert.Equal(before.Replace("\"chopPower\": 3", "\"chopPower\": 4"), host.Text("axe"));
         Assert.Equal("4", host.Value("chopPower"));
-        Assert.Equal(3, StartedAfterAWhile(host));
-        Assert.False(host.Has("refused:chopPower"));
+        ChecksAgain(host);
+        Until(host, () => !host.Has("refused:chopPower"), "the problem to go");
 
         host.Undo();
         Assert.Equal(before, host.Text("axe"));
@@ -65,7 +65,11 @@ public class RecordFixTests
         Assert.Contains(host.Run.ShownText, shown => shown.Text.StartsWith("items/axe has no field sharpness."));
         Assert.True(host.Shows("chopPower must be from 4 to 10"));
         Assert.True(host.Has("fix:chopPower"));
-        Assert.Equal(2, StartedAfterAWhile(host));
+
+        // A check that was asked for is under way from the next tick on, before it starts any program.
+        host.Run.Ticks(1);
+        Assert.False(host.Game.Check.Running, "The content is checked again, though nothing was fixed.");
+        Assert.Equal(2, _programs.Started.Count);
         Assert.Equal(before, host.Text("axe"));
     }
 
@@ -91,7 +95,7 @@ public class RecordFixTests
         host.Click("record-fix:1");
 
         Assert.Contains("\"weight\": 2,", host.Text("axe"));
-        Assert.Equal(3, StartedAfterAWhile(host));
+        ChecksAgain(host);
     }
 
     /// <summary>The editor on the axe's form after a check. What stands in for the game printed this.</summary>
@@ -100,34 +104,27 @@ public class RecordFixTests
         var project = CommandProject.Sample();
         var play = GamePlay.For(project.Root, _programs, Path.Combine(project.Root, "editor-state"));
         var host = new RecordHost(project, Editor.Start(project.Open(), play));
-        void Until(Func<bool> done, string what) => TempGame.Until(play, done, what, () => host.Run.Ticks(1));
 
         host.Game.Commands.Run("check");
-        Until(() => _programs.Started.Count == 1, "the build to start");
+        Until(host, () => _programs.Started.Count == 1, "the build to start");
         string exe = project.WriteFile(play.Profile!.Exe(GameBuild.Configuration), "");
         File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(exe)!, "Super.dll"), Encoding.Unicode.GetBytes("--check-content"));
         _programs.Last.Exit(0);
-        Until(() => _programs.Started.Count == 2, "the game to start");
+        Until(host, () => _programs.Started.Count == 2, "the game to start");
         foreach (string line in printed)
         {
             _programs.Last.Say(line);
         }
 
         _programs.Last.Exit(1);
-        Until(() => !host.Game.Check.Running, "the check to end");
+        Until(host, () => !host.Game.Check.Running, "the check to end");
         host.Reveal("items/axe");
         return host;
     }
 
-    /// <summary>How many programs were started, once there was time for one more check to begin.</summary>
-    private int StartedAfterAWhile(RecordHost host)
-    {
-        for (int i = 0; i < 50; i++)
-        {
-            host.Run.Ticks(1);
-            Thread.Sleep(2);
-        }
+    /// <summary>Waits for the game to be started a second time. First its sources are looked at on another thread, which takes as long as it takes.</summary>
+    private void ChecksAgain(RecordHost host) => Until(host, () => _programs.Started.Count == 3, "the content to be checked again");
 
-        return _programs.Started.Count;
-    }
+    private static void Until(RecordHost host, Func<bool> done, string what) =>
+        TempGame.Until(host.Run.Service<GamePlay>(), done, what, () => host.Run.Ticks(1));
 }

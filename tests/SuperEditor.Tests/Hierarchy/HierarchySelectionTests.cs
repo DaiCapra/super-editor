@@ -18,6 +18,62 @@ public class HierarchySelectionTests
     private static bool Marked(HierarchyHost host, string path) => host.Run.Element(HierarchyPanel.RowId(path)).Checked == true;
 
     [Fact]
+    public void A_double_click_points_the_camera_at_an_entity_and_two_slow_clicks_do_not()
+    {
+        using var host = HierarchyHost.Start(yard: """
+            {
+              "entities": {
+                "near": { "transform": {}, "model": "models/crate.glb" },
+                "far": { "transform": { "position": [50, 0, 0] }, "model": "models/crate.glb" },
+              },
+            }
+            """);
+        var camera = host.Session.Camera;
+        var start = camera.Pivot;
+        string far = HierarchyPanel.RowId("far");
+
+        host.Click(far);
+        host.Run.Ticks(host.Run.Time.TicksPerSecond);
+        host.Click(far);
+        Assert.Equal(start, camera.Pivot);
+
+        // Clicks on two rows aren't a double one either.
+        host.Click(HierarchyPanel.RowId("near"));
+        host.Click(far);
+        Assert.Equal(start, camera.Pivot);
+
+        host.Click(far);
+        Assert.Equal(50f, camera.Pivot.X, 2);
+        Assert.Equal("far", host.Session.Selected);
+    }
+
+    [Fact]
+    public void A_double_click_inside_a_placed_scene_points_the_camera_at_what_was_clicked()
+    {
+        using var host = HierarchyHost.Start(yard: """{ "entities": { "torch": { "scene": "torch" } } }""");
+        host.Project.Write("torch", """
+            {
+              "entities": {
+                "top": {
+                  "transform": {},
+                  "model": "models/crate.glb",
+                  "children": { "flame": { "transform": { "position": [0, 30, 0] }, "model": "models/crate.glb" } },
+                },
+              },
+            }
+            """);
+        host.Run.Ticks(40);
+        host.Session.Toggle("torch");
+        host.Run.Ticks(2);
+
+        host.Click(HierarchyPanel.RowId("torch//flame"));
+        host.Click(HierarchyPanel.RowId("torch//flame"));
+
+        Assert.InRange(host.Session.Camera.Pivot.Y, 29f, 32f);
+        Assert.Equal("torch", host.Session.Selected);
+    }
+
+    [Fact]
     public void A_click_with_Shift_selects_every_row_from_the_last_one_clicked()
     {
         using var host = HierarchyHost.Start();

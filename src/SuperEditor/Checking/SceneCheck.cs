@@ -39,6 +39,33 @@ public static class SceneCheck
         return problem with { Entity = about?.Path, Field = FieldOf(about?.Path) ?? (problem.Field == SceneReader.EntitiesKey ? problem.Field : null) };
     }
 
+    /// <summary>
+    /// The component of its entity that a mistake is in, by its name in the file, and the path of the field from there. The
+    /// game writes both after the entity, as in <c>door/handle model.opacity must be a number</c>, and the editor's own reader
+    /// writes the component in quotes. Either is null when the text names none.
+    /// </summary>
+    public static (string? Component, string? Field) PartOf(ContentProblem problem, SceneEntity entity)
+    {
+        string text = problem.Text;
+        if (Begins(text, entity.Path) && text[entity.Path.Length] == ' ')
+        {
+            string rest = text[(entity.Path.Length + 1)..];
+            string? named = entity.Components.Keys
+                .Where(key => rest.StartsWith(key, StringComparison.Ordinal) && (rest.Length == key.Length || rest[key.Length] is ' ' or '.' or ':'))
+                .MaxBy(key => key.Length);
+            if (named is not null)
+            {
+                string field = rest[named.Length..].Split(' ', ':')[0].Trim('.');
+                return (named, field.Length > 0 ? field : null);
+            }
+        }
+
+        // The reader begins with the entity's own name in quotes, which can be that of a component too.
+        string start = $"The entity \"{entity.Name}\"";
+        string about = text.StartsWith(start, StringComparison.Ordinal) ? text[start.Length..] : text;
+        return (entity.Components.Keys.Where(key => about.Contains($"\"{key}\"", StringComparison.Ordinal)).MaxBy(key => about.LastIndexOf($"\"{key}\"", StringComparison.Ordinal)), null);
+    }
+
     private static bool Begins(string text, string path) =>
         text.Length > path.Length && text[path.Length] is ' ' or ScenePath.Separator && text.StartsWith(path, StringComparison.Ordinal);
 

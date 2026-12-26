@@ -62,6 +62,22 @@ internal static class PictureShape
     }
 
     /// <summary>
+    /// The shape of a square that's this wide in the picture round a point of the world, written into
+    /// <paramref name="points"/>. It's empty when the point is behind the camera.
+    /// </summary>
+    public static List<Vector2> OfSquare(Vector3 middle, float width, in Camera camera, Vector2 screen, List<Vector2> points)
+    {
+        points.Clear();
+        if (camera.Pixel(middle, screen) is { } at)
+        {
+            float half = width / 2f;
+            points.AddRange([at + new Vector2(-half, -half), at + new Vector2(half, -half), at + new Vector2(half, half), at + new Vector2(-half, half)]);
+        }
+
+        return points;
+    }
+
+    /// <summary>
     /// Whether a shape and a rectangle have any of the picture in common. Two outlines with no dents have none exactly
     /// when some line along a side of either has them on different sides of it.
     /// </summary>

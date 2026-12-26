@@ -1,4 +1,6 @@
 using SuperEditor.Files;
+using SuperEditor.Properties;
+using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
@@ -10,11 +12,15 @@ namespace SuperEditor.Commands;
 /// <param name="name">The scene's name, such as <c>crypt</c>.</param>
 /// <param name="file">What the project calls the scene's file, such as <c>content/scenes/crypt.json</c>.</param>
 /// <param name="find">Any scene of the project as it reads now, by its name, or null when there's none.</param>
-public sealed class SceneTree(RecordedValues values, string name, string file, Func<string, SceneReading?> find)
+/// <param name="texts">What finds the texts in its components that name entities.</param>
+public sealed class SceneTree(RecordedValues values, string name, string file, Func<string, SceneReading?> find, SceneTexts texts)
 {
     public string Name { get; } = name;
 
     public string File { get; } = file;
+
+    /// <summary>What finds the texts in its components that name entities.</summary>
+    public SceneTexts Texts { get; } = texts;
 
     /// <summary>Takes the argument that names a scene, and refuses one that isn't there.</summary>
     public static SceneTree Next(CommandCall call) => Of(call, call.Arguments.Next());
@@ -28,13 +34,67 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
             throw new CommandRefused($"There's no scene {scene}. {(scenes.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(scenes)}.")}");
         }
 
-        return new SceneTree(call.Values, scene, FileOf(scene), name => scenes.Contains(name) ? Read(call.Values, FileOf(name)) : null);
+        return new SceneTree(call.Values, scene, FileOf(scene), name => scenes.Contains(name) ? Read(call.Values, FileOf(name)) : null, TextsOf(call.Records));
 
         string FileOf(string name) => call.Project.NameOf(call.Scenes.FileOf(name));
     }
 
+    /// <summary>
+    /// The scenes that place another one straight away, each with the paths of its entities that do. Only a file that has
+    /// the name in it is read as a scene.
+    /// </summary>
+    public static IEnumerable<(SceneTree Tree, IReadOnlyList<string> Placings)> ThatPlace(CommandCall call, string scene)
+    {
+        foreach (string name in call.Scenes.Names())
+        {
+            if (call.Values.Text(call.Project.NameOf(call.Scenes.FileOf(name))) is { } text && RecordReferences.MayHave(text, [scene]))
+            {
+                var tree = Of(call, name);
+                string[] placings = [.. (tree.Read()?.All ?? []).Where(entity => entity.PlacedScene == scene).Select(entity => entity.Path)];
+                if (placings.Length > 0)
+                {
+                    yield return (tree, placings);
+                }
+            }
+        }
+    }
+
+    /// <summary>The schema is only looked at once something may name an entity, which it rarely does.</summary>
+    private static SceneTexts TextsOf(RecordFolder records)
+    {
+        var schemas = new Lazy<ComponentSchemas>(() =>
+        {
+            var read = new ComponentSchemas(records);
+            read.Refresh();
+            return read;
+        });
+        return new SceneTexts(component => schemas.Value.Of(component)?.Fields);
+    }
+
     /// <summary>The scene as it reads now, with what this command has changed so far.</summary>
     public Scene? Read() => Read(values, File)?.Scene;
+
+    /// <summary>What's wrong in the scene's own file, as far as its reader can tell.</summary>
+    public IReadOnlyList<SceneProblem> Problems => Read(values, File)?.Problems ?? [];
+
+    /// <summary>The scene as it reads now with all it places, or null when it can't be read.</summary>
+    public WholeScene? Whole() => Placed(Name);
+
+    /// <summary>The path of every entity that a value in the scene can name, those inside the scenes it places too.</summary>
+    public HashSet<string> Paths() =>
+        [.. (Whole()?.Scene.All ?? []).Select(entity => WholeScene.PathInside(entity.Path) is { } inside ? ScenePath.Join(WholeScene.OwnerOf(entity.Path), inside) : entity.Path)];
+
+    /// <summary>The names of the values that say an entity's path, or the path of one under it.</summary>
+    public IReadOnlyList<string> Naming(string entity) => Texts.Naming(Read(), entity);
+
+    /// <summary>The scene that an entity places, or null when it places none. An entity that isn't there is refused.</summary>
+    public string? PlacedBy(string entity) => PlacedBy(At(entity));
+
+    /// <summary>
+    /// The keys that lead to the entity at a path from what holds the entity its first name is of. Whether it's there isn't
+    /// looked at.
+    /// </summary>
+    public static IEnumerable<string> KeysTo(string path) => path.Split(ScenePath.Separator).SelectMany((name, i) => i == 0 ? [name] : new[] { SceneReader.ChildrenKey, name });
 
     private static SceneReading? Read(RecordedValues values, string file) => values.Get(file, []) is { } text ? SceneReader.Read(text) : null;
 
@@ -225,7 +285,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
     {
         SceneText[] wanted =
         [
-            .. SceneTexts.In(Read(), text => change(text) is not null)
+            .. Texts.In(Read(), text => change(text) is not null)
                 .Where(value => within is null || ScenePath.IsWithin(value.Entity, within)),
         ];
         foreach (var value in wanted)

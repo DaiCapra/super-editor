@@ -15,7 +15,7 @@ public enum TitleBarPart
     /// <summary>The empty part, which moves the window.</summary>
     Handle,
 
-    /// <summary>Play, Stop, Pause, Step and Record, in the middle.</summary>
+    /// <summary>"Run this scene", Play, Stop, Pause, Step and Record, in the middle.</summary>
     Controls,
 
     /// <summary>The gear, which opens the settings window.</summary>
@@ -27,8 +27,8 @@ public enum TitleBarPart
 
 /// <summary>
 /// The editor's own title bar, in place of the system's: the title, the open scene's name, the game's Play, Stop and
-/// Record in the middle, the gear that opens the settings, and on Windows the buttons that minimize, maximize and close
-/// the window. <see cref="WindowFrame"/> makes its empty part move the window.
+/// the rest of <see cref="PlayControls"/> in the middle, the gear that opens the settings, and on Windows the buttons
+/// that minimize, maximize and close the window. <see cref="WindowFrame"/> makes its empty part move the window.
 /// </summary>
 public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Window, GamePlay Play, Action Close, Action Settings) : UiView
 {
@@ -96,7 +96,7 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
         return row
             .Frame(height: Height, maxWidth: UiExtensions.Infinity)
             .Background(Environment.Theme.Colors.Surface)
-            .Overlay(new PlayControls(Play), Alignment.Center)
+            .Overlay(new PlayControls(Play, Session), Alignment.Center)
             .Id("title-bar");
     }
 

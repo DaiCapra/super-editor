@@ -24,8 +24,21 @@ public interface ICommandRunner
     int Revision { get; }
 
     /// <summary>
+    /// Whether the command that was run last here changed something, and is still the last in the history of whoever it was
+    /// run for, so that an undo is of that one. A run with no window can have put another after it.
+    /// </summary>
+    bool IsNewest => true;
+
+    /// <summary>
     /// Runs a command and gives its answer. A command that isn't known, or can't do what it's asked, answers with
     /// <see cref="CommandResult.Ok"/> false and why: it doesn't throw.
     /// </summary>
     CommandResult Run(string command);
+
+    /// <summary>
+    /// Runs a command in place of the one that was run last, such as for each letter of a number that's being typed, so
+    /// that one undo takes all of them back. For null, the last one is only taken back. When that can't be, as something
+    /// else has changed the value since, the command is run as any other.
+    /// </summary>
+    CommandResult Instead(string? command);
 }

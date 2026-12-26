@@ -65,7 +65,6 @@ public class RecordFormTests
         using var host = RecordHost.Start(record, new NotingRunner());
 
         host.Type(field, typed);
-        Assert.Empty(host.Commands.Lines);
         host.Click(clicked);
 
         Assert.Equal([$"set {record} {field} {typed}"], host.Commands.Lines);

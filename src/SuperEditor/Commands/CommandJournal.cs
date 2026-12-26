@@ -74,6 +74,33 @@ public sealed class CommandJournal(string file, int capacity = 5000)
         stream.Write(Encoding.UTF8.GetBytes(line));
     }
 
+    /// <summary>Puts an entry in the place of the last one that was read, or only takes that one out for null.</summary>
+    public void Replace(IReadOnlyList<JournalEntry> entries, JournalEntry? entry)
+    {
+        byte[] last = Encoding.UTF8.GetBytes(Line(entries[^1]));
+        byte[] now = entry is null ? [] : Encoding.UTF8.GetBytes(Line(entry));
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+        {
+            byte[] end = new byte[last.Length];
+            if (stream.Length >= last.Length)
+            {
+                stream.Seek(-last.Length, SeekOrigin.End);
+                stream.ReadExactly(end);
+            }
+
+            if (end.AsSpan().SequenceEqual(last))
+            {
+                stream.SetLength(stream.Length - last.Length);
+                stream.Seek(0, SeekOrigin.End);
+                stream.Write(now);
+                return;
+            }
+        }
+
+        // Something that can't be read comes after it, or it was written another way.
+        TextFiles.Write(file, string.Concat(entries.SkipLast(1).Concat(entry is null ? [] : [entry]).Select(Line)));
+    }
+
     private static string Line(JournalEntry entry) => JsonSerializer.Serialize(entry, Options) + "\n";
 
     private static JournalEntry? Entry(string line)

@@ -7,10 +7,10 @@ using SuperEditor.Settings;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// What a tool on the scene view's toolbar has to work with: the open scene, the settings, what changes the scene and
-/// how the view draws.
+/// What a tool on the scene view's toolbar has to work with: the open scene, the settings, what changes the scene,
+/// how the view draws and what it's of, which can be the running game.
 /// </summary>
-public sealed record SceneToolContext(SceneSession Session, SettingsStore Settings, HierarchyEdits Edits, SceneDrawing Drawing);
+public sealed record SceneToolContext(SceneSession Session, SettingsStore Settings, HierarchyEdits Edits, SceneDrawing Drawing, SceneSources Sources);
 
 /// <summary>
 /// One thing on the scene view's toolbar. <see cref="SceneTools"/> lists them, and the toolbar shows whatever is

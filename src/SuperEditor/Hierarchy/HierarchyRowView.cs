@@ -10,12 +10,32 @@ internal sealed record CarriedEntity(string Path);
 
 /// <summary>
 /// What a click on an entity's row does: it selects the entity, with Ctrl it adds it to the selected ones or takes it
-/// out, and with Shift it selects every row from the last one clicked to this one.
+/// out, and with Shift it selects every row from the last one clicked to this one. A second click soon after the first points the
+/// scene view's camera at it.
 /// </summary>
 public sealed class HierarchyClicks(Input input, SceneSession session)
 {
-    public void Click(string path)
+    /// <summary>How long after a click another one makes it a double click, in ticks at 60 a second.</summary>
+    private const int DoubleClick = 24;
+
+    private (string Row, long Tick)? _clicked;
+    private long _tick;
+    private int _doubleClick = DoubleClick;
+
+    /// <summary>Keeps the time, for telling two clicks from a double one.</summary>
+    public void Follow(GameTime time)
     {
+        _tick = time.Tick;
+        _doubleClick = time.Scaled(DoubleClick);
+    }
+
+    /// <param name="path">The entity the click selects.</param>
+    /// <param name="inside">The row that was clicked, when that's of something inside the placed scene the entity brought.</param>
+    public void Click(string path, string? inside = null)
+    {
+        string row = inside ?? path;
+        var last = _clicked;
+        _clicked = null;
         if (input.Shift())
         {
             session.SelectTo(path);
@@ -27,6 +47,14 @@ public sealed class HierarchyClicks(Input input, SceneSession session)
         else
         {
             session.Select(path);
+            if (last is { } first && first.Row == row && _tick - first.Tick <= _doubleClick)
+            {
+                session.Frame(row);
+            }
+            else
+            {
+                _clicked = (row, _tick);
+            }
         }
     }
 }
@@ -48,7 +76,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
             var action = Row.TakenOut
                 ? new MenuItem($"Put back in {owner}", () => Edits.PutBack(owner, inside))
                 : new MenuItem($"Take out of {owner}", () => Edits.TakeOut(owner, inside));
-            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Clicks.Click(owner))
+            return EditorLook.Clickable(look => Line(faint, selected: false, look.Hovered, colors), () => Clicks.Click(owner, Row.Path))
                 .Semantics(UiRole.Option, Row.Name, Row.TakenOut ? "Taken out of a placed scene" : "In a placed scene")
                 .ContextMenu([action])
                 .Id(HierarchyPanel.RowId(Row.Path));
@@ -69,7 +97,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
             .Id(HierarchyPanel.RowId(Row.Path));
     }
 
-    /// <summary>What can be done with the entity. On one of several that are selected, all but the first and the fourth are of them all.</summary>
+    /// <summary>What can be done with the entity. On one of several that are selected, all but renaming it, adding under it and what's done with scenes are of them all.</summary>
     /// <param name="all">The entities that take everything selected along when they're copied, moved or removed.</param>
     /// <param name="each">Every selected entity, as each is snapped by itself, also one under another.</param>
     private MenuItem[] Actions(IReadOnlyList<string> all, IReadOnlyList<string> each) =>
@@ -78,6 +106,8 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyEdits Edi
         new MenuItem("Duplicate", () => Edits.Duplicate(all)) { Shortcut = "Ctrl+D" },
         new MenuItem("Snap to grid", () => Edits.Snap(each)) { Shortcut = "Ctrl+G", Disabled = !each.Any(Edits.CanSnap) },
         new MenuItem("Add an entity under it", () => Edits.Add(Row.Path)),
+        .. Edits.OpensOn(Row.Path) is { } placed ? [new MenuItem($"Open {placed}", () => Session.Open(placed))] : Array.Empty<MenuItem>(),
+        new MenuItem("Make this a scene", () => Edits.MakeScene(Row.Path)),
         new MenuItem("Move to the top", () => Edits.Move(all, null)) { Disabled = !HierarchyEdits.CanMove(all, null) },
         MenuItem.Divider,
         new MenuItem(all.Count == 1 ? "Delete" : $"Delete {all.Count} entities", () => Edits.Remove(all)) { Shortcut = "Del", Destructive = true },

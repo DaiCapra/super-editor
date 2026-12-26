@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Forms;
@@ -17,12 +18,16 @@ namespace SuperEditor.Properties;
 /// </summary>
 /// <param name="names">What's typed in the hierarchy. The keyboard is that's then, so an edit here is finished.</param>
 /// <param name="folder">What the schema, and the files a field can name, are found through, or null with no project open.</param>
-public sealed class ComponentSubject(SceneSession session, HierarchyEdits names, RecordFolder? folder = null) : IFormSubject
+/// <param name="check">What found mistakes in the scenes, or null where nothing looks for them.</param>
+public sealed class ComponentSubject(SceneSession session, HierarchyEdits names, RecordFolder? folder = null, ContentCheck? check = null) : IFormSubject
 {
     /// <summary>What a transform can have in it, as far as the form knows, by the values it has when nothing is written.</summary>
     private static readonly ConcurrentDictionary<TransformValues, FieldSchema> Transforms = new();
 
     private readonly ComponentSchemas _schemas = Read(folder);
+
+    /// <summary>What found mistakes in the scenes, or null where nothing looks for them.</summary>
+    public ContentCheck? Check { get; } = check;
 
     public object? Shown => names.Renaming is null && session is { Name: { } scene, Selected: { } entity } ? new Place(scene, entity) : null;
 
@@ -127,6 +132,25 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
         string component = ComponentOf(entity, path);
         var values = Values(entity, component);
         return path == component ? values : RecordSession.At(values, path[(component.Length + 1)..]);
+    }
+
+    /// <summary>A component that a placed scene gives has another form once the entity's file writes something for it.</summary>
+    public bool Stays(object shown, string path) =>
+        Find(shown) is { } entity && ComponentOf(entity, path) is var component && (component == SceneTransform.Component || Written(entity, component) is not null);
+
+    /// <summary>The scene view shows a transform while it's tried. It has nothing to show of any other component.</summary>
+    public void Try(object shown, string path, string? json)
+    {
+        if (json is not null && shown is Place place && place.Scene == session.Name
+            && path.Split('.') is [SceneTransform.Component, var name] && SceneTransform.Order.Contains(name)
+            && SceneTransform.Vector(JsonFiles.Parse($$"""{ "{{name}}": {{json}} }"""), name) is { } value)
+        {
+            session.Try(place.Entity, name, value);
+        }
+        else
+        {
+            session.StopTrying();
+        }
     }
 
     /// <summary>

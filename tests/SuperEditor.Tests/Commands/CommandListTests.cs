@@ -1,4 +1,5 @@
 using SuperEditor.Commands;
+using SuperEditor.SceneView;
 
 namespace SuperEditor.Tests.Commands;
 
@@ -24,8 +25,9 @@ public class CommandListTests
         foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.Edit))
         {
             using var project = CommandProject.Sample();
-            var before = project.Files();
             var commands = project.Commands();
+            Prepare(commands, command);
+            var before = project.Files();
 
             commands.Does(command.Example);
             var after = project.Files();
@@ -36,6 +38,15 @@ public class CommandListTests
 
             commands.Does("redo");
             Assert.Equal(after, project.Files());
+        }
+    }
+
+    /// <summary>Runs what a command's example needs to have been run before it.</summary>
+    private static void Prepare(EditorCommands commands, EditorCommand command)
+    {
+        if (command.First is { } first)
+        {
+            commands.Does(first);
         }
     }
 
@@ -72,6 +83,21 @@ public class CommandListTests
         }
     }
 
+    [Fact]
+    public void Every_command_that_changes_the_view_needs_a_window_and_leaves_the_files_and_the_history_alone()
+    {
+        foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.View))
+        {
+            using var project = CommandProject.Sample();
+            var session = project.Open();
+            project.ChangesNothing(windowless =>
+            {
+                new EditorCommands(session, view: new EditorView(session)).Does(command.Example);
+                Assert.StartsWith("There's no window here", windowless.Refuses(command.Example));
+            });
+        }
+    }
+
     /// <summary>Counts how often the game was to look at its content.</summary>
     private sealed class NotingGame : IGameRuns
     {
@@ -93,6 +119,7 @@ public class CommandListTests
         {
             foreach (var command in CommandList.All.Where(command => command.Effect == CommandEffect.Edit))
             {
+                Prepare(project.Commands("daniel"), command);
                 project.Commands("daniel").Does(command.Example);
             }
 

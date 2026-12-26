@@ -36,19 +36,19 @@ public class SceneViewSettingsTests
     }
 
     /// <summary>
-    /// How far a drag turns the camera, as its yaw and pitch: round its pivot, or on the spot as a person's head turns,
-    /// which is what Alt makes of it.
+    /// How far a drag turns the camera, as its yaw and pitch: on the spot as a person's head turns, with the right
+    /// button, or round its pivot, with Alt and the left one.
     /// </summary>
     private static Vector2 Turn(EditorSettings settings, Vector2 by, bool onTheSpot = false)
     {
         using var host = StartWith(settings);
         var eye = host.Camera.Position;
-        if (onTheSpot)
+        if (!onTheSpot)
         {
             host.Run.Input.Hold(Key.LeftAlt);
         }
 
-        host.Drag(MouseButton.Right, by);
+        host.Drag(onTheSpot ? MouseButton.Right : MouseButton.Left, by);
 
         Assert.Equal(onTheSpot, host.Camera.Pivot != Pivot);
         Assert.Equal(onTheSpot, Vector3.Distance(eye, host.Camera.Position) < 1e-3f);
@@ -294,6 +294,7 @@ public class SceneViewSettingsTests
         host.Drag(MouseButton.Middle, Across);
         run.Input.Hold(Key.LeftAlt);
         host.Drag(MouseButton.Right, Across);
+        host.Drag(MouseButton.Left, Across);
         run.Input.Release(Key.LeftAlt);
         run.Input.Scroll(2f);
         run.Ticks(2);

@@ -49,6 +49,18 @@ string? After(string option) => args.SkipWhile(arg => arg != option).Skip(1).Fir
 // --select door/handle starts with that entity selected, such as for a screenshot of it.
 session.Select(After("--select"), reveal: true);
 
+// --view top looks at the scene straight from that side, and --camera door-cam through that entity's own camera, such as
+// for a screenshot of what the game shows. One that isn't there ends the editor, as a picture of something else would be
+// taken for it.
+if ((args.Contains("--view") && After("--view") is null ? "--view needs the name of a view after it, such as top."
+    : args.Contains("--camera") && After("--camera") is null ? "--camera needs the path of an entity after it."
+    : StartView.Apply(session, After("--view"), After("--camera"))) is { } wrong)
+{
+    Console.Error.WriteLine(wrong);
+    Environment.ExitCode = 1;
+    return;
+}
+
 // The game of the project that was opened, for Play, and for checking its content. Both end with the editor.
 using var play = GamePlay.For(open);
 using var check = new ContentCheck(play, session);
@@ -132,8 +144,12 @@ Game.Run<EditorGame>(
 
         // --draw wireframe starts with the scene view drawing that way, such as for a screenshot of it: shaded, wireframe,
         // shaded-wireframe or unlit.
-        if (screenshot || args.Contains("--draw"))
+        if (screenshot || args.Contains("--draw") || args.Contains("--handle"))
         {
-            services.AddSingleton(new SceneDrawing { Mode = SceneDrawing.Named(After("--draw")) ?? DrawMode.Shaded });
+            services.AddSingleton(new SceneDrawing
+            {
+                Mode = SceneDrawing.Named(After("--draw")) ?? DrawMode.Shaded,
+                Tool = SceneDrawing.ToolNamed(After("--handle")) ?? HandleTool.Move,
+            });
         }
     });

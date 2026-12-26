@@ -4,6 +4,11 @@
   "sourceFolders": ["content"],
   // The editor's fields for this game. The editor builds them when its window opens on the project.
   "fieldEditorProject": "src/Crypt.Fields/Crypt.Fields.csproj",
+  // The game started as usual, and in one scene, which is what the editor's "Run this scene" does.
+  "starts": {
+    "normal": [],
+    "scene": ["--scene", "{scene}"],
+  },
   // Super's source, beside the editor's own folder. The game needs it until a release has what its records use.
   "engineFolder": "../../../super",
 }

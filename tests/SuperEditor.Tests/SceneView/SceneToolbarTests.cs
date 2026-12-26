@@ -1,5 +1,6 @@
 using System.Numerics;
 using Rendition;
+using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.SceneView;
@@ -131,6 +132,47 @@ public sealed class SceneToolbarTests : IDisposable
 
         Click("snap");
         Assert.Equal(Yard.Replace("[1.1, 0, 0.4]", "[1, 0, 0]"), _host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Shows_the_step_of_the_handle_that_is_picked_and_picks_one_for_any_of_them()
+    {
+        Click("handle-rotate");
+        Assert.Equal("15°", Tool("snap-step").Label);
+        Pick("snap-step", "45°");
+        Assert.Equal((0.25f, 45f, 0.1f), (Settings.SnapStep, Settings.SnapAngle, Settings.SnapScale));
+
+        Click("handle-scale");
+        Assert.Equal("0.1×", Tool("snap-step").Label);
+        Click("snap-step");
+        _host.Run.PickItem("2");
+        Assert.Equal(2f, Settings.SnapStep);
+        Assert.Equal("0.1×", Tool("snap-step").Label);
+    }
+
+    [Fact]
+    public void Picks_the_side_the_scene_is_seen_from_and_shows_perspective_again_once_the_camera_turns()
+    {
+        Assert.Equal("3D", Tool("view").Label);
+
+        Pick("view", "Top");
+        Assert.Equal(CameraView.Top, _host.Camera.View);
+        Pick("view", "Left");
+        Assert.True(_host.Camera.Current.IsOrthographic);
+
+        _host.Drag(MouseButton.Right, new Vector2(30f, 0f));
+        Assert.Equal("3D", Tool("view").Label);
+        Assert.False(_host.Camera.Current.IsOrthographic);
+    }
+
+    /// <summary>The bar has room left beside it, for more tools and longer names.</summary>
+    [Fact]
+    public void Fits_on_one_row_of_the_view_in_a_small_window()
+    {
+        var bar = _host.Run.FrameOf("scene-toolbar");
+        var view = _host.Run.FrameOf("scene-view");
+        Assert.InRange(view.Width, 0f, 700f);
+        Assert.InRange(bar.Right - view.X, 0f, 600f);
     }
 
     [Fact]

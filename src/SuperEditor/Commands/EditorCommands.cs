@@ -19,6 +19,7 @@ namespace SuperEditor.Commands;
 /// all again. Without them, the commands read them for themselves.
 /// </param>
 /// <param name="running">The project's game while it plays, or null where none can.</param>
+/// <param name="view">What the editor's window shows, or null where there's no window.</param>
 public sealed class EditorCommands(
     SceneSession session,
     EditorLog? log = null,
@@ -26,7 +27,8 @@ public sealed class EditorCommands(
     IGameRuns? game = null,
     IReadOnlyList<EditorCommand>? commands = null,
     RecordFolder? records = null,
-    IRunningGame? running = null)
+    IRunningGame? running = null,
+    IEditorView? view = null)
     : ICommandRunner
 {
     private readonly string _author = author ?? Environment.UserName;
@@ -35,28 +37,98 @@ public sealed class EditorCommands(
     /// <summary>The project's records, which are kept so that the next command knows the files that were read.</summary>
     private RecordFolder? _records = records;
 
+    /// <summary>The number the history has for the command that was run last, or null when that changed nothing.</summary>
+    private int? _number;
+
+    /// <summary>How many lines of the log are of the command that was run last, and what the log's revision was after them.</summary>
+    private (int Lines, int Revision) _logged;
+
     public CommandResult? Last { get; private set; }
 
     public int Revision { get; private set; }
 
+    public bool IsNewest
+    {
+        get
+        {
+            if (_number is not { } number || session.Folder is not { } scenes)
+            {
+                return false;
+            }
+
+            try
+            {
+                var journal = new CommandJournal(new StateFolder(ProjectFolder.Of(scenes)).JournalFile);
+                return journal.Read().LastOrDefault(entry => entry.Author == _author)?.Number == number;
+            }
+            catch (Exception exception) when (TextFiles.IsFailure(exception))
+            {
+                return false;
+            }
+        }
+    }
+
     public CommandResult Run(string command)
     {
+        _number = null;
+        return Noted(command, null);
+    }
+
+    public CommandResult Instead(string? command)
+    {
+        if (command is null && _number is null)
+        {
+            return new CommandResult(true, "There's nothing to take back.");
+        }
+
+        // The log has what was typed in the end, and not each letter on the way there.
+        if (log is not null && log.Revision == _logged.Revision && Last is { Ok: true })
+        {
+            log.TakeBack(_logged.Lines);
+        }
+
+        int? replaced = _number;
+        _number = null;
+        return Noted(command, replaced);
+    }
+
+    /// <param name="command">The command, or null to only take one back.</param>
+    /// <param name="replaced">The number of the command that this one comes in the place of, or null.</param>
+    private CommandResult Noted(string? command, int? replaced)
+    {
+        int before = log is null ? 0 : log.Gone + log.Lines.Count;
         // A line break means no more than a space in a command, also inside its JSON.
-        string line = command.Replace('\r', ' ').Replace('\n', ' ').Trim();
-        log?.Add(LogKind.Command, line);
-        var result = Answer(line);
-        log?.AddLines(LogKind.Command, result.Text, problem: !result.Ok);
+        string? line = command?.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (line is not null)
+        {
+            log?.Add(LogKind.Command, line);
+        }
+
+        var result = Answer(line, replaced);
+        if (line is not null || !result.Ok)
+        {
+            log?.AddLines(LogKind.Command, result.Text, problem: !result.Ok);
+        }
+
+        // One that was refused in another's place has left that one as it was, which can still be taken back.
+        _number ??= result.Ok ? null : replaced;
+        _logged = log is null ? default : (log.Gone + log.Lines.Count - before, log.Revision);
         Last = result;
         Revision++;
         return result;
     }
 
-    private CommandResult Answer(string line)
+    private CommandResult Answer(string? line, int? replaced)
     {
         try
         {
+            if (line is null)
+            {
+                return TakeBack(replaced!.Value);
+            }
+
             var (command, arguments) = Find(line);
-            return Run(command, arguments, line);
+            return Run(command, arguments, line, replaced);
         }
         catch (CommandRefused refused)
         {
@@ -68,41 +140,111 @@ public sealed class EditorCommands(
         }
     }
 
-    private CommandResult Run(EditorCommand command, CommandArguments arguments, string line)
-    {
-        if (session.Folder is not { } scenes)
-        {
-            throw new CommandRefused("No project is open. Start the editor with a project's folder to run commands on it.");
-        }
+    private SceneFolder Scenes() =>
+        session.Folder ?? throw new CommandRefused("No project is open. Start the editor with a project's folder to run commands on it.");
 
-        var project = ProjectFolder.Of(scenes);
+    /// <summary>Takes the last command back and out of the history.</summary>
+    private CommandResult TakeBack(int number)
+    {
+        var project = ProjectFolder.Of(Scenes());
         var state = new StateFolder(project);
-        bool runsGame = command.Effect == CommandEffect.Game;
-        using (runsGame ? null : state.Lock())
+        using (state.Lock())
         {
             var journal = new CommandJournal(state.JournalFile);
-            var entries = runsGame ? [] : journal.Read();
-            var values = new RecordedValues(project);
-            var history = new CommandHistory(entries, _author, values);
+            var entries = journal.Read();
+            if (WithoutLast(project, entries, number) is not var (values, files))
+            {
+                throw new CommandRefused("What was typed can't be taken back, as something else has changed since.");
+            }
+
+            values.Write(() => journal.Replace(entries, null));
+            _number = null;
+            Forget(files);
+            session.RefreshNames();
+            session.Reload();
+            return new CommandResult(true, "Taken back.");
+        }
+    }
+
+    /// <summary>
+    /// The project's values as they were before the last command, and the files that takes, or null when that command isn't
+    /// the last any more or what it changed was changed again.
+    /// </summary>
+    private (RecordedValues Values, string[] Files)? WithoutLast(ProjectFolder project, IReadOnlyList<JournalEntry> entries, int? number)
+    {
+        if (number is null || entries.Count == 0 || entries[^1] is not { Undoes: null, Redoes: null, Moved: null } last
+            || last.Number != number || last.Author != _author || last.Changes?.Any(change => change.MovedTo is not null) != false)
+        {
+            return null;
+        }
+
+        var values = new RecordedValues(project);
+        try
+        {
+            new CommandHistory(entries, _author, values).TakeBackLast();
+        }
+        catch (CommandRefused)
+        {
+            return null;
+        }
+
+        values.ForgetChanges();
+        return (values, [.. last.Changes.Select(change => change.File)]);
+    }
+
+    private void Forget(IEnumerable<string> files)
+    {
+        foreach (string file in files)
+        {
+            _records?.Forget(file);
+        }
+    }
+
+    /// <param name="replaced">The number of the command that this one comes in the place of, or null.</param>
+    private CommandResult Run(EditorCommand command, CommandArguments arguments, string line, int? replaced)
+    {
+        var scenes = Scenes();
+        var project = ProjectFolder.Of(scenes);
+        var state = new StateFolder(project);
+
+        // These have nothing to do with the history, and the first can take minutes.
+        bool apart = command.Effect is CommandEffect.Game or CommandEffect.View;
+        using (apart ? null : state.Lock())
+        {
+            var journal = new CommandJournal(state.JournalFile);
+            var entries = apart ? [] : journal.Read();
+            var without = command.Effect == CommandEffect.Edit ? WithoutLast(project, entries, replaced) : null;
+            var values = without?.Values ?? new RecordedValues(project);
+            var history = new CommandHistory(without is null ? entries : [.. entries.SkipLast(1)], _author, values);
             _records ??= new RecordFolder(project);
-            var result = command.Run(new CommandCall(arguments, scenes, project, _records, values, history, game, running));
-            if (!result.Ok || values.Changes.Count == 0)
+            var result = command.Run(new CommandCall(arguments, scenes, project, _records, values, history, game, running, view));
+            if (!result.Ok || (values.Changes.Count == 0 && without is null))
             {
                 return result;
             }
 
-            if (command.Effect is CommandEffect.None or CommandEffect.Game)
+            if (command.Effect is CommandEffect.None or CommandEffect.Game or CommandEffect.View)
             {
                 throw new CommandRefused($"{command.Name} is listed as changing nothing, so what it changed wasn't written.");
             }
 
-            values.Write(() => journal.Add(entries, history.NextEntry(line, values.Changes, result.Moved)));
-            foreach (string file in values.Changes.SelectMany(change => new[] { change.File, change.MovedTo }).OfType<string>())
+            // One that comes in another's place and leaves everything as it was before that has no place in the history.
+            var entry = values.Changes.Count == 0 ? null : history.NextEntry(line, values.Changes, result.Moved);
+            values.Write(() =>
             {
-                _records.Forget(file);
-            }
+                if (without is null)
+                {
+                    journal.Add(entries, entry!);
+                }
+                else
+                {
+                    journal.Replace(entries, entry);
+                }
+            });
+            _number = entry?.Number;
+            Forget(values.Changes.SelectMany(change => new[] { change.File, change.MovedTo }).OfType<string>().Concat(without?.Files ?? []));
 
-            if (values.Changes.Any(change => change.MovedTo is not null))
+            if (values.Changes.Any(change => change.MovedTo is not null || ComesOrGoes(change)))
             {
                 session.RefreshNames();
             }
@@ -110,6 +252,10 @@ public sealed class EditorCommands(
             if (OpenNow(scenes, project, values.Changes) is { } scene)
             {
                 Follow(scene);
+            }
+            else if (LeftFor(scenes, project, values.Changes) is { } other)
+            {
+                session.Open(other);
             }
             else
             {
@@ -124,6 +270,18 @@ public sealed class EditorCommands(
     private string? OpenNow(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes) =>
         session.Name is { } open && changes.LastOrDefault(change => change.File == project.NameOf(scenes.FileOf(open)))?.MovedTo is { } to
             ? scenes.NameOf(project.FileOf(to))
+            : null;
+
+    /// <summary>Whether a change is a whole file that's there now and wasn't, or the other way round.</summary>
+    private static bool ComesOrGoes(ValueChange change) => change.IsFile && (change.Before is null || change.After is null);
+
+    /// <summary>
+    /// The scene to go to when the open one's file is gone, as after the undo of what made it: another one that the same
+    /// command changed. Null when the open one is still there, or there's no such other.
+    /// </summary>
+    private string? LeftFor(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes) =>
+        session.Name is { } open && changes.LastOrDefault(change => change.File == project.NameOf(scenes.FileOf(open))) is { After: null } gone && ComesOrGoes(gone)
+            ? session.Names.FirstOrDefault(name => changes.Any(change => change.File == project.NameOf(scenes.FileOf(name))))
             : null;
 
     /// <summary>

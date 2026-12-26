@@ -19,9 +19,9 @@ public enum PlayState
 
 /// <summary>
 /// Plays the project's game beside the editor: Play builds it when its sources changed and starts it in a window of
-/// its own, Stop ends it, and Record has the running game save a video of itself. What the game is and how it's built
-/// comes from the project's <c>launcher.json</c>. Nothing here waits: <see cref="Update"/> is called every tick and
-/// moves things on when a build or the game has got somewhere.
+/// its own, as usual or straight in one scene, Stop ends it, and Record has the running game save a video of itself.
+/// What the game is, how it's built and how it's started come from the project's <c>launcher.json</c>. Nothing here
+/// waits: <see cref="Update"/> is called every tick and moves things on when a build or the game has got somewhere.
 /// </summary>
 public sealed class GamePlay : IDisposable
 {
@@ -41,6 +41,9 @@ public sealed class GamePlay : IDisposable
     private Task? _kill;
     private long _videoWaitFrom;
     private bool _playAgain;
+
+    /// <summary>The scene that was last asked for, or null when the usual start was.</summary>
+    private string? _scene;
 
     /// <param name="profile">The project's game, or null when there's none to play.</param>
     /// <param name="unavailable">Why there's none, for a person to read.</param>
@@ -112,6 +115,9 @@ public sealed class GamePlay : IDisposable
 
     public bool CanStop => State is PlayState.Building or PlayState.Playing;
 
+    /// <summary>The scene the game was started in, or null when it was started as usual or doesn't play.</summary>
+    public string? Scene => State is PlayState.Building or PlayState.Playing ? _scene : null;
+
     /// <summary>Whether the game is recording a video of itself.</summary>
     public bool Recording => _recording?.Video is not null;
 
@@ -121,6 +127,19 @@ public sealed class GamePlay : IDisposable
         null => Unavailable,
         { RecordFolder: null } game => $"{game.Name} records no videos: its {GameProfile.FileName} has no \"gameRecordFolder\".",
         _ when State != PlayState.Playing => "Play the game to record it.",
+        _ => null,
+    };
+
+    /// <summary>
+    /// Why the game can't be started in a scene, or null when <see cref="PlayScene"/> does it whenever
+    /// <see cref="CanPlay"/> says there's something to play.
+    /// </summary>
+    /// <param name="scene">The scene's name, or null when none is open.</param>
+    public string? CantPlayScene(string? scene) => Profile switch
+    {
+        null => Unavailable,
+        { SceneArguments: null } game => $"{game.Name} doesn't say how it's started in one scene. Add {GameProfile.SceneExample} to its {GameProfile.FileName}, have the game open the scene it's given there, and start the editor again.",
+        _ when scene is null => "Open a scene to run it.",
         _ => null,
     };
 
@@ -135,16 +154,17 @@ public sealed class GamePlay : IDisposable
     }
 
     /// <summary>Builds the game if it needs it and starts it. A game that's playing is stopped first.</summary>
-    public void Play()
+    public void Play() => PlayIn(null);
+
+    /// <summary>
+    /// Does what <see cref="Play"/> does and has the game open a scene, such as <c>props/torch</c>. The next Play starts
+    /// it as usual again.
+    /// </summary>
+    public void PlayScene(string scene)
     {
-        if (State == PlayState.Playing)
+        if (CantPlayScene(scene) is null)
         {
-            _playAgain = true;
-            Stop();
-        }
-        else if (State == PlayState.Stopped && Profile is { } profile)
-        {
-            Begin(profile);
+            PlayIn(scene);
         }
     }
 
@@ -259,6 +279,26 @@ public sealed class GamePlay : IDisposable
             : (null, $"There's no game to play: no {GameProfile.FileName} in {folder} or above it says how one is built.");
     }
 
+    /// <param name="scene">The scene to open, or null to start the game as usual.</param>
+    private void PlayIn(string? scene)
+    {
+        if (Profile is not { } profile || !CanPlay)
+        {
+            return;
+        }
+
+        _scene = scene;
+        if (State == PlayState.Playing)
+        {
+            _playAgain = true;
+            Stop();
+        }
+        else
+        {
+            Begin(profile);
+        }
+    }
+
     private void Begin(GameProfile profile)
     {
         _playAgain = false;
@@ -313,7 +353,8 @@ public sealed class GamePlay : IDisposable
             environment[GameRecording.EnvironmentVariable] = _recording.Marker;
         }
 
-        Run(new ProgramCommand(exe, [.. profile.StartArguments, .. Live.Open(exe)], profile.Root, environment), LogKind.Game, PlayState.Playing, $"Playing {profile.Name}");
+        Run(new ProgramCommand(exe, [.. profile.Arguments(_scene), .. Live.Open(exe)], profile.Root, environment), LogKind.Game, PlayState.Playing,
+            _scene is { } scene ? $"Playing {profile.Name} in {scene}" : $"Playing {profile.Name}");
     }
 
     private void Ended(GameProfile profile, int code)

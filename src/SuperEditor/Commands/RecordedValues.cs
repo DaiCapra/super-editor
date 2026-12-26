@@ -21,6 +21,9 @@ public sealed class RecordedValues(ProjectFolder project)
     /// <summary>What was changed, in the order it was.</summary>
     public IReadOnlyList<ValueChange> Changes => _changes;
 
+    /// <summary>Forgets what was noted so far. The files keep it, so it's for a change that has no place in the history.</summary>
+    public void ForgetChanges() => _changes.Clear();
+
     /// <summary>A whole file's text, or null when there's no such file.</summary>
     public string? Text(string file) => Look(file).Now;
 

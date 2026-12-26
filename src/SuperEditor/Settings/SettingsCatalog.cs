@@ -99,7 +99,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "camera.fly-speed",
                 "Fly speed",
-                "How fast the camera flies through the scene.",
+                "How fast the camera flies, which the wheel also changes while the right button is held.",
                 ["wasd", "move", "keyboard"],
                 settings => settings.FlySpeed,
                 (settings, value) => settings.FlySpeed = value,
@@ -132,7 +132,7 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "scene-view.snap-while-moving",
                 "Snap while moving",
-                "Moves an entity in steps when it's dragged by its handle, and freely while Ctrl is held.",
+                "Moves, turns and scales an entity in steps when its handle is dragged, and freely while Ctrl is held.",
                 ["grid", "snapping", "drag", "handle", "ctrl", "magnet"],
                 settings => settings.SnapWhileMoving,
                 (settings, value) => settings.SnapWhileMoving = value),
@@ -144,6 +144,22 @@ public static class SettingsCatalog
                 settings => settings.SnapStep,
                 (settings, value) => settings.SnapStep = value,
                 Min: 0.25f, Max: 4f, Step: 0.25f, Unit: ""),
+            new NumberSetting(
+                "scene-view.snap-angle",
+                "Snap angle",
+                "How many degrees at a time a drag that snaps turns an entity by.",
+                ["rotate", "rotation", "turn", "snapping", "increment", "ctrl"],
+                settings => settings.SnapAngle,
+                (settings, value) => settings.SnapAngle = value,
+                Min: 5f, Max: 90f, Step: 5f, Unit: "°"),
+            new NumberSetting(
+                "scene-view.snap-scale",
+                "Snap scale",
+                "How much at a time a drag that snaps changes an entity's scale by.",
+                ["size", "resize", "snapping", "increment", "ctrl"],
+                settings => settings.SnapScale,
+                (settings, value) => settings.SnapScale = value,
+                Min: 0.05f, Max: 1f, Step: 0.05f, Unit: ""),
         ]),
         new SettingsSection("Picture",
         [

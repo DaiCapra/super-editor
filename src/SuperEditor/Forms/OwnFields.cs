@@ -14,12 +14,12 @@ internal sealed class OwnFields(FieldEditors all) : IFieldPlugin
     [
         new ChoiceFields(),
         new ToggleFields(),
-        new FormFieldEditor(schema => schema.IsOnly("integer", "number"), (field, edits, look) => new NumberEditor(field, edits, look.InCell)),
+        new FormFieldEditor(schema => schema.IsOnly("integer", "number"), (field, edits, look) => new NumberEditor(field, edits, look.InCell) { Waits = look.Waits }),
         new FormFieldEditor(schema => schema.NamesSomething, (field, edits, _) => new NameEditor(field, edits))
         {
             Below = (field, edits, look) => edits.Referred(field) is { } record ? new ReferredForm(edits, field, record, look) : null,
         },
-        new FormFieldEditor(schema => schema.IsOnly("string"), (field, edits, _) => Text(field, edits)),
+        new FormFieldEditor(schema => schema.IsOnly("string"), (field, edits, look) => Text(field, edits, live: !look.Waits)),
         new FormFieldEditor(schema => schema.IsVector, VectorEditor.Beside) { Below = VectorEditor.Under, IsOneValue = false },
         new FormFieldEditor(schema => ListEditor.Edits(schema, all), ListEditor.Beside) { Below = ListEditor.Under, IsOneValue = false },
         new FormFieldEditor(schema => DictionaryEditor.Edits(schema, all), DictionaryEditor.Beside) { Below = DictionaryEditor.Under, IsOneValue = false },
@@ -33,11 +33,15 @@ internal sealed class OwnFields(FieldEditors all) : IFieldPlugin
     ];
 
     /// <summary>Text to type.</summary>
-    public static UiView Text(FormField field, FieldEdits edits) => new FieldText(
+    /// <param name="live">Whether the value changes with every letter. A running game waits for the whole of it, as it may name something.</param>
+    public static UiView Text(FormField field, FieldEdits edits, bool live = false) => new FieldText(
         field,
         edits,
         field.IsNull ? "" : JsonValues.TextOf(field.Value) ?? JsonValues.OneLine(field.Value!.Value),
-        ReadText);
+        ReadText)
+    {
+        Live = live && !edits.Subject.TakesEachStep,
+    };
 
     /// <summary>
     /// What's beside the label of a field whose parts are under it, which is nothing. One that isn't there can be

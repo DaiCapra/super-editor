@@ -15,11 +15,11 @@ public sealed partial class CommandArguments(EditorCommand command, string text)
     private string _left = text.Trim();
 
     /// <summary>
-    /// A name as a command takes it for one argument: as it is, or in quotes when it has a space in it. Whatever puts
-    /// a command together out of names, such as an entity's path, writes them with this.
+    /// A name as a command takes it for one argument: as it is, or in quotes when it has a space in it or starts like
+    /// a list. Whatever puts a command together out of names, such as an entity's path, writes them with this.
     /// </summary>
     public static string Written(string name) =>
-        name.Length == 0 || name[0] == '"' || name.Any(char.IsWhiteSpace) ? JsonValues.Text(name) : name;
+        name.Length == 0 || name[0] is '"' or '[' || name.Any(char.IsWhiteSpace) ? JsonValues.Text(name) : name;
 
     /// <summary>Whether there's anything left, for a command whose last argument can be left out.</summary>
     public bool Any => _left.Length > 0;

@@ -274,19 +274,75 @@ public sealed class EditorGameTests : IDisposable
     }
 
     [Fact]
-    public void Only_picks_with_the_left_button_whether_alt_is_held_or_not()
+    public void Turns_round_the_pivot_with_alt_and_the_left_button_and_picks_nothing()
     {
+        var mouse = Run.Service<Input>().Mouse;
+        var pivot = Camera.Pivot;
         var crate = _host.OnScreen(new Vector3(3f, 0.5f, 0f));
 
         Run.Input.Hold(Key.LeftAlt);
-        Run.Drag(crate, new Vector2(60f, 25f), MouseButton.Left);
+        Run.HoldAt(crate);
+        Assert.True(mouse.Locked, "The mouse should be held while the camera turns, so a turn doesn't end at the screen's edge.");
+        _host.MoveTo(crate + new Vector2(40f, 20f), ticks: 2);
+        Assert.True(Camera.Yaw < 0f, "Dragging right should turn the camera round to the left.");
+        Assert.True(Camera.Pitch > 0f, "Dragging down should lift the camera.");
+        Assert.Equal(pivot, Camera.Pivot);
+        Assert.Equal(10f, Camera.Distance);
 
-        Assert.Equal(0f, Camera.Yaw);
-        Assert.Equal(0f, Camera.Pitch);
+        // It goes on turning when Alt is let go first.
+        float yaw = Camera.Yaw;
+        Run.Input.Release(Key.LeftAlt);
+        _host.MoveTo(crate + new Vector2(80f, 20f), ticks: 2);
+        Assert.True(Camera.Yaw < yaw);
+        Assert.Equal(pivot, Camera.Pivot);
+
+        _host.LetGo();
+        Assert.False(mouse.Locked);
+        Assert.Null(Session.Selected);
+    }
+
+    [Fact]
+    public void Slides_with_alt_ctrl_and_the_left_button_and_zooms_with_alt_and_the_right_one()
+    {
+        Run.Input.Hold(Key.LeftAlt);
+        _host.Drag(MouseButton.Right, new Vector2(60f, 0f));
+        float near = Camera.Distance;
+        Assert.True(near < 10f, "Dragging right should zoom in.");
+        _host.Drag(MouseButton.Right, new Vector2(0f, -120f));
+        Assert.True(Camera.Distance > near, "Dragging up should zoom out.");
         Assert.Equal(new Vector3(0f, 0.5f, 0f), Camera.Pivot);
+        Assert.Equal(0f, Camera.Yaw);
 
-        Run.ClickAt(crate);
-        Assert.Equal("aside", Session.Selected);
+        Run.Input.Hold(Key.LeftControl);
+        _host.Drag(MouseButton.Left, new Vector2(80f, 0f));
+        Assert.True(Camera.Pivot.X < 0f);
+        Assert.Equal(0f, Camera.Yaw);
+        Assert.Null(Session.Selected);
+    }
+
+    [Fact]
+    public void Puts_what_the_middle_button_clicks_in_the_middle_and_leaves_the_camera_for_a_click_on_nothing()
+    {
+        var pivot = Camera.Pivot;
+        Run.HoldAt(_host.Middle - new Vector2(0f, 200f), MouseButton.Middle);
+        _host.LetGo(MouseButton.Middle);
+        Assert.Equal(pivot, Camera.Pivot);
+
+        Run.HoldAt(_host.OnScreen(new Vector3(3f, 0.5f, 0f)), MouseButton.Middle);
+        _host.LetGo(MouseButton.Middle);
+        Assert.InRange(Camera.Pivot.X, 2.4f, 3.6f);
+        Assert.Equal(0f, Camera.Yaw);
+        Assert.Null(Session.Selected);
+    }
+
+    [Fact]
+    public void Zooms_to_the_cursor_with_alt_and_the_wheel()
+    {
+        Run.Input.Hold(Key.LeftAlt);
+        Run.Wheel(_host.OnScreen(new Vector3(3f, 0.5f, 0f)), 2f);
+
+        Assert.True(Camera.Distance < 10f);
+        Assert.True(Camera.Pivot.X > 0.1f, "The camera should have gone towards the crate under the cursor.");
     }
 
     [Fact]
@@ -303,66 +359,54 @@ public sealed class EditorGameTests : IDisposable
     }
 
     [Fact]
-    public void Looks_round_like_a_person_with_alt_and_the_right_button_and_flies_while_that_button_is_held()
+    public void Looks_round_with_the_right_button_and_flies_while_that_button_is_held()
     {
         var eye = Camera.Position;
 
-        Run.Input.Hold(Key.LeftAlt);
         Run.HoldAt(_host.Middle, MouseButton.Right);
         Assert.True(Run.Service<Input>().Mouse.Locked, "The mouse should be held while looking round.");
         _host.MoveTo(_host.Middle + new Vector2(40f, 0f), ticks: 2);
-        Run.Input.Release(Key.LeftAlt);
 
         Assert.True(Vector3.Distance(eye, Camera.Position) < 1e-3f, "Looking round shouldn't move the camera.");
         Assert.True(Camera.Pivot.X > 0f, "Moving the mouse right should turn the view right.");
 
         // W flies the way the camera looks, which is no longer straight down -z.
         Run.Input.Hold(Key.W);
-        Run.Ticks(10);
-        Run.Input.Release(Key.W);
-        _host.LetGo(MouseButton.Right);
-
+        Run.Ticks(30);
         var flown = Camera.Position - eye;
         Assert.True(flown.Z < -1f, $"W should have flown the camera forwards, and it moved {flown}.");
         Assert.True(flown.X > 0f);
-        Assert.False(Run.Service<Input>().Mouse.Locked);
 
-        // The keys fly only while the button is held.
+        // It glides to a stop once the button is let go, though the key is still down.
+        var released = Camera.Position;
+        _host.LetGo(MouseButton.Right);
+        Assert.False(Run.Service<Input>().Mouse.Locked);
+        Run.Ticks(60);
         var parked = Camera.Position;
-        Run.Input.Hold(Key.W);
+        Assert.InRange(Vector3.Distance(released, parked), 0.1f, 3f);
         Run.Ticks(5);
         Assert.Equal(parked, Camera.Position);
     }
 
     [Fact]
-    public void Turns_round_the_pivot_with_the_right_button_and_looks_round_while_alt_is_held_in_the_same_drag()
+    public void Sets_the_fly_speed_with_the_wheel_while_looking_round_and_shows_it_for_a_moment()
     {
-        var mouse = Run.Service<Input>().Mouse;
-        var pivot = Camera.Pivot;
-
+        int revision = Run.Game.Settings.Revision;
         Run.HoldAt(_host.Middle, MouseButton.Right);
-        Assert.True(mouse.Locked, "The mouse should be held while the camera turns, so a turn doesn't end at the screen's edge.");
-        _host.MoveTo(_host.Middle + new Vector2(40f, 20f), ticks: 2);
-        var eye = Camera.Position;
-        Assert.True(Camera.Yaw < 0f, "Dragging right should turn the camera round to the left.");
-        Assert.True(Camera.Pitch > 0f, "Dragging down should lift the camera.");
-        Assert.Equal(pivot, Camera.Pivot);
+        Run.Input.Scroll(2f);
+        Run.Ticks(2);
+
+        Assert.Equal(1.5f, Run.Game.Settings.Values.FlySpeed);
+        Assert.True(Run.Game.Settings.Revision > revision, "The speed should be kept.");
         Assert.Equal(10f, Camera.Distance);
+        Assert.True(_host.Has(SceneViewPane.FlySpeedId));
 
-        Run.Input.Hold(Key.LeftAlt);
-        _host.MoveTo(_host.Middle + new Vector2(80f, 20f), ticks: 2);
-        Assert.True(Vector3.Distance(eye, Camera.Position) < 1e-3f, "With Alt the camera should turn on the spot.");
-        Assert.NotEqual(pivot, Camera.Pivot);
+        Run.Input.Scroll(-100f);
+        Run.Ticks(2);
+        Assert.Equal(0.25f, Run.Game.Settings.Values.FlySpeed);
 
-        pivot = Camera.Pivot;
-        Run.Input.Release(Key.LeftAlt);
-        _host.MoveTo(_host.Middle + new Vector2(120f, 20f), ticks: 2);
-        Assert.Equal(pivot, Camera.Pivot);
-        Assert.True(Vector3.Distance(eye, Camera.Position) > 0.1f, "Without Alt it should go round the pivot again.");
-
-        _host.LetGo(MouseButton.Right);
-        Assert.False(mouse.Locked);
-        Assert.Null(Session.Selected);
+        Run.Ticks(2 * Run.Time.TicksPerSecond);
+        Assert.False(_host.Has(SceneViewPane.FlySpeedId));
     }
 
     [Fact]

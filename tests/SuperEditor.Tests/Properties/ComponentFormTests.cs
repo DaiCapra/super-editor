@@ -388,12 +388,32 @@ public class ComponentFormTests
 
         host.Type("pointLight.range", "12");
         host.Press(Key.Delete);
-        Assert.Empty(host.Commands.Lines);
+        Assert.Equal(["scene set yard bulb pointLight.range 12"], host.Commands.Lines);
 
         host.Press(Key.Escape);
         Assert.Equal("6", host.Value("pointLight.range"));
         Assert.Empty(host.Commands.Lines);
     }
+
+    /// <summary>Its form is another one once the entity's file has the component, which would take the keyboard from the field.</summary>
+    [Fact]
+    public void Waits_with_a_component_of_a_placed_scene_until_its_field_is_left()
+    {
+        using var host = PropertiesHost.WithComponents(Yard("""
+            "torch": { "scene": "props/lamp" }
+            """), "torch", new NotingRunner());
+        string field = GivenNumber(host);
+
+        host.Type(field, "12");
+        Assert.Empty(host.Commands.Lines);
+        host.ClickBeside();
+
+        Assert.Equal([$"scene set yard torch {field} 12"], host.Commands.Lines);
+    }
+
+    /// <summary>A number of a component that the entity has from the scene it places.</summary>
+    private static string GivenNumber(PropertiesHost host) =>
+        new[] { "model.opacity", "pointLight.range" }.First(field => host.Has("edit:" + field));
 
     [Fact]
     public void Gives_up_what_was_typed_in_a_component_that_is_removed_and_says_why_one_could_not_be()

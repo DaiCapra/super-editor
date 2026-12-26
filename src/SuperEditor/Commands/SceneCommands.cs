@@ -11,22 +11,35 @@ internal static class SceneCommands
 
     private const string AtItsParent = $$"""{ "{{SceneTransform.Component}}": {} }""";
 
-    /// <summary>Sets a component of an entity, or one value in it, in the entity's scene file.</summary>
+    /// <summary>Sets a component of an entity or of several, or one value in it, in the entity's scene file.</summary>
     public static CommandResult Set(CommandCall call)
     {
-        var value = SceneValue.Next(call);
+        var values = SceneValue.Next(call);
         string json = call.Arguments.Json();
-        return new CommandResult(true, value.Set(json) ? $"{value.Name} is {json}." : $"{value.Name} is already {json}.");
+        int changed = values.Count(value => value.Set(json));
+        string name = values[0].Name;
+        return new CommandResult(true, values.Count == 1
+            ? changed == 1 ? $"{name} is {json}." : $"{name} is already {json}."
+            : $"{values[0].Scene}: {values[0].Value} is {json} in {values.Count} entities{(changed == values.Count ? "" : $", {values.Count - changed} of which had that already")}.");
     }
 
-    /// <summary>Takes a component away from an entity, or one value out of it, in the entity's scene file.</summary>
+    /// <summary>Takes a component away from an entity or from several, or one value out of it, in the entity's scene file.</summary>
     public static CommandResult Unset(CommandCall call)
     {
-        var value = SceneValue.Next(call);
+        var values = SceneValue.Next(call);
         call.Arguments.End();
-        return value.Remove()
-            ? new CommandResult(true, $"{value.Name} is no longer set.")
-            : throw new CommandRefused($"{value.Name} isn't set, so there's nothing to remove.");
+        string name = values[0].Name;
+        int removed = values.Count(value => value.Remove());
+        if (removed == 0)
+        {
+            throw new CommandRefused(values.Count == 1
+                ? $"{name} isn't set, so there's nothing to remove."
+                : $"{values[0].Scene}: {values[0].Value} isn't set in any of them, so there's nothing to remove.");
+        }
+
+        return new CommandResult(true, values.Count == 1
+            ? $"{name} is no longer set."
+            : $"{values[0].Scene}: {values[0].Value} is no longer set in {removed} {(removed == 1 ? "entity" : "entities")}.");
     }
 
     /// <summary>
@@ -157,8 +170,9 @@ internal static class SceneCommands
         }
 
         string path = ScenePath.Join(parent, ScenePath.NameOf(entity));
+        var under = Under(tree, entity);
         tree.Move(entity, path);
-        return Moved(call, tree, entity, path);
+        return Moved(call, tree, entity, path, under);
     }
 
     /// <summary>Gives an entity of a scene file another name, in the components that name it too.</summary>
@@ -168,21 +182,41 @@ internal static class SceneCommands
         string entity = call.Arguments.Next();
         string name = call.Arguments.Next();
         call.Arguments.End();
-        return Moved(call, tree, entity, tree.Rename(entity, name));
+        var under = Under(tree, entity);
+        return Moved(call, tree, entity, tree.Rename(entity, name), under);
     }
+
+    /// <summary>What the paths of an entity and of everything under it, in placed scenes too, have after the entity's own.</summary>
+    private static string[] Under(SceneTree tree, string entity) =>
+        [.. tree.Paths().Where(path => ScenePath.IsWithin(path, entity)).Select(path => path[entity.Length..])];
 
     /// <summary>
     /// The answer for an entity that has another path now. What names it, or one under it, by the path it had is changed
     /// too, and the answer says which values those were.
     /// </summary>
-    private static CommandResult Moved(CommandCall call, SceneTree tree, string from, string to)
+    /// <param name="under">What the paths of the entity and of everything under it have after its own.</param>
+    private static CommandResult Moved(CommandCall call, SceneTree tree, string from, string to, string[] under)
     {
         var move = new EntityMove(tree.Name, from, to);
         var changed = tree.ChangeTexts(move.Moved);
         string named = changed.Count == 0 ? "" : $" {Wording.Listed(changed)} named it, and {(changed.Count == 1 ? "does" : "do")} by its new path.";
-        var placing = FollowWherePlaced(call, tree, from, to, [tree.Name]);
+        var old = new List<string> { from };
+        var placing = FollowWherePlaced(call, tree, from, to, [tree.Name], old);
         string followed = placing.Count == 0 ? "" : $" Where {tree.Name} is placed, {Wording.Listed(placing)} {(placing.Count == 1 ? "follows" : "follow")} it.";
-        return new CommandResult(true, $"{tree.Name}: {from} is {to} now.{named}{followed}") { Moved = move };
+        return new CommandResult(true, $"{tree.Name}: {from} is {to} now.{named}{followed}{InCode(call, old, under)}") { Moved = move };
+    }
+
+    /// <summary>
+    /// The lines of code that still have an old path as a whole text, such as <c>scene.Find("door/handle")</c>. Code isn't
+    /// changed, as only a person knows whether that's what the text means.
+    /// </summary>
+    private static string InCode(CommandCall call, List<string> old, string[] under)
+    {
+        var paths = old.SelectMany(path => under.Select(rest => path + rest)).ToHashSet(StringComparer.Ordinal);
+        var lines = FileLines.Named(
+            FileLines.Code(call.Project).Select(file => (call.Project.NameOf(file), File.ReadLines(file))),
+            line => line.Contains('"') && ContentFiles.Quoted(line).Any(paths.Contains));
+        return lines.Count == 0 ? "" : $"\nThese lines of code have the old path too and weren't changed:\n{string.Join('\n', lines)}";
     }
 
     /// <summary>
@@ -191,7 +225,8 @@ internal static class SceneCommands
     /// what was changed, each with its scene, such as <c>crypt torch-left flame/pointLight</c>.
     /// </summary>
     /// <param name="seen">The scenes that were followed already, as scenes that place each other would never end.</param>
-    private static List<string> FollowWherePlaced(CommandCall call, SceneTree placed, string from, string to, HashSet<string> seen)
+    /// <param name="old">Gets the other paths that the entity was known by: from what places it, and in each scene that does.</param>
+    private static List<string> FollowWherePlaced(CommandCall call, SceneTree placed, string from, string to, HashSet<string> seen, List<string> old)
     {
         var changed = new List<string>();
 
@@ -202,22 +237,18 @@ internal static class SceneCommands
             return changed;
         }
 
-        foreach (string name in call.Scenes.Names().Where(name => !seen.Contains(name)))
+        old.Add(was);
+        foreach (var (tree, placings) in SceneTree.ThatPlace(call, placed.Name).Where(place => !seen.Contains(place.Tree.Name)))
         {
-            var tree = SceneTree.Of(call, name);
-            string[] placings = [.. (tree.Read()?.All ?? []).Where(entity => entity.PlacedScene == placed.Name).Select(entity => entity.Path)];
-            if (placings.Length == 0)
-            {
-                continue;
-            }
-
+            string name = tree.Name;
             seen.Add(name);
             foreach (string placing in placings)
             {
                 changed.AddRange(tree.RenameInside(placing, was, now).Select(key => $"{name} {key}"));
                 var move = new EntityMove(name, ScenePath.Join(placing, was), ScenePath.Join(placing, now));
+                old.Add(move.From);
                 changed.AddRange(tree.ChangeTexts(move.Moved).Select(value => $"{name} {value}"));
-                changed.AddRange(FollowWherePlaced(call, tree, move.From, move.To, seen));
+                changed.AddRange(FollowWherePlaced(call, tree, move.From, move.To, seen, old));
             }
         }
 
@@ -248,8 +279,7 @@ internal static class SceneCommands
             tree.Remove(entity);
         }
 
-        var scene = tree.Read();
-        string[] naming = [.. entities.SelectMany(entity => SceneTexts.Naming(scene, entity)).Distinct()];
+        string[] naming = [.. entities.SelectMany(tree.Naming).Distinct()];
         bool one = entities.Length == 1;
         string still = naming.Length == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Length == 1 ? "names" : "name")} {(one ? "it" : "them")}.";
         return new CommandResult(true, $"{tree.Name}: {Wording.Listed(entities)} {(one ? "is" : "are")} removed.{still}");
@@ -268,7 +298,7 @@ internal static class SceneCommands
 
         var (isEntity, dropped) = tree.TakeOut(entity, path);
         string gone = dropped.Count == 0 ? "" : $" What was changed in it there is gone too: {Wording.Listed(dropped)}.";
-        var naming = isEntity ? SceneTexts.Naming(tree.Read(), ScenePath.Join(entity, path)) : [];
+        var naming = isEntity ? tree.Naming(ScenePath.Join(entity, path)) : [];
         string still = naming.Count == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Count == 1 ? "names" : "name")} it.";
         return new CommandResult(true, $"{tree.Name}: {path} is taken out of {entity}.{gone}{still}");
     }

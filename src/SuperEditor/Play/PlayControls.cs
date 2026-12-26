@@ -5,16 +5,20 @@ using SuperEditor.Icons;
 namespace SuperEditor.Play;
 
 /// <summary>
-/// Play, Stop, Pause, Step and Record, in the middle of the title bar. Play and Stop are the two halves of one switch,
-/// and the filled half says where the game is: Play while it builds or plays, Stop while it doesn't. Pause is filled
-/// while the running game stands still, and Step plays one tick of it. Record is red while the running game saves a
-/// video of itself. A control that can do nothing now is dim, and says why when pointed at.
+/// "Run this scene", Play, Stop, Pause, Step and Record, in the middle of the title bar. The first starts the game in the
+/// scene that's open, and is filled while the game that plays was started in one. Play and Stop are the two halves of
+/// one switch, and the filled half says where the game is: Play while it builds or plays, Stop while it doesn't. Pause
+/// is filled while the running game stands still, and Step plays one tick of it. Record is red while the running game
+/// saves a video of itself. A control that can do nothing now is dim, and says why when pointed at.
 /// </summary>
-public sealed record PlayControls(GamePlay Play) : UiView
+public sealed record PlayControls(GamePlay Play, SceneSession Session) : UiView
 {
     public const float SegmentWidth = 34f;
     public const float ControlHeight = 24f;
     public const float RecordWidth = 30f;
+
+    /// <summary>How wide "Run this scene" is.</summary>
+    public const float SceneWidth = 30f;
 
     /// <summary>How wide Pause is, and Step.</summary>
     public const float PauseWidth = 30f;
@@ -31,8 +35,9 @@ public sealed record PlayControls(GamePlay Play) : UiView
     /// How wide the whole group is. Windows is told where it is from this, before the interface sees the mouse, so
     /// that pressing it doesn't move the window.
     /// </summary>
-    public const float Width = 2f * SegmentWidth + 2f * Inset + 3f * Gap + 2f * PauseWidth + RecordWidth;
+    public const float Width = SceneWidth + 2f * SegmentWidth + 2f * Inset + 4f * Gap + 2f * PauseWidth + RecordWidth;
 
+    public const string SceneId = "play-scene";
     public const string PlayId = "play";
     public const string StopId = "stop";
     public const string PauseId = "pause";
@@ -50,6 +55,15 @@ public sealed record PlayControls(GamePlay Play) : UiView
         var colors = Environment.Theme.Colors;
         bool going = Play.State is PlayState.Building or PlayState.Playing;
         string name = Play.Profile?.Name ?? "the game";
+
+        string? open = Use(() => Session.Name);
+        string? cantRun = Play.CantPlayScene(open);
+        bool inScene = Play.Scene is not null;
+        var scene = Control(SceneId, "Run this scene", inScene, cantRun is null && Play.CanPlay, () => Play.PlayScene(open!),
+            cantRun ?? (Play.State == PlayState.Playing
+                ? $"Run this scene: stop {name}, build what changed and start it in {open}"
+                : $"Run this scene: build what changed and start {name} in {open}"),
+            inScene ? colors.Hover : default, GreenInk, EditorIcon.Clapperboard, SceneWidth);
 
         var play = Control(PlayId, "Play", going, Play.CanPlay, Play.Play,
             Play.Unavailable ?? (Play.State == PlayState.Playing
@@ -77,6 +91,7 @@ public sealed record PlayControls(GamePlay Play) : UiView
 
         return new HStack(VerticalAlignment.Center, Gap)
         {
+            scene,
             new HStack(VerticalAlignment.Center, 0f) { play, stop }
                 .Padding(1f)
                 .Border(1f, colors.Border)

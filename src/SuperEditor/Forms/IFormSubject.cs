@@ -31,6 +31,23 @@ public interface IFormSubject
     /// <summary>The command that sets the value at a path, or takes it out for null so that its default holds again.</summary>
     string Command(object shown, string path, string? json);
 
+    /// <summary>
+    /// Whether the fields stay the same ones when the value at a path is set. Where they don't, setting it while it's
+    /// typed would take the keyboard from its field, so that waits until the field is left.
+    /// </summary>
+    bool Stays(object shown, string path) => true;
+
+    /// <summary>Whether every step of a drag is sent, as to a running game, and not only where it ends.</summary>
+    bool TakesEachStep => false;
+
+    /// <summary>The same for the value at a path, where that isn't the same for all of them.</summary>
+    bool TakesEachStepOf(object shown, string path) => TakesEachStep;
+
+    /// <summary>Shows what a value would look like while it's dragged, with no file changed, or ends that for null.</summary>
+    void Try(object shown, string path, string? json)
+    {
+    }
+
     /// <summary>What was found wrong with the fields of what shows, each with the path of its field and the command that fixes it, or null for none.</summary>
     IEnumerable<(string Path, string Text, string? Fix)> Problems => [];
 

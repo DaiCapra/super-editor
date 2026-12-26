@@ -31,6 +31,10 @@ ICONS = [
     ("box", False),
     ("move-3-d", False),
     ("clapperboard", False),
+    ("move", False),
+    ("rotate-3-d", False),
+    ("scaling", False),
+    ("arrow-down-to-line", False),
 ]
 
 

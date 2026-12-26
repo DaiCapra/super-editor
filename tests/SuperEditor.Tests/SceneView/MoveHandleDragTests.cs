@@ -65,7 +65,7 @@ public sealed class MoveHandleDragTests : IDisposable
         Assert.Equal((0f, 0f), (strayed.Y, strayed.Z));
         _host.MoveTo(new Vector3(Grip + 1.25f, 0f, 0f));
         AssertAt(new Vector3(1.25f, 0f, 0f), _host.PlaceOf("near"));
-        Assert.Equal(new TriedPosition("near", new Vector3(1.25f, 0f, 0f)), _host.Session.Tried);
+        Assert.Equal(new Vector3(1.25f, 0f, 0f), Assert.Single(_host.Session.Tried!, tried => tried.Key == "near").Value.Position);
         Assert.Empty(_host.Commands.Lines);
         Assert.Equal(file, File.ReadAllBytes(_host.Project.FileOf("yard")));
 

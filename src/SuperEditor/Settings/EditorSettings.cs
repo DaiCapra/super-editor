@@ -47,9 +47,16 @@ public sealed class EditorSettings
     /// <summary>How far apart the places are that an entity is snapped to, in the numbers of its file.</summary>
     public float SnapStep { get; set; } = 0.25f;
 
+    /// <summary>How many degrees at a time an entity is turned by when turning it snaps.</summary>
+    public float SnapAngle { get; set; } = 15f;
+
+    /// <summary>How much at a time an entity's scale changes by when scaling it snaps, in the numbers of its file.</summary>
+    public float SnapScale { get; set; } = 0.1f;
+
     /// <summary>
-    /// Whether an entity dragged by its handle moves in steps of <see cref="SnapStep"/>. Ctrl held during the drag
-    /// does the other of the two.
+    /// Whether an entity dragged by its handle moves in steps of <see cref="SnapStep"/>, turns in steps of
+    /// <see cref="SnapAngle"/> and is scaled in steps of <see cref="SnapScale"/>. Ctrl held during the drag does the
+    /// other of the two.
     /// </summary>
     public bool SnapWhileMoving { get; set; }
 

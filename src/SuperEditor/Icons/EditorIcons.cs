@@ -34,6 +34,18 @@ public enum EditorIcon
     /// <summary>Three axes from one corner.</summary>
     Axes,
     Clapperboard,
+
+    /// <summary>Four arrows from one point.</summary>
+    Move,
+
+    /// <summary>Two arrows that go round.</summary>
+    Rotate,
+
+    /// <summary>A box with an arrow out of its corner.</summary>
+    Scale,
+
+    /// <summary>An arrow down to a line.</summary>
+    ToFloor,
 }
 
 /// <summary>

@@ -111,6 +111,22 @@ public class MoveHandleTests
         Assert.Equal(MoveHandle.ArrowLength, Vector2.Distance(camera.Pixel(from, Screen)!.Value, camera.Pixel(to, Screen)!.Value), 1);
     }
 
+    [Theory]
+    [InlineData(4f)]
+    [InlineData(90f)]
+    public void Is_as_big_and_held_as_well_in_a_view_without_perspective(float size)
+    {
+        var camera = Camera.Orthographic(new Vector3(0f, 0f, 50f), Vector3.Zero, size);
+
+        var (from, to) = MoveHandle.Arrow(camera, Screen.Y, AtOrigin, 0)!.Value;
+        var end = camera.Pixel(to, Screen)!.Value;
+
+        Assert.Equal(MoveHandle.ArrowLength, Vector2.Distance(camera.Pixel(from, Screen)!.Value, end), 1);
+        Assert.Equal(0, MoveHandle.At(camera, Screen, AtOrigin, end));
+        Assert.Equal(to.X, MoveHandle.Along(Vector3.Zero, Vector3.UnitX, camera.Ray(end, Screen))!.Value, 2);
+        Assert.Null(MoveHandle.Arrow(camera, Screen.Y, AtOrigin, 2));
+    }
+
     [Fact]
     public void Leaves_out_an_arrow_that_points_at_the_camera_and_all_of_them_behind_it()
     {

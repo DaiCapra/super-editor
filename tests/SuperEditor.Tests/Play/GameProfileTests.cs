@@ -37,6 +37,45 @@ public class GameProfileTests
     }
 
     [Fact]
+    public void Starts_the_game_in_a_scene_with_its_name_in_the_place_the_launcher_file_has_for_it()
+    {
+        using var game = new TempGame(TempGame.LauncherWithScene);
+        using var glued = new TempGame("""{ "name": "Demo", "gameProject": "Demo.csproj", "starts": { "normal": ["--menu"], "Scene": ["--open={scene}"] } }""");
+
+        Assert.Equal(["--fast", "--scene", "props/torch"], game.Play.Profile!.Arguments("props/torch"));
+        Assert.Equal(["--open=my hall"], glued.Play.Profile!.Arguments("my hall"));
+
+        // The entry for a scene isn't one of the usual starts, so they stay as they were.
+        Assert.Empty(game.Play.Profile.Arguments(null));
+        Assert.Equal(["--menu"], glued.Play.Profile.Arguments(null));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(""", "starts": { "normal": [] }""")]
+    [InlineData(""", "starts": { "scene": [] }""")]
+    [InlineData(""", "starts": { "scene": "--scene {scene}" }""")]
+    [InlineData(""", "starts": { "scene": ["--scene"] }""")]
+    public void Has_no_start_in_a_scene_when_the_launcher_file_doesnt_say_where_its_name_goes(string starts)
+    {
+        using var game = new TempGame($$"""{ "name": "Demo", "gameProject": "Demo.csproj"{{starts}} }""");
+
+        Assert.Null(game.Play.Profile!.SceneArguments);
+    }
+
+    [Fact]
+    public void The_sample_can_be_started_in_a_scene_and_its_launcher_file_is_as_the_message_says_to_write_it()
+    {
+        var profile = GameProfile.Read(Repository.Sample).Profile!;
+
+        Assert.Equal(["--scene", "props/torch"], profile.Arguments("props/torch"));
+        Assert.Empty(profile.Arguments(null));
+
+        using var written = new TempGame($$"""{ "name": "Demo", "gameProject": "Demo.csproj", {{GameProfile.SceneExample}} }""");
+        Assert.Equal(profile.SceneArguments, written.Play.Profile!.SceneArguments);
+    }
+
+    [Fact]
     public void Names_the_program_after_the_project_and_looks_for_it_where_a_debug_build_leaves_it()
     {
         using var game = new TempGame("""{ "Name": "Demo", "GameProject": "src/Demo.Game/Demo.Game.csproj" }""");

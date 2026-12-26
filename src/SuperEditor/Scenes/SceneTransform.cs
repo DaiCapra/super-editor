@@ -22,6 +22,15 @@ public readonly record struct TransformValues(Vector3 Position, Vector3 Rotation
         SceneTransform.Scale => Scale,
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "A transform has no value by this name."),
     };
+
+    /// <summary>The same with another value for one of the three, by the name it has in the file.</summary>
+    public TransformValues With(string name, Vector3 value) => name switch
+    {
+        SceneTransform.Position => this with { Position = value },
+        SceneTransform.Rotation => this with { Rotation = value },
+        SceneTransform.Scale => this with { Scale = value },
+        _ => throw new ArgumentOutOfRangeException(nameof(name), name, "A transform has no value by this name."),
+    };
 }
 
 /// <summary>
@@ -59,14 +68,28 @@ public static class SceneTransform
     /// A number as a scene file writes it: as short as it can be and still be read back as the same number, whatever the
     /// machine's language.
     /// </summary>
-    private static string Number(float value) => value == 0f ? "0" : value.ToString(CultureInfo.InvariantCulture);
+    internal static string Number(float value) => value == 0f ? "0" : value.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Where the entity's file puts it, counted from its parent, or null for an entity with no transform.</summary>
     public static Transform? Of(SceneEntity entity) =>
-        Values(entity) is { } values ? new Transform(values.Position, Turned(values.Rotation), values.Scale) : null;
+        Values(entity) is { } values ? Of(values) : null;
+
+    /// <summary>The place these numbers are, counted from the entity's parent.</summary>
+    public static Transform Of(TransformValues values) => new(values.Position, Turned(values.Rotation), values.Scale);
+
+    /// <summary>Whether an entity's file writes its scale as three numbers, and not as one for all three axes.</summary>
+    public static bool HasThreeScales(SceneEntity entity) =>
+        entity.Components.TryGetValue(Component, out var transform) && Written(transform, Scale) is { ValueKind: JsonValueKind.Array };
+
+    /// <summary>
+    /// A scale as a scene file writes it: a single number for one that's the same along each axis, unless
+    /// <paramref name="three"/> are wanted.
+    /// </summary>
+    public static string ScaleJson(Vector3 scale, bool three) =>
+        !three && scale == new Vector3(scale.X) ? Number(scale.X) : Json(scale);
 
     /// <summary>A turn round x, y and z in degrees, as a scene file writes one, as the turn itself.</summary>
-    private static Quaternion Turned(Vector3 degrees) =>
+    internal static Quaternion Turned(Vector3 degrees) =>
         Quaternion.CreateFromYawPitchRoll(float.DegreesToRadians(degrees.Y), float.DegreesToRadians(degrees.X), float.DegreesToRadians(degrees.Z));
 
     private static Vector3? Sizes(JsonElement transform) =>

@@ -13,21 +13,21 @@ public sealed class SettingsInEditorTests : IDisposable
 {
     /// <summary>
     /// Crates in front of the camera the tests set. The settings window covers the first two while it's open, and the
-    /// last shows over it: the window is wider than the scene view and not as tall.
+    /// last shows under it: the window is wider than the scene view and not as tall.
     /// </summary>
     private const string Yard = """
         {
           "entities": {
             "near": { "transform": { "position": [0, 0, 0] }, "model": "models/crate.glb" },
             "aside": { "transform": { "position": [3, 0, 0] }, "model": "models/crate.glb" },
-            "far-above": { "transform": { "position": [1.5, 4.4, 0] }, "model": "models/crate.glb" },
+            "far-below": { "transform": { "position": [1.5, -4.4, 0] }, "model": "models/crate.glb" },
           },
         }
         """;
 
     private static readonly Vector3 Near = new(0f, 0.5f, 0f);
     private static readonly Vector3 Aside = new(3f, 0.5f, 0f);
-    private static readonly Vector3 FarAbove = new(1.5f, 4.9f, 0f);
+    private static readonly Vector3 FarBelow = new(1.5f, -3.9f, 0f);
 
     /// <summary>A person's own folder, which a test's runs share as the editor's runs do. It's there once something is saved.</summary>
     private readonly TempFolder _folder = new();
@@ -141,7 +141,7 @@ public sealed class SettingsInEditorTests : IDisposable
         Run.Press(Key.F);
         Assert.Equal(Aside, Session.Camera.Pivot);
         Run.Press(Key.Down);
-        Assert.Equal("far-above", Session.Selected);
+        Assert.Equal("far-below", Session.Selected);
         Run.Press(Key.Escape);
         Assert.Null(Session.Selected);
     }
@@ -150,7 +150,7 @@ public sealed class SettingsInEditorTests : IDisposable
     public void Keeps_the_mouse_from_the_scene_view_while_it_is_open()
     {
         var covered = _host.OnScreen(Near);
-        var beside = _host.OnScreen(FarAbove);
+        var beside = _host.OnScreen(FarBelow);
         Run.Click("open-settings");
         var window = Run.FrameOf("settings-window");
         Assert.True(window.Contains(covered.X, covered.Y) && !window.Contains(beside.X, beside.Y));
@@ -171,7 +171,7 @@ public sealed class SettingsInEditorTests : IDisposable
         Assert.Null(Session.Selected);
 
         Run.ClickAt(beside);
-        Assert.Equal("far-above", Session.Selected);
+        Assert.Equal("far-below", Session.Selected);
         Run.Wheel(beside, 2f);
         Assert.True(Session.Camera.Distance < 10f, "The wheel should be the camera's again.");
     }

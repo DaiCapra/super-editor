@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using Super;
 
 namespace SuperEditor.Scenes;
@@ -12,8 +13,11 @@ public enum PlacedLook
     /// <summary>Its model, or a box standing on the entity's origin while there's none to show.</summary>
     Model,
 
-    /// <summary>Its three axes, for an entity with a place and no model.</summary>
+    /// <summary>Its three axes, for an entity with a place and neither a model nor an icon.</summary>
     Marker,
+
+    /// <summary>The icon of one of its components, for an entity with no model.</summary>
+    Icon,
 
     /// <summary>A box in a colour that says the scene placed here couldn't be shown.</summary>
     Missing,
@@ -42,14 +46,25 @@ public sealed record PlacedEntity(string Key, string Owner, string? Parent, Tran
     /// <summary>What its <c>model</c> component changes about how the model looks.</summary>
     public ModelDress Dress { get; init; } = ModelDress.None;
 
+    /// <summary>What the entity has, by name, which its shapes are drawn from. It's empty where that isn't known.</summary>
+    public IReadOnlyDictionary<string, JsonElement> Components { get; init; } = SceneEntity.NoComponents;
+
+    /// <summary>The icon it shows as, for one that does.</summary>
+    public ComponentIcon? Icon { get; init; }
+
+    /// <summary>Where in the world its icon is.</summary>
+    public Vector3 IconPlace => Vector3.Transform(Icon?.PlaceIn(Components) ?? Vector3.Zero, World);
+
     /// <summary>
     /// The box round it in the world, as the cube one unit wide moved by this, or null when nothing shows. It's
-    /// what a click hits and what a selection is drawn round.
+    /// what a click hits and what a selection is drawn round, but for an icon: that's as big as it is on the screen, and
+    /// this is only how much room there is round it when it's framed.
     /// </summary>
     public Matrix4x4? Box => Look switch
     {
         PlacedLook.None => null,
         PlacedLook.Marker => Matrix4x4.CreateScale(2f * MarkerSize) * World,
+        PlacedLook.Icon => Matrix4x4.CreateScale(2f * MarkerSize) * Matrix4x4.CreateTranslation(IconPlace),
         PlacedLook.Model when Size is { } size => size.Matrix * World,
         _ => StandIn.Matrix * World,
     };
@@ -75,24 +90,28 @@ public static class ScenePlacement
             {
                 var local = SceneTransform.Of(entity) ?? Transform.Identity;
                 var world = local.Matrix * parentWorld;
-                var look = LookOf(entity, whole.IsMissing(entity.Path));
+                var icon = ComponentIcons.Of(entity.Components, entity.HasTransform);
+                var look = LookOf(entity, whole.IsMissing(entity.Path), icon);
                 placed.Add(new PlacedEntity(entity.Path, WholeScene.OwnerOf(entity.Path), parent, local, world, look, entity.Model)
                 {
                     Size = ModelBox.OfShape(entity.Model),
                     Dress = ModelDress.Of(entity),
+                    Components = entity.Components,
+                    Icon = icon,
                 });
                 Lay(entity.Children, entity.Path, world);
             }
         }
     }
 
-    private static PlacedLook LookOf(SceneEntity entity, bool missing) => entity switch
+    private static PlacedLook LookOf(SceneEntity entity, bool missing, ComponentIcon? icon) => entity switch
     {
         { HasModel: true } => PlacedLook.Model,
         _ when missing => PlacedLook.Missing,
 
         // What it holds stands for it.
         { PlacedScene: not null } => PlacedLook.None,
+        _ when icon is not null => PlacedLook.Icon,
         { HasTransform: true } => PlacedLook.Marker,
         _ => PlacedLook.None,
     };
@@ -105,29 +124,26 @@ public static class ScenePlacement
     public static PlacedEntity? Find(IReadOnlyList<PlacedEntity> placed, string key) => placed.FirstOrDefault(entity => entity.Key == key);
 
     /// <summary>
-    /// The same entities with the one under a key at another position, counted from its parent, and everything under it
-    /// moved along. Only those are worked out again, so it can be done on every tick of a drag. Without such an entity
-    /// it's <paramref name="placed"/> itself.
+    /// The same entities with other transforms for some, by their keys and counted from their parents, and everything
+    /// under those moved along. Only those are worked out again, so it can be done on every tick of a drag.
     /// </summary>
-    public static IReadOnlyList<PlacedEntity> Moved(IReadOnlyList<PlacedEntity> placed, string key, Vector3 position)
+    public static IReadOnlyList<PlacedEntity> Moved(IReadOnlyList<PlacedEntity> placed, IReadOnlyDictionary<string, TransformValues> transforms)
     {
-        if (Find(placed, key) is not { } entity)
-        {
-            return placed;
-        }
-
-        var from = entity.Parent is { } parent && Find(placed, parent) is { } above ? above.World : Matrix4x4.Identity;
-        var moved = entity with { Local = entity.Local with { Position = position } };
         var worlds = new Dictionary<string, Matrix4x4>(StringComparer.Ordinal);
 
         // Parents come before their children, so where one that moved stands is known when its children's turn comes.
         return
         [
             .. placed.Select(one =>
-                one.Key == key ? Put(moved, from)
+                transforms.TryGetValue(one.Key, out var values) ? Put(one with { Local = SceneTransform.Of(values) }, Above(one))
                 : one.Parent is { } over && worlds.TryGetValue(over, out var world) ? Put(one, world)
                 : one),
         ];
+
+        Matrix4x4 Above(PlacedEntity one) =>
+            one.Parent is not { } parent ? Matrix4x4.Identity
+            : worlds.TryGetValue(parent, out var world) ? world
+            : Find(placed, parent)?.World ?? Matrix4x4.Identity;
 
         PlacedEntity Put(PlacedEntity one, Matrix4x4 parentWorld) => one with { World = worlds[one.Key] = one.Local.Matrix * parentWorld };
     }
@@ -151,14 +167,53 @@ public static class ScenePlacement
     }
 
     /// <summary>
+    /// The owner of what's at a point of the picture, or null when nothing is: the nearest icon there, and else the nearest
+    /// box. An icon is small and shows through what's in front of it, so someone who points at one means it. A camera sees
+    /// <paramref name="screen"/> of the picture, in interface units.
+    /// </summary>
+    public static string? Pick(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point) =>
+        IconAt(placed, camera, screen, point)?.Owner ?? Pick(placed, camera.Ray(point, screen));
+
+    /// <summary>The nearest entity whose icon is at a point of the picture, or null when none is.</summary>
+    private static PlacedEntity? IconAt(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point)
+    {
+        PlacedEntity? found = null;
+        float nearest = float.PositiveInfinity;
+        foreach (var entity in placed)
+        {
+            if (entity.Look == PlacedLook.Icon && camera.Pixel(entity.IconPlace, screen) is { } middle
+                && Vector2.Abs(point - middle) is var apart && MathF.Max(apart.X, apart.Y) <= ComponentIcon.Size / 2f
+                && Vector3.Distance(entity.IconPlace, camera.Position) is var distance && distance < nearest)
+            {
+                (found, nearest) = (entity, distance);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// The owner of the nearest box a ray goes through, or null when it goes through none. The ray's direction needn't
-    /// be one unit long.
+    /// be one unit long. An icon has no box to go through.
     /// </summary>
     public static string? Pick(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
-        .Select(entity => (entity.Owner, Distance: entity.Box is { } box ? Hit(box, ray) : null))
+        .Select(entity => (entity.Owner, Distance: entity is { Look: not PlacedLook.Icon, Box: { } box } ? Hit(box, ray) : null))
         .Where(hit => hit.Distance < float.PositiveInfinity)
         .OrderBy(hit => hit.Distance)
         .FirstOrDefault().Owner;
+
+    /// <summary>What's at a point of the picture, as <see cref="Pick(IReadOnlyList{PlacedEntity}, in Camera, Vector2, Vector2)"/> finds it: where an icon stands, or where a box starts.</summary>
+    public static Vector3? Touched(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point) =>
+        IconAt(placed, camera, screen, point)?.IconPlace ?? Touched(placed, camera.Ray(point, screen));
+
+    /// <summary>
+    /// Where a ray first enters the box of something, or null when it enters none. A box it starts inside of, such as
+    /// that of a room round the camera, doesn't count.
+    /// </summary>
+    public static Vector3? Touched(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
+        .Select(entity => entity is { Look: not PlacedLook.Icon, Box: { } box } ? Hit(box, ray) : null)
+        .Where(distance => distance is > 0f and < float.PositiveInfinity)
+        .Min() is { } nearest ? ray.Origin + ray.Direction * nearest : null;
 
     /// <summary>
     /// The owners of everything whose box shows anywhere inside a rectangle of the picture, in the order they're placed
@@ -176,7 +231,9 @@ public static class ScenePlacement
         foreach (var entity in placed)
         {
             if (entity.Box is { } box && !found.Contains(entity.Owner)
-                && PictureShape.Touches(PictureShape.OfBox(box, camera, screen, shape), min, max))
+                && PictureShape.Touches(entity.Look == PlacedLook.Icon
+                    ? PictureShape.OfSquare(entity.IconPlace, ComponentIcon.Size, camera, screen, shape)
+                    : PictureShape.OfBox(box, camera, screen, shape), min, max))
             {
                 found.Add(entity.Owner);
                 owners.Add(entity.Owner);

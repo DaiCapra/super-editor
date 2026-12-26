@@ -6,16 +6,19 @@ using SuperEditor.Settings;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The game inside the scene view: a world with the model of each thing the open scene places, or a box that stands in
-/// for one that isn't there, lit by the editor's own sun and seen from the editor's own camera. It only shows what the <see cref="SceneSession"/> holds, the way the
-/// <see cref="EditorSettings"/> say and in the <see cref="DrawMode"/> the toolbar has picked, with the handle that a <see cref="MoveDrag"/> moves the selected entity by. It
-/// builds its world again when the session has read the files again or a model has arrived, and only moves what's in it while a place is tried.
+/// The game inside the scene view: a world with the model of each thing the open scene places, or of each entity of the
+/// running game while that shows, and a box that stands in for a model that isn't there. It's lit by the editor's own sun
+/// and seen from the editor's own camera. It only shows what the <see cref="ISceneSource"/> of the moment holds, the way
+/// the <see cref="EditorSettings"/> say and in the <see cref="DrawMode"/> the toolbar has picked, with the handle that a
+/// <see cref="MoveDrag"/> changes the selected entities by. It builds its world again when the files were read again, a
+/// model has arrived or it's of something else, and only moves what's in it while a place is tried or a game goes on.
 /// </summary>
 public sealed class SceneViewGame(
     World world,
     Content content,
     Graphics graphics,
     SceneSession session,
+    SceneSources sources,
     EditorSettings settings,
     SceneDrawing drawing,
     MoveDrag move,
@@ -50,6 +53,9 @@ public sealed class SceneViewGame(
     /// <summary>The world's entity for each of <see cref="_placed"/>, by its key.</summary>
     private readonly Dictionary<string, Entity> _shown = new(StringComparer.Ordinal);
 
+    /// <summary>What shows each model or box, by the key of the entity that has it.</summary>
+    private readonly Dictionary<string, Entity> _solid = new(StringComparer.Ordinal);
+
     /// <summary>What the content has under each name, by the models' names.</summary>
     private readonly Dictionary<string, (SceneModel Model, ModelRef Ref)> _named = new(StringComparer.Ordinal);
     private readonly SceneRedraw _redraw = new();
@@ -62,13 +68,19 @@ public sealed class SceneViewGame(
     /// <summary>The mode the picture is drawn in.</summary>
     private DrawMode _mode;
 
+    /// <summary>What the picture is of.</summary>
+    private ISceneSource _source = sources.Now;
+
     /// <summary>
-    /// What the world holds, as it was taken from the session. The outlines and the handle are drawn from it too, so
+    /// What the world holds, as it was taken from there. The outlines and the handle are drawn from it too, so
     /// they never run ahead of what they're round.
     /// </summary>
     private IReadOnlyList<PlacedEntity> _placed = [];
-    private WholeScene? _whole;
     private HandleLook _handle;
+    private ShapesLook _shapes;
+
+    /// <summary>The size of the picture in interface units, which what's the same size from any distance is sized against.</summary>
+    private Vector2 _screen;
 
     /// <summary>How many times the world was built from the scene.</summary>
     public int Builds { get; private set; }
@@ -103,16 +115,24 @@ public sealed class SceneViewGame(
     private void TakeOver()
     {
         _mode = drawing.Mode;
-        if (_revision != session.Revision || _models != models.Revision)
+        var source = sources.Now;
+        if (!ReferenceEquals(_source, source) || _models != models.Revision || (_revision != source.Revision && sources.Live is null))
         {
+            _source = source;
             Build();
         }
-        else if (!ReferenceEquals(_placed, session.Placed))
+        else if (_revision != source.Revision)
+        {
+            Change();
+        }
+        else if (!ReferenceEquals(_placed, source.Placed))
         {
             Move();
         }
 
         _handle = move.Look;
+        _shapes = move.Shapes.LookOf(_placed);
+        _screen = move.Screen;
         world.Get<Shadows>(_light) = SunShadows();
         graphics.DebugView = SceneDrawing.ViewOf(_mode);
 
@@ -149,8 +169,8 @@ public sealed class SceneViewGame(
         _revision,
         _placed,
         _handle,
-        session.Selected,
-        session.Selection,
+        _source.Selected,
+        _source.Selection,
         settings.ShowGrid,
         graphics.Shadowing.SunShadows,
         graphics.Shadowing.ContactShadows,
@@ -158,7 +178,8 @@ public sealed class SceneViewGame(
         graphics.Screen.AntiAliasing,
         graphics.Screen.RenderScale,
         _mode,
-        _models);
+        _models,
+        _shapes);
 
     public void Draw(View view)
     {
@@ -170,7 +191,7 @@ public sealed class SceneViewGame(
             SceneGrid.Draw(view.Debug, session.Camera);
         }
 
-        string? selected = session.Selected;
+        SceneIcons.Draw(view.Debug, camera, _screen, _placed, IconColor);
         foreach (var placed in _placed)
         {
             if (_mode == DrawMode.ShadedWireframe && placed.Look is PlacedLook.Model or PlacedLook.Missing && placed.Box is { } solid)
@@ -183,69 +204,132 @@ public sealed class SceneViewGame(
                 view.Debug.Axes(placed.World, PlacedEntity.MarkerSize);
             }
 
-            if (placed.Box is { } box && session.IsWithinSelection(placed.Owner))
+            if (placed is { Look: not PlacedLook.Icon, Box: { } box } && _source.IsWithinSelection(placed.Owner))
             {
-                view.Debug.Box(box, session.IsSelected(placed.Owner) ? Selection : SelectionInside, Outline);
+                view.Debug.Box(box, _source.IsSelected(placed.Owner) ? Selection : SelectionInside, Outline);
             }
         }
 
-        // Last, so it's over the outlines.
-        if (MoveHandle.Of(_whole, _placed, selected) is { } place)
+        ShapeDrag.Draw(view.Debug, camera, _screen, _shapes);
+
+        // Last, so it's over the outlines. An entity that's being turned is turned as the drag has it and not its files.
+        if (_source.HandleIn(_placed) is { } place)
         {
-            MoveHandle.Draw(view.Debug, camera, place, _handle);
+            SceneHandle.Draw(view.Debug, camera, place with { Rotation = _handle.Rotation }, _handle);
         }
     }
 
+    /// <summary>The colour that says an icon is of something selected, or under it, as an outline does for a box. Else it's null.</summary>
+    private Color? IconColor(PlacedEntity placed) =>
+        !_source.IsWithinSelection(placed.Owner) ? null : _source.IsSelected(placed.Owner) ? Selection : SelectionInside;
+
     /// <summary>
-    /// Makes the world hold what the scene places: an entity for each, counting its place from its parent's as the
+    /// Makes the world hold what there is to show: an entity for each, counting its place from its parent's as the
     /// game's own would, and under it what shows for it.
     /// </summary>
     private void Build()
     {
-        // Destroying a parent takes its children with it.
-        foreach (var entity in _shown.Values.Where(world.IsAlive))
+        foreach (string key in _shown.Keys.ToArray())
         {
-            world.Destroy(entity);
+            Remove(key);
         }
 
-        _shown.Clear();
-        _placed = session.Placed;
-        _whole = session.Whole;
-        TakeModels();
+        _placed = _source.Placed;
+        var wanted = Wanted();
+        LetGoOfModels(wanted);
+        TakeModels(wanted);
         foreach (var placed in _placed)
         {
-            var entity = placed.Parent is { } parent
-                ? world.Spawn(placed.Local, new Parent(_shown[parent]))
-                : world.Spawn(placed.Local);
-            _shown.Add(placed.Key, entity);
-            if (placed.Look is PlacedLook.Model or PlacedLook.Missing)
-            {
-                var (place, model) = placed.Look == PlacedLook.Model && RefOf(placed.Model) is { } named
-                    ? (Transform.Identity, Dressed(named, placed.Dress))
-                    : (PlacedEntity.StandIn, new Model(ModelRef.Cube, ColorOf(placed)));
-                world.Spawn(place, model, new Parent(entity));
-            }
+            Spawn(placed);
         }
 
-        _revision = session.Revision;
+        _revision = _source.Revision;
         _models = models.Revision;
         Builds++;
     }
 
     /// <summary>
-    /// Names the models of what's placed, and lets go of those that nothing is of any more and of those that another
-    /// build has made another model of. Nothing in the world has one just then.
+    /// Takes in what came to the running game and what went, and leaves the rest as it is. A game can have a new entity on
+    /// every tick, such as a shot, which is no reason to make thousands of others again.
     /// </summary>
-    private void TakeModels()
+    private void Change()
     {
-        var wanted = _placed.Select(placed => placed.Model).OfType<string>().Distinct(StringComparer.Ordinal)
-            .Select(models.Of).OfType<SceneModel>().ToDictionary(model => model.Name, StringComparer.Ordinal);
+        var last = _placed.ToDictionary(placed => placed.Key, StringComparer.Ordinal);
+        _placed = _source.Placed;
+        TakeModels(Wanted());
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var now in _placed)
+        {
+            // One whose parent is made again went with that, as the world takes away what's under an entity.
+            if (last.Remove(now.Key, out var was) && was.Parent == now.Parent && (now.Parent is null || kept.Contains(now.Parent))
+                && was.Model == now.Model && IsSolid(was) == IsSolid(now))
+            {
+                kept.Add(now.Key);
+                Put(was, now);
+            }
+            else
+            {
+                Remove(now.Key);
+                Spawn(now);
+            }
+        }
+
+        foreach (string gone in last.Keys)
+        {
+            Remove(gone);
+        }
+
+        _revision = _source.Revision;
+    }
+
+    private static bool IsSolid(PlacedEntity placed) => placed.Look is PlacedLook.Model or PlacedLook.Missing;
+
+    /// <summary>Puts an entity in the world. Its parent is there already.</summary>
+    private void Spawn(PlacedEntity placed)
+    {
+        var entity = placed.Parent is { } parent
+            ? world.Spawn(placed.Local, new Parent(_shown[parent]))
+            : world.Spawn(placed.Local);
+        _shown.Add(placed.Key, entity);
+        if (IsSolid(placed))
+        {
+            var (place, model) = placed.Look == PlacedLook.Model && RefOf(placed.Model) is { } named
+                ? (Transform.Identity, Dressed(named, placed.Dress))
+                : (PlacedEntity.StandIn, new Model(ModelRef.Cube, ColorOf(placed)));
+            _solid.Add(placed.Key, world.Spawn(place, model, new Parent(entity)));
+        }
+    }
+
+    /// <summary>Takes an entity out of the world, and with it what's under it, some of which may be gone already.</summary>
+    private void Remove(string key)
+    {
+        _solid.Remove(key);
+        if (_shown.Remove(key, out var entity) && world.IsAlive(entity))
+        {
+            world.Destroy(entity);
+        }
+    }
+
+    /// <summary>The models of what's placed, by their names, as far as they're there.</summary>
+    private Dictionary<string, SceneModel> Wanted() => _placed.Select(placed => placed.Model).OfType<string>().Distinct(StringComparer.Ordinal)
+        .Select(models.Of).OfType<SceneModel>().ToDictionary(model => model.Name, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Lets go of the models that nothing is of any more and of those that another build has made another model of. Nothing
+    /// in the world has one just then.
+    /// </summary>
+    private void LetGoOfModels(Dictionary<string, SceneModel> wanted)
+    {
         foreach (var (model, named) in _named.Values.Where(named => wanted.GetValueOrDefault(named.Model.Name) != named.Model).ToArray())
         {
             content.Models.Unload(named);
             _named.Remove(model.Name);
         }
+    }
 
+    /// <summary>Has the content know each of these models by its name.</summary>
+    private void TakeModels(Dictionary<string, SceneModel> wanted)
+    {
         foreach (var model in wanted.Values.Where(model => !_named.ContainsKey(model.Name)))
         {
             files.Put(model);
@@ -275,22 +359,36 @@ public sealed class SceneViewGame(
         return new Model(model, dress.Color, shown, Opacity: dress.Opacity);
     }
 
-    /// <summary>
-    /// Puts what the session now shows elsewhere at its new place. Only what's counted from another place itself has to
-    /// move, as the world counts everything under that from it. It's there at once: a glide between ticks would leave
-    /// it behind its outline.
-    /// </summary>
+    /// <summary>Puts everything that now shows elsewhere or in another way there and that way, with nothing new or gone.</summary>
     private void Move()
     {
-        foreach (var (was, now) in _placed.Zip(session.Placed))
+        foreach (var (was, now) in _placed.Zip(_source.Placed))
         {
-            if (now.Local != was.Local)
+            if (!ReferenceEquals(was, now))
             {
-                world.Teleport(_shown[now.Key], now.Local);
+                Put(was, now);
             }
         }
 
-        _placed = session.Placed;
+        _placed = _source.Placed;
+    }
+
+    /// <summary>
+    /// Puts an entity at its new place and gives its model its new look. Only what's counted from another place itself has to
+    /// move, as the world counts everything under that from it. It's there at once: a glide between ticks would leave
+    /// it behind its outline.
+    /// </summary>
+    private void Put(PlacedEntity was, PlacedEntity now)
+    {
+        if (now.Local != was.Local)
+        {
+            world.Teleport(_shown[now.Key], now.Local);
+        }
+
+        if (now.Dress != was.Dress && now.Look == PlacedLook.Model && RefOf(now.Model) is { } named)
+        {
+            world.Get<Model>(_solid[now.Key]) = Dressed(named, now.Dress);
+        }
     }
 
     /// <summary>

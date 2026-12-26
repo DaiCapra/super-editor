@@ -143,7 +143,7 @@ public sealed class PropertiesKeysTests : IDisposable
         _host.Type(X, "2");
         _host.PressWithControl(Key.Z);
         _host.PressWithControl(Key.Y);
-        Assert.Empty(_host.Commands.Lines);
+        Assert.Equal(["scene set yard door/handle transform.position [2, 1.1, 0.12]"], _host.Commands.Lines);
         Assert.Equal("2", _host.Value(X));
 
         // Enter leaves the field, so the undo after it takes back what was entered.

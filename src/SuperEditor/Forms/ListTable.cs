@@ -29,8 +29,9 @@ internal static class ListTable
         && values.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object && item.EnumerateObject().All(member => names.Contains(member.Name)));
 
     /// <summary>A field's control in a cell, or its value alone when there's none for a cell, as after a project's own failed at it.</summary>
-    public static UiView Control(FormField field, FieldEdits edits) =>
-        edits.Editors.For(field.Schema) is { IsOneValue: true } editor ? editor.Beside(new EditedField(field, edits, Look)) : FieldLook.Value(field.Value);
+    /// <param name="look">The look of the cell, or null for <see cref="Look"/>.</param>
+    public static UiView Control(FormField field, FieldEdits edits, FormLook? look = null) =>
+        edits.Editors.For(field.Schema) is { IsOneValue: true } editor ? editor.Beside(new EditedField(field, edits, look ?? Look)) : FieldLook.Value(field.Value);
 
     /// <summary>
     /// A row's cells, one for each field of an item and each as wide as the others. When all but one are numbers and

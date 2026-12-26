@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Super;
 using Super.Ui;
@@ -9,8 +10,10 @@ using SuperEditor.SceneView;
 namespace SuperEditor.Forms;
 
 /// <summary>
-/// What's being typed into a form's fields, and the command it becomes once it's done. Nothing is changed here: a
-/// finished edit is one line of text for <see cref="ICommandRunner"/>, and the fields show what the file has after it.
+/// What's being typed into a form's fields, and the command it becomes. Nothing is changed here: an edit is one line of
+/// text for <see cref="ICommandRunner"/>, and the fields show what the file has after it. Most fields send one for every
+/// letter, each in place of the last, so the file always has what's typed and one undo takes back all of it. A text that
+/// means nothing, such as a lone minus, leaves the value that was there before. The others wait until they're left.
 /// The form keeps this and not the fields, so an edit isn't lost when its field goes away, as it does when something
 /// else is selected.
 /// </summary>
@@ -21,6 +24,11 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// itself while it drags a slider, so there's no telling when that lets go.
     /// </summary>
     private const int SliderRest = 24;
+
+    /// <summary>How much a number changes for each pixel that it's dragged. One above 1 changes by its root times this.</summary>
+    private const double DragStep = 0.03;
+    private const double Faster = 4;
+    private const double Slower = 0.25;
     private int _editorsSet;
 
     private readonly FormFolds _folds = folds ?? new FormFolds();
@@ -29,6 +37,12 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     private readonly HashSet<(object Shown, string Path, string Id)> _unfolded = [];
 
     private Edit? _edit;
+
+    /// <summary>The number that was just taken hold of, for the next tick to start with.</summary>
+    private (FormField Field, Func<FormField, string, TypedValue> Read)? _grabbed;
+
+    /// <summary>The number that's being dragged, or null.</summary>
+    private NumberDrag? _drag;
 
     /// <summary>How many commands had run when the subject was last read after one.</summary>
     private int _seen = commands.Revision;
@@ -160,22 +174,26 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         _wanted = _renamed is { } renamed && IsIn(field.Path, renamed.Was) ? renamed.Now + field.Path[renamed.Was.Length..] : null;
     }
 
-    /// <summary>Takes what a field has in it now. It changes nothing before it's entered or the field is left.</summary>
+    /// <summary>Takes what a field has in it now.</summary>
     /// <param name="read">What a text means for this field.</param>
+    /// <param name="live">Whether the value changes at once. It changes when it's entered or the field is left otherwise.</param>
     /// <param name="slid">Whether a slider gave it, which isn't left as a field is.</param>
-    public void Type(FormField field, string text, Func<FormField, string, TypedValue> read, bool slid = false)
+    public void Type(FormField field, string text, Func<FormField, string, TypedValue> read, bool live = false, bool slid = false)
     {
         // A click in another field and the first key there can come at once, before the first field has said it was left.
-        if (_edit?.Field.Path != field.Path)
+        if (_edit is { } last && (last.Field.Path != field.Path || !Shows(last.Shown)))
         {
             Settle();
         }
 
         if (subject.Shown is { } shown)
         {
-            _edit = new Edit(shown, field, text, read, slid);
+            var edit = _edit is { } going
+                ? going with { Field = field, Text = text, Read = read, Slid = slid }
+                : new Edit(shown, field, text, read, slid) { Live = live && subject.Stays(On(shown, field), field.Named) };
             _rested = 0;
             _refused = null;
+            _edit = edit.Live ? Put(edit).Edit : edit;
         }
     }
 
@@ -191,38 +209,195 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
 
         _edit = null;
-        if (!subject.Holds(On(edit.Shown, edit.Field), edit.Field.Named))
+
+        // One that was refused as it was typed is again now, and the field says why already.
+        if (edit.IsRefused)
         {
             return;
         }
 
-        // An empty field says that they differ, and it's no value for them all.
-        bool mixed = IsMixed(edit.Shown, edit.Field);
-        if (mixed && edit.Text.Length == 0)
-        {
-            return;
-        }
-
-        // What's typed is compared with what the file has by now, which may be something else than when it was begun.
-        var typed = edit.Read(edit.Field with { Set = Now(edit.Shown, edit.Field), Mixed = mixed }, edit.Text);
+        var typed = Put(edit).Typed;
         if (typed.Problem is { } problem)
         {
             _refused = new Refusal(edit.Shown, edit.Field.Row, problem, commands.Revision);
         }
-        else if (typed.Json is { } json)
+        else if (typed.Json is not null && edit.Field.Part is { IsKey: true, Holder: var dictionary })
         {
-            Send(edit.Shown, edit.Field, json);
-            if (edit.Field.Part is { IsKey: true, Holder: var dictionary })
+            _renamed = (edit.Field.Row, dictionary.Inside(edit.Text.Trim()).Path);
+        }
+    }
+
+    /// <summary>
+    /// Has the file say what's typed in a field now: in place of what was sent for it before, or as it was when the text is
+    /// no value or the one that was there. It gives the edit with what was sent, and what the text means.
+    /// </summary>
+    private (Edit Edit, TypedValue Typed) Put(Edit edit)
+    {
+        var (shown, field) = (edit.Shown, edit.Field);
+        if (!subject.Holds(On(shown, field), field.Named))
+        {
+            return (edit, default);
+        }
+
+        // After a command from elsewhere there's nothing left to replace, and what the file has now is what there was before.
+        if (edit.Sent is null || edit.Sent.Revision != commands.Revision)
+        {
+            edit = edit with { Sent = null, Before = Now(shown, field), WasMixed = IsMixed(shown, field) };
+        }
+
+        // An empty field says that they differ, and it's no value for them all.
+        var typed = edit.WasMixed && edit.Text.Length == 0 ? default : edit.Read(field with { Set = edit.Before, Mixed = edit.WasMixed }, edit.Text);
+        bool same = !edit.WasMixed && JsonValues.IsValue(typed.Json ?? "") && JsonValues.Same((edit.Before ?? field.Schema.Default)?.GetRawText(), typed.Json);
+        if (typed.Json is not { } json || same)
+        {
+            return (TakenBack(edit), typed);
+        }
+
+        // A running game says later what it has, so there it's what was sent last that counts.
+        if (edit.Sent?.Json == json && (subject.TakesEachStep || JsonValues.Same(Now(shown, field)?.GetRawText(), json)))
+        {
+            return (edit, typed);
+        }
+
+        int before = commands.Revision;
+        Send(shown, field, json, instead: edit.Sent is not null);
+        if (commands.Revision == before)
+        {
+            return (edit, typed);
+        }
+
+        if (_refused is { } refused)
+        {
+            edit = TakenBack(edit with { Sent = edit.Sent is null ? null : new Sending("", commands.Revision) });
+            _refused = refused with { Revision = commands.Revision };
+            return (edit with { IsRefused = true }, typed);
+        }
+
+        return (edit with { Sent = new Sending(json, commands.Revision), IsRefused = false }, typed);
+    }
+
+    /// <summary>The edit with what was sent for it taken back. Nothing is when a command from elsewhere came after that.</summary>
+    private Edit TakenBack(Edit edit)
+    {
+        if (edit.Sent is { } sent && sent.Revision == commands.Revision)
+        {
+            commands.Instead(null);
+            Reload();
+        }
+
+        return edit with { Sent = null, IsRefused = false };
+    }
+
+    /// <summary>Gives up what's being typed, slid or dragged, so the file has what it had before.</summary>
+    private void GiveUp()
+    {
+        if (_edit is { } edit)
+        {
+            _edit = null;
+            TakenBack(edit);
+        }
+    }
+
+    /// <summary>
+    /// Takes hold of a number to drag it, for <see cref="Drag"/> to begin with in the next tick. Super asks for this as
+    /// the button goes down, which is no time to change anything.
+    /// </summary>
+    /// <param name="read">What a text means for this field.</param>
+    /// <returns>What's dragged, which no field takes.</returns>
+    public object Grab(FormField field, Func<FormField, string, TypedValue> read)
+    {
+        _grabbed = (field, read);
+        return this;
+    }
+
+    /// <summary>
+    /// Follows the mouse while a number is dragged, once a tick: to the right it grows, faster with Shift and slower with
+    /// Alt. The cursor is held where it is, so no edge of the screen ends a drag. Only where it ends is sent, and until then
+    /// the subject shows it. A running game gets every step. Escape puts back what there was.
+    /// </summary>
+    public void Drag(Input input)
+    {
+        if (_grabbed is var (field, read))
+        {
+            // The mouse's way to the letter is no part of the drag, so it starts to count in the next tick.
+            _grabbed = null;
+            Settle();
+            if (subject.Shown is { } shown && !IsMixed(shown, field) && Current(shown, field) is { ValueKind: JsonValueKind.Number } value)
             {
-                _renamed = (edit.Field.Row, dictionary.Inside(edit.Text.Trim()).Path);
+                _drag = new NumberDrag(shown, field, read, value.GetDouble(), value.GetDouble());
+                input.Mouse.Locked = true;
+            }
+
+            return;
+        }
+
+        if (_drag is not { } drag)
+        {
+            return;
+        }
+
+        if (input.Pressed(Key.Escape))
+        {
+            GiveUp();
+            LetGoOfNumber(input, drag);
+            return;
+        }
+
+        // The interface keeps the button to itself. With the cursor held, the mouse is only over it while that's down.
+        if (!input.Mouse.OverUi || !Shows(drag.Shown) || (_edit is { } other && other.Field.Path != drag.Field.Path))
+        {
+            Settle();
+            LetGoOfNumber(input, drag);
+            return;
+        }
+
+        if (input.Mouse.Delta.X == 0f)
+        {
+            return;
+        }
+
+        bool slow = input.Down(Key.LeftAlt) || input.Down(Key.RightAlt);
+        double step = DragStep * Math.Max(1, Math.Sqrt(Math.Abs(drag.From))) * (input.Shift() ? Faster : 1) * (slow ? Slower : 1);
+        var schema = drag.Field.Schema;
+        double at = drag.At + input.Mouse.Delta.X * step;
+        at = Math.Min(Math.Max(at, schema.Minimum ?? at), schema.Maximum ?? at);
+        _drag = drag with { At = at };
+        int digits = schema.IsOnly("integer") ? 0 : slow ? 3 : 2;
+        string text = Math.Round(at, digits).ToString(CultureInfo.InvariantCulture);
+        if (text != Typed(drag.Field.Path))
+        {
+            bool each = subject.TakesEachStepOf(drag.Shown, drag.Field.Path);
+            Type(drag.Field, text, drag.Read, live: each);
+            if (!each)
+            {
+                var (whole, json) = Whole(drag.Shown, drag.Field, drag.Read(drag.Field with { Set = Now(drag.Shown, drag.Field) }, text).Json);
+                subject.Try(On(drag.Shown, whole), whole.Named, json);
             }
         }
     }
 
-    /// <summary>Enter was pressed in a field, with this text in it.</summary>
-    public void Enter(FormField field, string text, Func<FormField, string, TypedValue> read)
+    private void LetGoOfNumber(Input input, NumberDrag drag)
     {
-        Type(field, text, read);
+        _drag = null;
+        input.Mouse.Locked = false;
+        subject.Try(drag.Shown, drag.Field.Named, null);
+    }
+
+    /// <summary>The field that a command names for a part, and what that is with this for the part.</summary>
+    private (FormField Field, string? Json) Whole(object shown, FormField field, string? json)
+    {
+        while (json is not null && field.Part is { } part)
+        {
+            (field, json) = (part.Holder, part.With(Current(shown, part.Holder), json));
+        }
+
+        return (field, json);
+    }
+
+    /// <summary>Enter was pressed in a field, with this text in it.</summary>
+    public void Enter(FormField field, string text, Func<FormField, string, TypedValue> read, bool live = false)
+    {
+        Type(field, text, read, live);
         Settle();
         LetGo(field.Path);
         _submitted = true;
@@ -236,7 +411,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
             _active = null;
         }
 
-        if (_edit is { Slid: false } edit && edit.Field.Path == field.Path)
+        if (_drag is null && _edit is { Slid: false } edit && edit.Field.Path == field.Path)
         {
             Settle();
         }
@@ -248,11 +423,11 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         bool typing = _active is not null;
         if (typing && input.Pressed(Key.Escape))
         {
-            _edit = null;
+            GiveUp();
             LetGo(_active);
         }
 
-        return typing || _submitted;
+        return typing || _submitted || _drag is not null;
     }
 
     /// <summary>Sets a field at once, as a toggle does, or takes it out for null.</summary>
@@ -315,7 +490,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     {
         if (_edit is { } edit && IsIn(edit.Field.Path, path))
         {
-            _edit = null;
+            GiveUp();
         }
 
         Settle();
@@ -331,7 +506,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         // What's typed there is given up with the value. Anywhere else it's finished.
         if (_edit?.Field.Path == field.Path)
         {
-            _edit = null;
+            GiveUp();
         }
 
         Set(field, null);
@@ -423,9 +598,10 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// the command then refuses.
     /// </summary>
     /// <param name="json">The value, or null to take it out.</param>
-    private void Send(object shown, FormField field, string? json)
+    /// <param name="instead">Whether it comes in the place of what was sent last.</param>
+    private void Send(object shown, FormField field, string? json, bool instead = false)
     {
-        if (json is not null && !IsMixed(shown, field) && JsonValues.IsValue(json) && JsonValues.Same(Current(shown, field)?.GetRawText(), json))
+        if (!instead && json is not null && !IsMixed(shown, field) && JsonValues.IsValue(json) && JsonValues.Same(Current(shown, field)?.GetRawText(), json))
         {
             return;
         }
@@ -434,24 +610,46 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         {
             if (part.With(Current(shown, part.Holder), json) is { } whole)
             {
-                Send(shown, part.Holder, whole);
+                Send(shown, part.Holder, whole, instead);
             }
         }
         else
         {
-            Run(shown, field.Path, subject.Command(On(shown, field), field.Named, json));
+            Run(shown, field.Path, subject.Command(On(shown, field), field.Named, json), instead);
         }
     }
 
     /// <summary>Runs a command, and keeps why it was refused for the row of the field at this path.</summary>
-    private void Run(object shown, string path, string command)
+    private void Run(object shown, string path, string command, bool instead = false)
     {
-        var result = commands.Run(command);
+        var result = instead ? commands.Instead(command) : commands.Run(command);
         _refused = result.Ok ? null : new Refusal(shown, path, result.Text, commands.Revision);
         Reload();
     }
 
-    private sealed record Edit(object Shown, FormField Field, string Text, Func<FormField, string, TypedValue> Read, bool Slid);
+    private sealed record Edit(object Shown, FormField Field, string Text, Func<FormField, string, TypedValue> Read, bool Slid)
+    {
+        /// <summary>Whether it's sent with every letter.</summary>
+        public bool Live { get; init; }
+
+        /// <summary>What was sent for it last, or null when the file has what it had before.</summary>
+        public Sending? Sent { get; init; }
+
+        /// <summary>What the file had before anything was sent.</summary>
+        public JsonElement? Before { get; init; }
+
+        /// <summary>Whether several things had different values then.</summary>
+        public bool WasMixed { get; init; }
+
+        /// <summary>Whether what it has in it now was refused.</summary>
+        public bool IsRefused { get; init; }
+    }
+
+    private sealed record Sending(string Json, int Revision);
+
+    /// <param name="From">What the number was at the start.</param>
+    /// <param name="At">What it is by now, before it's rounded.</param>
+    private sealed record NumberDrag(object Shown, FormField Field, Func<FormField, string, TypedValue> Read, double From, double At);
 
     private sealed record Refusal(object Shown, string Path, string Text, int Revision);
 }

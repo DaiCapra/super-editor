@@ -13,9 +13,9 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         var commands = Project.Commands();
 
-        Assert.Equal("There's no command paint. The commands are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe, set, unset, add, copy, rename, move, remove, check, schemas refresh, undo, redo.", commands.Refuses("paint door red"));
-        Assert.Equal("There's no command scene sett. The ones that start with scene are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene sett crypt"));
-        Assert.Equal("There's no command scene. The ones that start with scene are scene set, scene unset, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene"));
+        Assert.Equal("There's no command paint. The commands are scene set, scene unset, scene arrange, scene apply, scene extract, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe, set, unset, add, copy, rename, move, remove, select, camera frame, camera view, camera place, check, schemas refresh, undo, redo.", commands.Refuses("paint door red"));
+        Assert.Equal("There's no command scene sett. The ones that start with scene are scene set, scene unset, scene arrange, scene apply, scene extract, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene sett crypt"));
+        Assert.Equal("There's no command scene. The ones that start with scene are scene set, scene unset, scene arrange, scene apply, scene extract, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene"));
         Assert.StartsWith("There's no command here.", commands.Refuses("  "));
     }
 
@@ -223,4 +223,70 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     /// <summary>The project's commands with one more, called test, that does what a test gives it.</summary>
     private EditorCommands With(CommandEffect effect, Func<CommandCall, CommandResult> run) =>
         new(Project.Open(), author: "daniel", commands: [.. CommandList.All, new("test", "", "Does what a test gives it.", "test", run, effect)]);
+
+    [Fact]
+    public void A_command_in_place_of_the_last_one_is_one_step_with_it()
+    {
+        var files = Project.Files();
+        var log = new EditorLog();
+        var commands = new EditorCommands(Project.Open(), log);
+        commands.Does("scene set crypt door transform.scale [2, 2, 2]");
+        var first = Project.Files();
+        int lines = log.Lines.Count;
+
+        // The entity has none of these yet, so each makes what it's in and that goes again.
+        commands.Does("scene set crypt lever made.up.value 1");
+        Assert.True(commands.Instead("scene set crypt lever made.up.value 12").Ok);
+        Assert.True(commands.Instead("scene set crypt lever made.up.value 123").Ok);
+
+        Assert.Equal(2, Project.Journal().Length);
+        Assert.Equal("scene set crypt lever made.up.value 123", Project.Entries()[^1].Command);
+        Assert.Equal(lines + 2, log.Lines.Count);
+        commands.Does("undo");
+        Assert.Equal(first, Project.Files());
+        commands.Does("undo");
+        Assert.Equal(files, Project.Files());
+    }
+
+    [Fact]
+    public void Taking_the_last_command_back_leaves_no_trace_of_it()
+    {
+        var files = Project.Files();
+        var commands = Project.Commands();
+        commands.Does(Set);
+
+        Assert.True(commands.Instead(null).Ok);
+
+        Assert.Equal(files, Project.Files());
+        Assert.Empty(Project.Journal());
+        Assert.True(commands.Instead(null).Ok);
+        Assert.Equal(files, Project.Files());
+    }
+
+    [Fact]
+    public void Runs_as_any_other_when_another_author_came_between()
+    {
+        var commands = Project.Commands();
+        commands.Does(Set);
+        Project.Commands("agent").Does("scene set crypt door/handle transform.position [5, 0, 2]");
+
+        Assert.True(commands.Instead("scene set crypt door/handle transform.position [6, 0, 2]").Ok);
+
+        Assert.Equal(3, Project.Journal().Length);
+    }
+
+    [Fact]
+    public void Keeps_what_was_done_when_the_command_in_its_place_is_refused()
+    {
+        var commands = Project.Commands();
+        commands.Does(Set);
+        var files = Project.Files();
+
+        Assert.False(commands.Instead("scene set crypt nobody transform.position [6, 0, 2]").Ok);
+
+        Assert.Equal(files, Project.Files());
+        Assert.Single(Project.Journal());
+        Assert.True(commands.Instead(null).Ok);
+        Assert.Empty(Project.Journal());
+    }
 }

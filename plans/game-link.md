@@ -17,8 +17,8 @@ All the steps under [Order](#order) are built. The engine's side is `--link <pat
 - The log panel still reads what the game prints from its output, though the link carries it too. The output also has what comes before the link is up and what a crash leaves, and both would show every line twice. The link's log is for tools that didn't start the game.
 - The link needs the `content.dev.json` that a build writes beside a game and never publishes. A published game has the link's code, but nothing can turn it on. A game with no content has no such file, so it has no link either, and the editor starts it without one.
 - A game that was paused goes on when the editor lets go.
-- A value set in the Game tab changes the game alone, also for an entity from a scene file, and the panel says so. Writing it to the file comes with the live scene view in [scenes.md](scenes.md).
-- Such a change is no editor command, so it isn't in the history. Ctrl+Z and Ctrl+Y do nothing while the Game tab shows, as what they'd take back is in a file that doesn't show.
+- A value set in the Game tab changes the game alone, also for an entity from a scene file, and the panel says so. The transform is the exception: for an entity of the open scene it's written to the file as well, as [scenes.md](scenes.md) says.
+- A change to the game alone is no editor command, so it isn't in the history. While the Game tab shows, Ctrl+Z and Ctrl+Y are only for the moves made there that are in the file.
 - The fields are told from the values the game sends: numbers, texts, yes or no, vectors and lists. An enum is a text to type, and a wrong one is refused by the game. Pickers, sliders and units are still to come: the Hierarchy tab has them now, from the component schemas, and the Game tab doesn't read those yet.
 - `scene capture` waits for the game's answer, five seconds at most, so that the command has its result like any other. It only works in the editor that runs the game, not with `--do`.
 

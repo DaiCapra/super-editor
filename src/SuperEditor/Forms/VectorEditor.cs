@@ -1,4 +1,5 @@
 using System.Globalization;
+using Super;
 using Super.Ui;
 using SuperEditor.SceneView;
 
@@ -6,12 +7,18 @@ namespace SuperEditor.Forms;
 
 /// <summary>
 /// A few numbers that belong together, such as a position, with a field for each axis. The file has them as one list, so
-/// one that's typed is sent with the others.
+/// one that's typed is sent with the others. Its axis' letter can be dragged to the left and right to change it.
 /// </summary>
 internal sealed record VectorEditor(FormField Field, FieldEdits Edits) : UiView
 {
     private const string Axes = "xyzw";
-    private const float AxisWidth = 9f;
+    private const float AxisWidth = 10f;
+
+    /// <summary>How much lighter a letter is under the mouse, which says that it can be dragged.</summary>
+    private const float Lightened = 0.35f;
+
+    /// <summary>The id of the letter that a number is dragged by.</summary>
+    public static string DragId(string path) => "drag:" + path;
 
     public static UiView Beside(FormField field, FieldEdits edits, FormLook look) =>
         Fits(field) && IsBeside(field, look) ? new VectorEditor(field, edits) : OwnFields.OverParts(field, edits, Fits(field));
@@ -30,8 +37,14 @@ internal sealed record VectorEditor(FormField Field, FieldEdits Edits) : UiView
             var ink = axis < 3 ? AxisColors.Of(axis) : Environment.Theme.Colors.MutedForeground;
             fields.Add(new HStack(VerticalAlignment.Center, 3f)
             {
-                new Text(name.ToUpperInvariant()).FontSize(11f).Weight(FontWeight.SemiBold).Foreground(ink).Frame(width: AxisWidth),
-                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", Read) { Moves = true },
+                new Hoverable(over => new Text(name.ToUpperInvariant())
+                    .FontSize(Environment.Theme.Small.FontSize)
+                    .Weight(FontWeight.Medium)
+                    .Foreground(over ? ink.Mix(Color.White, Lightened) : ink)
+                    .Frame(width: AxisWidth, height: FieldLook.Height))
+                    .Draggable(start => start.Button == MouseButton.Left ? Edits.Grab(number, Read) : null)
+                    .Id(DragId(number.Path)),
+                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", Read) { Moves = true, Live = true },
             });
         }
 

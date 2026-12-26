@@ -2,19 +2,21 @@ using System.Collections.Concurrent;
 using Super;
 using SuperEditor.Browser;
 using SuperEditor.Files;
+using SuperEditor.Live;
 using SuperEditor.Play;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The models that the open scene names, from the build the project's game was last started from, as Super draws what a
+/// The models that the open scene and the running game name, from the build the project's game was last started from, as Super draws what a
 /// build cooked and not the file it's made from. They're read beside the interface and arrive one after the other. A
 /// box stands in for one that hasn't yet, that isn't in the build, or that can't be read. The build is looked at now and
 /// then, and the models it changed are read again.
 /// </summary>
 /// <param name="play">The game that's built, or null when there's none and only the built-in shapes show.</param>
-public sealed class SceneModels(SceneSession session, GamePlay? play)
+/// <param name="live">The running game's entities, or null where no game can show.</param>
+public sealed class SceneModels(SceneSession session, GamePlay? play, LiveScene? live = null)
 {
     /// <summary>How many ticks pass between looks at whether the game was built again, and tries of a model that couldn't be read.</summary>
     public const int LookEvery = 120;
@@ -31,6 +33,10 @@ public sealed class SceneModels(SceneSession session, GamePlay? play)
     /// <summary>The last build there was, or null before the first.</summary>
     private FileStamp? _build;
     private int _scene = -1;
+    private int _game = -1;
+
+    /// <summary>Every model a run of the game has shown so far.</summary>
+    private readonly HashSet<string> _shown = new(StringComparer.Ordinal);
     private long _tick;
 
     /// <summary>Rises whenever a model arrives, changes or goes.</summary>
@@ -69,7 +75,9 @@ public sealed class SceneModels(SceneSession session, GamePlay? play)
             if (changed | TakeArrived(wait ? long.MaxValue : WeightATick))
             {
                 Revision++;
-                session.Measure(_entries.Where(entry => entry.Value.Model is not null).ToDictionary(entry => entry.Key, entry => entry.Value.Model!.Box, StringComparer.Ordinal));
+                var boxes = _entries.Where(entry => entry.Value.Model is not null).ToDictionary(entry => entry.Key, entry => entry.Value.Model!.Box, StringComparer.Ordinal);
+                session.Measure(boxes);
+                live?.Measure(boxes);
             }
         }
 
@@ -98,16 +106,30 @@ public sealed class SceneModels(SceneSession session, GamePlay? play)
         }
     }
 
-    /// <summary>Keeps an entry for each model the scene names, and says whether one that was there went.</summary>
+    /// <summary>
+    /// Keeps an entry for each model the scene or the game names, and says whether one that was there went. What the game
+    /// had once stays until it ends, as the next shot it fires has the same model as the last.
+    /// </summary>
     private bool FollowScene()
     {
-        if (_scene == session.Revision)
+        if (_scene == session.Revision && _game == (live?.Shape ?? -1))
         {
             return false;
         }
 
         _scene = session.Revision;
-        var named = session.Placed.Select(placed => placed.Model).OfType<string>().Where(name => BuiltInShape.Named(name) is null).ToHashSet(StringComparer.Ordinal);
+        if (live is not null)
+        {
+            _game = live.Shape;
+            if (live.Placed.Count == 0)
+            {
+                _shown.Clear();
+            }
+
+            _shown.UnionWith(live.Placed.Select(placed => placed.Model).OfType<string>());
+        }
+
+        var named = session.Placed.Select(placed => placed.Model).OfType<string>().Concat(_shown).Where(name => BuiltInShape.Named(name) is null).ToHashSet(StringComparer.Ordinal);
         bool gone = false;
         foreach (string name in _entries.Keys.Where(name => !named.Contains(name)).ToArray())
         {

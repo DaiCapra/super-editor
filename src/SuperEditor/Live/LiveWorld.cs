@@ -23,11 +23,22 @@ public sealed class LiveEntity(string id, string? scene, string? path)
     /// <summary>Its components by name, each with its value as JSON.</summary>
     public IReadOnlyDictionary<string, string> Components => _components;
 
+    /// <summary>Its transform and its model as JSON, as among its components, for whoever looks at all entities on every tick.</summary>
+    internal string? TransformText { get; private set; }
+
+    internal string? ModelText { get; private set; }
+
     /// <summary>The id of the entity it's under, or null at the top.</summary>
     public string? Parent { get; private set; }
 
     /// <summary>Rises with every change to a component.</summary>
     public int Revision { get; private set; }
+
+    /// <summary>Rises with every change to a component but its transform, which is the one that changes when a thing moves.</summary>
+    internal int Rest { get; private set; }
+
+    /// <summary>Rises when a component came or went.</summary>
+    internal int Kinds { get; private set; }
 
     /// <summary>
     /// What to call it: its name in the scene file, else the model it shows, else its first component, which for one the
@@ -50,9 +61,19 @@ public sealed class LiveEntity(string id, string? scene, string? path)
         }
 
         Revision++;
-        if (component == LiveWorld.Parent)
+        Rest += component == LiveWorld.Transform ? 0 : 1;
+        Kinds += had != value is not null ? 1 : 0;
+        switch (component)
         {
-            Parent = Value(value);
+            case LiveWorld.Parent:
+                Parent = Value(value);
+                break;
+            case LiveWorld.Transform:
+                TransformText = value;
+                break;
+            case LiveWorld.Model:
+                ModelText = value;
+                break;
         }
 
         return component is LiveWorld.Parent or LiveWorld.Model || had != value is not null;
@@ -87,6 +108,9 @@ public sealed class LiveWorld
 
     /// <summary>Rises when entities came, went, moved in the tree or may be called something else.</summary>
     public int Shape { get; private set; }
+
+    /// <summary>Rises each time a tick has been told in full, and when everything is forgotten.</summary>
+    public int Revision { get; private set; }
 
     /// <summary>Takes in one line, which is of the entities, and skips what it doesn't know.</summary>
     public void Read(LinkWords line)
@@ -125,6 +149,7 @@ public sealed class LiveWorld
     /// <summary>The tree is only another one once a tick is whole, so nothing shows halfway through one.</summary>
     private void Settle()
     {
+        Revision++;
         if (_reshaped)
         {
             _reshaped = false;

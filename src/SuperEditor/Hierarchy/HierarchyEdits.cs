@@ -16,6 +16,9 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     /// <summary>What a new entity is called until it's given a name.</summary>
     public const string NewName = "entity";
 
+    /// <summary>What a scene made of an entity is called when nothing of the entity's name can be a file's.</summary>
+    private const string NewSceneName = "scene";
+
     /// <summary>The scene the entity being renamed is in.</summary>
     private string? _scene;
 
@@ -154,6 +157,37 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
             session.Select(path, reveal: true);
         }
     }
+
+    /// <summary>
+    /// Makes a scene of its own out of an entity, called what the entity is or the next free name like that. The entity
+    /// places it and stays selected.
+    /// </summary>
+    public void MakeScene(string path)
+    {
+        if (Run("scene extract", path, SceneNameFor(ScenePath.NameOf(path))))
+        {
+            session.Select(path);
+        }
+    }
+
+    /// <summary>
+    /// A free name for a scene made of an entity called this. A file's name can't have everything an entity's can, so what
+    /// it can't is left out. Windows takes two names in another case for one, so any case counts as taken.
+    /// </summary>
+    private string SceneNameFor(string entity)
+    {
+        string name = string.Concat(entity.Select(letter => NewRecord.CanBeFile($"a{letter}a") ? letter : '-')).Trim('-', '.', ' ');
+        name = NewRecord.CanBeFile(name) ? name : NewSceneName;
+        while (session.Names.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            name = EntityNames.Free(name, [name, .. session.Names]);
+        }
+
+        return name;
+    }
+
+    /// <summary>The scene that an entity of the open one places and that can be opened, or null when there's none.</summary>
+    public string? OpensOn(string path) => session.Scene?.Find(path)?.PlacedScene is { } placed && session.Names.Contains(placed) ? placed : null;
 
     /// <summary>
     /// Takes an entity or a component out of the scene that an entity places, there only, and selects the entity that

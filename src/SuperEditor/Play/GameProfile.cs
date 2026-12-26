@@ -16,6 +16,10 @@ namespace SuperEditor.Play;
 /// <param name="SourceExcludes">Folders inside those that no build reads.</param>
 /// <param name="EngineFolder">The Super checkout the game builds against, or null when it uses a package.</param>
 /// <param name="StartArguments">What the game is started with to go straight into play, past any menu it has.</param>
+/// <param name="SceneArguments">
+/// What the game is started with to open one scene, with <see cref="ScenePlace"/> where the scene's name goes, or null for
+/// a game that doesn't say how. The launcher has no use for it.
+/// </param>
 /// <param name="RecordFolder">Where the game saves the videos it records of itself, or null for a game that records none.</param>
 /// <param name="FieldEditorProject">The project file that builds the field editors the project has of its own, or null when it has none. The launcher has no use for it.</param>
 public sealed record GameProfile(
@@ -29,10 +33,17 @@ public sealed record GameProfile(
     IReadOnlyList<string> SourceExcludes,
     string? EngineFolder,
     IReadOnlyList<string> StartArguments,
+    IReadOnlyList<string>? SceneArguments,
     string? RecordFolder,
     string? FieldEditorProject)
 {
     public const string FileName = "launcher.json";
+
+    /// <summary>What stands for the scene's name in the arguments that open one.</summary>
+    public const string ScenePlace = "{scene}";
+
+    /// <summary>What a project writes in the file so that its game can be started in one scene.</summary>
+    public const string SceneExample = "\"starts\": { \"scene\": [\"--scene\", \"" + ScenePlace + "\"] }";
 
     /// <summary>The folder the game's project is in.</summary>
     public string GameFolder => Path.GetDirectoryName(Project)!;
@@ -48,6 +59,11 @@ public sealed record GameProfile(
     public string? FieldEditorAssembly(string configuration) => FieldEditorProject is { } project
         ? Path.Combine(Path.GetDirectoryName(project)!, "bin", configuration, TargetFramework, Path.GetFileNameWithoutExtension(project) + ".dll")
         : null;
+
+    /// <summary>What the game is started with: to open a scene, such as <c>props/torch</c>, or as usual without one.</summary>
+    public IReadOnlyList<string> Arguments(string? scene) => scene is not null && SceneArguments is { } arguments
+        ? [.. arguments.Select(argument => argument.Replace(ScenePlace, scene))]
+        : StartArguments;
 
     /// <summary>A path as the project would write it: from its root, with forward slashes.</summary>
     public string FromRoot(string path) => Path.GetRelativePath(Root, path).Replace('\\', '/');
@@ -94,6 +110,7 @@ public sealed record GameProfile(
                 SourceExcludes: [.. Texts(json, "sourceExcludes").Select(Full)],
                 EngineFolder: engine.Length > 0 ? Full(engine) : null,
                 StartArguments: [.. Starts(json)],
+                SceneArguments: SceneStart(json),
                 RecordFolder: string.IsNullOrWhiteSpace(records) ? null : Full(records),
                 FieldEditorProject: string.IsNullOrWhiteSpace(fields) ? null : Full(fields)), null);
         }
@@ -115,6 +132,13 @@ public sealed record GameProfile(
         Property(json, "starts") is { ValueKind: JsonValueKind.Object } starts
             ? Texts(starts, Property(starts, "quickStart") is { ValueKind: JsonValueKind.Array } ? "quickStart" : "normal")
             : [];
+
+    /// <summary>The arguments that open one scene, or null when there are none or they don't say where its name goes.</summary>
+    private static string[]? SceneStart(JsonElement json) =>
+        Property(json, "starts") is { ValueKind: JsonValueKind.Object } starts
+            && Texts(starts, "scene").ToArray() is var arguments && arguments.Any(argument => argument.Contains(ScenePlace))
+                ? arguments
+                : null;
 
     /// <summary>A property by its name, whatever case it's written in, as the launcher reads them.</summary>
     private static JsonElement? Property(JsonElement json, string name) => json.EnumerateObject()

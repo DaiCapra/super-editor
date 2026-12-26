@@ -1,120 +1,117 @@
 using System.Numerics;
 using SuperEditor.Commands;
+using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// Moves the selected entity by its handle. While an arrow is held, the session shows the entity where the mouse has
-/// it and no file is touched, and letting go sends one command. <see cref="SceneControls"/> tells it where the mouse
-/// is, as a point on <see cref="Screen"/>, and the game in the view reads from <see cref="Look"/> what to draw.
+/// Moves, turns and scales the selected entities by the handle on the one that was picked last. While a part of it is
+/// held, the entities show as the mouse has them and nothing is changed, and letting go makes that one change, in the file or in the
+/// running game as the <see cref="SceneSources"/> say.
+/// <see cref="SceneControls"/> tells it where the mouse is, as a point on <see cref="Screen"/>, and the game in the view
+/// reads from <see cref="Look"/> what to draw. A point on a component's shape is taken hold of and let go in the same way,
+/// which <see cref="Shapes"/> does.
 /// </summary>
-public sealed class MoveDrag(SceneSession session, ICommandRunner commands)
+/// <param name="drawing">What says which handle it is.</param>
+/// <param name="records">What has the schema that says which of a game's own components have a shape. Without one, none has.</param>
+public sealed class MoveDrag(SceneSources sources, SceneSession session, ICommandRunner commands, SceneDrawing drawing, RecordFolder? records = null)
 {
-    private Hold? _hold;
+    private HandleHold? _hold;
     private int? _over;
 
     /// <summary>The size of the scene view's picture in interface units, which the handle is sized against.</summary>
     public Vector2 Screen { get; set; }
 
-    /// <summary>Whether an arrow is held.</summary>
-    public bool Holds => _hold is not null;
+    /// <summary>The shapes of what's selected, and the drag of a point on one.</summary>
+    public ShapeDrag Shapes { get; } = new(sources, session, commands, records);
 
-    /// <summary>How the handle shows, on an entity that can be moved.</summary>
-    public HandleLook Look => new(Screen.Y, _hold?.Axis ?? _over);
+    /// <summary>Whether a part of the handle is held, or a point of a shape.</summary>
+    public bool Holds => _hold is not null || Shapes.Holds;
 
-    private HandlePlace? Place => MoveHandle.Of(session.Whole, session.Placed, session.Selected);
+    /// <summary>What the numbers that are dragged go in steps as. A shape's size does as a position does.</summary>
+    internal HandleTool Steps => Shapes.Holds ? HandleTool.Move : Tool;
 
-    /// <summary>Lights the arrow under the mouse, or none for a mouse that isn't over the view or is doing something else.</summary>
-    public void Hover(Vector2? at) =>
-        _over = at is { } point && Place is { } place ? MoveHandle.At(session.Camera.Current, Screen, place, point) : null;
+    /// <summary>Which handle it is. One that's held stays what it was, whatever is picked meanwhile.</summary>
+    public HandleTool Tool => _hold?.Tool ?? drawing.Tool;
 
-    /// <summary>Takes hold of the arrow at a point, if there is one.</summary>
-    public void Take(Vector2 at)
-    {
-        var camera = session.Camera.Current;
-        if (Place is { } place
-            && MoveHandle.At(camera, Screen, place, at) is { } axis
-            && MoveHandle.Along(place.Origin, Vector3.Normalize(place.Unit(axis)), camera.Ray(at, Screen)) is { } along)
-        {
-            _hold = new Hold(session.Name!, session.Selected!, axis, along, at);
-        }
-    }
+    /// <summary>How the handle shows, on an entity that can be changed.</summary>
+    public HandleLook Look => new(Screen.Y, _hold?.Part ?? _over, Tool, Rotation);
+
+    /// <summary>How far the entity with the handle is turned, as it shows.</summary>
+    private Vector3 Rotation => sources.Now is { Selected: { } key } now && now.ValuesOf(key) is { } values ? values.Rotation : Vector3.Zero;
 
     /// <summary>
-    /// Shows the entity where the point of the arrow that was taken hold of is under the mouse again, or a whole number
-    /// of steps from where it was with <paramref name="step"/>, in the numbers of the file. Where the mouse says nothing useful, such as over
-    /// the horizon the arrow points at, the entity stays where it was last. It's false once there's nothing to move:
-    /// the entity is gone, or something else was selected.
+    /// Lights the part of the handle under the mouse, or none for a mouse that isn't over the view or is doing something
+    /// else.
+    /// </summary>
+    public void Hover(Vector2? at) =>
+        _over = !Shapes.Hover(sources.Now.Placed, Screen, at) && at is { } point && sources.Now.HandleIn(sources.Now.Placed) is { } place
+            ? SceneHandle.At(Tool, session.Camera.Current, Screen, place with { Rotation = Rotation }, point)
+            : null;
+
+    /// <summary>
+    /// Takes hold of the part of the handle at a point, if there is one. A shape's point goes first where the two meet, as
+    /// it's the smaller.
+    /// </summary>
+    public void Take(Vector2 at) => _hold = Shapes.Take(sources.Now.Placed, Screen, at) ? null : HandleHold.Take(sources.Now, session.Camera, Tool, Screen, at);
+
+    /// <summary>
+    /// Shows the entities as a drag to this point has them, in their own numbers: freely, or a whole number of
+    /// steps from what they were with <paramref name="step"/>. Where the mouse says nothing useful, such as over the
+    /// horizon an arrow points at, they stay as they were last. It's false once there's nothing to drag: the entity is
+    /// gone, or something else was selected.
     /// </summary>
     public bool To(Vector2 at, float? step = null)
     {
-        if (_hold is not { } hold || hold.Scene != session.Name || hold.Path != session.Selected || Place is not { } place)
+        if (Shapes.Holds)
+        {
+            return Shapes.To(sources.Now.Placed, Screen, at, step);
+        }
+
+        if (_hold is not { } hold || !hold.Holds(sources.Now))
         {
             GiveUp();
             return false;
         }
 
-        // A mouse that is back where it went down leaves the entity exactly where the files have it.
+        // A mouse that is back where it went down leaves everything exactly as the files have it.
         if (at == hold.From)
         {
-            session.StopTrying();
-            return true;
+            hold.GiveUp();
         }
-
-        // Counted from the files and not from the last tick, so nothing adds up over a long drag.
-        var start = SceneTransform.Values(session.Whole!.Scene.Find(hold.Path)!)!.Value.Position;
-        var origin = Vector3.Transform(start, place.Parent);
-        var unit = place.Unit(hold.Axis);
-        if (MoveHandle.Along(origin, Vector3.Normalize(unit), session.Camera.Current.Ray(at, Screen)) is not { } along)
+        else if (hold.To(Screen, at, step) is { } transforms)
         {
-            return true;
-        }
-
-        // Only the arrow's own number is rounded: the other two stay what the file has, however many digits that is.
-        float from = start[hold.Axis];
-        float by = (along - hold.Along) / unit.Length();
-        float moved = SnapGrid.Rounded(from + (step is { } each ? MathF.Round(by / each) * each : by));
-        if (moved == SnapGrid.Rounded(from))
-        {
-            session.StopTrying();
-        }
-        else
-        {
-            session.Try(hold.Path, start.WithElement(hold.Axis, moved));
+            // With none of them changed this shows everything where it was.
+            sources.Now.Try(transforms, hold.Entities);
         }
 
         return true;
     }
 
     /// <summary>
-    /// Lets go of the arrow, with one command that puts the entity where it shows, and says whether it sent one: an
-    /// entity that is where it was needs none. What shows afterwards is what the file has.
+    /// Lets go of the handle, which makes the entities what they show as, and says whether that was any change: ones that are
+    /// as they were need none.
     /// </summary>
     public bool Drop()
     {
-        _hold = null;
-        if (session.Tried is not { } tried)
+        if (Shapes.Holds)
         {
-            return false;
+            return Shapes.Drop();
         }
 
-        string value = $"{SceneTransform.Component}.{SceneTransform.Position}";
-        commands.Run(SceneValue.Command(session.Name!, tried.Path, value, SceneTransform.Json(tried.Position)));
-        session.StopTrying();
-        return true;
+        _hold = null;
+        return sources.Now.Drop();
     }
 
-    /// <summary>Lets go of the arrow with the entity back where it was and nothing sent.</summary>
+    /// <summary>Lets go of the handle with everything back as it was and nothing sent.</summary>
     public void GiveUp()
     {
-        if (_hold is not null)
+        Shapes.GiveUp();
+        if (_hold is { } hold)
         {
             _hold = null;
-            session.StopTrying();
+            hold.GiveUp();
         }
     }
-
-    /// <summary>What was taken hold of: an arrow of an entity, how far along it, and where the mouse was.</summary>
-    private sealed record Hold(string Scene, string Path, int Axis, float Along, Vector2 From);
 }

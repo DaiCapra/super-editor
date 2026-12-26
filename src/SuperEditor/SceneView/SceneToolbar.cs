@@ -4,7 +4,7 @@ using Super.Ui;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The bar over the top left corner of the scene view: a badge that says the view shows the file and not a running
+/// The bar over the top left corner of the scene view: a badge that says whether the view shows the file or the running
 /// game, and the tools of <see cref="SceneTools"/>, with a line between two groups of them. The scene's name is in the
 /// title bar. Unlike the rest of what's over the view, it takes the mouse.
 /// </summary>
@@ -13,17 +13,24 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
     /// <summary>How wide and tall a tool's button is, and how tall the bar is inside its edge.</summary>
     public const float ButtonSize = 24f;
 
+    /// <summary>How far down the scene view the bar reaches: a button, and the edges round it.</summary>
+    public const float Height = ButtonSize + 28f;
+
     /// <summary>How wide and tall the icon on a button is.</summary>
     public const float IconSize = 16f;
 
+    /// <summary>The badge's colour for the running game, which is far from the blue that everything of the editor has.</summary>
+    private static readonly Color Live = Color.Hex("#B4441F");
+
     protected override UiView Build()
     {
+        bool live = Use(() => Context.Sources.Live is not null);
         var colors = Environment.Theme.Colors;
         var bar = new HStack(VerticalAlignment.Center, 2f)
         {
-            new Text("Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
+            new Text(live ? "Live" : "Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
                 .Padding(2f, 7f)
-                .Background(EditorLook.Accent)
+                .Background(live ? Live : EditorLook.Accent)
                 .CornerRadius(4f)
                 .Id("scene-badge")
                 .Padding(0f, 6f, 0f, 2f),

@@ -143,7 +143,7 @@ public sealed class PaletteInEditorTests : IDisposable
         // The field has the keyboard anew, so all of its text is selected and the 5 takes its place.
         host.Type("5");
         Assert.Equal("5", host.Value(X));
-        Assert.Empty(host.Commands.Lines);
+        Assert.Equal(["scene set yard door/handle transform.position [5, 1.1, 0.12]"], host.Commands.Lines);
     }
 
     [Fact]

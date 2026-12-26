@@ -35,7 +35,7 @@ public class RecordPartsTests
         Assert.Equal("-0.2", host.Value("heldAt.y"));
 
         host.Type("heldAt.x", "0,5");
-        host.Rewrite("torch", "[0, -0.2, 0]", "[0, -0.2, 7]");
+        host.Rewrite("torch", "[0.5, -0.2, 0]", "[0.5, -0.2, 7]");
         host.Press(Key.Enter);
 
         Assert.Equal(before.Replace("[0, -0.2, 0]", "[0.5, -0.2, 7]"), host.Text("torch"));

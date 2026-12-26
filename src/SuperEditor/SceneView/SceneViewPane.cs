@@ -6,7 +6,7 @@ using SuperEditor.Play;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The scene view in the window: the picture of the open scene, with the toolbar over one corner and, over another,
+/// The scene view in the window: the picture of the open scene or of the running game, with the toolbar over one corner and, over another,
 /// what's wrong with its files and what stopped the game from playing. Only the toolbar takes the mouse, which
 /// <see cref="SceneControls"/> reads everywhere else for the camera and for picking.
 /// </summary>
@@ -23,6 +23,12 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
 
     /// <summary>The id of the box a drag selects by, while one is dragged.</summary>
     public const string BoxId = "scene-box";
+
+    /// <summary>The id of the fly speed, which shows for a moment when the wheel changes it.</summary>
+    public const string FlySpeedId = "scene-fly-speed";
+
+    /// <summary>The id of the note that says where a change to the place of the selected entity goes, while the running game shows.</summary>
+    public const string PlaceId = "scene-place";
 
     protected override UiView Build()
     {
@@ -49,8 +55,24 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
                 Alignment.TopLeading);
         }
 
+        if (Use(() => Viewport.FlySpeedShown) is { } speed)
+        {
+            view = view.Overlay(new Text(speed).FontSize(20f).Foreground(colors.Foreground)
+                .Padding(8f, 14f).Background(colors.Surface with { A = 0.85f }).CornerRadius(6f).Id(FlySpeedId));
+        }
+
+        bool live = Use(() => Tools.Sources.Live is not null);
+        if (Use(() => Tools.Sources.Live?.Goes) is { } place)
+        {
+            // Under the toolbar, where the eye is before a drag begins.
+            view = view.Overlay(new Text(place.Note).FontSize(12f).Foreground(place.Saved ? colors.Foreground : colors.Warning).LineLimit(2)
+                .Padding(4f, 8f).Background(colors.Surface with { A = 0.85f }).CornerRadius(6f).Id(PlaceId)
+                .Padding(SceneToolbar.Height + 4f, 10f, 0f, 10f), Alignment.TopLeading);
+        }
+
         view = (name, Session.Folder) switch
         {
+            _ when live => view,
             ({ } open, _) => view,
             (_, { } folder) => view.Overlay(Empty("This project has no scenes yet.", $"A scene is a JSON file in {folder.Root}.", colors)),
             _ => view.Overlay(Empty("No scene is open.", "Start the editor with a project's folder or a scene file.", colors)),
@@ -65,7 +87,7 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
 
         // The toolbar goes over what lets the mouse through, so it alone is clicked.
         view = view.IgnoresPointer();
-        if (name is not null)
+        if (name is not null || live)
         {
             view = view.Overlay(new SceneToolbar(Tools), Alignment.TopLeading);
         }

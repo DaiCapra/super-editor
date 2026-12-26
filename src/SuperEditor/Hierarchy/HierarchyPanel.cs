@@ -5,7 +5,7 @@ namespace SuperEditor.Hierarchy;
 /// <summary>
 /// The hierarchy: the open scene's entities as a tree, each under its parent, with the one that's selected marked.
 /// A click selects an entity, with Ctrl or Shift along with others, and the arrow beside one with children shows or
-/// hides them. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
+/// hides them. A double click points the scene view's camera at an entity. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
 /// scene, with the other selected ones when it's one of them.
 /// </summary>
 public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, SideTabs Tabs) : UiView

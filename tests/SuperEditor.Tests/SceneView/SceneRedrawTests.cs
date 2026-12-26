@@ -45,6 +45,7 @@ public class SceneRedrawTests
         nameof(SceneLook.AntiAliasing) => Look with { AntiAliasing = false },
         nameof(SceneLook.Mode) => Look with { Mode = DrawMode.Wireframe },
         nameof(SceneLook.Models) => Look with { Models = 1 },
+        nameof(SceneLook.Shapes) => Look with { Shapes = new ShapesLook([], "door", (0, 1)) },
         _ => throw new ArgumentException($"Say here how a look with another {what} differs."),
     };
 

@@ -15,6 +15,9 @@ public enum CommandEffect
     /// </summary>
     Game,
 
+    /// <summary>It changes what the window of an open editor shows and no file, so it stays out of the history.</summary>
+    View,
+
     /// <summary>It goes back or forward through the history, as undo and redo do.</summary>
     History,
 }
@@ -36,6 +39,12 @@ public enum CommandEffect
 public record EditorCommand(
     string Name, string Arguments, string Summary, string Example, Func<CommandCall, CommandResult> Run, CommandEffect Effect = CommandEffect.Edit)
 {
+    /// <summary>
+    /// The command that has to be run on the sample project before the example can be, when the sample has nothing in it to
+    /// do that with. Null for most.
+    /// </summary>
+    public string? First { get; init; }
+
     /// <summary>The name and the arguments, as someone would write them.</summary>
     public string Usage => Arguments.Length == 0 ? Name : $"{Name} {Arguments}";
 }

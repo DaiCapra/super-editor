@@ -19,16 +19,19 @@ public enum DrawMode
     Unlit,
 }
 
-/// <summary>How the scene view drew, kept between runs.</summary>
+/// <summary>How the scene view drew and which handle it had, kept between runs.</summary>
 public sealed class KeptDrawing
 {
     /// <summary>The mode by its name, such as <c>shaded-wireframe</c>, so a mode added later moves none.</summary>
     public string Mode { get; set; } = SceneDrawing.NameOf(DrawMode.Shaded);
+
+    /// <summary>The handle that was picked, by its name, such as <c>rotate</c>.</summary>
+    public string Tool { get; set; } = SceneDrawing.NameOf(HandleTool.Move);
 }
 
 /// <summary>
-/// How the scene view draws just now, which its toolbar changes and the game inside it follows. It's the same object
-/// for as long as the editor runs. The next run starts with the mode this one left.
+/// How the scene view draws just now and which handle it has, which its toolbar changes and the game inside it follows.
+/// It's the same object for as long as the editor runs. The next run starts with the mode and the handle this one left.
 /// </summary>
 /// <param name="kept">How it drew before. Without it, it starts shaded and nothing is kept.</param>
 public sealed class SceneDrawing(Remembered<KeptDrawing>? kept = null)
@@ -44,6 +47,19 @@ public sealed class SceneDrawing(Remembered<KeptDrawing>? kept = null)
             if (Mode != value)
             {
                 _kept.Change(drawing => drawing.Mode = NameOf(value));
+            }
+        }
+    }
+
+    /// <summary>Which handle the selected entity has. It's the one that moves it when none has the name that was kept.</summary>
+    public HandleTool Tool
+    {
+        get => ToolNamed(_kept.Value.Tool) ?? HandleTool.Move;
+        set
+        {
+            if (Tool != value)
+            {
+                _kept.Change(drawing => drawing.Tool = NameOf(value));
             }
         }
     }
@@ -79,5 +95,22 @@ public sealed class SceneDrawing(Remembered<KeptDrawing>? kept = null)
         DrawMode.ShadedWireframe => "shaded-wireframe",
         DrawMode.Unlit => "unlit",
         _ => "shaded",
+    };
+
+    /// <summary>The handle by its name: <c>move</c>, <c>rotate</c> or <c>scale</c>. It's null for a name that's none.</summary>
+    public static HandleTool? ToolNamed(string? name) => name switch
+    {
+        "move" => HandleTool.Move,
+        "rotate" => HandleTool.Rotate,
+        "scale" => HandleTool.Scale,
+        _ => null,
+    };
+
+    /// <summary>The name <see cref="ToolNamed"/> knows the handle by.</summary>
+    public static string NameOf(HandleTool tool) => tool switch
+    {
+        HandleTool.Rotate => "rotate",
+        HandleTool.Scale => "scale",
+        _ => "move",
     };
 }

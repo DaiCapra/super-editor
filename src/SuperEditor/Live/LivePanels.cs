@@ -24,6 +24,7 @@ public sealed record LiveTreePanel(LiveView Live, SideTabs Tabs) : UiView
         var rows = Use(() => Live.Rows);
         int entities = Use(() => Live.Game.World.Entities.Count);
         bool told = Use(() => Live.Game.World.Tick is not null);
+        int reveals = Use(() => Live.Reveals);
         var header = new HStack(VerticalAlignment.Center, 8f)
         {
             Tabs,
@@ -33,7 +34,7 @@ public sealed record LiveTreePanel(LiveView Live, SideTabs Tabs) : UiView
         .AsHeader();
         var content = rows.Count == 0
             ? EditorLook.Note(told ? "The game has no entities." : "Waiting for the game's entities…", 13f).Padding(12f).Id("live-note")
-            : EditorLook.Rows(rows, row => new LiveRowView(Live, row), _ => false, 0).Stretched();
+            : EditorLook.Rows(rows, row => new LiveRowView(Live, row), row => row.Id == Live.Revealed, reveals).Stretched();
         return EditorLook.Panel(EditorLayout.HierarchyWidth, header, content, Environment.Theme.Colors).Id("live-tree");
     }
 }
@@ -63,15 +64,20 @@ public sealed record LivePropertiesPanel(LiveView Live, FieldEdits Edits, LiveEd
     /// <summary>The id of a component's part of the panel.</summary>
     public static string ComponentId(string component) => "live-component:" + component;
 
+    /// <summary>What moves entities in the scene view, which says where a place goes before it's changed. Without it nothing says that.</summary>
+    public LiveMoves? Moves { get; init; }
+
     protected override UiView Build()
     {
         string? selected = Use(() => Live.Selected);
         var entity = Use(() => Live.Entity);
         Use(() => Live.Entity?.Revision);
-        return PropertiesPanel.Framed(Content(selected, entity), Environment.Theme.Colors);
+        var place = Use(() => selected is null ? null : Moves?.PlaceOf(selected));
+        string? refused = Use(() => Moves?.Refused);
+        return PropertiesPanel.Framed(Content(selected, entity, place, refused), Environment.Theme.Colors);
     }
 
-    private UiView Content(string? selected, LiveEntity? entity)
+    private UiView Content(string? selected, LiveEntity? entity, LivePlace? place, string? refused)
     {
         if (entity is null)
         {
@@ -84,7 +90,11 @@ public sealed record LivePropertiesPanel(LiveView Live, FieldEdits Edits, LiveEd
         [
             EditorLook.Note(entity.Path is null ? $"{entity.Id}, made by the game" : $"{entity.Id}, from the scene {entity.Scene}").LineLimit(2).Id("live-origin"),
             entity.Path is { } path && path != entity.Name ? EditorLook.Note(path).LineLimit(2) : null,
-            EditorLook.Note("What you change here is only in the running game, and isn't saved.").LineLimit(3).Id("live-unsaved"),
+            place is null ? null : EditorLook.Note(place.Note).LineLimit(6).Id("live-place"),
+            EditorLook.Note(entity.Path is null ? "It's in no scene file, so what you change is only in the running game, and isn't saved."
+                : place is { Saved: true } ? "Everything else you change here is only in the running game, and isn't saved."
+                : "What you change here is only in the running game, and isn't saved.").LineLimit(3).Id("live-unsaved"),
+            refused is null ? null : new Text($"The game refused the last change of a place: {refused}").FontSize(12f).Foreground(Environment.Theme.Colors.Warning).LineLimit(6).Id("live-refused"),
         ];
         UiView?[] components = [.. entity.Components.Select(component => Component(component.Key, JsonFiles.Parse(component.Value)))];
         return PropertiesPanel.Parts(entity.Name, "live-name", notes, components).Id(entity.Id);

@@ -1,6 +1,15 @@
 # Hand-off: the next parts of the plan
 
-The engine now reads scene files, follows a saved file and has a `Guarded` view, all merged in `super`'s `main`. The editor is committed and pushed. What's next is the build order in [editor.md](editor.md), starting with the rest of [scenes.md](scenes.md).
+The engine now reads scene files, follows a saved file and has a `Guarded` view, all merged in `super`'s `main`. The scene work in [scenes.md](scenes.md) is built since 2026-12-27. What's next is the build order in [editor.md](editor.md), starting with [packages.md](packages.md).
+
+## Built last
+
+On the editor's `master`, in one commit with two other sessions' work: dragging numbers in the inspector (`src/SuperEditor/Forms/`) and Unity's camera controls (`SceneCamera`, `SceneControls`).
+
+- "Run this scene", "make this a scene", "apply to source" and `scene arrange` (`Commands/SceneExtract.cs`, `SceneApply.cs`, `SceneArrange.cs`, `Play/`).
+- A form for several entities, components added automatically, and problems at their field (`Properties/`).
+- Handles to turn and scale, for several entities at once, and dropping to the floor. Views from the sides, icons, shapes, and commands to select and aim the camera (`SceneView/`).
+- The running game in the scene view (`Live/LiveScene.cs`, `Live/LiveMoves.cs`, `SceneView/SceneSources.cs`).
 
 ## Done
 
@@ -24,7 +33,7 @@ All committed and pushed, in both repos.
 
 ## State
 
-- Editor: `master`, with the content browser and new icons in it. All 1,699 tests pass linked to the engine's `main` at `e14bad3e`, and the Release build is from the same code.
+- Editor: `master`, with the content browser and new icons in it. There are 2,126 tests. Three `SceneTreeCommandsTests` fail in a working tree whose sample scene has the entity `Hello!`, which was added by hand and isn't committed. Three timing tests with 5,000 entities fail when the suite's parts run side by side and pass alone. The Release build is from the same code.
 - Engine: `main`, clean, level with `origin`.
 - The editor builds against the engine's source through the git-ignored `Super.local.props`. So does the sample game in `samples/crypt`. A change in the engine is used by pulling its `main`; nothing waits for a NuGet release.
 - The real start time (the 3-second budget in `editor.md`) has no fair number. Hidden starts took 11 to 30 s while a game ran on the same machine. With no window a start takes 0.55 s.
@@ -39,8 +48,10 @@ All committed and pushed, in both repos.
 
 ## Next steps
 
-1. Build the rest of [scenes.md](scenes.md), in the order under "What's next" there. It starts with "make this a scene" and "run this scene". A running game that takes in an edit is unblocked now, as the engine follows a saved file.
-2. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
+1. Try the scene work by hand in a window: it was tested without one, and the running game was never connected through a real `--link` start.
+2. In the engine, have a followed scene file set only the fields that changed (`SceneFollow`), and add the shape hints. [scenes.md](scenes.md) says why.
+3. Build [packages.md](packages.md).
+4. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
 
 ## Gotchas
 

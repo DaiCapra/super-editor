@@ -115,12 +115,45 @@ public class SceneCameraTests
         camera.Fly(new Vector3(0f, 0f, 2f));
         AssertNear(eye + ahead * 2f, camera.Position);
 
-        camera.Fly(new Vector3(0f, 3f, 0f));
-        AssertNear(eye + ahead * 2f + Vector3.UnitY * 3f, camera.Position);
-
         var right = Vector3.Normalize(Vector3.Cross(ahead, Vector3.UnitY));
+        var up = Vector3.Cross(right, ahead);
+        camera.Fly(new Vector3(0f, 3f, 0f));
+        AssertNear(eye + ahead * 2f + up * 3f, camera.Position);
+
         camera.Fly(new Vector3(1f, 0f, 0f));
-        AssertNear(eye + ahead * 2f + Vector3.UnitY * 3f + right, camera.Position);
+        AssertNear(eye + ahead * 2f + up * 3f + right, camera.Position);
+    }
+
+    [Fact]
+    public void Zooms_towards_a_direction_so_what_is_there_stays_where_it_is_in_the_view()
+    {
+        var camera = Camera();
+        var screen = new Vector2(800f, 600f);
+        var pixel = new Vector2(620f, 140f);
+        var sight = camera.Current.Ray(pixel, screen);
+        var there = sight.Origin + sight.Direction * camera.Distance;
+
+        camera.ZoomTowards(sight, 3f);
+
+        Assert.True(camera.Distance < 10f);
+        var now = camera.Current.Pixel(there, screen)!.Value;
+        Assert.Equal(pixel.X, now.X, 0);
+        Assert.Equal(pixel.Y, now.Y, 0);
+    }
+
+    [Fact]
+    public void Centers_a_point_without_turning_or_getting_nearer()
+    {
+        var camera = Camera();
+        var ahead = Forward(camera);
+        var point = new Vector3(2f, 1f, 0f);
+        float depth = Vector3.Dot(point - camera.Position, ahead);
+
+        camera.Center(point);
+
+        Assert.Equal(point, camera.Pivot);
+        Assert.Equal(depth, camera.Distance, 3);
+        AssertNear(ahead, Forward(camera));
     }
 
     [Theory]

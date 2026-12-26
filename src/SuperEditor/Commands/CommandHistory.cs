@@ -24,6 +24,13 @@ public sealed class CommandHistory(IReadOnlyList<JournalEntry> entries, string a
     public JournalEntry Redo() =>
         Go(Mine().Undone.LastOrDefault() ?? throw new CommandRefused($"There's no undone command by {author} to do again."), undo: false);
 
+    /// <summary>Takes the last entry back as if it had never been, for another command to come in its place.</summary>
+    public void TakeBackLast()
+    {
+        Go(entries[^1], undo: true);
+        _went = null;
+    }
+
     /// <summary>What the journal is to say of the command that was just run.</summary>
     /// <param name="changes">What it changed. After an undo or a redo the entry leaves it out: the command it was of has it.</param>
     /// <param name="moved">The entity it gave another path, which an entry of those leaves out too.</param>

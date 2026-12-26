@@ -19,6 +19,12 @@ public sealed record FormLook(float LabelWidth, bool VectorsBeside)
     /// <summary>Whether it's the cell of a table, which has room for the value and nothing beside it.</summary>
     public bool InCell { get; init; }
 
+    /// <summary>
+    /// Whether what's typed waits until the field is left, as in a table that's sorted by its values, where the row would
+    /// go elsewhere with every letter. Anywhere else a value changes as it's typed.
+    /// </summary>
+    public bool Waits { get; init; }
+
     /// <summary>For fields of any name.</summary>
     public static FormLook Wide { get; } = new(92f, VectorsBeside: false);
 
@@ -154,6 +160,9 @@ public sealed record NumberEditor(FormField Field, FieldEdits Edits, bool InCell
     /// <summary>How wide the field is beside a slider.</summary>
     private const float BesideSlider = 48f;
 
+    /// <summary>Whether what's typed waits until the field is left.</summary>
+    public bool Waits { get; init; }
+
     /// <summary>The widest range a slider is any use for: past it, one pixel is many steps.</summary>
     private const double WidestSlider = 10_000;
 
@@ -200,7 +209,7 @@ public sealed record NumberEditor(FormField Field, FieldEdits Edits, bool InCell
 
     protected override UiView Build()
     {
-        var input = new FieldText(Field, Edits, Field.IsNull ? "" : Field.Value!.Value.GetRawText(), Read);
+        var input = new FieldText(Field, Edits, Field.IsNull ? "" : Field.Value!.Value.GetRawText(), Read) { Live = !Waits };
         var slider = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider
             ? Slider(low, high)
             : null;
@@ -243,6 +252,9 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
     /// </summary>
     public bool Moves { get; init; }
 
+    /// <summary>Whether the value changes with every letter. A name of something waits until it's whole, as half of one names nothing.</summary>
+    public bool Live { get; init; }
+
     protected override UiView Build()
     {
         var theme = Environment.Theme;
@@ -254,9 +266,9 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
         int entered = Use(() => Edits.Entered(Field.Path));
         bool wanted = UseState(Edits.Wants(Field.Path) ? entered : (int?)null).Value == entered;
         string prompt = Moves ? (text.Length > 0 ? Field.Label : Shown) : Field.Mixed ? FieldLook.Differs : Field.Schema.AllowsNull ? FieldLook.None : "";
-        var field = new TextField(prompt, text, typed => Edits.Type(Field, typed, Read))
+        var field = new TextField(prompt, text, typed => Edits.Type(Field, typed, Read, Live))
         {
-            OnSubmit = typed => Edits.Enter(Field, typed, Read),
+            OnSubmit = typed => Edits.Enter(Field, typed, Read, Live),
 
             // So that Escape gets to the editor, which gives up the edit.
             SharesKeys = !Moves,

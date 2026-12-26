@@ -1358,6 +1358,9 @@
           },
           "disk": {
             "type": "boolean"
+          },
+          "tube": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -4662,6 +4665,9 @@
             "type": "number"
           },
           "disk": {
+            "type": "boolean"
+          },
+          "tube": {
             "type": "boolean"
           }
         },

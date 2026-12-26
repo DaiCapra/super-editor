@@ -157,6 +157,6 @@ internal sealed record CatalogCell(FieldEdits Edits, FormField Field) : UiView
     {
         Use(() => Edits.EditorsStamp);
         bool isDefault = Use(() => Edits.IsDefault(Field));
-        return ListTable.Control(Field, Edits).Opacity(isDefault ? FieldRow.Quiet : 1f);
+        return ListTable.Control(Field, Edits, ListTable.Look with { Waits = true }).Opacity(isDefault ? FieldRow.Quiet : 1f);
     }
 }

@@ -105,6 +105,14 @@ public sealed class EditorLog
         Said = said;
     }
 
+    /// <summary>Takes the newest lines out again, for others to come in their place. None of them may say that something went wrong.</summary>
+    public void TakeBack(int count)
+    {
+        _lines.RemoveRange(_lines.Count - count, count);
+        Said = _lines.FindLast(line => line.Own) is { Text: not null } said ? said : null;
+        Revision++;
+    }
+
     public void Clear()
     {
         Gone += _lines.Count;

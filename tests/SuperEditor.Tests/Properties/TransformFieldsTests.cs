@@ -1,3 +1,4 @@
+using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Commands;
@@ -49,11 +50,11 @@ public sealed class TransformFieldsTests : IDisposable
     }
 
     [Fact]
-    public void Sends_nothing_while_a_number_is_typed_and_once_when_its_field_is_left()
+    public void Sends_a_number_as_it_is_typed_and_nothing_more_when_its_field_is_left()
     {
         _host.Type(X, "2");
+        Assert.Equal(["scene set yard door/handle transform.position [2, 1.1, 0.12]"], _host.Commands.Lines);
         _host.Run.Ticks(30);
-        Assert.Empty(_host.Commands.Lines);
         Assert.Equal("2", _host.Value(X));
 
         _host.ClickBeside();
@@ -164,9 +165,12 @@ public sealed class TransformFieldsTests : IDisposable
         Assert.Equal(Theme.Dark.Colors.Destructive, refused.Color);
         Assert.Equal("0.55", host.Value(X));
 
-        // It's about what was typed before, so it goes as soon as something else is.
-        host.Type(Y, "3");
+        // It's about what was typed before, so it goes as soon as something else is that's not refused.
+        host.Click("edit:" + Y);
+        host.Retype("");
         Assert.False(host.Has(Refusal));
+        host.Type("3");
+        Assert.True(host.Has(Refusal));
         host.Press(Key.Enter);
         Assert.True(host.Has(Refusal));
 
@@ -213,6 +217,7 @@ public sealed class TransformFieldsTests : IDisposable
         using var host = PropertiesHost.Noting("crate");
 
         host.Type(X, "2");
+        host.Commands.Lines.Clear();
         host.Project.Write("yard", PropertiesHost.Yard.Replace("\"crate\"", "\"barrel\""));
         host.Run.Ticks(40);
 
@@ -283,5 +288,129 @@ public sealed class TransformFieldsTests : IDisposable
 
         Assert.Equal(before, host.Project.Read("yard"));
         Assert.Equal(["0.55", "1.1", "0.12"], host.Row("position"));
+    }
+
+    [Fact]
+    public void The_file_has_every_letter_as_it_is_typed_and_one_undo_takes_them_all_back()
+    {
+        using var host = PropertiesHost.Start("door/handle");
+        string before = host.Project.Read("yard");
+        host.Enter(Y, "9");
+        string entered = host.Project.Read("yard");
+
+        host.Click("edit:" + X);
+        foreach (var (letter, now) in new[] { ("-", "0.55"), ("1", "-1"), ("2", "-12"), (".", "-12"), ("5", "-12.5"), ("x", "0.55") })
+        {
+            host.Type(letter);
+            Assert.True(host.Run.Element("edit:" + X).Focused);
+            Assert.Equal(entered.Replace("[0.55, 9,", $"[{now}, 9,"), host.Project.Read("yard"));
+        }
+
+        host.Press(Key.Backspace);
+        Assert.Equal("-12.5", host.Value(X));
+        host.Press(Key.Enter);
+        Assert.Contains("[-12.5, 9, 0.12]", host.Project.Read("yard"));
+
+        host.PressWithControl(Key.Z);
+        Assert.Equal(entered, host.Project.Read("yard"));
+        host.PressWithControl(Key.Z);
+        Assert.Equal(before, host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Escape_puts_back_what_the_file_had_before_the_typing()
+    {
+        using var host = PropertiesHost.Start("door/handle");
+        string before = host.Project.Read("yard");
+        host.Type(X, "2");
+        Assert.NotEqual(before, host.Project.Read("yard"));
+
+        host.Press(Key.Escape);
+
+        Assert.Equal(before, host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Dragging_the_letter_of_an_axis_shows_the_number_at_once_and_sends_it_when_let_go()
+    {
+        using var host = PropertiesHost.Start("door/handle");
+        string before = host.Project.Read("yard");
+        var start = Hold(host, X);
+        Assert.True(host.Run.Service<Input>().Mouse.Locked);
+
+        host.Run.MoveTo(start + new Vector2(100f, 0f), ticks: 4);
+        Assert.Equal("3.55", host.Value(X));
+        Assert.Equal(3.55f, host.Session.Tried!["door/handle"].Position.X, 4);
+        host.Run.MoveTo(start - new Vector2(50f, 0f), ticks: 4);
+        Assert.Equal("-0.95", host.Value(X));
+        Assert.Equal(before, host.Project.Read("yard"));
+
+        host.Run.LetGo();
+        host.Run.Ticks(3);
+        Assert.False(host.Run.Service<Input>().Mouse.Locked);
+        Assert.Null(host.Session.Tried);
+        Assert.Equal(before.Replace("[0.55, 1.1,", "[-0.95, 1.1,"), host.Project.Read("yard"));
+
+        host.PressWithControl(Key.Z);
+        Assert.Equal(before, host.Project.Read("yard"));
+    }
+
+    [Theory]
+    [InlineData("rotation")]
+    [InlineData("scale")]
+    public void Shows_a_turn_and_a_size_while_they_are_dragged(string row)
+    {
+        var start = Hold(_host, $"transform.{row}.x");
+        var was = _host.Session.Placed.Single(placed => placed.Key == "door/handle").World;
+
+        _host.Run.MoveTo(start + new Vector2(100f, 0f), ticks: 2);
+
+        Assert.NotEqual(was, _host.Session.Placed.Single(placed => placed.Key == "door/handle").World);
+        Assert.Empty(_host.Commands.Lines);
+    }
+
+    [Fact]
+    public void Escape_gives_a_drag_up_and_keeps_the_selection()
+    {
+        var start = Hold(_host, X);
+        _host.Run.MoveTo(start + new Vector2(100f, 0f), ticks: 2);
+
+        _host.Press(Key.Escape);
+
+        Assert.Equal("0.55", _host.Value(X));
+        Assert.Null(_host.Session.Tried);
+        Assert.Equal("door/handle", _host.Session.Selected);
+        _host.Run.LetGo();
+        _host.Run.Ticks(3);
+        Assert.Empty(_host.Commands.Lines);
+        Assert.False(_host.Run.Service<Input>().Mouse.Locked);
+    }
+
+    [Fact]
+    public void A_click_on_the_letter_changes_nothing_and_a_drag_finishes_what_is_typed()
+    {
+        Hold(_host, X);
+        _host.Run.LetGo();
+        _host.Run.Ticks(3);
+        Assert.Empty(_host.Commands.Lines);
+        Assert.False(_host.Run.Service<Input>().Mouse.Locked);
+
+        _host.Type(Y, "3");
+        var start = Hold(_host, X);
+        _host.Run.MoveTo(start + new Vector2(10f, 0f), ticks: 2);
+        _host.Run.LetGo();
+        _host.Run.Ticks(3);
+        Assert.Equal("scene set yard door/handle transform.position [0.55, 3, 0.12]", _host.Commands.Lines[0]);
+        Assert.Equal("scene set yard door/handle transform.position [0.85, 1.1, 0.12]", _host.Commands.Lines[1]);
+        Assert.Equal(2, _host.Commands.Lines.Count);
+    }
+
+    /// <summary>Takes hold of the letter before a number, and gives where the mouse is.</summary>
+    private static Vector2 Hold(PropertiesHost host, string field)
+    {
+        var at = host.Run.FrameOf("drag:" + field).Middle;
+        host.Run.HoldAt(at);
+        host.Run.Ticks(3);
+        return at;
     }
 }

@@ -157,9 +157,10 @@ public class LivePanelsTests
         run.Ticks(2);
         Assert.Equal("4", run.Element("edit:health.amount").Value);
 
-        // Had it been sent, it would have come before this.
         run.Click("edit:health.shielded");
-        Assert.Equal(["""set #1.0 health {"shielded":true}"""], Asked(game, run));
+        List<string> asked = [];
+        game.Until(() => { asked.AddRange(game.TakeAsked()); return asked.Count >= 3; }, "the editor to ask", () => run.Ticks(1));
+        Assert.Equal(["""set #1.0 health {"amount":6}""", """set #1.0 health {"amount":4}""", """set #1.0 health {"shielded":true}"""], asked);
     }
 
     /// <summary>What the game can't write out comes as a text that stands for it, which would be refused.</summary>

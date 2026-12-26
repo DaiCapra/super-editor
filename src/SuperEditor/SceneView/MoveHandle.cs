@@ -4,20 +4,6 @@ using SuperEditor.Scenes;
 
 namespace SuperEditor.SceneView;
 
-/// <summary>Where the move handle stands: on an entity, along the axes the entity's position is counted in.</summary>
-/// <param name="Origin">The entity's place in the world, where the three arrows start.</param>
-/// <param name="Parent">What the position is counted from, as a place in the world: the entity's parent, or the world itself.</param>
-public readonly record struct HandlePlace(Vector3 Origin, Matrix4x4 Parent)
-{
-    /// <summary>The way in the world from one whole number of the position to the next along an axis.</summary>
-    public Vector3 Unit(int axis) => Parent.GetRow(axis).AsVector3();
-}
-
-/// <summary>What of the move handle isn't in the scene: how big it is and which arrow is lit.</summary>
-/// <param name="ScreenHeight">How tall the scene view's picture is in interface units, which the arrows are sized against.</param>
-/// <param name="Lit">The arrow under the mouse or being dragged, or null when there's none.</param>
-public readonly record struct HandleLook(float ScreenHeight, int? Lit);
-
 /// <summary>
 /// The shape of the move handle, with no state: three arrows from an entity along the axes its position is counted in,
 /// which of them a point on the screen is on, and where along one a line of sight comes nearest. An axis is its number:
@@ -45,42 +31,44 @@ public static class MoveHandle
     /// <summary>How many lines a head is drawn with, which is enough for them to run together.</summary>
     private const int HeadLines = 16;
 
-    /// <summary>How far a lit arrow's colour goes towards white.</summary>
-    private const float Lightened = 0.6f;
-
     /// <summary>
-    /// Where the handle of the entity at a path stands, or null when it has none. Only one of the scene's own entities
+    /// Where the handle of the entity at a path stands, whichever handle it is, or null when it has none. Only one of the scene's own entities
     /// has one, as another scene's file says where the entities inside a placed scene are, and only with a transform,
-    /// which can be the one of the entity whose place it took.
+    /// which can be the one of the entity whose place it took. How far it's turned is as the files have it.
     /// A parent squashed flat gives no way to count a position from it.
     /// </summary>
     public static HandlePlace? Of(WholeScene? whole, IReadOnlyList<PlacedEntity> placed, string? path)
     {
-        if (path is null || whole?.Scene.Find(path) is not { HasTransform: true } || ScenePlacement.Find(placed, path) is not { } found || found.Owner != path)
+        return path is not null && whole?.Scene.Find(path) is { } entity && SceneTransform.Values(entity) is { } values ? Of(placed, path, values) : null;
+    }
+
+    /// <summary>The same for one of these entities whose transform is known.</summary>
+    internal static HandlePlace? Of(IReadOnlyList<PlacedEntity> placed, string key, TransformValues values)
+    {
+        if (ScenePlacement.Find(placed, key) is not { } found || found.Owner != key)
         {
             return null;
         }
 
-        var parent = found.Parent is { } key ? ScenePlacement.Find(placed, key)?.World : Matrix4x4.Identity;
-        return parent is { } world && Matrix4x4.Invert(world, out _) ? new HandlePlace(found.World.Translation, world) : null;
+        var parent = found.Parent is { } above ? ScenePlacement.Find(placed, above)?.World : Matrix4x4.Identity;
+        return parent is { } world && Matrix4x4.Invert(world, out _) ? new HandlePlace(found.World.Translation, world, values.Rotation) : null;
     }
 
     /// <summary>
     /// An arrow from end to end in the world, as long as it takes to be <see cref="ArrowLength"/> on a screen this tall,
     /// or null when it doesn't show: the entity is behind the camera, or the axis points nearly straight at it.
     /// </summary>
-    public static (Vector3 From, Vector3 To)? Arrow(in Camera camera, float screenHeight, in HandlePlace place, int axis)
-    {
-        var sight = place.Origin - camera.Position;
-        float depth = Vector3.Dot(sight, Vector3.Normalize(camera.Target - camera.Position));
-        var direction = Vector3.Normalize(place.Unit(axis));
-        if (depth <= 0f || screenHeight <= 0f || Vector3.Cross(Vector3.Normalize(sight), direction).Length() < EndOn)
-        {
-            return null;
-        }
+    public static (Vector3 From, Vector3 To)? Arrow(in Camera camera, float screenHeight, in HandlePlace place, int axis) =>
+        Line(camera, screenHeight, place.Origin, place.Unit(axis));
 
-        float unit = 2f * depth * MathF.Tan(camera.FieldOfView / 2f) / screenHeight;
-        return (place.Origin, place.Origin + direction * (ArrowLength * unit));
+    /// <summary>The same for a line from a point that way, however long <paramref name="way"/> is.</summary>
+    internal static (Vector3 From, Vector3 To)? Line(in Camera camera, float screenHeight, Vector3 origin, Vector3 way)
+    {
+        var direction = Vector3.Normalize(way);
+        return HandleSize.UnitAt(camera, screenHeight, origin) is { } unit
+            && Vector3.Cross(HandleSize.Sight(camera, origin), direction).Length() >= EndOn
+                ? (origin, origin + direction * (ArrowLength * unit))
+                : null;
     }
 
     /// <summary>The arrow nearest to a point on a screen of this size, or null when the point is on none of them.</summary>
@@ -93,7 +81,7 @@ public static class MoveHandle
             if (Arrow(camera, screen.Y, place, axis) is { } arrow
                 && camera.Pixel(arrow.From, screen) is { } from
                 && camera.Pixel(arrow.To, screen) is { } to
-                && Distance(point, from, to) is var distance && distance < nearest)
+                && SceneHandle.Distance(point, from, to) is var distance && distance < nearest)
             {
                 (on, nearest) = (axis, distance);
             }
@@ -129,7 +117,7 @@ public static class MoveHandle
     public static void Draw(DebugCanvas debug, in Camera camera, in HandlePlace place, HandleLook look)
     {
         var head = new DebugLook(Thickness: 2f, OnTop: true);
-        foreach (int axis in Enumerable.Range(0, 3).OrderBy(axis => axis == look.Lit))
+        foreach (int axis in SceneHandle.LitLast(look.Lit))
         {
             if (Arrow(camera, look.ScreenHeight, place, axis) is not { } arrow)
             {
@@ -137,7 +125,7 @@ public static class MoveHandle
             }
 
             bool lit = axis == look.Lit;
-            var color = lit ? AxisColors.Of(axis).Mix(Color.White, Lightened) : AxisColors.Of(axis);
+            var color = SceneHandle.ColorOf(axis, lit);
             var unit = (arrow.To - arrow.From) / ArrowLength;
             var neck = arrow.To - unit * HeadLength;
             debug.Line(arrow.From, neck, color, new DebugLook(Thickness: lit ? 5f : 3f, OnTop: true));
@@ -155,14 +143,5 @@ public static class MoveHandle
                 before = rim;
             }
         }
-    }
-
-    /// <summary>How far a point is from the nearest place on the line between two others.</summary>
-    private static float Distance(Vector2 point, Vector2 from, Vector2 to)
-    {
-        var line = to - from;
-        float length = line.LengthSquared();
-        float share = length > 0f ? Math.Clamp(Vector2.Dot(point - from, line) / length, 0f, 1f) : 0f;
-        return Vector2.Distance(point, from + line * share);
     }
 }

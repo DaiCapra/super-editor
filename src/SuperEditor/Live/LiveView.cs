@@ -22,11 +22,32 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
 
     public LiveGame Game => game;
 
+    /// <summary>The game's entities as the scene view draws them. It keeps up while the game shows.</summary>
+    public LiveScene Scene { get; } = new(game.World);
+
+    /// <summary>Which of the game's entities are the open scene's.</summary>
+    public LiveOrigins Origins { get; } = new(game.World, session);
+
     /// <summary>Whether the running game shows in place of the open scene.</summary>
     public bool Showing { get; private set; }
 
+    /// <summary>
+    /// Whether the scene view is of the running game. It isn't for the moment until the game has told of its entities for the
+    /// first time, as there's nothing to see of it before that.
+    /// </summary>
+    public bool InView => Showing && game.Linked && (game.World.Tick is not null || Scene.Placed.Count > 0);
+
     /// <summary>The id of the selected entity, or null.</summary>
     public string? Selected { get; private set; }
+
+    /// <summary>The selected entity as a list of one, or of none. It's another list whenever that changes.</summary>
+    public IReadOnlyList<string> Selection { get; private set; } = [];
+
+    /// <summary>The selected entity when it was selected somewhere other than the tree, which then scrolls to it.</summary>
+    public string? Revealed { get; private set; }
+
+    /// <summary>Rises each time an entity is revealed, so revealing the same one twice scrolls to it twice.</summary>
+    public int Reveals { get; private set; }
 
     /// <summary>Rises when an entity is folded or unfolded.</summary>
     public int Folds { get; private set; }
@@ -63,7 +84,39 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
         game.Watch(on);
     }
 
-    public void Select(string id) => Selected = id;
+    /// <summary>
+    /// Selects an entity, or nothing for null. With <paramref name="reveal"/>, such as for one picked in the scene view,
+    /// the tree opens its parents and scrolls to it.
+    /// </summary>
+    public void Select(string? id, bool reveal = false)
+    {
+        if (Selected != id)
+        {
+            Selection = id is null ? [] : [id];
+        }
+
+        Selected = id;
+        Revealed = reveal ? id : null;
+        if (Revealed is null)
+        {
+            return;
+        }
+
+        Reveals++;
+        bool opened = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal) { Revealed };
+
+        // A game can put entities in a ring by mistake, so each parent is only gone through once.
+        for (string? above = Entity?.Parent; above is not null && seen.Add(above); above = game.World.Entities.GetValueOrDefault(above)?.Parent)
+        {
+            opened |= _folded.Remove(above);
+        }
+
+        if (opened)
+        {
+            Folds++;
+        }
+    }
 
     public void Toggle(string id)
     {
@@ -84,8 +137,9 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
         if (!game.Linked)
         {
             // The next run's entities are others, with the same ids.
-            Selected = null;
+            Select(null);
             _folded.Clear();
+            Scene.StopTrying();
         }
 
         if (Showing && (!game.Linked || records.Showing || (session.Selected is { } picked && picked != _inScene)))
@@ -94,6 +148,12 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
         }
 
         _inScene = session.Selected;
+
+        // Until a game that was looked at before tells anew, what it last told stays in view.
+        if (!game.Linked || (Showing && game.World.Tick is not null))
+        {
+            Scene.Update();
+        }
     }
 
     private List<LiveRow> List()

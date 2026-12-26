@@ -17,7 +17,7 @@ public sealed class SceneViewRestTests : IDisposable
     private const string ScenePage = "scene-view";
 
     /// <summary>The settings on that page that say where things are put, which the picture shows nothing of.</summary>
-    private static readonly string[] Snapping = ["scene-view.snap-step", "scene-view.snap-while-moving"];
+    private static readonly string[] Snapping = ["scene-view.snap-step", "scene-view.snap-angle", "scene-view.snap-scale", "scene-view.snap-while-moving"];
 
     public static TheoryData<string> SceneSettings =>
         [.. SettingsCatalog.Pages.Single(page => page.Id == ScenePage).Items.Select(setting => setting.Id).Where(id => !Snapping.Contains(id))];

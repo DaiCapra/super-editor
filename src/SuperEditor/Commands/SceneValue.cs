@@ -1,3 +1,4 @@
+using SuperEditor.Files;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
@@ -17,17 +18,53 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
     /// <summary>What an answer calls it, such as <c>crypt: door/handle transform.position</c>.</summary>
     public string Name { get; } = name;
 
+    /// <summary>The scene it's in, by name.</summary>
+    public string Scene => tree.Name;
+
+    /// <summary>The value's name in its entity, such as <c>transform.position</c>.</summary>
+    public string Value => string.Join('.', valueAt);
+
+    /// <summary>The name its file has for the component, which has a path before it for one inside a placed scene.</summary>
+    public string Component => valueAt[0];
+
+    /// <summary>The keys that lead to the value from its component. There are none when it's the whole component.</summary>
+    public string[] Fields => valueAt[1..];
+
+    /// <summary>The value as its file writes it, or null when it isn't there.</summary>
+    public string? Json => IsShortValue ? ComponentJson : values.Get(tree.File, [.. entityAt, .. valueAt]);
+
+    /// <summary>The whole component as the file writes it, or null when it isn't there.</summary>
+    public string? ComponentJson => values.Get(tree.File, ComponentAt);
+
+    /// <summary>The keys that lead to the component from the top of the file.</summary>
+    public string[] ComponentAt => [.. entityAt, Component];
+
     /// <summary>
-    /// Takes the three arguments that name a value. It refuses a scene or an entity that isn't there, and a component
-    /// that can't be one. The value itself needn't be there.
+    /// Whether the file has only the value of the component's main field, as in <c>"model": "models/door.glb"</c>. A
+    /// transform is never written so, and null takes a component out of a placed scene.
     /// </summary>
-    public static SceneValue Next(CommandCall call)
+    private bool IsShort => ScenePath.NameOf(Component) != SceneTransform.Component && ComponentJson is { } json and not "null" && !JsonValues.IsObject(json);
+
+    /// <summary>Whether it's the main field of a component that has only that written.</summary>
+    private bool IsShortValue => Fields is [SceneComponent.ValueField] && IsShort;
+
+    /// <summary>
+    /// Takes the arguments that name a value: its scene, the entity or a list of several, and the value in each. It refuses
+    /// a scene or an entity that isn't there, and a component that can't be one. The value itself needn't be there.
+    /// </summary>
+    public static IReadOnlyList<SceneValue> Next(CommandCall call)
     {
         var tree = SceneTree.Next(call);
-        string entity = call.Arguments.Next();
+        var entities = call.Arguments.NextNames();
         string value = call.Arguments.Next();
+        return [.. entities.Select(entity => Of(call.Values, tree, entity, value))];
+    }
+
+    /// <summary>A value of an entity, by the name a command has for it.</summary>
+    public static SceneValue Of(RecordedValues values, SceneTree tree, string entity, string value)
+    {
         string[] at = tree.At(entity);
-        return new SceneValue(call.Values, tree, entity, at, KeysOf(), $"{tree.Name}: {entity} {value}");
+        return new SceneValue(values, tree, entity, at, KeysOf(), $"{tree.Name}: {entity} {value}");
 
         // An entity's name can have a dot in it, such as flame.001. What's there says where the component's name ends.
         string[] KeysOf()
@@ -40,7 +77,7 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
                 return [value[..(slash + 1)] + after[0], .. after[1..]];
             }
 
-            return dot >= 0 && call.Values.Get(tree.File, [.. at, value]) is not null ? [value] : ValueAt(value);
+            return dot >= 0 && values.Get(tree.File, [.. at, value]) is not null ? [value] : ValueAt(value);
         }
     }
 
@@ -48,21 +85,69 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
     /// The command that sets a value, for the parts of the window that change one, such as a field or a drag. The value
     /// is named as it is here, and <paramref name="json"/> is what it becomes, or null to take it out.
     /// </summary>
-    public static string Command(string scene, string entity, string value, string? json)
+    public static string Command(string scene, string entity, string value, string? json) => Command(scene, [entity], value, json);
+
+    /// <summary>The same for a value of several entities, which one command and one undo changes in them all.</summary>
+    public static string Command(string scene, IReadOnlyList<string> entities, string value, string? json)
     {
-        string named = $"{CommandArguments.Written(scene)} {CommandArguments.Written(entity)} {CommandArguments.Written(value)}";
+        string named = $"{CommandArguments.Written(scene)} {CommandArguments.Written(entities)} {CommandArguments.Written(value)}";
         return json is null ? $"scene unset {named}" : $"scene set {named} {json}";
     }
 
-    /// <summary>Sets it, and says whether that changed anything. One inside a placed scene is refused when that has no such entity.</summary>
+    /// <summary>
+    /// Sets it, and says whether that changed anything. One inside a placed scene is refused when that has no such entity. A
+    /// component with only its main value written stays so when that's what is set, and is written as an object once
+    /// another field is.
+    /// </summary>
     public bool Set(string json)
     {
-        tree.CheckInside(entity, valueAt[0]);
-        return values.Set(tree.File, [.. entityAt, .. valueAt], json, Order());
+        tree.CheckInside(entity, Component);
+        if (IsShortValue && !JsonValues.IsObject(json))
+        {
+            return values.Set(tree.File, ComponentAt, json);
+        }
+
+        return Fields.Length > 0 && IsShort && CanWiden()
+            ? values.Set(tree.File, ComponentAt, Widened(json))
+            : values.Set(tree.File, [.. entityAt, .. valueAt], json, Order());
     }
 
-    /// <summary>Removes it, and says whether it was there.</summary>
-    public bool Remove() => values.Remove(tree.File, [.. entityAt, .. valueAt]);
+    /// <summary>
+    /// Whether the field can stand beside the main one. Where the schema knows the component, it has to have both. What's
+    /// inside the main value can't be set, as that's no object.
+    /// </summary>
+    private bool CanWiden() =>
+        (Fields.Length == 1 || Fields[0] != SceneComponent.ValueField)
+        && (tree.Texts.FieldsOf(Component)?.Names is not { } names || (names.Contains(SceneComponent.ValueField) && names.Contains(Fields[0])));
+
+    /// <summary>The component as an object, with its main value and the field that's set.</summary>
+    private string Widened(string json)
+    {
+        if (Fields is [SceneComponent.ValueField])
+        {
+            return JsonValues.Object([(SceneComponent.ValueField, json)]);
+        }
+
+        string main = ComponentJson!;
+        string inside = Fields.Skip(1).Reverse().Aggregate(json, (value, key) => JsonValues.Object([(key, value)]));
+        return JsonValues.Object([(SceneComponent.ValueField, JsonSpace.IsLines(main) ? JsonValues.Spaced(JsonFiles.Parse(main)) : main), (Fields[0], inside)]);
+    }
+
+    /// <summary>
+    /// Removes it, and says whether it was there. The only value of a component is the whole of it. Over a placed scene's
+    /// that one's comes back, and without one there would be nothing left, which is refused.
+    /// </summary>
+    public bool Remove()
+    {
+        if (!IsShortValue)
+        {
+            return values.Remove(tree.File, [.. entityAt, .. valueAt]);
+        }
+
+        return tree.Whole()?.Under(entity, Component) is not null
+            ? values.Remove(tree.File, ComponentAt)
+            : throw new CommandRefused($"{Name} is all that {Component} has, so there would be nothing left of it. {Command(tree.Name, entity, Component, null)} removes the component.");
+    }
 
     /// <summary>
     /// The order that says where a new key goes: a component that isn't there yet goes before the entity's children, and
@@ -70,13 +155,12 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
     /// </summary>
     private IReadOnlyList<string>? Order()
     {
-        string component = valueAt[0];
-        if (values.Get(tree.File, [.. entityAt, component]) is null)
+        if (ComponentJson is null)
         {
-            return [component, SceneReader.ChildrenKey];
+            return [Component, SceneReader.ChildrenKey];
         }
 
-        return ScenePath.NameOf(component) == SceneTransform.Component && valueAt.Length == 2 ? SceneTransform.Order : null;
+        return ScenePath.NameOf(Component) == SceneTransform.Component && valueAt.Length == 2 ? SceneTransform.Order : null;
     }
 
     private static string[] ValueAt(string value)

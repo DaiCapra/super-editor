@@ -12,6 +12,7 @@ namespace SuperEditor.Commands;
 /// <param name="History">What was done before, for undo and redo.</param>
 /// <param name="Game">What builds the project's game and has it look at its content, or null where nothing can.</param>
 /// <param name="Running">The project's game while it plays, or null where none can.</param>
+/// <param name="View">What the editor's window shows, or null where there's no window.</param>
 public sealed record CommandCall(
     CommandArguments Arguments,
     SceneFolder Scenes,
@@ -20,4 +21,5 @@ public sealed record CommandCall(
     RecordedValues Values,
     CommandHistory History,
     IGameRuns? Game,
-    IRunningGame? Running);
+    IRunningGame? Running,
+    IEditorView? View);

@@ -134,6 +134,28 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
         Assert.Null(SceneCheck.About(ContentProblem.FromGame("scenes/crypt.json:3: this is not valid JSON: no", name => name), null).Field);
     }
 
+    [Theory]
+    [InlineData("door/handle model must be text", "model", null)]
+    [InlineData("door/handle model.fade.end is missing", "model", "fade.end")]
+    [InlineData("door/handle pointLight.range must be a number", "pointLight", "range")]
+    [InlineData("door/handle leaf/pointLight.range must be a number", "leaf/pointLight", "range")]
+    [InlineData("door/handle light: A light must have a colour.", "light", null)]
+    [InlineData("door/handle light.colors[1] must be text", "light", "colors[1]")]
+    [InlineData("door/handle lightning is not a component", null, null)]
+    [InlineData("door/handle is there twice", null, null)]
+    [InlineData("door/handle/knob must be an object", null, null)]
+    [InlineData("The entity \"handle\" has \"range\" twice in \"light\". Only the last is read.", "light", null)]
+    [InlineData("The entity \"handle\" has \"model\" twice. Only the first is read.", "model", null)]
+    [InlineData("The entity \"handle\" must be an object of components.", null, null)]
+    public void Knows_which_component_and_field_a_mistake_is_in(string text, string? component, string? field)
+    {
+        var scene = SceneReader.Read("""
+            { "entities": { "door": { "children": { "handle": { "model": 4, "light": {}, "handle": {}, "pointLight": {}, "leaf/pointLight": {} } } } } }
+            """).Scene!;
+
+        Assert.Equal((component, field), SceneCheck.PartOf(new ContentProblem(null, 1, text), scene.Find("door/handle")!));
+    }
+
     [Fact]
     public void Names_the_field_of_an_entity_as_its_place_in_the_file()
     {

@@ -4,6 +4,7 @@ using Super;
 using Super.Ui;
 using SuperEditor.Commands;
 using SuperEditor.Play;
+using SuperEditor.Records;
 using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
@@ -18,6 +19,9 @@ namespace SuperEditor.SceneView;
 /// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
 /// <param name="drawing">How the view draws as it starts. Without one it's shaded.</param>
 /// <param name="play">The project's game, whose last build has the models. Without one only the built-in shapes show, and boxes for the rest.</param>
+/// <param name="change">Changes the settings in a way that's kept, for the fly speed that the wheel sets.</param>
+/// <param name="records">What has the project's schemas, for the shapes a game gives its own components. Without one, it reads them for itself.</param>
+/// <param name="sources">What the view is of, which can be the running game. Without it, it's always the open scene.</param>
 public sealed class SceneViewport(
     InnerGames inner,
     Input input,
@@ -27,7 +31,10 @@ public sealed class SceneViewport(
     ICommandRunner commands,
     EditorPanels panels,
     SceneDrawing? drawing = null,
-    GamePlay? play = null)
+    GamePlay? play = null,
+    Action<Action<EditorSettings>>? change = null,
+    RecordFolder? records = null,
+    SceneSources? sources = null)
 {
     /// <summary>How many ticks the view keeps a new size before the picture is made again at it.</summary>
     public const int SettleTicks = 12;
@@ -36,7 +43,13 @@ public sealed class SceneViewport(
     private const float NarrowestView = 10f;
     private const float WidestView = 120f;
 
-    private readonly SceneControls _controls = new(input, session, settings, commands);
+    /// <summary>How many ticks pass between looks at the schema of the scenes for a change.</summary>
+    private const int SchemaEvery = 60;
+
+    private readonly SceneControls _controls = new(
+        input, session, sources ??= new SceneSources(session, commands), settings, commands, drawing ??= new SceneDrawing(), change,
+        records ?? (session.Folder is { } folder ? new RecordFolder(ProjectFolder.Of(folder)) : null));
+    private bool _readSchema;
     private InnerGame<SceneViewGame>? _game;
     private (int Width, int Height) _wanted;
     private int _settled;
@@ -44,11 +57,17 @@ public sealed class SceneViewport(
     /// <summary>What the view does and shows as someone set it, which may change at any time.</summary>
     public EditorSettings Settings => settings;
 
-    /// <summary>How the view draws, which may change at any time.</summary>
-    public SceneDrawing Drawing { get; } = drawing ?? new SceneDrawing();
+    /// <summary>The handle on the selected entity, for a test to look at.</summary>
+    public MoveDrag Handle => _controls.Handle;
 
-    /// <summary>The models of the open scene, for a test to look at.</summary>
-    public SceneModels Models { get; } = new(session, play);
+    /// <summary>How the view draws and which handle it has, which may change at any time.</summary>
+    public SceneDrawing Drawing { get; } = drawing!;
+
+    /// <summary>What the view is of: the open scene, or the running game while that shows.</summary>
+    public SceneSources Sources { get; } = sources!;
+
+    /// <summary>The models of what's in view, for a test to look at.</summary>
+    public SceneModels Models { get; } = new(session, play, sources!.Game);
 
     /// <summary>Where the view is in the window, in interface units.</summary>
     public UiRect Pane { get; private set; }
@@ -65,11 +84,14 @@ public sealed class SceneViewport(
     /// </summary>
     public (Vector2 From, Vector2 To)? Box => _controls.Box;
 
+    /// <summary>The fly speed as it reads, for a moment after the wheel has changed it, and else null.</summary>
+    public string? FlySpeedShown => _controls.FlySpeedShown;
+
     /// <summary>The game inside the view, or null until the view has a size.</summary>
     public SceneViewGame? Game => _game?.Game;
 
     /// <summary>
-    /// Whether an arrow of the move handle was held or a box was dragged at any time during the last <see cref="Update"/>,
+    /// Whether a part of the handle was held or a box was dragged at any time during the last <see cref="Update"/>,
     /// also when that let go of it. The keys of such a tick are the drag's, so the Escape that gives it up needn't also let the selection go.
     /// </summary>
     public bool Dragging { get; private set; }
@@ -95,6 +117,12 @@ public sealed class SceneViewport(
         if (!float.IsNaN(Settings.FieldOfView))
         {
             session.Camera.FieldOfView = float.DegreesToRadians(Math.Clamp(Settings.FieldOfView, NarrowestView, WidestView));
+        }
+
+        if (!_readSchema || time.IsEvery(SchemaEvery))
+        {
+            _readSchema = true;
+            _controls.Handle.Shapes.Refresh();
         }
 
         // Only a window someone sees has a size. In a screenshot everything is there from the first frame.
@@ -146,7 +174,7 @@ public sealed class SceneViewport(
             services =>
             {
                 var files = new SceneModelFiles();
-                services.AddSingleton(session).AddSingleton(Settings).AddSingleton(Drawing).AddSingleton(_controls.Handle)
+                services.AddSingleton(session).AddSingleton(Sources).AddSingleton(Settings).AddSingleton(Drawing).AddSingleton(_controls.Handle)
                     .AddSingleton(Models).AddSingleton(files).AddContentFiles(files);
             });
         Pictures++;

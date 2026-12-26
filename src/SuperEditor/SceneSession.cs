@@ -6,11 +6,6 @@ using SuperEditor.SceneView;
 
 namespace SuperEditor;
 
-/// <summary>A position being tried on an entity of the open scene, such as while it's dragged, which no file has.</summary>
-/// <param name="Path">The entity's path in the open scene.</param>
-/// <param name="Position">The position, counted from the entity's parent as its file would have it.</param>
-public sealed record TriedPosition(string Path, Vector3 Position);
-
 /// <summary>
 /// The scene the editor has open: what its file holds, where everything in it stands, what's selected, how the
 /// hierarchy is folded and where the scene view looks from. The files are the only state of the scene itself, so
@@ -107,10 +102,11 @@ public sealed class SceneSession
     public IReadOnlyList<PlacedEntity> Placed { get; private set; } = [];
 
     /// <summary>
-    /// The position being tried on an entity, or null when none is. <see cref="Placed"/> shows it, and
-    /// <see cref="Scene"/> and the files don't have it.
+    /// The transforms being tried on entities, by their paths, such as while one is dragged, or null when none is. They're
+    /// counted from the entities' parents as a file would have them. <see cref="Placed"/> shows them, and
+    /// <see cref="Scene"/> and the files don't have them.
     /// </summary>
-    public TriedPosition? Tried { get; private set; }
+    public IReadOnlyDictionary<string, TransformValues>? Tried { get; private set; }
 
     /// <summary>What's wrong with the files that were read, each as <c>file:line: problem</c>.</summary>
     public IReadOnlyList<string> Problems => _files?.Problems ?? [];
@@ -248,27 +244,37 @@ public sealed class SceneSession
     }
 
     /// <summary>
-    /// Shows an entity at another position, counted from its parent, with everything under it moved along, until
-    /// something else is tried or <see cref="StopTrying"/>. No file is touched, and reading the files again in between
-    /// doesn't end it. It's false, and nothing is tried, when the scene has no entity with a transform at the path.
+    /// Shows entities with other transforms, by their paths, with everything under them moved along, until something else
+    /// is tried or <see cref="StopTrying"/>. No file is touched, and reading the files again in between doesn't end it. A
+    /// path where the scene has no entity with a transform is left out. It's false, and nothing is tried, when that leaves none.
     /// </summary>
-    public bool Try(string path, Vector3 position)
+    public bool Try(IReadOnlyDictionary<string, TransformValues> transforms)
     {
-        if (Whole?.Scene.Find(path) is not { HasTransform: true })
+        var tried = transforms.Where(one => ValuesOf(one.Key) is not null).ToDictionary(StringComparer.Ordinal);
+        if (tried.Count == 0)
         {
             StopTrying();
             return false;
         }
 
-        var tried = new TriedPosition(path, position);
-        if (tried != Tried)
+        if (Tried is null || Tried.Count != tried.Count || tried.Any(one => !Tried.TryGetValue(one.Key, out var last) || last != one.Value))
         {
             Tried = tried;
-            Placed = ScenePlacement.Moved(_laidOut, path, position);
+            Placed = ScenePlacement.Moved(_laidOut, tried);
         }
 
         return true;
     }
+
+    /// <summary>Tries one entity at another position, with the rotation and the scale it has.</summary>
+    public bool Try(string path, Vector3 position) => Try(path, SceneTransform.Position, position);
+
+    /// <summary>Tries one entity with another value of its transform, by the name that has in the file, and with the rest as it is.</summary>
+    public bool Try(string path, string name, Vector3 value) =>
+        Try(ValuesOf(path) is { } values ? new Dictionary<string, TransformValues> { [path] = values.With(name, value) } : []);
+
+    /// <summary>The transform an entity has by the files, whether its own or from the scene it places, or null when it has none.</summary>
+    private TransformValues? ValuesOf(string path) => Whole?.Scene.Find(path) is { } entity ? SceneTransform.Values(entity) : null;
 
     /// <summary>Shows everything where the files have it again.</summary>
     public void StopTrying()
@@ -311,7 +317,7 @@ public sealed class SceneSession
         StopTrying();
         if (tried is not null)
         {
-            Try(tried.Path, tried.Position);
+            Try(tried);
         }
     }
 
@@ -568,6 +574,22 @@ public sealed class SceneSession
         else
         {
             FrameAll();
+        }
+    }
+
+    /// <summary>
+    /// Points the camera at one entity and everything under it, which may be inside a placed scene, such as
+    /// <c>torch//flame</c>. For one that has nothing to show it's what's selected.
+    /// </summary>
+    public void Frame(string key)
+    {
+        if (ScenePlacement.Bounds(Placed, placed => placed.Key == key || placed.Key.StartsWith(key + ScenePath.Separator, StringComparison.Ordinal)) is { } found)
+        {
+            Camera.Frame(found.Center, found.Radius);
+        }
+        else
+        {
+            FrameSelection();
         }
     }
 

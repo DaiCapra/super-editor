@@ -1,3 +1,5 @@
+using SuperEditor.Remembering;
+
 namespace SuperEditor.SceneView;
 
 /// <summary>A way the scene view draws what's in the scene.</summary>
@@ -16,13 +18,34 @@ public enum DrawMode
     Unlit,
 }
 
+/// <summary>How the scene view drew, kept between runs.</summary>
+public sealed class KeptDrawing
+{
+    /// <summary>The mode by its name, such as <c>shaded-wireframe</c>, so a mode added later moves none.</summary>
+    public string Mode { get; set; } = SceneDrawing.NameOf(DrawMode.Shaded);
+}
+
 /// <summary>
 /// How the scene view draws just now, which its toolbar changes and the game inside it follows. It's the same object
-/// for as long as the editor runs, and starts shaded every time.
+/// for as long as the editor runs. The next run starts with the mode this one left.
 /// </summary>
-public sealed class SceneDrawing
+/// <param name="kept">How it drew before. Without it, it starts shaded and nothing is kept.</param>
+public sealed class SceneDrawing(Remembered<KeptDrawing>? kept = null)
 {
-    public DrawMode Mode { get; set; }
+    private readonly Remembered<KeptDrawing> _kept = kept ?? new Remembered<KeptDrawing>();
+
+    /// <summary>The mode it draws in. It's shaded when no mode has the name that was kept.</summary>
+    public DrawMode Mode
+    {
+        get => Named(_kept.Value.Mode) ?? DrawMode.Shaded;
+        set
+        {
+            if (Mode != value)
+            {
+                _kept.Change(drawing => drawing.Mode = NameOf(value));
+            }
+        }
+    }
 
     /// <summary>Whether things are drawn solid in this mode.</summary>
     public static bool IsSolid(DrawMode mode) => mode != DrawMode.Wireframe;
@@ -41,5 +64,14 @@ public sealed class SceneDrawing
         "shaded-wireframe" => DrawMode.ShadedWireframe,
         "unlit" => DrawMode.Unlit,
         _ => null,
+    };
+
+    /// <summary>The name <see cref="Named"/> knows the mode by.</summary>
+    public static string NameOf(DrawMode mode) => mode switch
+    {
+        DrawMode.Wireframe => "wireframe",
+        DrawMode.ShadedWireframe => "shaded-wireframe",
+        DrawMode.Unlit => "unlit",
+        _ => "shaded",
     };
 }

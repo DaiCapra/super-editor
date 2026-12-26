@@ -1,6 +1,7 @@
 using Super;
 using SuperEditor.Commands;
 using SuperEditor.Forms;
+using SuperEditor.Remembering;
 
 namespace SuperEditor.Tests.Records;
 
@@ -144,18 +145,18 @@ public class RecordFoldsTests
     [Fact]
     public void What_is_folded_is_kept_for_the_next_run()
     {
-        var kept = new FoldedParts();
         int saves = 0;
-        var folds = new FormFolds(kept, () => saves++, "C:/crypt");
+        var kept = new Remembered<FoldedParts>(save: () => saves++);
+        var folds = new FormFolds(kept, "C:/crypt");
         folds.Toggle("items", "steps[2].tags");
 
         Assert.Equal(1, saves);
-        Assert.True(new FormFolds(kept, project: "C:/crypt").Folded("items", "steps[0].tags"));
-        Assert.False(new FormFolds(kept, project: "C:/reef").Folded("items", "steps[0].tags"));
+        Assert.True(new FormFolds(kept, "C:/crypt").Folded("items", "steps[0].tags"));
+        Assert.False(new FormFolds(kept, "C:/reef").Folded("items", "steps[0].tags"));
         Assert.False(folds.Folded("traps", "steps[0].tags"));
 
         folds.Toggle("items", "steps[0].tags");
-        Assert.Empty(kept.Parts);
+        Assert.Empty(kept.Value.Parts);
     }
 
     [Fact]

@@ -23,9 +23,41 @@ public sealed class SceneToolbarTests : IDisposable
 
     public void Dispose() => _host.Dispose();
 
+    private EditorSettings Settings => _host.Game.Settings.Values;
+
     private UiElement Tool(string id) => _host.Run.Element("scene-tool:" + id);
 
-    private void Click(string id) => _host.Run.Click("scene-tool:" + id);
+    /// <summary>Clicks a tool, and gives what follows it this many ticks more.</summary>
+    private void Click(string id, int ticks = 0)
+    {
+        _host.Run.Click("scene-tool:" + id);
+        _host.Run.Ticks(ticks);
+    }
+
+    /// <summary>Picks a value from a tool that's a menu, which then shows it.</summary>
+    private void Pick(string id, string value)
+    {
+        Click(id);
+        _host.Run.PickItem(value);
+        Assert.Equal(value, Tool(id).Label);
+    }
+
+    /// <summary>Checks that clicks on a tool switch a setting there and back.</summary>
+    private void AssertSwitches(string id, bool from, Func<EditorSettings, bool> setting)
+    {
+        Assert.Equal(from, Tool(id).Checked);
+        foreach (bool on in new[] { !from, from })
+        {
+            Click(id);
+            Assert.Equal(on, setting(Settings));
+            Assert.Equal(on, Tool(id).Checked);
+        }
+    }
+
+    /// <summary>Checks all of the settings that a picture profile sets.</summary>
+    private void AssertPicture(float scale, bool sun, bool contact, bool occlusion, bool smooth) => Assert.Equal(
+        (scale, sun, contact, occlusion, smooth),
+        (Settings.RenderScale, Settings.SunShadows, Settings.ContactShadows, Settings.AmbientOcclusion, Settings.AntiAliasing));
 
     [Fact]
     public void Shows_the_badge_and_every_tool_in_the_corner_of_the_view_and_the_scenes_name_in_the_title_bar()
@@ -39,8 +71,9 @@ public sealed class SceneToolbarTests : IDisposable
         Assert.True(name.Bottom <= TitleBar.Height && name.Right < bar.Right);
         Assert.InRange(bar.X - view.X, 0f, 20f);
         Assert.InRange(bar.Y - view.Y, 0f, 20f);
-        Assert.Equal(SceneTools.All.Select(tool => tool.Id).Distinct(), SceneTools.All.Select(tool => tool.Id));
-        Assert.All(SceneTools.All, tool =>
+        SceneTool[] tools = [.. SceneTools.Groups.SelectMany(group => group)];
+        Assert.Distinct(tools.Select(tool => tool.Id));
+        Assert.All(tools, tool =>
         {
             var frame = _host.Run.FrameOf(tool.ViewId);
             Assert.True(bar.Contains(frame.Middle.X, frame.Middle.Y), $"{tool.Id} should be on the toolbar.");
@@ -66,20 +99,8 @@ public sealed class SceneToolbarTests : IDisposable
     }
 
     [Fact]
-    public void Switches_the_grid_off_and_on_and_keeps_that_for_the_next_run()
-    {
-        Assert.True(Tool("grid").Checked);
-
-        Click("grid");
-        Assert.False(_host.Game.Settings.Values.ShowGrid);
-        Assert.False(Tool("grid").Checked);
-        _host.Run.Ticks(40);
-        Assert.False(_host.Game.Settings.Unsaved);
-
-        Click("grid");
-        Assert.True(_host.Game.Settings.Values.ShowGrid);
-        Assert.True(Tool("grid").Checked);
-    }
+    public void Switches_the_grid_off_and_on() =>
+        AssertSwitches("grid", from: true, settings => settings.ShowGrid);
 
     [Fact]
     public void Snaps_the_selected_entity_and_not_one_with_no_place()
@@ -87,38 +108,25 @@ public sealed class SceneToolbarTests : IDisposable
         Click("snap");
         Assert.Equal(Yard.Replace("[1.1, 0, 0.4]", "[1, 0, 0.5]"), _host.Project.Read("yard"));
 
-        _host.Session.Select("note");
-        _host.Run.Ticks(2);
-        Assert.True(Tool("snap").Disabled);
-        _host.Session.Select(null);
-        _host.Run.Ticks(2);
-        Assert.True(Tool("snap").Disabled);
+        foreach (string? selected in new[] { "note", null })
+        {
+            _host.Session.Select(selected);
+            _host.Run.Ticks(2);
+            Assert.True(Tool("snap").Disabled);
+        }
     }
 
     [Fact]
-    public void Switches_snapping_while_moving_on_and_off_and_keeps_that_for_the_next_run()
-    {
-        Assert.False(Tool("snap-moves").Checked == true);
-
-        Click("snap-moves");
-        Assert.True(_host.Game.Settings.Values.SnapWhileMoving);
-        Assert.True(Tool("snap-moves").Checked);
-        _host.Run.Ticks(40);
-        Assert.False(_host.Game.Settings.Unsaved);
-
-        Click("snap-moves");
-        Assert.False(_host.Game.Settings.Values.SnapWhileMoving);
-    }
+    public void Switches_snapping_while_moving_on_and_off() =>
+        AssertSwitches("snap-moves", from: false, settings => settings.SnapWhileMoving);
 
     [Fact]
     public void Picks_the_step_that_things_are_snapped_by()
     {
         Assert.Equal("0.25", Tool("snap-step").Label);
 
-        Click("snap-step");
-        _host.Run.PickItem("1");
-        Assert.Equal(1f, _host.Game.Settings.Values.SnapStep);
-        Assert.Equal("1", Tool("snap-step").Label);
+        Pick("snap-step", "1");
+        Assert.Equal(1f, Settings.SnapStep);
 
         Click("snap");
         Assert.Equal(Yard.Replace("[1.1, 0, 0.4]", "[1, 0, 0]"), _host.Project.Read("yard"));
@@ -127,27 +135,21 @@ public sealed class SceneToolbarTests : IDisposable
     [Fact]
     public void Picks_a_profile_that_sets_what_a_frame_costs_and_says_Custom_when_the_settings_are_none_of_them()
     {
-        var settings = _host.Game.Settings;
         Assert.Equal("Best", Tool("picture-profile").Label);
         Assert.Same(PictureProfile.All[^1], PictureProfile.Of(new EditorSettings()));
 
-        Click("picture-profile");
-        _host.Run.PickItem("Fast");
-        Assert.Equal("Fast", Tool("picture-profile").Label);
-        Assert.Equal(0.75f, settings.Values.RenderScale);
-        Assert.False(settings.Values.SunShadows || settings.Values.ContactShadows || settings.Values.AmbientOcclusion || settings.Values.AntiAliasing);
+        Pick("picture-profile", "Fast");
+        AssertPicture(0.75f, sun: false, contact: false, occlusion: false, smooth: false);
         _host.Run.Ticks(3);
         Assert.Equal(0.75f, _host.Viewport.Game!.Graphics.Screen.RenderScale);
         Assert.False(_host.Viewport.Game.Graphics.Shadowing.SunShadows);
 
-        settings.Change(values => values.SunShadows = true);
+        _host.Game.Settings.Change(settings => settings.SunShadows = true);
         _host.Run.Ticks(2);
         Assert.Equal("Custom", Tool("picture-profile").Label);
 
-        Click("picture-profile");
-        _host.Run.PickItem("Balanced");
-        Assert.Equal((1f, true, false, false, true),
-            (settings.Values.RenderScale, settings.Values.SunShadows, settings.Values.ContactShadows, settings.Values.AmbientOcclusion, settings.Values.AntiAliasing));
+        Pick("picture-profile", "Balanced");
+        AssertPicture(1f, sun: true, contact: false, occlusion: false, smooth: true);
     }
 
     [Fact]
@@ -182,16 +184,13 @@ public sealed class SceneToolbarTests : IDisposable
         var game = _host.Viewport.Game!;
         int builds = game.Builds;
 
-        Click("shaded-wireframe");
-        _host.Run.Ticks(2);
+        Click("shaded-wireframe", ticks: 2);
         Assert.Equal(builds, game.Builds);
 
-        Click("wireframe");
-        _host.Run.Ticks(2);
+        Click("wireframe", ticks: 2);
         Assert.Equal(builds + 1, game.Builds);
 
-        Click("unlit");
-        _host.Run.Ticks(2);
+        Click("unlit", ticks: 2);
         Assert.Equal(builds + 2, game.Builds);
     }
 
@@ -200,13 +199,11 @@ public sealed class SceneToolbarTests : IDisposable
     {
         var graphics = _host.Viewport.Game!.Graphics;
 
-        Click("unlit");
-        _host.Run.Ticks(2);
+        Click("unlit", ticks: 2);
         Assert.False(graphics.Shadowing.SunShadows || graphics.Shadowing.ContactShadows || graphics.Lighting.AmbientOcclusion || graphics.Lighting.Specular);
-        Assert.True(_host.Game.Settings.Values.SunShadows);
+        Assert.True(Settings.SunShadows);
 
-        Click("shaded");
-        _host.Run.Ticks(2);
+        Click("shaded", ticks: 2);
         Assert.True(graphics.Shadowing.SunShadows && graphics.Shadowing.ContactShadows && graphics.Lighting.AmbientOcclusion && graphics.Lighting.Specular);
     }
 

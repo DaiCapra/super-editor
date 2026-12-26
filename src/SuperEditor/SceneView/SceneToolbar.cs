@@ -16,8 +16,6 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
     /// <summary>How wide and tall the drawing on a button is.</summary>
     public const float GlyphSize = 14f;
 
-    public const string Id = "scene-toolbar";
-
     protected override UiView Build()
     {
         var colors = Environment.Theme.Colors;
@@ -32,7 +30,9 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
         };
         foreach (var group in SceneTools.Groups)
         {
-            bar.Add(new Rectangle().Fill(colors.MutedForeground with { A = 0.35f }).Frame(width: 1f, height: ButtonSize - 8f).Padding(0f, 4f));
+            bar.Add(new Rectangle().Fill(colors.MutedForeground with { A = 0.35f })
+                .Frame(width: 1f, height: ButtonSize - 8f)
+                .Padding(0f, 4f));
             foreach (var tool in group)
             {
                 bar.Add(tool.View(Context));
@@ -43,7 +43,7 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
             .Padding(4f)
             .Background(colors.Surface with { A = 0.85f })
             .CornerRadius(6f)
-            .Id(Id)
+            .Id("scene-toolbar")
             .Padding(10f);
     }
 }

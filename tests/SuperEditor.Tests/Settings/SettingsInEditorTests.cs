@@ -29,9 +29,6 @@ public sealed class SettingsInEditorTests : IDisposable
     private static readonly Vector3 Aside = new(3f, 0.5f, 0f);
     private static readonly Vector3 FarAbove = new(1.5f, 4.9f, 0f);
 
-    /// <summary>More ticks than pass between two saves while the window is open.</summary>
-    private const int UntilSaved = 40;
-
     /// <summary>A person's own folder, which a test's runs share as the editor's runs do. It's there once something is saved.</summary>
     private readonly TempFolder _folder = new();
 
@@ -263,48 +260,18 @@ public sealed class SettingsInEditorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("the gear")]
-    [InlineData("the close button")]
-    [InlineData("a click beside it")]
-    [InlineData("escape")]
-    [InlineData("the shortcut")]
-    public void Saves_a_change_when_the_window_closes_however_it_is_closed(string way)
-    {
-        Run.Click("open-settings");
-        Settings.Change(settings => settings.InvertLook = true);
-
-        Action close = way switch
-        {
-            "the gear" => () => Run.Click("open-settings"),
-            "the close button" => () => Run.Click("settings-close"),
-            "a click beside it" => () => Run.ClickAt(new Vector2(20f, 300f)),
-            "escape" => () => Run.Press(Key.Escape),
-            _ => () => Run.PressWith(Key.LeftControl, Key.Comma),
-        };
-        close();
-
-        Assert.False(Window.Open);
-        Assert.False(Settings.Unsaved);
-        Assert.True(Saved().InvertLook);
-    }
-
-    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Saves_a_change_while_the_window_is_open_also_with_the_command_palette_over_it(bool palette)
+    public void Saves_a_change_as_it_is_made_with_the_window_open_or_closed(bool open)
     {
-        Run.Click("open-settings");
-        if (palette)
+        if (open)
         {
-            Run.Press(Key.F1);
+            Run.Click("open-settings");
         }
 
         Settings.Change(settings => settings.InvertLook = true);
-        Run.Ticks(UntilSaved);
 
-        Assert.True(Window.Open);
-        Assert.Equal(palette, Run.Game.Palette.Open);
-        Assert.False(Settings.Unsaved);
+        Assert.Equal(open, Window.Open);
         Assert.True(Saved().InvertLook);
     }
 
@@ -312,9 +279,9 @@ public sealed class SettingsInEditorTests : IDisposable
     public void Writes_nothing_when_nothing_was_changed()
     {
         OpenSettings("camera");
-        Run.Ticks(UntilSaved);
+        Run.Ticks(40);
         Run.Press(Key.Escape);
-        Run.Ticks(UntilSaved);
+        Run.Ticks(40);
         Run.Dispose();
 
         Assert.False(Directory.Exists(_folder.Root));
@@ -333,16 +300,13 @@ public sealed class SettingsInEditorTests : IDisposable
             using var run = StartAgain();
             run.Click("open-settings");
             run.Game.Settings.Change(settings => settings.ShowGrid = false);
-            run.Ticks(4 * UntilSaved);
+            run.Game.Settings.Change(settings => settings.InvertLook = true);
             run.Press(Key.Escape);
-            Assert.True(run.Game.Settings.Unsaved);
             Assert.False(run.Game.SettingsWindow.Open);
 
             File.Delete(_folder.Root);
-            run.Click("open-settings");
-            run.Press(Key.Escape);
-            Assert.False(run.Game.Settings.Unsaved);
-            Assert.False(Saved().ShowGrid);
+            run.Game.Settings.Change(settings => settings.TurnSpeed = 2f);
+            Assert.True(Saved() is { ShowGrid: false, InvertLook: true, TurnSpeed: 2f });
         }
         finally
         {

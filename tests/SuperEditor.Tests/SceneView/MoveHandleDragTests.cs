@@ -130,17 +130,17 @@ public sealed class MoveHandleDragTests : IDisposable
     {
         _host.HoldAt(Red);
         _host.MoveTo(new Vector3(Grip + 1f, 0f, 0f));
-        Assert.True(_host.Viewport.Moving);
+        Assert.True(_host.Viewport.Dragging);
         _host.Run.Input.Press(Key.Escape);
         _host.Run.Ticks(1);
 
         AssertAt(Vector3.Zero, _host.PlaceOf("near"));
         Assert.Null(_host.Session.Tried);
-        Assert.True(_host.Viewport.Moving, "The tick of the Escape should still be the drag's, so nothing else acts on the key.");
+        Assert.True(_host.Viewport.Dragging, "The tick of the Escape should still be the drag's, so nothing else acts on the key.");
 
         // The button is still down, and nothing is held by it any more.
         _host.MoveTo(new Vector3(Grip + 2f, 0f, 0f));
-        Assert.False(_host.Viewport.Moving);
+        Assert.False(_host.Viewport.Dragging);
         _host.LetGo(ticks: 3);
         AssertAt(Vector3.Zero, _host.PlaceOf("near"));
         Assert.Empty(_host.Commands.Lines);

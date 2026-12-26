@@ -24,10 +24,53 @@ public sealed class PropertiesKeysTests : IDisposable
         _host.Press(Key.F);
         _host.Type("f12");
 
-        Assert.Equal("0.55f12", _host.Value(X));
+        Assert.Equal("f12", _host.Value(X));
         Assert.Equal(pivot, _host.Session.Camera.Pivot);
         Assert.Equal("door/handle", _host.Session.Selected);
         Assert.Empty(_host.Commands.Lines);
+    }
+
+    [Fact]
+    public void A_click_in_a_field_selects_all_of_its_text_so_that_typing_takes_its_place()
+    {
+        _host.Click("edit:" + X);
+        _host.Type("2");
+
+        Assert.Equal("2", _host.Value(X));
+    }
+
+    [Fact]
+    public void A_second_click_in_the_field_puts_the_caret_there_and_keeps_the_text()
+    {
+        var field = _host.Run.FrameOf("edit:" + X);
+        _host.Click("edit:" + X);
+        _host.ClickAt(new System.Numerics.Vector2(field.Right - 3f, field.Middle.Y));
+        _host.Type("2");
+
+        Assert.Equal("0.552", _host.Value(X));
+    }
+
+    [Fact]
+    public void Tab_selects_all_of_the_text_in_the_field_it_goes_to()
+    {
+        _host.Run.Service<Input>().TabMovesFocus = true;
+
+        _host.Click("edit:" + X);
+        _host.Press(Key.Tab);
+        _host.Type("7");
+
+        Assert.Equal("7", _host.Value(Y));
+        Assert.Equal("0.55", _host.Value(X));
+    }
+
+    [Fact]
+    public void Up_and_down_select_all_of_the_text_in_the_field_they_go_to()
+    {
+        _host.Click("edit:" + X);
+        _host.Press(Key.Down);
+        _host.Type("7");
+
+        Assert.Equal("7", _host.Value("transform.rotation.x"));
     }
 
     [Fact]

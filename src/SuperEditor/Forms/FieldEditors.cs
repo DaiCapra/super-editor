@@ -268,8 +268,12 @@ internal sealed record FieldText(FormField Field, FieldEdits Edits, string Shown
         bool rests = !active.Value && text.Length > 0;
         var ink = theme.Colors.Foreground;
         var start = new Text(rests ? text : "").FontSize(theme.Small.FontSize).Foreground(ink).LineLimit(1).Padding(FieldLook.Inset, 0f);
-        var input = new LeavableField(field, active, () => Edits.Leave(Field)) { OnTake = keyboard => Edits.Take(Field, shares: !Moves, keyboard) }
-            .Id(FieldLook.Id(Field.Path));
+        var input = new LeavableField(field, active, () => Edits.Leave(Field))
+        {
+            OnTake = keyboard => Edits.Take(Field, shares: !Moves, keyboard),
+            SelectsAll = true,
+        }
+        .Id(FieldLook.Id(Field.Path));
         var line = (wanted ? input.DefaultFocus() : input)
             .Foreground(rests ? default : ink)
             .Overlay(start, Alignment.Leading);

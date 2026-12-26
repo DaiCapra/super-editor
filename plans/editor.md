@@ -75,6 +75,18 @@ The open/closed principle from SOLID: a new feature is added by writing a new cl
 - An interface that is published is not changed. A new need gets a new interface beside it, and the old one keeps working.
 - A sample plugin built against the oldest supported version of the interfaces is kept in the repo, and a test loads it into the current editor.
 
+## What the editor remembers
+
+The editor starts as the last run left it. This is partly done.
+
+- `EditorMemory` holds everything that's remembered, each thing a plain class with its defaults, kept as a JSON file of its own in the person's own folder. None of it is part of a project.
+- A new thing to remember is a class, `memory.Of<T>()` and changes made through `Remembered<T>.Change`. Reading it at the start and saving it need nothing more.
+- Every change is saved as it's made, so nothing is lost when the editor is closed or stopped. A save that fails is said once, and the next change tries again.
+- Remembered now: the settings, what's folded in the forms and which columns a table shows, how the scene view draws, and whether the log or the problems show.
+- A start-up option that says what shows, such as `--draw` or `--log`, and every `--screenshot`, starts from what's asked for and leaves the memory alone.
+
+Still open: the camera and what's selected in each scene, the scene and the record that were open, the left side's tab, the window's size and place, and anything remembered for one project alone, which could be kept in the project's `.super-editor` folder.
+
 ## Later, each its own plan
 
 - Tile level editor for `TileLevel` fields.

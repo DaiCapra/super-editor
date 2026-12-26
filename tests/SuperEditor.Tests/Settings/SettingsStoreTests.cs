@@ -1,4 +1,5 @@
 using Super;
+using SuperEditor.Remembering;
 using SuperEditor.Settings;
 
 namespace SuperEditor.Tests.Settings;
@@ -9,16 +10,19 @@ public sealed class SettingsStoreTests : IDisposable
 
     public void Dispose() => _folder.Dispose();
 
+    /// <summary>The settings as a run of the editor finds them in the folder.</summary>
+    private Remembered<EditorSettings> Kept() => new EditorMemory(new UserData(_folder.Root)).Of<EditorSettings>("The settings");
+
     [Fact]
-    public void Starts_with_nothing_to_save_and_tells_what_shows_the_settings_about_every_change()
+    public void Tells_what_shows_the_settings_about_every_change()
     {
         var store = new SettingsStore();
         var values = store.Values;
         Assert.Equal(50f, values.FieldOfView);
-        Assert.Equal((0, false), (store.Revision, store.Unsaved));
+        Assert.Equal(0, store.Revision);
 
         store.Change(settings => settings.ShowGrid = false);
-        Assert.Equal((1, true), (store.Revision, store.Unsaved));
+        Assert.Equal(1, store.Revision);
 
         store.Change(settings => settings.TurnSpeed = 2f);
         Assert.Equal(2, store.Revision);
@@ -29,64 +33,20 @@ public sealed class SettingsStoreTests : IDisposable
     [Fact]
     public void Puts_a_setting_back_and_counts_that_as_a_change_only_when_it_was_another()
     {
-        var store = new SettingsStore();
+        int saves = 0;
+        var store = new SettingsStore(new Remembered<EditorSettings>(save: () => saves++));
         var turn = SettingsCatalog.All.Single(setting => setting.Id == "camera.turn-speed");
 
         store.Reset(turn);
-        Assert.Equal(0, store.Revision);
-        Assert.False(store.Unsaved);
+        Assert.Equal((0, 0), (store.Revision, saves));
 
         store.Change(settings => settings.TurnSpeed = 2f);
         store.Change(settings => settings.FlySpeed = 3f);
-        store.Save();
         store.Reset(turn);
 
         Assert.Equal(1f, store.Values.TurnSpeed);
         Assert.Equal(3f, store.Values.FlySpeed);
-        Assert.Equal(3, store.Revision);
-        Assert.True(store.Unsaved);
-    }
-
-    [Fact]
-    public void Saves_once_for_all_the_changes_since_the_last_save()
-    {
-        int saves = 0;
-        var store = new SettingsStore(save: () => saves++);
-
-        store.Save();
-        Assert.Equal(0, saves);
-
-        store.Change(settings => settings.FlySpeed = 2f);
-        store.Change(settings => settings.FlySpeed = 3f);
-        store.Save();
-        store.Save();
-        Assert.Equal(1, saves);
-        Assert.False(store.Unsaved);
-
-        store.Change(settings => settings.FlySpeed = 4f);
-        store.Save();
-        Assert.Equal(2, saves);
-    }
-
-    [Fact]
-    public void Tries_again_after_a_save_that_failed()
-    {
-        bool full = true;
-        var store = new SettingsStore(save: () =>
-        {
-            if (full)
-            {
-                throw new IOException("The disk is full.");
-            }
-        });
-        store.Change(settings => settings.InvertLook = true);
-
-        Assert.Throws<IOException>(store.Save);
-        Assert.True(store.Unsaved);
-
-        full = false;
-        store.Save();
-        Assert.False(store.Unsaved);
+        Assert.Equal((3, 3), (store.Revision, saves));
     }
 
     [Theory]
@@ -109,29 +69,25 @@ public sealed class SettingsStoreTests : IDisposable
         var setting = SettingsCatalog.All.OfType<Setting<float>>().Single(setting => setting.Id == id);
         setting.Set(values, given);
 
-        var store = new SettingsStore(values, () => saves++);
-        store.Save();
+        var store = new SettingsStore(new Remembered<EditorSettings>(values, () => saves++));
 
         Assert.Same(values, store.Values);
         Assert.Equal(expected, setting.Get(values));
         Assert.False(values.SunShadows);
-        Assert.Equal((0, false, 0), (store.Revision, store.Unsaved, saves));
+        Assert.Equal((0, 0), (store.Revision, saves));
     }
 
     [Fact]
-    public void Keeps_what_was_saved_for_the_next_run_and_nothing_that_was_not()
+    public void Keeps_every_change_for_the_next_run()
     {
-        var store = SettingsStore.From(new UserData(_folder.Root));
+        var store = new SettingsStore(Kept());
         store.Change(settings => settings.FieldOfView = 70f);
         store.Change(settings => settings.AntiAliasing = false);
-        store.Save();
-        store.Change(settings => settings.ShowGrid = false);
 
-        var next = SettingsStore.From(new UserData(_folder.Root));
+        var next = new SettingsStore(Kept());
 
         Assert.True(next.Values is { FieldOfView: 70f, AntiAliasing: false, ShowGrid: true });
         Assert.Equal(0, next.Revision);
-        Assert.False(next.Unsaved);
     }
 
     [Fact]
@@ -140,7 +96,7 @@ public sealed class SettingsStoreTests : IDisposable
         Directory.CreateDirectory(_folder.Root);
         _folder.WriteFile("EditorSettings.json", """{ "FieldOfView": 1e999, "FlySpeed": 12, "ShowGrid": false }""");
 
-        var store = SettingsStore.From(new UserData(_folder.Root));
+        var store = new SettingsStore(Kept());
 
         Assert.True(store.Values is { FieldOfView: 50f, FlySpeed: 4f, ShowGrid: false });
     }

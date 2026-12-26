@@ -12,6 +12,7 @@ using SuperEditor.Play;
 using SuperEditor.Plugins;
 using SuperEditor.Properties;
 using SuperEditor.Records;
+using SuperEditor.Remembering;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
 
@@ -69,11 +70,11 @@ public sealed class EditorGame : IGame
 
     /// <param name="settingsWindow">The settings window as it starts, such as open on a page. Without one it starts closed.</param>
     /// <param name="commands">What runs the editor's commands. Without one, it's the commands of the session's project.</param>
-    /// <param name="panels">Which parts show as the editor starts. Without one, the log is put away.</param>
+    /// <param name="panels">Which parts show as the editor starts. Without one, they're as the last run left them.</param>
     /// <param name="palette">The command palette as it starts, such as open with a command in it. Without one it starts closed.</param>
     /// <param name="records">The project's records as they start, such as with one selected. Without one, the open scene shows.</param>
     /// <param name="check">What checks the content of the game. Without one, it's a check of the game that's played.</param>
-    /// <param name="drawing">How the scene view draws as it starts. Without one it's shaded.</param>
+    /// <param name="drawing">How the scene view draws as it starts. Without one, it's as the last run left it.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -95,7 +96,8 @@ public sealed class EditorGame : IGame
         _graphics = graphics;
         _session = session;
         _play = play;
-        Panels = panels ?? new EditorPanels();
+        Memory = new EditorMemory(userData);
+        Panels = panels ?? new EditorPanels(Memory.Of<OpenPanels>("The open panels"));
 
         // What the editor, its commands, the build and the game say goes into one log, which the log panel shows.
         Check = check ?? new ContentCheck(play, session);
@@ -103,9 +105,9 @@ public sealed class EditorGame : IGame
         Records = records ?? new RecordSession(session, Check);
         Live = new LiveView(play.Live, Records, session);
         Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder);
-        Settings = SettingsStore.From(userData);
+        Settings = new SettingsStore(Memory.Of<EditorSettings>("The settings"));
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
-        _settingsRunner = new SettingsWindowRunner(input, Settings, SettingsWindow);
+        _settingsRunner = new SettingsWindowRunner(input, SettingsWindow);
         Palette = palette ?? new CommandPaletteState();
         _paletteKeys = new CommandPaletteKeys(input, Palette);
         _hierarchyEdits = new HierarchyEdits(session, Commands, Settings.Values);
@@ -115,13 +117,14 @@ public sealed class EditorGame : IGame
         _pluginsWait = FieldPluginBuild.IsStale(play.Profile);
         _pluginsLoaded = !_pluginsWait || File.Exists(play.Profile!.FieldEditorAssembly(GameBuild.Configuration));
         var editors = _pluginsLoaded ? FieldPlugins.Load(play.Profile, play.Log) : FieldEditors.Own;
-        _recordEdits = new FieldEdits(Records, Commands, Folds(userData, session)) { Editors = editors, Preview = new ModelPreview(inner, play) };
+        _recordEdits = new FieldEdits(Records, Commands, Folds(Memory, session)) { Editors = editors, Preview = new ModelPreview(inner, play) };
         _transformEdits = new FieldEdits(new TransformSubject(session, _hierarchyEdits), Commands) { Editors = editors };
         _table = new CatalogTable(Records, _recordEdits);
         _recordNames = new RecordNames(Records, Commands);
         _recordClicks = new RecordClicks(input, Records, _recordNames);
         _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
+        drawing ??= new SceneDrawing(Memory.Of<KeptDrawing>("How the scene view draws"));
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing);
 
         // Tab goes from one field of a form to the next, as anyone filling in three numbers expects.
@@ -135,6 +138,9 @@ public sealed class EditorGame : IGame
 
     /// <summary>The scene view, for a test to look at.</summary>
     public SceneViewport Viewport { get; }
+
+    /// <summary>What the editor remembers between runs, such as the settings and what was open, for a test to look at.</summary>
+    public EditorMemory Memory { get; }
 
     /// <summary>The settings the editor runs with, for a test to look at and change.</summary>
     public SettingsStore Settings { get; }
@@ -217,13 +223,13 @@ public sealed class EditorGame : IGame
 
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
-        taken |= _settingsRunner.Update(time, hasKeys: !taken);
+        taken |= _settingsRunner.Update(hasKeys: !taken);
         bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input);
         Viewport.Update(time, steer: toScene && !Records.Showing);
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
         // nothing else.
-        if (toScene && !Viewport.Moving)
+        if (toScene && !Viewport.Dragging)
         {
             UndoAndRedo();
             if (Records.Showing)
@@ -241,9 +247,21 @@ public sealed class EditorGame : IGame
 
     /// <summary>
     /// What <c>--script</c> can play: <c>orbit</c> turns the scene view's camera round its pivot for ten seconds, such
-    /// as for <c>--profile</c> to measure what a frame of a moving scene costs.
+    /// as for <c>--profile</c> to measure what a frame of a moving scene costs, and <c>box</c> holds a selection box over
+    /// the view, such as for a screenshot of it.
     /// </summary>
-    public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript> { ["orbit"] = Orbit() };
+    public IReadOnlyDictionary<string, InputScript> Scripts => new Dictionary<string, InputScript>
+    {
+        ["orbit"] = Orbit(),
+        ["box"] = BoxDrag(),
+    };
+
+    /// <summary>A box dragged over the middle of the scene view and held there.</summary>
+    private static InputScript BoxDrag() => new InputScript()
+        .Wait(5)
+        .MoveMouse(ui => ui.ScreenMiddle("scene-view") - new Vector2(260f, 160f)).Wait(1)
+        .Hold(MouseButton.Left).Wait(1)
+        .MoveMouse(ui => ui.ScreenMiddle("scene-view") + new Vector2(220f, 150f)).Wait(1);
 
     private static InputScript Orbit()
     {
@@ -308,8 +326,8 @@ public sealed class EditorGame : IGame
     }
 
     /// <summary>What's folded in the forms of the session's project, kept in the person's own folder.</summary>
-    private static FormFolds Folds(UserData userData, SceneSession session) =>
-        new(userData.Get<FoldedParts>(), userData.Save<FoldedParts>, session.Folder is { } scenes ? ProjectFolder.Of(scenes).Root : "");
+    private static FormFolds Folds(EditorMemory memory, SceneSession session) =>
+        new(memory.Of<FoldedParts>("What's folded in the forms"), session.Folder is { } scenes ? ProjectFolder.Of(scenes).Root : "");
 
     /// <summary>Has the records and the running game keep up with the scene and the commands, whoever ran those.</summary>
     private void FollowRecords()

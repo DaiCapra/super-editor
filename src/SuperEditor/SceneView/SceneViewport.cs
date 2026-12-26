@@ -53,14 +53,20 @@ public sealed class SceneViewport(
     /// <summary>How many pictures have been started. It rises when <see cref="Image"/> becomes another one.</summary>
     public int Pictures { get; private set; }
 
+    /// <summary>
+    /// The box being dragged over the view to select what's in it, as two of its corners in interface units from the
+    /// view's corner, or null while none is.
+    /// </summary>
+    public (Vector2 From, Vector2 To)? Box => _controls.Box;
+
     /// <summary>The game inside the view, or null until the view has a size.</summary>
     public SceneViewGame? Game => _game?.Game;
 
     /// <summary>
-    /// Whether an arrow of the move handle was held at any time during the last <see cref="Update"/>, also when that let
-    /// go of it. The keys of such a tick are the drag's, so the Escape that gives it up needn't also let the selection go.
+    /// Whether an arrow of the move handle was held or a box was dragged at any time during the last <see cref="Update"/>,
+    /// also when that let go of it. The keys of such a tick are the drag's, so the Escape that gives it up needn't also let the selection go.
     /// </summary>
-    public bool Moving { get; private set; }
+    public bool Dragging { get; private set; }
 
     /// <summary>
     /// Whether the picture has to be drawn again to be right. While it's false the picture rests: it keeps what it
@@ -87,7 +93,7 @@ public sealed class SceneViewport(
 
         Fit(scale, time.Scaled(SettleTicks));
 
-        Moving = _controls.Handle.Holds;
+        Dragging = _controls.Dragging;
         if (steer)
         {
             _controls.Steer(time, Pane, scale);
@@ -97,7 +103,7 @@ public sealed class SceneViewport(
             _controls.LetGo();
         }
 
-        Moving |= _controls.Handle.Holds;
+        Dragging |= _controls.Dragging;
 
         // Last, so what the mouse and keys just did shows in this tick's frame.
         if (_game is { } game)

@@ -140,8 +140,9 @@ public sealed class PaletteInEditorTests : IDisposable
         Assert.True(host.Run.Element("edit:" + X).Focused);
         Assert.Equal("door/handle", host.Session.Selected);
 
+        // The field has the keyboard anew, so all of its text is selected and the 5 takes its place.
         host.Type("5");
-        Assert.Equal("0.555", host.Value(X));
+        Assert.Equal("5", host.Value(X));
         Assert.Empty(host.Commands.Lines);
     }
 

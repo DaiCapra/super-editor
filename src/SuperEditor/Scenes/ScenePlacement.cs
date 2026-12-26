@@ -52,7 +52,7 @@ public sealed record PlacedEntity(string Key, string Owner, string? Parent, Tran
 public static class ScenePlacement
 {
     /// <summary>The corners of the unit cube that an entity's box is, before the box moves them.</summary>
-    private static readonly Vector3[] Corners =
+    internal static readonly Vector3[] Corners =
         [.. Enumerable.Range(0, 8).Select(i => new Vector3(i & 1, (i >> 1) & 1, i >> 2) - new Vector3(0.5f))];
 
     /// <summary>Everything in a scene and in the scenes it places, parents before their children.</summary>
@@ -144,6 +144,32 @@ public static class ScenePlacement
         .Where(hit => hit.Distance < float.PositiveInfinity)
         .OrderBy(hit => hit.Distance)
         .FirstOrDefault().Owner;
+
+    /// <summary>
+    /// The owners of everything whose box shows anywhere inside a rectangle of the picture, in the order they're placed
+    /// and each once. It goes by the shape the box has in the picture, which is what's drawn for the entity, and not by
+    /// its middle or by a rectangle round it: a box that only passes a corner of the rectangle by isn't in it. What
+    /// stands behind something else counts as well. A camera sees <paramref name="screen"/> of the picture.
+    /// </summary>
+    public static IReadOnlyList<string> Inside(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 from, Vector2 to)
+    {
+        var min = Vector2.Min(from, to);
+        var max = Vector2.Max(from, to);
+        var owners = new List<string>();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        var shape = new List<Vector2>(16);
+        foreach (var entity in placed)
+        {
+            if (entity.Box is { } box && !found.Contains(entity.Owner)
+                && PictureShape.Touches(PictureShape.OfBox(box, camera, screen, shape), min, max))
+            {
+                found.Add(entity.Owner);
+                owners.Add(entity.Owner);
+            }
+        }
+
+        return owners;
+    }
 
     /// <summary>
     /// How far along a ray it enters the unit cube moved by <paramref name="box"/>, in lengths of the ray's direction, or

@@ -74,15 +74,6 @@ if (args.Contains("--palette"))
     palette.Show(After("--palette") is { } query && !query.StartsWith('-') ? query : null);
 }
 
-// --log starts with the log showing, such as for a screenshot of it, and --problems with the problems in its place.
-var panels = new EditorPanels();
-panels.ShowLog(args.Contains("--log"));
-panels.ShowProblems(args.Contains("--problems"));
-
-// --draw wireframe starts with the scene view drawing that way, such as for a screenshot of it: shaded, wireframe,
-// shaded-wireframe or unlit.
-var drawing = new SceneDrawing { Mode = SceneDrawing.Named(After("--draw")) ?? DrawMode.Shaded };
-
 Game.Run<EditorGame>(
     new GameOptions
     {
@@ -98,12 +89,33 @@ Game.Run<EditorGame>(
         Borderless = WindowFrame.IsSupported,
         Graphics = graphics,
     },
-    services => services
-        .AddSingleton(session)
-        .AddSingleton(play)
-        .AddSingleton(check)
-        .AddSingleton(settingsWindow)
-        .AddSingleton(panels)
-        .AddSingleton(palette)
-        .AddSingleton(records)
-        .AddSingleton(drawing));
+    services =>
+    {
+        services
+            .AddSingleton(session)
+            .AddSingleton(play)
+            .AddSingleton(check)
+            .AddSingleton(settingsWindow)
+            .AddSingleton(palette)
+            .AddSingleton(records);
+
+        // Panels or a drawing given here neither start from what the editor remembers nor change it. A screenshot gets
+        // both, as it's of the editor as it's asked for, not as the last run happened to leave it.
+        bool screenshot = args.Contains("--screenshot");
+
+        // --log starts with the log showing, such as for a screenshot of it, and --problems with the problems in its place.
+        if (screenshot || args.Contains("--log") || args.Contains("--problems"))
+        {
+            var panels = new EditorPanels();
+            panels.ShowLog(args.Contains("--log"));
+            panels.ShowProblems(args.Contains("--problems"));
+            services.AddSingleton(panels);
+        }
+
+        // --draw wireframe starts with the scene view drawing that way, such as for a screenshot of it: shaded, wireframe,
+        // shaded-wireframe or unlit.
+        if (screenshot || args.Contains("--draw"))
+        {
+            services.AddSingleton(new SceneDrawing { Mode = SceneDrawing.Named(After("--draw")) ?? DrawMode.Shaded });
+        }
+    });

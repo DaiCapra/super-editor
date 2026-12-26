@@ -385,7 +385,7 @@ public sealed class SettingsWindowTests : IDisposable
     [Fact]
     public void Changes_a_setting_among_what_a_search_found_and_puts_it_back_with_a_right_click()
     {
-        var store = new SettingsStore(new EditorSettings { ZoomSpeed = 2.5f });
+        var store = new SettingsStore(new(new EditorSettings { ZoomSpeed = 2.5f }));
         using var run = SettingsHost.StartOpen(store: store);
         Search(run, "contact");
 
@@ -410,7 +410,7 @@ public sealed class SettingsWindowTests : IDisposable
     [InlineData("interface.scale", "150%", "100%")]
     public void Puts_a_setting_back_as_it_started_with_a_right_click_on_its_control(string id, string changed, string started)
     {
-        var store = new SettingsStore(new EditorSettings { FieldOfView = 80f, InvertLook = true, InterfaceScale = 1.5f });
+        var store = new SettingsStore(new(new EditorSettings { FieldOfView = 80f, InvertLook = true, InterfaceScale = 1.5f }));
         var setting = SettingsCatalog.All.Single(setting => setting.Id == id);
         using var run = SettingsHost.StartOpen(store: store, page: id.Split('.')[0]);
         string? Shown() => run.Control(setting.Label).Value ?? run.Control(setting.Label).Checked.ToString();
@@ -451,7 +451,7 @@ public sealed class SettingsWindowTests : IDisposable
     [Fact]
     public void Changes_nothing_with_a_right_click_on_a_setting_that_is_as_it_started_or_beside_the_settings()
     {
-        var store = new SettingsStore(new EditorSettings { SunShadows = false });
+        var store = new SettingsStore(new(new EditorSettings { SunShadows = false }));
         using var run = SettingsHost.StartOpen(store: store, page: "scene-view");
 
         // The grid is on, as it is to begin with.
@@ -464,7 +464,6 @@ public sealed class SettingsWindowTests : IDisposable
 
         Assert.False(store.Values.SunShadows);
         Assert.Equal(0, store.Revision);
-        Assert.False(store.Unsaved);
         AssertShows(run, "scene-view");
         Assert.True(run.Game.State.Open);
     }

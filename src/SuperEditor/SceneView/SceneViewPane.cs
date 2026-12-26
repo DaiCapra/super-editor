@@ -1,3 +1,4 @@
+using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Play;
@@ -17,6 +18,12 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
     /// <summary>How many problems are listed before the rest are only counted.</summary>
     private const int ProblemsShown = 4;
 
+    /// <summary>The line round the box a drag selects by: the accent colour, light enough to show on a dark scene.</summary>
+    private static readonly Color BoxLine = Color.Hex("#7FB0FF");
+
+    /// <summary>The id of the box a drag selects by, while one is dragged.</summary>
+    public const string BoxId = "scene-box";
+
     protected override UiView Build()
     {
         Use(() => Viewport.Pictures);
@@ -30,6 +37,16 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
         if (Viewport.Image is { } image && pane is { Width: > 0f, Height: > 0f })
         {
             view = view.Overlay(new Image(image).Frame(width: pane.Width, height: pane.Height), Alignment.TopLeading);
+        }
+
+        if (Use(() => Viewport.Box) is { } box)
+        {
+            var corner = Vector2.Min(box.From, box.To);
+            var size = Vector2.Max(box.From, box.To) - corner;
+            view = view.Overlay(
+                new Rectangle().Fill(BoxLine with { A = 0.15f }).Frame(width: size.X, height: size.Y).Border(1f, BoxLine)
+                    .Offset(corner.X, corner.Y).Id(BoxId),
+                Alignment.TopLeading);
         }
 
         view = (name, Session.Folder) switch

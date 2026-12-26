@@ -10,8 +10,8 @@ namespace SuperEditor.SceneView;
 /// <summary>
 /// What the mouse and keys do over the scene view. The right button turns its camera: round its pivot, or on the spot as
 /// a person's head turns while Alt is held. The middle one slides the camera sideways, and the left one drags the
-/// selected entity by its handle, or picks when it's let go where it went down, along with what's selected while Shift or
-/// Ctrl is held. The settings are read every tick, so a change to them shows without anyone passing it on.
+/// selected entity by its handle, picks when it's let go where it went down, and else drags a box that selects what's
+/// in it, along with what's selected while Shift or Ctrl is held. The settings are read every tick, so a change to them shows without anyone passing it on.
 /// </summary>
 internal sealed class SceneControls(Input input, SceneSession session, EditorSettings settings, ICommandRunner commands)
 {
@@ -23,7 +23,18 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
 
     /// <summary>The button that went down over the view, for as long as what it does goes on.</summary>
     private MouseButton? _button;
-    private Vector2 _pressedAt;
+
+    /// <summary>Where in the view the left button went down, in interface units from the view's corner.</summary>
+    private Vector2 _pressedIn;
+
+    /// <summary>
+    /// The box being dragged over the view to select what's in it, as two of its corners in interface units from the
+    /// view's corner, or null while none is. It starts once the mouse has gone further than a click allows.
+    /// </summary>
+    public (Vector2 From, Vector2 To)? Box { get; private set; }
+
+    /// <summary>Whether the left button is dragging something: the selected entity by its handle, or a box.</summary>
+    public bool Dragging => Handle.Holds || Box is not null;
 
     /// <summary>The drag of the selected entity by its handle.</summary>
     public MoveDrag Handle { get; } = new(session, commands);
@@ -38,6 +49,7 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
 
         Handle.GiveUp();
         Handle.Hover(null);
+        Box = null;
         _button = null;
     }
 
@@ -52,12 +64,18 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
 
         // The mouse's place in the picture. That may be stretched while the window changes size, so the place is counted
         // across the view and then across the picture, whose shape the camera was drawn for.
-        var point = new Vector2((at.X - pane.X) / pane.Width, (at.Y - pane.Y) / pane.Height) * Handle.Screen;
+        var inPane = new Vector2(at.X - pane.X, at.Y - pane.Y);
+        var toPicture = Handle.Screen / new Vector2(pane.Width, pane.Height);
+        var point = inPane * toPicture;
 
         // A press or a turn of the wheel on the interface, such as on a menu open over the view, never gets here: Super
         // keeps those from the game.
         bool over = pane.Contains(at.X, at.Y);
         bool began = over && _button is null && Begin(point);
+        if (began)
+        {
+            _pressedIn = inPane;
+        }
 
         // The tick a button goes down, the mouse has only moved on its way there, which is no part of the drag. That
         // tick is also when a mouse that has just been locked reports a jump from wherever it was.
@@ -74,16 +92,29 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
             case MouseButton.Left when Handle.Holds && !input.Pressed(Key.Escape):
                 Move(point);
                 break;
-            case MouseButton.Left when !Handle.Holds && input.Down(MouseButton.Left):
-                break;
-            case MouseButton.Left when !Handle.Holds:
-                // A view with no room, or with no picture yet, has nothing in it to pick.
-                if (Vector2.Distance(mouse.Position, _pressedAt) <= ClickSlack * scale
-                    && pane is { Width: > 0f, Height: > 0f } && Handle.Screen != Vector2.Zero)
+            case MouseButton.Left when !Handle.Holds && input.Down(MouseButton.Left) && !input.Pressed(Key.Escape):
+                // Past what a click allows it's a box, which stays one when the mouse comes back. It ends at the view's edge.
+                if (Box is not null || Vector2.Distance(inPane, _pressedIn) > ClickSlack)
                 {
-                    Click(ScenePlacement.Pick(session.Placed, camera.Current.Ray(point, Handle.Screen)));
+                    Box = (_pressedIn, Vector2.Clamp(inPane, Vector2.Zero, new Vector2(pane.Width, pane.Height)));
                 }
 
+                break;
+            case MouseButton.Left when !Handle.Holds && !input.Down(MouseButton.Left):
+                // A view with no room, or with no picture yet, has nothing in it to pick.
+                if (pane is { Width: > 0f, Height: > 0f } && Handle.Screen != Vector2.Zero)
+                {
+                    if (Box is { } box)
+                    {
+                        SelectIn(ScenePlacement.Inside(session.Placed, camera.Current, Handle.Screen, box.From * toPicture, box.To * toPicture));
+                    }
+                    else
+                    {
+                        Click(ScenePlacement.Pick(session.Placed, camera.Current.Ray(point, Handle.Screen)));
+                    }
+                }
+
+                Box = null;
                 _button = null;
                 break;
             default:
@@ -122,6 +153,22 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
         }
     }
 
+    /// <summary>
+    /// Selects what a box was dragged over any part of, which is nothing for a box over nothing. With Shift or Ctrl it's added to
+    /// the selected ones.
+    /// </summary>
+    private void SelectIn(IReadOnlyList<string> boxed)
+    {
+        if (boxed.Count == 0)
+        {
+            Click(null);
+        }
+        else
+        {
+            session.SelectSeveral(input.Shift() || input.Ctrl() ? [.. session.Selection, .. boxed] : boxed, reveal: true);
+        }
+    }
+
     /// <summary>Starts what a button that went down at a point of the picture does, and says whether one did.</summary>
     private bool Begin(Vector2 point)
     {
@@ -131,7 +178,6 @@ internal sealed class SceneControls(Input input, SceneSession session, EditorSet
             : null;
         if (_button == MouseButton.Left)
         {
-            _pressedAt = input.Mouse.Position;
 
             // With Shift it's a click that adds to what's selected or takes out of it, on the handle's own entity too.
             if (!input.Shift())

@@ -221,14 +221,8 @@ public sealed class EditorGameTests : IDisposable
     }
 
     [Fact]
-    public void Does_not_pick_through_the_hierarchy_or_when_the_mouse_was_dragged()
+    public void Does_not_pick_through_the_hierarchy()
     {
-        var crate = _host.OnScreen(new Vector3(3f, 0.5f, 0f));
-
-        // A press on the crate that's let go somewhere else was a drag, not a click.
-        Run.Drag(crate, new Vector2(30f, 0f), MouseButton.Left);
-        Assert.Null(Session.Selected);
-
         // A click on nothing in the scene view lets the selection go. One on the hierarchy's empty part doesn't.
         Session.Select("aside");
         var hierarchy = Run.FrameOf("hierarchy");

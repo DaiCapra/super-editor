@@ -11,9 +11,6 @@ namespace SuperEditor.SceneView;
 /// </summary>
 public sealed record SceneToolContext(SceneSession Session, SettingsStore Settings, HierarchyEdits Edits, SceneDrawing Drawing);
 
-/// <summary>How a button on the toolbar stands: whether what it switches is on, and whether it can't be clicked now.</summary>
-public readonly record struct ToolState(bool On = false, bool Disabled = false);
-
 /// <summary>
 /// One thing on the scene view's toolbar. <see cref="SceneTools"/> lists them, and the toolbar shows whatever is
 /// there, so a new tool is an entry in that list. One that's neither a button nor a menu is a kind of its own with a
@@ -40,8 +37,11 @@ public sealed record SceneToolButton(
     Action<CanvasDrawing, Color> Glyph,
     Action<SceneToolContext> Click) : SceneTool(Id)
 {
-    /// <summary>How it stands now. Without one it can always be clicked and is never on.</summary>
-    public Func<SceneToolContext, ToolState> State { get; init; } = _ => new ToolState();
+    /// <summary>Whether what it switches is on now. Without this it never is, as for one that only does something.</summary>
+    public Func<SceneToolContext, bool> IsOn { get; init; } = _ => false;
+
+    /// <summary>Whether it can't be clicked now. Without this it always can.</summary>
+    public Func<SceneToolContext, bool> IsDisabled { get; init; } = _ => false;
 
     public override UiView View(SceneToolContext context) => new SceneToolButtonView(this, context);
 }
@@ -59,26 +59,28 @@ public sealed record SceneToolMenu(
     public override UiView View(SceneToolContext context) => new SceneToolMenuView(this, context);
 }
 
-/// <summary>A button of the toolbar, which is built again only when how it stands changes.</summary>
+/// <summary>A button of the toolbar, which is built again only when it goes on or off, or when whether it can be clicked changes.</summary>
 internal sealed record SceneToolButtonView(SceneToolButton Tool, SceneToolContext Context) : UiView
 {
     protected override UiView Build()
     {
-        var state = Use(() => Tool.State(Context));
+        bool on = Use(() => Tool.IsOn(Context));
+        bool disabled = Use(() => Tool.IsDisabled(Context));
         var colors = Environment.Theme.Colors;
         return EditorLook.Clickable(look =>
         {
-            var ink = state.On || look.Hovered ? colors.Foreground : colors.MutedForeground;
-            var back = state.On ? EditorLook.Accent : look.Hovered && !state.Disabled ? colors.Hover : default;
-            var drawn = state.Disabled ? colors.MutedForeground with { A = 0.35f } : ink;
-            return new Canvas(draw => Tool.Glyph(draw, drawn))
+            var ink = disabled ? colors.MutedForeground with { A = 0.35f }
+                : on || look.Hovered ? colors.Foreground
+                : colors.MutedForeground;
+            var back = on ? EditorLook.Accent : look.Hovered && !disabled ? colors.Hover : default;
+            return new Canvas(draw => Tool.Glyph(draw, ink))
                 .Frame(SceneToolbar.GlyphSize, SceneToolbar.GlyphSize)
                 .Frame(SceneToolbar.ButtonSize, SceneToolbar.ButtonSize)
                 .Background(back)
                 .CornerRadius(4f);
         }, () => Tool.Click(Context))
-        .Semantics(UiRole.Button, Tool.Label, isChecked: state.On)
-        .Disabled(state.Disabled)
+        .Semantics(UiRole.Button, Tool.Label, isChecked: on)
+        .Disabled(disabled)
         .Tooltip(EditorLook.Tip(Tool.Tip, colors))
         .Id(Tool.ViewId);
     }

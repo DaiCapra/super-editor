@@ -2,12 +2,12 @@
 
 Part of the [Super Editor plan](editor.md). A scene system modelled on Godot's, which is the best of the three big editors.
 
-The editor's side is partly done, as the sections below say. A game can't load a scene file yet, so the editor reads the format below with a reader of its own.
+The editor's side is partly done, as the sections below say. A game can load, place and follow scene files, with Super's `main`. The editor reads the format below by the engine's rules, with a reader of its own.
 
 ## Where Super is today
 
-- A scene is a C# method that spawns entities, and a prefab is a method too (`docs/ecs.md`, "Scenes").
-- The editor can't edit a method, so there is nothing for it to open. Scenes as data files have to come first, and that is engine work in the `super` repo.
+- A scene is a C# method that spawns entities, or a scene file, and a prefab is one or the other too (`docs/ecs.md`, "Scenes" and "Scenes in files").
+- The editor can't edit a method, so it opens the files only.
 
 ## What to take from Godot
 
@@ -102,7 +102,7 @@ Pause and step are built, over the [game link](game-link.md), which also has the
 
 ## Engine work, in `super`
 
-The first three are written and not merged: the format, its loader and schema, `scenes.Go("crypt")`, `scene.Spawn("props/torch", ...)` and scenes in `--check-content`. They are uncommitted on the branch `feat/data-scenes` in `super`. A game's own components are structs marked `[SceneComponent]`, and a component's key is its name in camelCase. The open scene also follows its file when that's saved: only the entities and components the file changed are changed in the game, and `scene.Find("door/handle")` finds an entity by its path. Not started: picking and gizmos, the shape hints, and everything for the live view. Some of Super's components can't be written in a file, `Animated` among them. An animator comes from a controller that's built in code, so a game gives the entity a component of its own and adds `Animated` when that's added.
+The first three are merged in `super`'s `main`: the format, its loader and schema, `scenes.Go("crypt")`, `scene.Spawn("props/torch", ...)` and scenes in `--check-content`. A game's own components are structs marked `[SceneComponent]`, and a component's key is its name in camelCase. The open scene also follows its file when that's saved: only the entities and components the file changed are changed in the game, and `scene.Find("door/handle")` finds an entity by its path. What the live view needs of the engine is merged too, over the [game link](game-link.md): the entities as they change, pause and step, setting values, and writing the world out as a scene file. Not started: picking and gizmos, and the shape hints. Some of Super's components can't be written in a file, `Animated` among them. An animator comes from a controller that's built in code, so a game gives the entity a component of its own and adds `Animated` when that's added.
 
 - The scene format, its loader and its schema. Loading is `scenes.Go("crypt")` beside today's `scenes.Go(scene => ...)`.
 - Placing a scene from code, such as `scene.Spawn("props/torch", Transform.At(...))`, so code and data scenes mix. Scenes written in code stay: code for what is generated, such as a random dungeon, and files for what is placed by hand.
@@ -147,4 +147,4 @@ Still open: fields for the other components, which wait for their schemas, "add 
 
 ## Where it goes
 
-- The first part of the editor's side was built early, on the editor's own reader. The scene format in the engine is written and waits to be merged. The rest comes after the live game and the game link, since the live scene view needs both, and before packages and agents.
+- The first part of the editor's side was built early, on the editor's own reader. The scene format in the engine, the live game and the game link are done since. The rest comes after the content browser, and before packages and agents.

@@ -2,7 +2,7 @@
 
 Part of the [Super Editor plan](editor.md). The link between a running game and the editor. [live-game.md](live-game.md) and [scenes.md](scenes.md) depend on it.
 
-All the steps under [Order](#order) are built. The engine's side is `--link <path>`, described in its `docs/game-link.md`. The first two steps of it are merged in `super`'s `main`, and the last one, setting values and writing out a scene, is on the branch `feat/link-set-and-capture` in `super`, not merged. The editor's side is in `src/SuperEditor/Live/`. It speaks lines over a socket and needs nothing new from Super to build, so it works with the released Super too, but a game has a link only when it's built with a Super that has one.
+All the steps under [Order](#order) are built. The engine's side is `--link <path>`, described in its `docs/game-link.md`. It's merged in `super`'s `main` (#564 and #567). The editor's side is in `src/SuperEditor/Live/`. It speaks lines over a socket and needs nothing new from Super to build, so it works with the released Super too, but a game has a link only when it's built with a Super that has one.
 
 ## What's built
 
@@ -48,4 +48,4 @@ All the steps under [Order](#order) are built. The engine's side is `--link <pat
 
 - First the log and a read-only list of entities, which is all [live-game.md](live-game.md) needs. Done.
 - Then pause and step. Done.
-- Then setting values and writing out a scene. Done, but for merging the engine's side.
+- Then setting values and writing out a scene. Done.

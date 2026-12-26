@@ -14,16 +14,14 @@ These are built, but for what their plans list as open:
 These are partly built:
 
 - [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the Game tab shows what's inside the running game and changes it, over the link in [game-link.md](game-link.md).
-- [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them. The editor has a first part of its side, on a reader of its own.
+- [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them. The engine's format is merged, and the editor has a first part of its side.
 
 What is left is built in this order:
 
-1. The scene format in the engine, from [scenes.md](scenes.md).
-2. [content-browser.md](content-browser.md): viewing and finding project files. It was skipped before.
-3. Merging the engine's side of the last step of [game-link.md](game-link.md): setting values in the running game and writing it out as a scene. The editor's side is built.
-4. The rest of [scenes.md](scenes.md).
-5. [packages.md](packages.md): NuGet packages and updating Super.
-6. Agents in a running editor, the last section of [commands.md](commands.md).
+1. [content-browser.md](content-browser.md): viewing and finding project files. It was skipped before.
+2. The rest of [scenes.md](scenes.md).
+3. [packages.md](packages.md): NuGet packages and updating Super.
+4. Agents in a running editor, the last section of [commands.md](commands.md).
 
 These apply to every part:
 
@@ -39,7 +37,7 @@ This one has no place in the order yet:
 - The editor is private for now. `docs/roadmap.md` keeps "An editor is not planned", and the GitHub repo, if made, is private.
 - Engine PRs in the public `super` repo present new widgets as game features and don't mention the editor. What the scene work needs from the engine, such as looking inside a running game or pausing it from outside, is presented as debugging tools any game can use.
 - The editor is a Super game, so it runs wherever Super runs. Linux waits on Super itself running there.
-- Until Super 4.5.0 is released, the editor is built against the engine's source, which `Super.local.props` points to. The released 4.4.0 lacks things it uses. In the editor's own code that is drawing the window only when something changed, the one thing behind `SUPER_SOURCE`. The others are what a project's game needs for the form and for `check`: the attributes on fields, `--check-content`, and rules with their fixes. When 4.5.0 is out, the package reference in `Super.props` goes up to it.
+- The editor and the sample game are built against the engine's source, its `main`, which `Super.local.props` points to. A change in the engine is used by pulling it, and nothing waits for a NuGet release. The released 4.4.0 lacks things they use, such as drawing the window only when something changed, the attributes on fields, `--check-content`, and rules with their fixes.
 - It opens a game project folder and edits that project's files. It has no format of its own.
 - It never writes a binary file. Everything it saves is text that diffs and merges in git: one record per file, one value per line, no timestamps or generated ids.
 - A save changes only the lines of the value that was edited. Comments, blank lines and the order of the keys stay as the file had them. A new key goes where the schema's order puts it, and a new file is written in the schema's order.

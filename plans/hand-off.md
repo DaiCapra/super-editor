@@ -1,6 +1,6 @@
 # Hand-off: the next parts of the plan
 
-The engine now reads scene files, follows a saved file and has a `Guarded` view, all merged in `super`'s `main`. The editor is committed and pushed. What's next is the build order in [editor.md](editor.md), starting with the content browser, after two small chores.
+The engine now reads scene files, follows a saved file and has a `Guarded` view, all merged in `super`'s `main`. The editor is committed and pushed. What's next is the build order in [editor.md](editor.md), starting with the content browser.
 
 ## Done
 
@@ -15,13 +15,14 @@ All committed and pushed, in both repos.
   - The editor reads scene files by the engine's rules (`src/SuperEditor/Scenes/WholeScene.cs`).
   - The hierarchy lists what a placed scene holds, and a rename or move follows into the scenes that place it (`Commands/SceneCommands.cs`, `FollowWherePlaced`).
   - Speed tests in `tests/SuperEditor.Tests/Speed/`.
+  - The game link, [game-link.md](game-link.md): the Game tab shows the running game's entities and changes them, Pause and Step, and `scene capture`. The engine's side is merged as #564 and #567.
   - Selecting several entities, a scene view toolbar and snapping to a grid. Another session wrote this last part; it was committed here without its tests being run.
 
 ## State
 
-- Editor: `master`, clean, level with `origin`. The last full test run was before commit `71b7993`: 1,341 passed linked to the engine's source and against the 4.4.0 package. Not run since, and the Release build wasn't redone after it.
-- Engine: `main`, clean, level with `origin`. The latest release is still 4.4.0; the 4.5.0 release PR is #521, open.
-- The editor builds against the engine's source through the git-ignored `Super.local.props`. The sample game in `samples/crypt` needs that source until 4.5.0 is out.
+- Editor: `master` at `31548c1`. All 1,438 tests pass linked to the engine's `main` at `844ad481`, and the Release build is from that commit.
+- Engine: `main`, clean, level with `origin`.
+- The editor builds against the engine's source through the git-ignored `Super.local.props`. So does the sample game in `samples/crypt`. A change in the engine is used by pulling its `main`; nothing waits for a NuGet release.
 - The real start time (the 3-second budget in `editor.md`) has no fair number. Hidden starts took 11 to 30 s while a game ran on the same machine. With no window a start takes 0.55 s.
 
 ## Decisions
@@ -34,19 +35,14 @@ All committed and pushed, in both repos.
 
 ## Next steps
 
-1. Run the editor's tests and rebuild it, since the last commit wasn't tested here: `dotnet test tests/SuperEditor.Tests -c Release`, then stop the editor and `dotnet build src/SuperEditor -c Release`. Done when both pass.
-2. Bring the plans up to date. `editor.md` still lists "the scene format in the engine" as step 1 of what's left, and says the editor reads scenes "on a reader of its own". `scenes.md` lines 5 and 105 say the engine work is unmerged on `feat/data-scenes`. All of that is merged. Done when no plan says a game can't load a scene file.
-3. Once Super 4.5.0 is released (the user does that): set the package version in `Super.props`, take out the `#if SUPER_SOURCE` round `Guarded` in `src/SuperEditor/Plugins/GuardedEditor.cs`, and let the sample build from the package. Done when the tests pass with `"-p:SuperSource="`.
-4. Build the content browser, [content-browser.md](content-browser.md). It's next in the order and was skipped before.
-5. Merge the last part of the game link, [game-link.md](game-link.md): setting values in a running game and capturing it as a scene. The engine's side is on the branch `feat/link-set-and-capture`, in the worktree `C:\Data\Super\super-link-set`. The rest of the link is merged, and the editor's side is built. Done when a value typed in the Game tab changes the running sample.
-6. Then the rest of [scenes.md](scenes.md). On the editing side: fields for the other components, "add component", "make this a scene", "run this scene". On the view side: showing the models, a box to select, moving several entities at once, rotate and scale handles. A running game that takes in an edit is unblocked now, as the engine follows a saved file.
-7. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
+1. Build the content browser, [content-browser.md](content-browser.md). It's next in the order and was skipped before.
+2. Then the rest of [scenes.md](scenes.md). On the editing side: fields for the other components, "add component", "make this a scene", "run this scene". On the view side: showing the models, a box to select, moving several entities at once, rotate and scale handles. A running game that takes in an edit is unblocked now, as the engine follows a saved file.
+3. Time a real start on a quiet machine: `SuperEditor.exe <project> --profile out.json --frames 1`, several runs, from a copy of the sample.
 
 ## Gotchas
 
 - After changing the editor: `Stop-Process -Name SuperEditor -ErrorAction SilentlyContinue`, rebuild in Release, and leave it closed.
 - Build and test by project with `-c Release`, never the `.slnx`, while the engine is linked as source.
-- The editor's own code must still compile against the released package. New engine API goes behind `#if SUPER_SOURCE` until that release is out.
 - Don't open windows that take focus. Use headless tests, `--screenshot` and `--profile`.
 - Another session may be working in this repo at the same time. Look at `git status` before staging, and don't clean up files you didn't write.
 - Commit and push only when asked, as the configured git user, with no Claude attribution.

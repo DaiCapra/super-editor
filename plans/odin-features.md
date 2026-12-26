@@ -88,7 +88,7 @@ The fixes are done in the list of problems: a problem with a fix has a Fix butto
 
 `check` covers scenes too. A game on a Super that reads scenes says what's wrong with them, what a component holds included, and the editor adds nothing. With an older Super, or no game, it's the editor's own reader: a file that can't be read, a name or a component written wrong or twice, a placed scene that doesn't exist, and a scene that places itself.
 
-The Fix button also shows beside the field in the form. Still open: a Fix button for a problem in a row of a list's table or under a folded group, and forms for what scenes hold, which wait for the engine's scene work to be merged.
+The Fix button also shows beside the field in the form. Still open: a Fix button for a problem in a row of a list's table or under a folded group, and forms for what scenes hold, which the engine's schemas now make possible.
 
 - Rules in C#, in the game: an `IContentRule<Item>` added to a catalog gets each record and reports problems. One that needs other catalogs takes them in its constructor. They run in the game process that `check` starts, never in the editor. Problems show beside their field and in a list of all problems.
 - A problem can carry a fix, written as an editor command. One click runs it and one undo takes it back. An agent sees the same command in `check`'s output.

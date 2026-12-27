@@ -484,8 +484,8 @@ $RECYCLE.BIN/
 # Screenshots and recordings
 shots/
 
-# Local agent instructions
-/CLAUDE.md
+# Agent instructions for this machine only
+/CLAUDE.local.md
 
 # Where Super's source is on this machine
 /Super.local.props

@@ -167,16 +167,16 @@ public sealed class GameViewTests : IDisposable
     }
 
     [Fact]
-    public void Records_show_in_place_of_the_game_and_the_game_comes_back_beside_their_list()
+    public void Records_show_in_place_of_the_game_and_the_game_comes_back_by_its_tab()
     {
         PlayInside();
         _run.Click(DockHeader.TabId(EditorPanel.Records));
         Assert.False(_host.Shown);
-        Assert.Equal("Records", _run.Element(DockHeader.TabId(EditorPanel.Scene)).Label);
+        Assert.True(_run.Has("records"));
 
         _run.Click(DockHeader.TabId(EditorPanel.Game));
         Assert.True(_host.Shown);
-        Assert.True(_run.Game.Records.Showing);
+        Assert.False(_run.Has("records"));
     }
 
     [Fact]

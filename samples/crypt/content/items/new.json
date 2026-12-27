@@ -1,0 +1,6 @@
+{
+  "$schema": "../.schemas/items.schema.json",
+  "id": "new",
+  "name": "",
+  "kind": "tool"
+}

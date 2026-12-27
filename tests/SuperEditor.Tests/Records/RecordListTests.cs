@@ -1,6 +1,7 @@
 using Super;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Records;
 
@@ -29,23 +30,25 @@ public class RecordListTests
     public void The_tabs_choose_between_the_scene_and_the_records()
     {
         using var host = RecordHost.Start();
-        Assert.True(host.Has("hierarchy"));
+        Assert.True(host.Has("scene-view"));
         Assert.False(host.Has("records"));
         Assert.False(host.Has("catalog"));
-        var left = host.Run.FrameOf("hierarchy");
+        var middle = host.Run.FrameOf("scene-view");
 
-        host.Click(SideTabs.RecordsId);
+        host.Click(DockHeader.TabId(EditorPanel.Records));
 
-        Assert.False(host.Has("hierarchy"));
+        Assert.True(host.Has("hierarchy"));
         Assert.False(host.Has("scene-view"));
-        Assert.Equal(left, host.Run.FrameOf("records"));
+        var (list, table) = (host.Run.FrameOf("records"), host.Run.FrameOf("catalog"));
+        Assert.Equal((middle.X, middle.Y, middle.Bottom), (list.X, list.Y, list.Bottom));
+        Assert.Equal((list.Right + EditorLayout.Line, middle.Right), (table.X, table.Right));
         Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Listed(host));
         Assert.Equal(Listed(host), host.Ids("catalog"));
         Assert.True(host.Has("sort:weight"));
         Assert.True(host.Has("sort:healing.amount"));
-        Assert.True(host.Has("record-note"));
+        Assert.True(host.Has("properties-note"), "Nothing among the records was selected yet.");
 
-        host.Click(SideTabs.HierarchyId);
+        host.Click(DockHeader.TabId(EditorPanel.Scene));
         Assert.True(host.Has("hierarchy"));
         Assert.True(host.Has("scene-view"));
         Assert.False(host.Has("records"));
@@ -55,7 +58,7 @@ public class RecordListTests
     public void A_click_shows_a_record_and_the_status_bar_names_it()
     {
         using var host = RecordHost.Start();
-        host.Click(SideTabs.RecordsId);
+        host.Click(DockHeader.TabId(EditorPanel.Records));
 
         host.Click(Row("bread"));
 
@@ -96,7 +99,7 @@ public class RecordListTests
         using var host = RecordHost.Start(commands: new NotingRunner());
         host.Session.Select(host.Session.Rows[0].Path);
         string? selected = host.Session.Selected;
-        host.Click(SideTabs.RecordsId);
+        host.Click(DockHeader.TabId(EditorPanel.Records));
 
         host.Press(Key.Delete);
         host.Press(Key.Down);
@@ -106,9 +109,11 @@ public class RecordListTests
     }
 
     [Fact]
-    public void Picking_something_in_the_scene_goes_back_to_the_hierarchy()
+    public void Picking_something_in_the_scene_brings_its_properties_back()
     {
-        using var host = RecordHost.Start("items/axe");
+        using var host = RecordHost.Start();
+        host.Reveal("items/axe");
+        Assert.False(host.Has("entity-name"));
 
         host.Session.Select(host.Session.Rows[0].Path, reveal: true);
         host.Run.Ticks(3);
@@ -154,7 +159,7 @@ public class RecordListTests
         using var project = new TempProject();
         using var run = Editor.Start(project.Open());
 
-        run.Click(SideTabs.RecordsId);
+        run.Click(DockHeader.TabId(EditorPanel.Records));
 
         Assert.True(run.Has("records-note"));
         Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("This project has no catalogs yet."));
@@ -165,7 +170,7 @@ public class RecordListTests
     {
         using var run = Editor.Start();
 
-        run.Click(SideTabs.RecordsId);
+        run.Click(DockHeader.TabId(EditorPanel.Records));
 
         Assert.Contains(run.ShownText, shown => shown.Text == "No project is open.");
     }

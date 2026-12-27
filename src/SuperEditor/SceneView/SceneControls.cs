@@ -126,7 +126,8 @@ internal sealed class SceneControls(
     /// <summary>Does what the mouse and keys ask for this tick.</summary>
     /// <param name="pane">Where the view is in the window, in interface units.</param>
     /// <param name="scale">How many of the mouse's pixels an interface unit is.</param>
-    public void Steer(GameTime time, UiRect pane, float scale)
+    /// <param name="keys">Whether the keys are the view's. The ones that go with a button of the mouse always are.</param>
+    public void Steer(GameTime time, UiRect pane, float scale, bool keys = true)
     {
         var mouse = input.Mouse;
         var camera = session.Camera;
@@ -238,18 +239,40 @@ internal sealed class SceneControls(
         }
 
         // The camera stays where it is while something is dragged past it.
-        if (input.Pressed(Key.F) && !Handle.Holds)
+        if (keys && input.Pressed(Key.F) && !Handle.Holds)
         {
-            StopFlying();
-            sources.Now.FrameSelection();
+            if (input.Ctrl() && input.Shift())
+            {
+                AimCamera();
+            }
+            else
+            {
+                StopFlying();
+                sources.Now.FrameSelection();
+            }
         }
 
-        HandleKeys();
-        ViewKeys();
+        if (keys)
+        {
+            HandleKeys();
+            ViewKeys();
+        }
 
         // Last, so the arrow that lights is the one a press would take hold of from where the camera is now. With Alt a
         // press is the camera's.
-        Handle.Hover(over && _button is null && !input.Alt() ? point : null);
+        Handle.Hover(over && !mouse.OverUi && _button is null && !input.Alt() ? point : null);
+    }
+
+    /// <summary>
+    /// Gives the selected entity's camera the view there is now, which Ctrl+Shift+F does in Unity too. In the running game
+    /// nothing happens, as a game moves its own camera.
+    /// </summary>
+    private void AimCamera()
+    {
+        if (sources.Live is null && CameraAim.Command(session) is { } command)
+        {
+            commands.Run(command);
+        }
     }
 
     /// <summary>

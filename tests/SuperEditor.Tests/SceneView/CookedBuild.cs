@@ -19,7 +19,7 @@ internal static class CookedBuild
     }
 
     /// <summary>The folder the build's content is in.</summary>
-    public static string Content(TempProject project) => Path.Combine(project.Root, "src", "Crypt", "bin", "Debug", "net10.0", "content");
+    public static string Content(TempProject project) => Path.Combine(project.Root, "src", "Crypt", "bin", "editor", "bin", "Crypt", "debug", "content");
 
     /// <summary>
     /// Builds the project's game with these models, and no others. One that's null is broken. With

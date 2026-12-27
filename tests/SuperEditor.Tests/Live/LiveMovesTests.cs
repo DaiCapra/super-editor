@@ -51,7 +51,7 @@ public class LiveMovesTests
             Session = SceneSession.Start(Project.FileOf(scene));
             Noted = notes ? new NotingRunner() : null;
             Commands = (ICommandRunner?)Noted ?? new EditorCommands(Session, author: "daniel");
-            Live = new LiveView(Game.Play.Live, new RecordSession(Session), Session);
+            Live = new LiveView(Game.Play.Live, Session);
             Moves = new LiveMoves(Live, Session, Commands);
             Game.Start(Step);
             Live.Show(true);

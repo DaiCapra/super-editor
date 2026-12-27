@@ -21,6 +21,9 @@ namespace SuperEditor.Play;
 /// a game that doesn't say how. The launcher has no use for it.
 /// </param>
 /// <param name="RecordFolder">Where the game saves the videos it records of itself, or null for a game that records none.</param>
+/// <param name="FastBuild">Whether the projects that changed may be built without the ones they use.</param>
+/// <param name="SkipCookProperty">The property that has a build of the game leave its content alone, or null when it has none.</param>
+/// <param name="SavesVariable">The environment variable that tells the game where its saves are, as the launcher does.</param>
 /// <param name="FieldEditorProject">The project file that builds the field editors the project has of its own, or null when it has none. The launcher has no use for it.</param>
 public sealed record GameProfile(
     string Root,
@@ -35,6 +38,9 @@ public sealed record GameProfile(
     IReadOnlyList<string> StartArguments,
     IReadOnlyList<string>? SceneArguments,
     string? RecordFolder,
+    bool FastBuild,
+    string? SkipCookProperty,
+    string SavesVariable,
     string? FieldEditorProject)
 {
     public const string FileName = "launcher.json";
@@ -48,9 +54,23 @@ public sealed record GameProfile(
     /// <summary>The folder the game's project is in.</summary>
     public string GameFolder => Path.GetDirectoryName(Project)!;
 
+    /// <summary>
+    /// The folder the editor builds the game in, with all it's built from. Nothing else builds there, so a build of the
+    /// editor's and one from a terminal, an IDE or the launcher don't get in each other's way.
+    /// </summary>
+    public string BuildFolder => Path.Combine(GameFolder, "bin", "editor");
+
     /// <summary>The program a build makes.</summary>
     public string Exe(string configuration) =>
-        Path.Combine(GameFolder, "bin", configuration, TargetFramework, ExeName + (OperatingSystem.IsWindows() ? ".exe" : ""));
+        Path.Combine(BuildFolder, "bin", Path.GetFileNameWithoutExtension(Project), configuration.ToLowerInvariant(), ExeFile);
+
+    /// <summary>The program that's played: a copy of the one a build makes, so that the next build needn't wait for the game to end.</summary>
+    public string PlayedExe => Path.Combine(BuildFolder, "run", ExeFile);
+
+    /// <summary>Where the game's saves are, which is where the launcher has them too.</summary>
+    public string SavesFolder(string configuration) => Path.Combine(GameFolder, "bin", configuration, TargetFramework, "saves");
+
+    private string ExeFile => ExeName + (OperatingSystem.IsWindows() ? ".exe" : "");
 
     /// <summary>The folder with the content that a build cooks.</summary>
     public string ContentFolder(string configuration) => Path.Combine(Path.GetDirectoryName(Exe(configuration))!, "content");
@@ -98,6 +118,8 @@ public sealed record GameProfile(
             string?[] libraries = [Text(json, "libraryProject"), .. Texts(json, "libraryProjects")];
             string engine = Text(json, "engineFolder") ?? "../super";
             string? records = Text(json, "gameRecordFolder");
+            string? skipCook = Text(json, "skipCookProperty");
+            string prefix = Text(json, "envPrefix") ?? name;
             string? fields = Text(json, "fieldEditorProject");
             return (new GameProfile(
                 Root: Path.GetFullPath(root),
@@ -112,6 +134,9 @@ public sealed record GameProfile(
                 StartArguments: [.. Starts(json)],
                 SceneArguments: SceneStart(json),
                 RecordFolder: string.IsNullOrWhiteSpace(records) ? null : Full(records),
+                FastBuild: Property(json, "fastBuild") is not { ValueKind: JsonValueKind.False },
+                SkipCookProperty: string.IsNullOrWhiteSpace(skipCook) ? null : skipCook,
+                SavesVariable: $"{prefix.ToUpperInvariant()}_SAVE_FOLDER",
                 FieldEditorProject: string.IsNullOrWhiteSpace(fields) ? null : Full(fields)), null);
         }
         catch (JsonException exception)

@@ -36,6 +36,7 @@ internal static class PluginProject
 
         before?.Invoke(project);
         var host = new RecordHost(project, Editor.Start(project.Open(), GamePlay.For(project.Root)));
+        host.Widen();
         host.Reveal(record);
         return host;
     }

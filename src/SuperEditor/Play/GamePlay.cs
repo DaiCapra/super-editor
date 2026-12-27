@@ -1,6 +1,8 @@
 using System.Diagnostics;
+using System.Globalization;
 using SuperEditor.Live;
 using SuperEditor.Logging;
+using SuperEditor.Tasks;
 
 namespace SuperEditor.Play;
 
@@ -18,8 +20,9 @@ public enum PlayState
 }
 
 /// <summary>
-/// Plays the project's game beside the editor: Play builds it when its sources changed and starts it in a window of
-/// its own, as usual or straight in one scene, Stop ends it, and Record has the running game save a video of itself.
+/// Plays the project's game beside the editor: Play builds it when its sources changed and starts it, in the
+/// editor's Game tab or in a window of its own, as usual or straight in one scene, Stop ends it, and Record has the running game save a video of itself.
+/// The game runs from a copy of its build, so Play in a game that plays builds first and ends that game only for a new one that works.
 /// What the game is, how it's built and how it's started come from the project's <c>launcher.json</c>. Nothing here
 /// waits: <see cref="Update"/> is called every tick and moves things on when a build or the game has got somewhere.
 /// </summary>
@@ -33,10 +36,11 @@ public sealed class GamePlay : IDisposable
     private readonly Func<string, bool> _installed;
     private readonly ProgramOutput _output;
 
-    /// <summary>The stamp of what the last Play found the game is built from.</summary>
-    private Task<string>? _stamp;
+    private readonly GameBuilder _builder;
 
-    /// <summary>The build or the game, whichever the state says runs. The two are never there at once.</summary>
+    /// <summary>The copy of the build being made, and then the program in it.</summary>
+    private Task? _copy;
+
     private IRunningProgram? _running;
     private Task? _kill;
     private long _videoWaitFrom;
@@ -44,6 +48,14 @@ public sealed class GamePlay : IDisposable
 
     /// <summary>The scene that was last asked for, or null when the usual start was.</summary>
     private string? _scene;
+
+    /// <summary>The scene of the game that plays while another is built to take its place.</summary>
+    private string? _sceneBefore;
+
+    /// <summary>When Play was pressed, and when the game was started and how much of that was building, until its window shows.</summary>
+    private long _pressedAt;
+    private (long At, TimeSpan Built)? _started;
+    private long _lookedForWindow;
 
     /// <param name="profile">The project's game, or null when there's none to play.</param>
     /// <param name="unavailable">Why there's none, for a person to read.</param>
@@ -66,6 +78,8 @@ public sealed class GamePlay : IDisposable
         _output = new ProgramOutput(Log, profile?.Root);
         Unavailable = profile is null ? unavailable ?? "Open a project to play its game." : null;
         Programs = programs ?? new SystemPrograms();
+        _builder = new GameBuilder(this, _output);
+        Ahead = new BuildAhead(this);
         _now = now ?? (() => DateTime.Now);
         _installed = installed ?? SystemPrograms.OnPath;
         if (profile is { RecordFolder: not null })
@@ -88,11 +102,26 @@ public sealed class GamePlay : IDisposable
     /// <summary>What starts the build and the game.</summary>
     internal IPrograms Programs { get; }
 
+    /// <summary>What the editor does in the background, builds of the game among it.</summary>
+    public BackgroundTasks Tasks { get; } = new();
+
+    /// <summary>What builds the game before anyone presses Play.</summary>
+    public BuildAhead Ahead { get; }
+
+    /// <summary>Whose turn it is to build the game, or to use what was built.</summary>
+    internal BuildTurn Turn { get; } = new();
+
+    /// <summary>Whether the game plays while another is built to take its place.</summary>
+    internal bool Replacing { get; private set; }
+
+    /// <summary>Whether the game's window shows in the editor's. One of its own is looked for without this.</summary>
+    internal Func<bool> WindowShows { get; set; } = () => false;
+
     /// <summary>
-    /// Whether something else builds or runs the game's files now, such as a check of its content. Play waits for that,
-    /// as two builds at once would write the same files.
+    /// Asked as the game starts for the window it opens inside, as <c>--parent-window</c> gives it, or zero for a
+    /// window of its own.
     /// </summary>
-    internal Func<bool> Taken { get; set; } = () => false;
+    internal Func<nint> Window { get; set; } = () => 0;
 
     /// <summary>Why there's no game to play, or null when there is one.</summary>
     public string? Unavailable { get; }
@@ -110,8 +139,8 @@ public sealed class GamePlay : IDisposable
     /// <summary>Rises whenever anything above changes, so a view knows to look again.</summary>
     public int Revision { get; private set; }
 
-    /// <summary>Whether Play does anything now. It does while the game plays too: the game is stopped and started again.</summary>
-    public bool CanPlay => Profile is not null && State is PlayState.Stopped or PlayState.Playing;
+    /// <summary>Whether Play does anything now. It does while the game plays too: once it's built again, the game is stopped and the new one started.</summary>
+    public bool CanPlay => Profile is not null && (State == PlayState.Stopped || (State == PlayState.Playing && !Replacing));
 
     public bool CanStop => State is PlayState.Building or PlayState.Playing;
 
@@ -153,7 +182,10 @@ public sealed class GamePlay : IDisposable
         return new GamePlay(profile, problem, programs, stateFolder, log: log);
     }
 
-    /// <summary>Builds the game if it needs it and starts it. A game that's playing is stopped first.</summary>
+    /// <summary>
+    /// Builds what changed and starts the game. One that's playing goes on until that's done, and for good when it
+    /// can't be built.
+    /// </summary>
     public void Play() => PlayIn(null);
 
     /// <summary>
@@ -171,6 +203,12 @@ public sealed class GamePlay : IDisposable
     /// <summary>Ends the build or the game. A game that's recording gets to finish its video first.</summary>
     public void Stop()
     {
+        if (Replacing)
+        {
+            Replacing = false;
+            _builder.Stop();
+        }
+
         if (_recording is { Video: not null })
         {
             // Killed mid-video, the game would leave a file no player opens. A paused one would never finish it.
@@ -229,14 +267,21 @@ public sealed class GamePlay : IDisposable
 
         _output.Drain();
         Live.Update();
+        var built = _builder.Update();
+        LookForWindow(profile);
         switch (State)
         {
-            case PlayState.Building when _running is null && _stamp is { IsCompleted: true } stamp && !Taken():
-                Build(profile, stamp.Result);
+            case PlayState.Building when built is { } outcome:
+                Built(profile, outcome);
                 break;
-            case PlayState.Building when _running is { HasExited: true } build:
-                _running = null;
-                Built(profile, build.ExitCode);
+            case PlayState.Building when _copy is { IsCompleted: true } copy:
+                _copy = null;
+                _builder.Release();
+                Copied(profile, copy);
+                break;
+            // Before a look at whether the game has ended, as what became of the build is only said once.
+            case PlayState.Playing when Replacing && built is { } outcome:
+                Replace(outcome);
                 break;
             case PlayState.Playing when _running is { HasExited: true } game:
                 _running = null;
@@ -249,13 +294,20 @@ public sealed class GamePlay : IDisposable
             case PlayState.Stopping when _kill is null && !FinishingVideo:
                 EndRunning();
                 break;
-            case PlayState.Stopping when _kill is { IsCompleted: true }:
+            case PlayState.Stopping when _kill is { IsCompleted: true } && !_builder.Going:
                 _kill = null;
+                _copy = null;
                 _running = null;
+                if (!_playAgain)
+                {
+                    _builder.Release();
+                }
+
                 Set(PlayState.Stopped, "Stopped.");
                 if (_playAgain)
                 {
-                    Begin(profile);
+                    _playAgain = false;
+                    Copy(profile);
                 }
 
                 break;
@@ -267,6 +319,8 @@ public sealed class GamePlay : IDisposable
     {
         _recording?.End();
         _running?.Kill();
+        _builder.Kill();
+        Ahead.Dispose();
         Live.Dispose();
     }
 
@@ -287,65 +341,95 @@ public sealed class GamePlay : IDisposable
             return;
         }
 
+        _sceneBefore = _scene;
         _scene = scene;
-        if (State == PlayState.Playing)
-        {
-            _playAgain = true;
-            Stop();
-        }
-        else
-        {
-            Begin(profile);
-        }
-    }
-
-    private void Begin(GameProfile profile)
-    {
-        _playAgain = false;
+        _pressedAt = Stopwatch.GetTimestamp();
         _output.ClearProblems();
         Problems = [];
-        Set(PlayState.Building, $"Looking for what changed in {profile.Name}…");
-        _stamp = GameBuild.Look(profile);
+        Replacing = State == PlayState.Playing;
+        Set(Replacing ? PlayState.Playing : PlayState.Building, $"Looking for what changed in {profile.Name}…");
+        _builder.Begin(Say);
     }
 
-    /// <summary>Builds the game, or starts it as it is when nothing it's built from has changed since its last build.</summary>
-    private void Build(GameProfile profile, string stamp)
+    private void Built(GameProfile profile, BuildOutcome outcome)
     {
-        if (GameBuild.IsCurrent(profile, stamp))
+        switch (outcome)
         {
-            Start(profile);
-        }
-        else
-        {
-            Run(GameBuild.Command(profile), LogKind.Build, PlayState.Building, $"Building {profile.Name}…");
+            case BuildOutcome.Built:
+                Copy(profile);
+                break;
+            case BuildOutcome.Failed when _builder.NotStarted is { } why:
+                FailSaying("Couldn't start dotnet.", why);
+                break;
+            case BuildOutcome.Failed:
+                Fail("The build failed.", _output.Problems);
+                break;
+            default:
+                Set(PlayState.Stopped, "Stopped.");
+                break;
         }
     }
 
-    private void Built(GameProfile profile, int code)
+    /// <summary>Goes on once the game that's to take the place of the one that plays is built, or lets that one play on when it isn't.</summary>
+    private void Replace(BuildOutcome outcome)
     {
-        if (code != 0)
+        Replacing = false;
+        if (outcome == BuildOutcome.Built)
         {
-            Fail("The build failed.", _output.Problems);
+            Stop();
+            _playAgain = true;
             return;
         }
 
-        GameBuild.KeepStamp(profile, _stamp!.Result);
+        _scene = _sceneBefore;
+        bool failed = outcome == BuildOutcome.Failed;
+        Problems = !failed ? [] : _builder.NotStarted is { } why ? [why] : _output.Problems;
+        _output.ClearProblems();
+        Say($"{(failed ? "The build failed" : "The build was stopped")}. {Profile!.Name} plays on as it was.", failed);
+    }
+
+    /// <summary>Copies the build to where the game runs from, off the window's thread, as the first copy takes a moment.</summary>
+    private void Copy(GameProfile profile)
+    {
+        string exe = profile.Exe(GameBuild.Configuration);
+        if (!File.Exists(exe))
+        {
+            _builder.Release();
+            FailSaying("The build made no game.", $"There's no {profile.FromRoot(exe)}, where {GameProfile.FileName} says the game is built.");
+            return;
+        }
+
+        if (State != PlayState.Building)
+        {
+            Set(PlayState.Building, $"Starting {profile.Name}…");
+        }
+
+        _copy = Task.Run(() => RunCopy.Update(Path.GetDirectoryName(exe)!, Path.GetDirectoryName(profile.PlayedExe)!));
+    }
+
+    private void Copied(GameProfile profile, Task copy)
+    {
+        if (copy.Exception?.InnerException is { } problem)
+        {
+            FailSaying($"{profile.Name} couldn't be started. Close it if it still runs from before.", problem.Message);
+            return;
+        }
+
         Start(profile);
     }
 
     private void Start(GameProfile profile)
     {
-        string exe = profile.Exe(GameBuild.Configuration);
-        if (!File.Exists(exe))
-        {
-            FailSaying("The build made no game.", $"There's no {profile.FromRoot(exe)}, where {GameProfile.FileName} says the game is built.");
-            return;
-        }
-
+        string exe = profile.PlayedExe;
         _output.ClearProblems();
 
         // Starts the game about half a second sooner. Super turns it off so that a seed always draws the same picture.
-        var environment = new Dictionary<string, string?> { ["DOTNET_TieredCompilation"] = "1" };
+        var environment = new Dictionary<string, string?>
+        {
+            ["DOTNET_TieredCompilation"] = "1",
+            // Its saves stay where they were before it ran from a copy, which the launcher's games share.
+            [profile.SavesVariable] = profile.SavesFolder(GameBuild.Configuration),
+        };
         if (_recording is not null)
         {
             // A marker left by an editor that was closed mid-video would start a video the moment the game looks.
@@ -353,14 +437,45 @@ public sealed class GamePlay : IDisposable
             environment[GameRecording.EnvironmentVariable] = _recording.Marker;
         }
 
-        Run(new ProgramCommand(exe, [.. profile.Arguments(_scene), .. Live.Open(exe)], profile.Root, environment), LogKind.Game, PlayState.Playing,
+        string[] inside = Window() is var window and not 0 ? ["--parent-window", window.ToString(CultureInfo.InvariantCulture)] : [];
+        Run(new ProgramCommand(exe, [.. profile.Arguments(_scene), .. Live.Open(exe), .. inside], profile.Root, environment), LogKind.Game, PlayState.Playing,
             _scene is { } scene ? $"Playing {profile.Name} in {scene}" : $"Playing {profile.Name}");
+        _started = State == PlayState.Playing ? (Stopwatch.GetTimestamp(), _builder.Took) : null;
+    }
+
+    /// <summary>Says once in the log how long it took from Play to the game's window. Looking for that isn't free, so it's done now and then, and given up after a minute.</summary>
+    private void LookForWindow(GameProfile profile)
+    {
+        if (_started is not var (at, built) || Stopwatch.GetElapsedTime(_lookedForWindow) < TimeSpan.FromMilliseconds(50))
+        {
+            return;
+        }
+
+        _lookedForWindow = Stopwatch.GetTimestamp();
+        var starting = Stopwatch.GetElapsedTime(at);
+        if (State != PlayState.Playing || _running is not { HasExited: false } game || starting > TimeSpan.FromMinutes(1))
+        {
+            _started = null;
+        }
+        else if (WindowShows() || game.HasWindow)
+        {
+            _started = null;
+            // Not one of the editor's own lines, which would take the place of what it says it's doing.
+            Log.Add(LogKind.Build, FormattableString.Invariant(
+                $"{profile.Name}'s window showed {Stopwatch.GetElapsedTime(_pressedAt).TotalSeconds:0.0} s after Play: {built.TotalSeconds:0.0} s building and {starting.TotalSeconds:0.0} s starting."));
+        }
     }
 
     private void Ended(GameProfile profile, int code)
     {
         _recording?.End();
-        if (code == 0)
+        if (Replacing)
+        {
+            // The new one starts as soon as it's built, with nothing left to stop first.
+            Replacing = false;
+            Set(PlayState.Building, $"{profile.Name} ended. It starts again once it's built.");
+        }
+        else if (code == 0)
         {
             Set(PlayState.Stopped, $"{profile.Name} was closed.");
         }
@@ -374,14 +489,15 @@ public sealed class GamePlay : IDisposable
     private bool FinishingVideo => _recording is { VideoOpen: true } && _running is { HasExited: false }
         && Stopwatch.GetElapsedTime(_videoWaitFrom) < VideoLimit;
 
-    /// <summary>Ends the build or the game off the window's thread, as it can take a moment to go.</summary>
+    /// <summary>Ends the build or the game off the window's thread, as it can take a moment to go. A copy that's being made is let finish.</summary>
     private void EndRunning()
     {
-        _kill = _running is null ? Task.CompletedTask : Task.Run(_running.Kill);
+        _builder.Stop();
+        _kill = _running is { } running ? Task.Run(running.Kill) : _copy?.ContinueWith(_ => { }) ?? Task.CompletedTask;
         Set(PlayState.Stopping, "Stopping…");
     }
 
-    /// <summary>Starts the build or the game, and fails when it can't be started.</summary>
+    /// <summary>Starts the game, and fails when it can't be started.</summary>
     /// <param name="kind">What the lines the program prints are in the log.</param>
     /// <param name="state">The state while it runs.</param>
     /// <param name="status">What's said once it has started.</param>
@@ -416,7 +532,9 @@ public sealed class GamePlay : IDisposable
         Fail(status, [problem]);
     }
 
-    private void Say(string status, bool problem = false) => Set(State, status, problem);
+    private void Say(string status) => Say(status, false);
+
+    private void Say(string status, bool problem) => Set(State, status, problem);
 
     /// <param name="problem">Whether the status says something went wrong, which the log marks.</param>
     private void Set(PlayState state, string status, bool problem = false)

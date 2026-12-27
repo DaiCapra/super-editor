@@ -60,7 +60,7 @@ internal sealed record ComponentForm(FieldEdits Edits, FormField Field, string? 
         var notApplied = UseState<(string Why, int Revision)?>(null);
         int ran = Use(() => Apply?.Commands.Revision ?? 0);
         string? why = notApplied.Value is { } last && last.Revision == ran ? last.Why : null;
-        string? missing = folded && fields.Names.Any(name => fields.Requires(name) && !values.TryGetProperty(name, out _)) ? "Something in here has to be set." : null;
+        string? missing = folded && fields.Names.Any(name => fields.Requires(name) && !values.TryGetProperty(name, out _)) ? FieldLook.MissingInside : null;
         var title = EditorLook.Title(Field.Label).LineLimit(1).Opacity(IsQuiet ? FieldRow.Quiet : 1f);
         var from = From is null ? null : FieldLook.Line(From);
         return new VStack(HorizontalAlignment.Leading, 8f)

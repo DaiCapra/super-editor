@@ -5,9 +5,6 @@ namespace SuperEditor.SceneView;
 /// <summary>Where the scene view looks from as the editor starts, as its command line says, such as for a screenshot.</summary>
 public static class StartView
 {
-    /// <summary>The component that makes an entity a camera of the game.</summary>
-    private const string CameraComponent = "camera";
-
     /// <summary>
     /// Looks from a side at the whole scene, or through one of its own cameras, and says what's wrong with what was asked,
     /// or null when nothing is.
@@ -39,7 +36,7 @@ public static class StartView
             return $"The scene {session.Name} has no entity {path}.{Cameras(session)}";
         }
 
-        if (!entity.Components.TryGetValue(CameraComponent, out var component))
+        if (!entity.Components.TryGetValue(SceneCameraComponent.Name, out var component))
         {
             return $"{path} has no camera.{Cameras(session)}";
         }
@@ -55,7 +52,7 @@ public static class StartView
 
     private static string Cameras(SceneSession session)
     {
-        string[] paths = [.. session.Placed.Where(entity => entity.Components.ContainsKey(CameraComponent)).Select(entity => entity.Key)];
+        string[] paths = [.. session.Placed.Where(entity => entity.Components.ContainsKey(SceneCameraComponent.Name)).Select(entity => entity.Key)];
         return paths.Length == 0 ? " The scene has no cameras." : $" Its cameras are {string.Join(", ", paths)}.";
     }
 }

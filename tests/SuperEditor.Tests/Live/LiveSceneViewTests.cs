@@ -7,6 +7,7 @@ using SuperEditor.Tests.SceneView;
 using SuperEditor.Tests.Speed;
 using Xunit.Abstractions;
 using static SuperEditor.Tests.Vectors;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Live;
 
@@ -69,7 +70,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
 
         public void Show(string[] told)
         {
-            Host.Click(SideTabs.GameId);
+            Host.Click(DockHeader.TabId(EditorPanel.Live));
             Game.Tell(1, Step, told);
             Step(3);
         }
@@ -135,23 +136,30 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>What the badge over the scene view says it's of.</summary>
+    private static string Badge(SceneViewHost<EditorGame> host)
+    {
+        var badge = host.Run.FrameOf("scene-badge");
+        return Assert.Single(host.Run.ShownText, text => badge.Contains(text.Frame.Middle.X, text.Frame.Middle.Y)).Text;
+    }
+
     [Fact]
     public void Shows_the_game_while_its_tab_does_and_the_file_again_after_that_from_where_the_camera_was_left()
     {
         using var editing = new Editing(shows: false);
         var host = editing.Host;
-        Assert.True(host.Shows("Scene"));
+        Assert.Equal("Scene", Badge(host));
         Assert.Equal([new Vector3(-3f, 0f, 0f), new Vector3(5f, 0f, 0f)], editing.Solids());
 
         editing.Show(Told);
         Assert.Equal([new Vector3(-3f, 0f, 0f), Vector3.Zero, new Vector3(3f, 0f, 0f)], editing.Solids());
-        Assert.True(host.Shows("Live"));
+        Assert.Equal("Live", Badge(host));
 
         host.Camera.LookAt(new Vector3(1f, 2f, 0f), 7f);
-        host.Click(SideTabs.HierarchyId);
+        host.Click(DockHeader.TabId(EditorPanel.Hierarchy));
         editing.Step(3);
         Assert.Equal([new Vector3(-3f, 0f, 0f), new Vector3(5f, 0f, 0f)], editing.Solids());
-        Assert.False(host.Shows("Live"));
+        Assert.Equal("Scene", Badge(host));
         Assert.Equal((new Vector3(1f, 2f, 0f), 7f), (host.Camera.Pivot, host.Camera.Distance));
     }
 

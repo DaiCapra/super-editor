@@ -43,15 +43,12 @@ public sealed class SceneModelFiles : IContentFiles
         return new MemoryStream(TextureData.FromPixels(1, 1, TextureKind.Color, [128, 128, 128, 255]).ToBytes(), writable: false);
     }
 
-    /// <summary>A picture read whole, as it could still fail half way.</summary>
+    /// <summary>A picture read whole, or null when it can't be read any more.</summary>
     private static MemoryStream? Picture(CookedFolder files, string hash)
     {
         try
         {
-            using var stored = files.OpenObject(hash);
-            byte[] read = new byte[stored.Length];
-            stored.ReadExactly(read);
-            return new MemoryStream(read, writable: false);
+            return new MemoryStream(SharedParts.Read(files, hash), writable: false);
         }
         catch (Exception e) when (TextFiles.IsFailure(e))
         {

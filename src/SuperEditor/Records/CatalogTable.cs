@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using SuperEditor.Files;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
@@ -56,7 +54,7 @@ public sealed record CatalogColumn(string Path, string Title, FieldSchema? Schem
 /// asked. It's worked out again only when the records or what was asked for change.
 /// </summary>
 /// <param name="edits">What's typed in the form of the selected record, which has what's typed in its cells too.</param>
-public sealed partial class CatalogTable(RecordSession records, FieldEdits edits)
+public sealed class CatalogTable(RecordSession records, FieldEdits edits)
 {
     /// <summary>How deep into objects there are columns. Anything deeper shows in the cell of what it's in.</summary>
     private const int Deepest = 3;
@@ -126,7 +124,7 @@ public sealed partial class CatalogTable(RecordSession records, FieldEdits edits
             _columns = [.. _all.Where(column => !edits.Folded(Part(column)))];
         }
 
-        var tests = Filter.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(Test).ToList();
+        var tests = CatalogFilter.Tests(Filter, _all);
         var rows = records.InCatalog.Where(row => tests.All(fits => row.HasValues && fits(row)));
 
         // What was sorted by in one catalog may be no column of another, and one that's hidden sorts nothing until it's back.
@@ -155,43 +153,6 @@ public sealed partial class CatalogTable(RecordSession records, FieldEdits edits
                 ? ColumnsOf(field, $"{holder}{name}.", label, depth + 1)
                 : [new CatalogColumn(holder + name, label, field, schema)];
         });
-
-    /// <summary>What a word of the filter asks of a record.</summary>
-    private Func<ListedRecord, bool> Test(string word)
-    {
-        if (Comparison().Match(word) is { Success: true } asked && Named(asked.Groups[1].Value) is { } column)
-        {
-            string how = asked.Groups[2].Value;
-            string what = asked.Groups[3].Value;
-            double? wanted = double.TryParse(what.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number : null;
-            return record =>
-            {
-                var value = column.Of(record).Value;
-                string text = CatalogColumn.Text(value);
-                double? has = value is { ValueKind: JsonValueKind.Number } found ? found.GetDouble() : null;
-
-                // Less and more are only for two numbers, and false when either is none.
-                return how switch
-                {
-                    ":" => text.Contains(what, StringComparison.OrdinalIgnoreCase),
-                    "=" => has is not null && wanted is not null ? has == wanted : text.Equals(what, StringComparison.OrdinalIgnoreCase),
-                    "<" => has < wanted,
-                    ">" => has > wanted,
-                    "<=" => has <= wanted,
-                    _ => has >= wanted,
-                };
-            };
-        }
-
-        return record => _all.Any(any => CatalogColumn.Text(any.Of(record).Value).Contains(word, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>The column a person means by its path or its title, with no spaces in it. It can be a hidden one.</summary>
-    private CatalogColumn? Named(string name) => _all.FirstOrDefault(column =>
-        column.Path.Equals(name, StringComparison.OrdinalIgnoreCase) || column.Title.Replace(" ", "").Equals(name, StringComparison.OrdinalIgnoreCase));
-
-    [GeneratedRegex("^([^<>=:]+)(<=|>=|<|>|=|:)(.+)$")]
-    private static partial Regex Comparison();
 
     /// <summary>Numbers by size and anything else as people order names, with the numbers first where a file mixes them.</summary>
     private static readonly Comparer<JsonElement?> ByValue = Comparer<JsonElement?>.Create((one, other) => (one, other) switch

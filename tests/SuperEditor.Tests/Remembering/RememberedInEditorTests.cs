@@ -19,7 +19,7 @@ public sealed class RememberedInEditorTests : IDisposable
         using var run = Start();
 
         Assert.Equal(DrawMode.Shaded, run.Game.Viewport.Drawing.Mode);
-        Assert.False(run.Game.Panels.BottomOpen);
+        Assert.False(run.Game.Panels.LogOpen);
     }
 
     [Fact]

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Super;
 using Super.Ui;
 using SuperEditor.SceneView;
@@ -42,9 +41,9 @@ internal sealed record VectorEditor(FormField Field, FieldEdits Edits) : UiView
                     .Weight(FontWeight.Medium)
                     .Foreground(over ? ink.Mix(Color.White, Lightened) : ink)
                     .Frame(width: AxisWidth, height: FieldLook.Height))
-                    .Draggable(start => start.Button == MouseButton.Left ? Edits.Grab(number, Read) : null)
+                    .Draggable(start => start.Button == MouseButton.Left ? Edits.Grab(number, NumberEditor.ReadFloat) : null)
                     .Id(DragId(number.Path)),
-                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", Read) { Moves = true, Live = true },
+                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", NumberEditor.ReadFloat) { Moves = true, Live = true },
             });
         }
 
@@ -56,13 +55,4 @@ internal sealed record VectorEditor(FormField Field, FieldEdits Edits) : UiView
 
     /// <summary>Whether the value has as many numbers as it should. Anything else shows as the file has it.</summary>
     private static bool Fits(FormField field) => field.Count == field.Schema.MinItems;
-
-    /// <summary>A number the game can read, which keeps these as floats.</summary>
-    private static TypedValue Read(FormField field, string text)
-    {
-        var typed = NumberEditor.Read(field, text);
-        return typed.Json is { } json && !float.IsFinite(float.Parse(json, NumberStyles.Float, CultureInfo.InvariantCulture))
-            ? new TypedValue(null, $"{text.Trim()} is too big a number.")
-            : typed;
-    }
 }

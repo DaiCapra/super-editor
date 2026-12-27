@@ -45,7 +45,7 @@ public sealed record PlayControls(GamePlay Play, SceneSession Session) : UiView
     public const string RecordId = "record";
 
     private static readonly Color Green = Color.Hex("#2F8F5B");
-    private static readonly Color GreenInk = Color.Hex("#5FD08F");
+    internal static readonly Color GreenInk = Color.Hex("#5FD08F");
     private static readonly Color Red = Color.Hex("#E5484D");
 
     protected override UiView Build()
@@ -61,13 +61,13 @@ public sealed record PlayControls(GamePlay Play, SceneSession Session) : UiView
         bool inScene = Play.Scene is not null;
         var scene = Control(SceneId, "Run this scene", inScene, cantRun is null && Play.CanPlay, () => Play.PlayScene(open!),
             cantRun ?? (Play.State == PlayState.Playing
-                ? $"Run this scene: stop {name}, build what changed and start it in {open}"
+                ? $"Run this scene: build what changed, then start {name} again in {open}"
                 : $"Run this scene: build what changed and start {name} in {open}"),
             inScene ? colors.Hover : default, GreenInk, EditorIcon.Clapperboard, SceneWidth);
 
         var play = Control(PlayId, "Play", going, Play.CanPlay, Play.Play,
             Play.Unavailable ?? (Play.State == PlayState.Playing
-                ? $"Stop {name}, build what changed and play it again"
+                ? $"Build what changed, then start {name} again"
                 : $"Play {name}: build what changed and start it"),
             going ? Green : default, going ? Color.White : GreenInk, EditorIcon.Play);
         var stop = Control(StopId, "Stop", !going, Play.CanStop, Play.Stop,

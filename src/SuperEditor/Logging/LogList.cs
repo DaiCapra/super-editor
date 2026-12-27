@@ -1,4 +1,5 @@
 using System.Numerics;
+using Super;
 using Super.Ui;
 
 namespace SuperEditor.Logging;
@@ -12,48 +13,83 @@ namespace SuperEditor.Logging;
 /// has been scrolled. The list has to know that to follow the newest line only while someone is at the end, and to keep
 /// the lines they read in place when the log drops its oldest. It keeps its own place and makes only the rows that show.
 /// </remarks>
-internal sealed record LogList(EditorLog Log) : UiView
+/// <param name="Height">How tall the list is, which says how many lines show at once.</param>
+internal sealed record LogList(EditorLog Log, LogSelection Selection, float Height) : UiView
 {
     public const float RowHeight = 18f;
 
-    /// <summary>How many lines show at once.</summary>
-    public const int Rows = (int)((Height - 2f * Inset) / RowHeight);
-
-    /// <summary>The room the panel leaves under its header and the line below that.</summary>
-    public const float Height = EditorLayout.LogHeight - LogPanel.HeaderHeight - EditorLayout.Line;
-
     /// <summary>The least room over the first line and under the last.</summary>
-    private const float Inset = 4f;
+    public const float Inset = 4f;
+
+    /// <summary>How many lines show at once in a list this tall.</summary>
+    public static int RowsIn(float height) => Math.Max((int)((height - 2f * Inset) / RowHeight), 1);
 
     protected override UiView Build()
     {
         var place = UseState(LogPlace.Newest);
         Use(() => Log.Revision);
+        Use(() => Selection.Revision);
+        Selection.Place = place;
         if (Log.Lines.Count == 0)
         {
+            Selection.Hovered = false;
             return EditorLook.Note("The log is empty. What the game's build, the game and your commands say shows here.")
                 .LineLimit(1)
                 .Padding(12f, 8f)
                 .Id("log-empty");
         }
 
+        int rows = RowsIn(Height);
+        int first = place.Value.First(Log, rows);
+        var lines = Log.Lines.Skip(first).Take(rows).ToList();
+
+        // The wheel is taken by a view of the list's size behind the rows, which let the mouse through.
+        var text = new VStack(HorizontalAlignment.Leading, 0f) { lines.Select((line, row) => Row(line, first + row)) }
+            .Padding(0f, Inset)
+            .Frame(height: Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading)
+            .Background(new LogWheel(Log, place, rows, new Spacer()));
         return new HStack(VerticalAlignment.Top, 0f)
         {
-            // The wheel is taken by a view of the list's size behind the rows, which let the mouse through.
-            new VStack(HorizontalAlignment.Leading, 0f) { Log.Lines.Skip(place.Value.First(Log)).Take(Rows).Select(line => new LogRow(line)) }
-                .Padding(0f, Inset)
-                .Frame(height: Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-                .Background(new LogWheel(Log, place, new Spacer())),
-            new LogWheel(Log, place, new LogBar(Log, place)).Frame(LogBar.Width, Height),
+            Selectable(LogText.Of(Selection, text, lines.Select(line => line.OneLine))),
+            new LogWheel(Log, place, rows, new LogBar(Log, place, Height)).Frame(LogBar.Width, Height),
         };
     }
+
+    private LogRow Row(LogLine line, int place) => new(line, Selection.In(place), Selection.GoesOnAfter(place), Selection.Letters);
+
+    /// <summary>
+    /// Lets the mouse select in the rows. It's a drag that carries nothing anywhere. What it would show at the mouse is drawn in
+    /// every frame of it, which is how the selection knows that the button is still down.
+    /// </summary>
+    private UiView Selectable(UiView rows) => new Hoverable(inside =>
+    {
+        Selection.Hovered = inside;
+        return rows;
+    })
+    .Draggable(
+        start =>
+        {
+            if (start.Button != MouseButton.Left)
+            {
+                return null;
+            }
+
+            Selection.Press(start.Shift);
+            return Selection;
+        },
+        selection => new Canvas(_ => selection.Dragged()) { Redraws = true })
+    .ContextMenu(
+    [
+        new MenuItem("Copy", Selection.Copy) { Shortcut = "Ctrl+C", Disabled = !Selection.Any },
+        new MenuItem("Select all", Selection.SelectAll) { Shortcut = "Ctrl+A" },
+    ]);
 }
 
 /// <summary>
 /// Scrolls the log with the wheel over <paramref name="Content"/>. A <c>PanZoom</c> that neither pans nor zooms is what
 /// Super has for being told of the wheel.
 /// </summary>
-internal sealed record LogWheel(EditorLog Log, State<LogPlace> Place, UiView Content) : UiView
+internal sealed record LogWheel(EditorLog Log, State<LogPlace> Place, int Rows, UiView Content) : UiView
 {
     protected override UiView Build()
     {
@@ -63,15 +99,27 @@ internal sealed record LogWheel(EditorLog Log, State<LogPlace> Place, UiView Con
         still.LimitPan(Vector2.Zero, Vector2.Zero);
         return new PanZoom(Content, still)
         {
-            OnWheel = notches => Place.Value = Place.Value.Moved(Log, -notches * lines),
+            OnWheel = notches => Place.Value = Place.Value.Moved(Log, -notches * lines, Rows),
         };
     }
 }
 
 /// <summary>One line of the log: where it's from, quietly, and what it says, cut off where the panel ends.</summary>
-internal sealed record LogRow(LogLine Line) : UiView
+/// <param name="Selected">The part of the text that's selected, or null for none of it.</param>
+/// <param name="GoesOn">Whether the selection goes on in the next line, which shows as a bit more of it after the text.</param>
+internal sealed record LogRow(LogLine Line, (int From, int To)? Selected, bool GoesOn, LogLetters Letters) : UiView
 {
+    /// <summary>How far into the row the text begins, and how far from the row's end it stops.</summary>
+    public const float TextStart = Before + KindWidth;
+    public const float TextEnd = 8f;
+
+    public const float TextSize = 12f;
+
+    private const float Before = 12f;
     private const float KindWidth = 58f;
+
+    /// <summary>How much more is marked where the selection goes on in the next line.</summary>
+    private const float LineEnd = 4f;
 
     protected override UiView Build()
     {
@@ -86,9 +134,19 @@ internal sealed record LogRow(LogLine Line) : UiView
                 .Foreground(colors.MutedForeground with { A = 0.6f })
                 .LineLimit(1)
                 .Frame(width: KindWidth, alignment: Alignment.Leading),
-            new Text(Line.OneLine).FontSize(12f).Foreground(ink).LineLimit(1),
+            new Text(Line.OneLine).FontSize(TextSize).Foreground(ink).LineLimit(1),
         }
-        .Padding(0f, 8f, 0f, 12f)
-        .Frame(height: LogList.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading);
+        .Padding(0f, TextEnd, 0f, Before)
+        .Frame(height: LogList.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
+        .Background(Selected is var (from, to) ? new Canvas(draw => Mark(draw, from, to)) : new Spacer());
+    }
+
+    /// <summary>Marks the selected part, behind the text. It's worked out as it's drawn, when the letters have been measured.</summary>
+    private void Mark(CanvasDrawing draw, int from, int to)
+    {
+        float end = draw.Size.Width - TextEnd;
+        float left = Math.Min(TextStart + Letters.PlaceOf(Line.OneLine, from), end);
+        float right = Math.Min(TextStart + Letters.PlaceOf(Line.OneLine, to) + (GoesOn ? LineEnd : 0f), end);
+        draw.Rectangle(new UiRect(left, 0f, right - left, draw.Size.Height), EditorLook.Accent);
     }
 }

@@ -79,9 +79,7 @@ public static class MoveHandle
         for (int axis = 0; axis < 3; axis++)
         {
             if (Arrow(camera, screen.Y, place, axis) is { } arrow
-                && camera.Pixel(arrow.From, screen) is { } from
-                && camera.Pixel(arrow.To, screen) is { } to
-                && SceneHandle.Distance(point, from, to) is var distance && distance < nearest)
+                && SceneHandle.Distance(camera, screen, arrow, point) is { } distance && distance < nearest)
             {
                 (on, nearest) = (axis, distance);
             }
@@ -111,6 +109,12 @@ public static class MoveHandle
     }
 
     /// <summary>
+    /// How much further along such a line a drag got from one line of sight to another, or null when either says nothing
+    /// useful.
+    /// </summary>
+    internal static float? Along(Vector3 origin, Vector3 direction, Ray from, Ray to) => Along(origin, direction, to) - Along(origin, direction, from);
+
+    /// <summary>
     /// Draws the arrows that show, the lit one last so that it's over the others where they meet. Each is a line, and a
     /// cone at its end whose lines are close enough together to look solid.
     /// </summary>
@@ -128,7 +132,7 @@ public static class MoveHandle
             var color = SceneHandle.ColorOf(axis, lit);
             var unit = (arrow.To - arrow.From) / ArrowLength;
             var neck = arrow.To - unit * HeadLength;
-            debug.Line(arrow.From, neck, color, new DebugLook(Thickness: lit ? 5f : 3f, OnTop: true));
+            debug.Line(arrow.From, neck, color, SceneHandle.LineOf(lit));
 
             var side = Vector3.Cross(unit, MathF.Abs(unit.Y) < 0.9f * unit.Length() ? Vector3.UnitY : Vector3.UnitX);
             side = Vector3.Normalize(side) * unit.Length() * HeadRadius;

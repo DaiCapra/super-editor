@@ -5,6 +5,7 @@ using SuperEditor;
 using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
+using SuperEditor.Docking;
 using SuperEditor.Palette;
 using SuperEditor.Play;
 using SuperEditor.Records;
@@ -75,7 +76,8 @@ if (After("--show-record") is { } record)
 // --show-files starts with the project's files showing, --show-files models with that folder open, and --show-files
 // models/axe.glb with that file selected, such as for a screenshot of it.
 ContentBrowser? files = null;
-if (args.Contains("--show-files"))
+bool showsFiles = args.Contains("--show-files");
+if (showsFiles)
 {
     files = new ContentBrowser(session, records);
     files.Show(true);
@@ -98,6 +100,10 @@ if (args.Contains("--palette"))
 {
     palette.Show(After("--palette") is { } query && !query.StartsWith('-') ? query : null);
 }
+
+// --show-game starts with the Game panel showing, such as for a screenshot of it.
+var gameView = new GameView(play);
+bool showsGame = args.Contains("--show-game");
 
 Game.Run<EditorGame>(
     new GameOptions
@@ -122,6 +128,7 @@ Game.Run<EditorGame>(
             .AddSingleton(check)
             .AddSingleton(settingsWindow)
             .AddSingleton(palette)
+            .AddSingleton(gameView)
             .AddSingleton(records);
 
         if (files is not null)
@@ -133,12 +140,48 @@ Game.Run<EditorGame>(
         // both, as it's of the editor as it's asked for, not as the last run happened to leave it.
         bool screenshot = args.Contains("--screenshot");
 
-        // --log starts with the log showing, such as for a screenshot of it, and --problems with the problems in its place.
-        if (screenshot || args.Contains("--log") || args.Contains("--problems"))
+        // --log starts with the log showing, such as for a screenshot of it, --problems with the problems in its place, and
+        // --tasks with the background tasks in the corner. --float files starts with that panel floating over the others.
+        if (screenshot || showsFiles || showsGame || After("--show-record") is not null || args.Contains("--log") || args.Contains("--problems") || args.Contains("--tasks") || args.Contains("--float"))
         {
-            var panels = new EditorPanels();
-            panels.ShowLog(args.Contains("--log"));
-            panels.ShowProblems(args.Contains("--problems"));
+            var panels = new EditorPanels { Room = EditorLayout.Room(1280f, 720f) };
+            if (After("--show-record") is not null)
+            {
+                panels.Show(EditorPanel.Records);
+                panels.Select(EditorPanel.Records);
+            }
+
+            if (showsFiles)
+            {
+                panels.Show(EditorPanel.Files);
+                panels.Select(EditorPanel.Files);
+            }
+
+            if (showsGame)
+            {
+                panels.Show(EditorPanel.Game);
+            }
+
+            if (args.Contains("--log"))
+            {
+                panels.ShowLog(true);
+            }
+
+            if (args.Contains("--problems"))
+            {
+                panels.ShowProblems(true);
+            }
+
+            if (args.Contains("--tasks"))
+            {
+                panels.ToggleTasks();
+            }
+
+            if (Enum.TryParse(After("--float"), ignoreCase: true, out EditorPanel floating))
+            {
+                panels.Float(floating);
+            }
+
             services.AddSingleton(panels);
         }
 

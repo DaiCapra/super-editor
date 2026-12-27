@@ -41,6 +41,10 @@ public static class SceneAngles
         return Nearest([.. own.Select(way => Turned(way, axis, Rad(by)))], degrees);
     }
 
+    /// <summary>The angles of a rotation, as near as they can be to what a file has now.</summary>
+    public static Vector3 Of(Quaternion rotation, Vector3 was) =>
+        Nearest([.. new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ }.Select(axis => Vector3.Transform(axis, rotation)).Select(way => new double[] { way.X, way.Y, way.Z })], was);
+
     /// <summary>A direction turned round an axis one unit long by an angle in radians.</summary>
     private static double[] Turned(double[] way, Vector3 axis, double by)
     {

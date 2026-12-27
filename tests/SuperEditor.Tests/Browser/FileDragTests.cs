@@ -6,6 +6,7 @@ using SuperEditor.Forms;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
 using SuperEditor.Tests.Records;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Browser;
 
@@ -39,7 +40,7 @@ public class FileDragTests
             project.WriteFile("content/.schemas/kits.schema.json", Kits);
             project.WriteFile("content/kits/smith.json", """{ "id": "smith", "parts": [{ "model": "models/axe.glb" }, { "model": "models/bread.glb" }] }""");
         });
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         Enter(host, ContentFolder.Above(selected));
         host.Click(ContentGridPanel.ItemId(selected));
         return host;
@@ -220,11 +221,13 @@ public class FileDragTests
         host.Click(ContentGridPanel.FilterId(FileKind.Model));
         Assert.True(host.Has("edit:model"));
 
-        host.Click(SideTabs.HierarchyId);
+        // It's what was selected last until something else is, wherever that is.
+        host.Click(DockHeader.TabId(EditorPanel.Scene));
+        Assert.True(host.Has("edit:model"));
+        host.Session.Select("door");
+        host.Run.Ticks(3);
         Assert.False(host.Has("edit:model"));
-        host.Click(SideTabs.FilesId);
-        Assert.Equal("models/axe.glb", host.Value("model"));
-
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         host.Click(ContentGridPanel.ItemId("models/axe.glb"));
         Assert.False(host.Has("edit:model"));
         Assert.True(host.Shows("content/models/axe.glb"));
@@ -253,14 +256,16 @@ public class FileDragTests
         host.Records.Pick("content/items/torch.json");
         host.Run.Ticks(3);
 
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         Enter(host, "items");
         host.Click(ContentGridPanel.ItemId("items/axe.json"));
         Assert.Equal("3", host.Value("chopPower"));
         Assert.False(host.Records.Showing);
 
-        host.Click(SideTabs.RecordsId);
+        host.Click(DockHeader.TabId(EditorPanel.Records));
         Assert.Equal(2, host.Records.Group.Count);
+        host.Game.Panels.Select(EditorPanel.Records);
+        host.Run.Ticks(2);
         Assert.True(host.Shows("2 records"));
         Assert.False(host.Has(RecordPanel.OpenId));
         host.Press(Key.Escape);

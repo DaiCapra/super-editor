@@ -101,7 +101,9 @@ public class QuickOpenInEditorTests(ITestOutputHelper output)
         string record = CommandPalette.FileRowId("items/bread.json");
         var row = host.Run.FrameOf(record);
         string[] inRow = [.. host.Run.ShownText.Where(text => row.Contains(text.Frame.Middle.X, text.Frame.Middle.Y)).Select(text => text.Text)];
-        Assert.Equal(["bread", "content/items", "Record"], inRow);
+
+        // The scene view's toolbar is behind the row, and what's in front comes last.
+        Assert.Equal(["bread", "content/items", "Record"], inRow.TakeLast(3));
         Assert.True(host.Has(CommandPalette.FileRowId("models/bread.glb")));
 
         host.Click(record);

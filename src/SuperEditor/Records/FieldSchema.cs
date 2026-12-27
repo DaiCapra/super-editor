@@ -187,9 +187,6 @@ public sealed class FieldSchema : IFieldSchema
     /// </summary>
     internal FieldSchema Over(JsonElement given) => new(_file, _parts[0], given);
 
-    /// <summary>Whether it's of a value that's written over another, as <see cref="Over"/> says.</summary>
-    internal bool IsOver => _given is not null;
-
     /// <summary>The schemas that the file keeps under a name to refer to, such as those of a scene's <c>components</c>, in its order.</summary>
     public IReadOnlyList<(string Name, FieldSchema Schema)> Definitions(string group) =>
         [.. Members(Member(Member(_file, "$defs"), group)).DistinctBy(schema => schema.Name).Select(schema => (schema.Name, new FieldSchema(_file, schema.Value)))];

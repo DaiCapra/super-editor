@@ -198,33 +198,49 @@ public sealed class WholeScene
         return laid;
     }
 
-    /// <summary>Writes a component of an entity over what it has, or over what one inside the scene it places has.</summary>
+    /// <summary>
+    /// Does what a component of an entity says to it, or to one inside the scene it places: writes the component over what's
+    /// there, or takes out what a null is for.
+    /// </summary>
     private void Change(Laid laid, SceneEntity entity, string file, string component, JsonElement value)
+    {
+        string? inside = ScenePath.ParentOf(component);
+        var changed = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
+        if (entity.PlacedScene is not null && value.ValueKind == JsonValueKind.Null)
+        {
+            TakeOut(laid, changed, entity, file, component);
+        }
+        else
+        {
+            Write(laid, changed, entity, file, component, value);
+        }
+    }
+
+    /// <summary>Takes the entity or the component that a null is for out of <paramref name="holder"/>, which is null when no entity has its path.</summary>
+    private void TakeOut(Laid laid, Laid? holder, SceneEntity entity, string file, string component)
+    {
+        string name = ScenePath.NameOf(component);
+        if (file == _name && holder?.Children.Find(child => child.Name == name) is { } gone)
+        {
+            if (!_takenOut.TryGetValue(holder.Key, out var from))
+            {
+                _takenOut[holder.Key] = from = [];
+            }
+
+            from.Add(gone.Done());
+        }
+
+        if (!(holder?.Children.RemoveAll(child => child.Name == name) > 0 || holder?.Components.Remove(name) == true || laid.Unsure))
+        {
+            Problem(file, entity.LineOf(component), entity.Path, $"\"{component}\" is null, which takes it out of {entity.PlacedScene}, and that has no entity or component there.");
+        }
+    }
+
+    /// <summary>Writes a component over what <paramref name="changed"/> has, which is null when no entity has its path.</summary>
+    private void Write(Laid laid, Laid? changed, SceneEntity entity, string file, string component, JsonElement value)
     {
         string name = ScenePath.NameOf(component);
         string? inside = ScenePath.ParentOf(component);
-        if (entity.PlacedScene is { } source && value.ValueKind == JsonValueKind.Null)
-        {
-            var holder = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
-            if (file == _name && holder?.Children.Find(child => child.Name == name) is { } gone)
-            {
-                if (!_takenOut.TryGetValue(holder.Key, out var from))
-                {
-                    _takenOut[holder.Key] = from = [];
-                }
-
-                from.Add(gone.Done());
-            }
-
-            if (!(holder?.Children.RemoveAll(child => child.Name == name) > 0 || holder?.Components.Remove(name) == true || laid.Unsure))
-            {
-                Problem(file, entity.LineOf(component), entity.Path, $"\"{component}\" is null, which takes it out of {source}, and that has no entity or component there.");
-            }
-
-            return;
-        }
-
-        var changed = inside is null ? laid : Down(inside, laid.Children, one => one.Name, one => one.Children);
         string? wrong = inside is null ? null
             : entity.PlacedScene is not { } placed ? $"\"{component}\" changes \"{inside}\" in a placed scene, and this entity places none."
             : changed is null ? $"\"{component}\" changes \"{inside}\" in {placed}, which has no entity there."

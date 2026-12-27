@@ -210,6 +210,7 @@ public sealed class SceneViewGame(
             }
         }
 
+        CameraAim.Draw(view.Debug, _placed, one => _source.IsWithinSelection(one.Owner));
         ShapeDrag.Draw(view.Debug, camera, _screen, _shapes);
 
         // Last, so it's over the outlines. An entity that's being turned is turned as the drag has it and not its files.

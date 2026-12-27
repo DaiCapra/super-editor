@@ -50,7 +50,7 @@ public sealed class LiveEntity(string id, string? scene, string? path)
     /// <summary>Gives a component a value, or takes it away with null. Returns whether the tree may look different now.</summary>
     internal bool Set(string component, string? value)
     {
-        bool had = _components.ContainsKey(component);
+        bool cameOrWent = _components.ContainsKey(component) != value is not null;
         if (value is null)
         {
             _components.Remove(component);
@@ -62,7 +62,7 @@ public sealed class LiveEntity(string id, string? scene, string? path)
 
         Revision++;
         Rest += component == LiveWorld.Transform ? 0 : 1;
-        Kinds += had != value is not null ? 1 : 0;
+        Kinds += cameOrWent ? 1 : 0;
         switch (component)
         {
             case LiveWorld.Parent:
@@ -76,7 +76,7 @@ public sealed class LiveEntity(string id, string? scene, string? path)
                 break;
         }
 
-        return component is LiveWorld.Parent or LiveWorld.Model || had != value is not null;
+        return component is LiveWorld.Parent or LiveWorld.Model || cameOrWent;
     }
 
     private string? ModelName() => Value(_components.GetValueOrDefault(LiveWorld.Model)) is { Length: > 0 } file

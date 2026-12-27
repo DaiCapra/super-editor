@@ -114,7 +114,7 @@ internal sealed class HandleHold
         var place = Place;
         var unit = place.Unit(Part);
         var way = Vector3.Normalize(unit);
-        if (MoveHandle.Along(place.Origin, way, sight) - MoveHandle.Along(place.Origin, way, _from) is not { } along)
+        if (MoveHandle.Along(place.Origin, way, _from, sight) is not { } along)
         {
             return null;
         }

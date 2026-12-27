@@ -85,7 +85,7 @@ public sealed class GamePlayTests : IDisposable
 
         var build = _game.Programs.Last.Command;
         Assert.Equal("dotnet", build.FileName);
-        Assert.Equal(["build", _game.Path_("src/Demo/Demo.csproj"), "-c", "Debug", "-p:SuperWebShaders=false", "-nologo", "-v:q"], build.Arguments);
+        Assert.Equal(["build", _game.Path_("src/Demo/Demo.csproj"), "-c", "Debug", "--artifacts-path", _game.Path_("src/Demo/bin/editor"), "-p:SuperWebShaders=false", "-p:SuperCookFromCopy=true", "-nologo", "-v:q"], build.Arguments);
         Assert.Equal(_game.Root, build.WorkingDirectory);
         Assert.Equal("Building Demo…", _play.Status);
 
@@ -95,9 +95,10 @@ public sealed class GamePlayTests : IDisposable
 
         var started = _game.Programs.Last.Command;
         Assert.Equal(2, _game.Programs.Started.Count);
-        Assert.Equal(_game.Exe, started.FileName);
+        Assert.Equal(_game.PlayedExe, started.FileName);
         Assert.Equal(["--quick", "--seed", "7"], started.Arguments);
         Assert.Equal(_game.Root, started.WorkingDirectory);
+        Assert.Equal(_game.Path_("src/Demo/bin/Debug/net10.0/saves"), started.Environment["DEMO_SAVE_FOLDER"]);
         Assert.Equal(_game.Marker, started.Environment[GameRecording.EnvironmentVariable]);
         Assert.Equal("Playing Demo", _play.Status);
         Assert.True(_play.CanPlay);
@@ -118,7 +119,7 @@ public sealed class GamePlayTests : IDisposable
         _play.Play();
         Until(PlayState.Playing, "the game to start again");
         Assert.Equal(3, _game.Programs.Started.Count);
-        Assert.Equal(_game.Exe, _game.Programs.Last.Command.FileName);
+        Assert.Equal(_game.PlayedExe, _game.Programs.Last.Command.FileName);
 
         Stop();
         _game.WriteFile("src/Demo/Program.cs", "// the game, changed");
@@ -176,7 +177,7 @@ public sealed class GamePlayTests : IDisposable
         End(_game.StartBuild(), 0);
 
         Assert.Equal("The build made no game.", _play.Status);
-        Assert.Contains("src/Demo/bin/Debug/net10.0/Demo", Assert.Single(_play.Problems));
+        Assert.Contains("src/Demo/bin/editor/bin/Demo/debug/Demo", Assert.Single(_play.Problems));
     }
 
     [Fact]
@@ -226,7 +227,7 @@ public sealed class GamePlayTests : IDisposable
 
         Assert.True(first.Killed);
         Assert.False(_game.Programs.Last.Killed);
-        Assert.Equal(_game.Exe, _game.Programs.Last.Command.FileName);
+        Assert.Equal(_game.PlayedExe, _game.Programs.Last.Command.FileName);
         Assert.Equal("Playing Demo", _play.Status);
     }
 
@@ -245,7 +246,7 @@ public sealed class GamePlayTests : IDisposable
         TempGame.Until(play, () => play.State == PlayState.Playing, "the game to start");
 
         var inScene = game.Programs.Last;
-        Assert.Equal(game.Exe, inScene.Command.FileName);
+        Assert.Equal(game.PlayedExe, inScene.Command.FileName);
         Assert.Equal(["--fast", "--scene", "props/torch"], inScene.Command.Arguments);
         Assert.Equal("Playing Demo in props/torch", play.Status);
         Assert.Equal("props/torch", play.Scene);
@@ -448,5 +449,96 @@ public sealed class GamePlayTests : IDisposable
         _play.Dispose();
 
         Assert.True(running.Killed);
+    }
+
+    [Fact]
+    public void Lets_the_game_play_on_until_the_next_one_is_built()
+    {
+        var first = _game.PlayThroughBuild();
+        _game.WriteFile("src/Demo/Program.cs", "// changed");
+
+        var build = _game.StartBuild();
+        Assert.Equal("msbuild", build.Command.Arguments[0]);
+        Assert.Equal(PlayState.Playing, _play.State);
+        Assert.False(_play.CanPlay);
+        Assert.True(_play.CanStop);
+        Assert.False(first.Killed);
+
+        build.Exit(0);
+        Until(() => _game.Programs.Started.Count == 4 && _play.State == PlayState.Playing, "the new game to start");
+        Assert.True(first.Killed);
+        Assert.True(_play.CanPlay);
+    }
+
+    [Fact]
+    public void Builds_everything_when_building_what_changed_fails_and_keeps_the_game_that_plays_when_that_fails_too()
+    {
+        var first = _game.PlayThroughBuild();
+        _game.WriteFile("src/Demo/Program.cs", "half a line");
+        var quick = _game.StartBuild();
+        quick.Say("Program.cs(1,1): error CS0001: from the quick build");
+        quick.Exit(1);
+        Until(() => _game.Programs.Started.Count == 4, "the build of everything");
+        Assert.Equal("build", _game.Programs.Last.Command.Arguments[0]);
+        _game.Programs.Last.Say("Program.cs(1,1): error CS1002: ; expected");
+        _game.Programs.Last.Exit(1);
+        Until(() => _play.CanPlay, "the build to have failed");
+
+        Assert.Equal(PlayState.Playing, _play.State);
+        Assert.False(first.Killed);
+        Assert.Equal("The build failed. Demo plays on as it was.", _play.Status);
+        Assert.Equal(["Program.cs(1,1): error CS1002: ; expected"], _play.Problems);
+
+        // The next one works.
+        _game.StartBuild().Exit(0);
+        Until(() => _game.Programs.Started.Count == 6 && _play.State == PlayState.Playing, "the new game to start");
+        Assert.True(first.Killed);
+    }
+
+    [Fact]
+    public void Stops_the_game_and_the_build_of_the_next_one_together()
+    {
+        var first = _game.PlayThroughBuild();
+        _game.WriteFile("src/Demo/Program.cs", "// changed");
+        var build = _game.StartBuild();
+
+        Stop();
+
+        Assert.True(first.Killed);
+        Assert.True(build.Killed);
+        Assert.True(_play.CanPlay);
+        Assert.Equal("dotnet", _game.StartBuild().Command.FileName);
+    }
+
+    [Fact]
+    public void Starts_the_next_game_when_the_one_that_played_was_closed_meanwhile()
+    {
+        var first = _game.PlayThroughBuild();
+        _game.WriteFile("src/Demo/Program.cs", "// changed");
+        var build = _game.StartBuild();
+        first.Exit(0);
+        Until(PlayState.Building, "the editor to notice");
+
+        build.Exit(0);
+        Until(PlayState.Playing, "the new game to start");
+        Assert.Equal(4, _game.Programs.Started.Count);
+
+        // Also when both end at the same moment.
+        _game.WriteFile("src/Demo/Program.cs", "// changed again");
+        _game.StartBuild().Exit(0);
+        _game.Programs.Started[3].Exit(0);
+        Until(() => _game.Programs.Started.Count == 6 && _play.State == PlayState.Playing, "the next game to start");
+    }
+
+    [Fact]
+    public void Says_how_long_it_took_once_the_games_window_shows()
+    {
+        var running = _game.PlayThroughBuild();
+        _play.Update();
+        Assert.DoesNotContain(_play.Log.Lines, line => line.Text.Contains("window showed"));
+
+        running.HasWindow = true;
+        Until(() => _play.Log.Lines.Any(line => line.Text.StartsWith("Demo's window showed ", StringComparison.Ordinal)), "the time in the log");
+        Assert.Equal("Playing Demo", _play.Log.Said?.Text);
     }
 }

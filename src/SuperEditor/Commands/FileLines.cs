@@ -9,10 +9,10 @@ internal static class FileLines
     /// <summary>Folders with nothing in them that a person wrote.</summary>
     private static readonly string[] Built = ["bin", "obj", "node_modules"];
 
-    /// <summary>The lines that fit, as <c>file:line</c>, and only the first of very many.</summary>
-    /// <param name="files">Each file's name and its lines.</param>
-    public static IReadOnlyList<string> Named(IEnumerable<(string Name, IEnumerable<string> Lines)> files, Func<string, bool> fits) =>
-        Few(files.SelectMany(file => In(file.Name, file.Lines, fits)));
+    /// <summary>The lines of the project's files that fit, as <c>file:line</c>, and only the first of very many.</summary>
+    /// <param name="files">The files by their full paths.</param>
+    public static IReadOnlyList<string> Named(ProjectFolder project, IEnumerable<string> files, Func<string, bool> fits) =>
+        Few(files.SelectMany(file => In(project.NameOf(file), File.ReadLines(file), fits)));
 
     /// <summary>The lines of one file that fit, as <c>file:line</c>.</summary>
     public static IEnumerable<string> In(string name, IEnumerable<string> lines, Func<string, bool> fits) =>

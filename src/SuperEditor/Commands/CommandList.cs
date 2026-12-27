@@ -1,4 +1,5 @@
 using SuperEditor.SceneView;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
@@ -16,6 +17,9 @@ public static class CommandList
         new("scene arrange", "<scene> <json>",
             "Moves, turns and scales entities of a scene together. The JSON has each entity by its path, with any of position, rotation and scale.",
             "scene arrange crypt {\"door\": {\"position\": [0, 0, 4]}, \"lever\": {\"position\": [2, 0, 3], \"rotation\": [0, 90, 0]}}", SceneArrange.Run),
+        new("scene aim", "<scene> <entity> <position> <target>",
+            "Puts an entity with a camera at a point of the world and turns it so that its camera looks at another one. A point is written as for camera place.",
+            "scene aim crypt spawn 0,3,5 0,1,0", SceneAim.Run) { First = "scene set crypt spawn camera " + SceneCameraComponent.Start },
         new("scene apply", "<scene> <entity> <component.value>",
             "Moves a value that an entity writes over the scene it places into that scene's own file, so that every place of it gets the value. It's named as for scene set.",
             "scene apply crypt torch-left flame/pointLight.range", SceneApply.Run) { First = "scene set crypt torch-left flame/pointLight.range 9" },
@@ -88,6 +92,12 @@ public static class CommandList
         new("schemas refresh", "",
             "Builds the game if it needs it and has it write the schemas of its records and its scenes.",
             "schemas refresh", call => Game(call).Check(forSchemas: true), CommandEffect.Game),
+        new("defender exclude", "",
+            "Has Windows Defender leave out the folders a build reads and writes, which makes builds faster: the project, the engine and the packages. Windows asks first.",
+            "defender exclude", call => Game(call).LeaveOutOfDefender(true), CommandEffect.Game),
+        new("defender include", "",
+            "Has Windows Defender look at the folders a build uses again. Windows asks first.",
+            "defender include", call => Game(call).LeaveOutOfDefender(false), CommandEffect.Game),
         new("undo", "", "Takes back your own last command that changed something.", "undo", Undo, CommandEffect.History),
         new("redo", "", "Does the command you last undid again.", "redo", Redo, CommandEffect.History),
     ];

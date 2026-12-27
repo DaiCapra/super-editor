@@ -27,19 +27,9 @@ public static class JsonListText
         was = was[first..^last];
         now = now[first..^last];
 
-        // One item in another place is all that changed when the rest are the same without it.
-        if (was.Length > 1 && was.Length == now.Length)
+        if (Moved(text, first, was, now) is { } moved)
         {
-            int end = first + was.Length - 1;
-            if (AlikeAtStart([was[^1], .. was[..^1]], now) == now.Length)
-            {
-                return Move(text, end, first);
-            }
-
-            if (AlikeAtStart([.. was[1..], was[0]], now) == now.Length)
-            {
-                return Move(text, first, end);
-            }
+            return moved;
         }
 
         int both = Math.Min(was.Length, now.Length);
@@ -65,6 +55,21 @@ public static class JsonListText
 
     private static int AlikeAtStart(IEnumerable<string> was, IEnumerable<string> now) =>
         was.Zip(now).TakeWhile(pair => JsonValues.Same(pair.First, pair.Second)).Count();
+
+    /// <summary>The list when one item in another place is all that changed, as the rest are the same without it, or null when more did.</summary>
+    /// <param name="first">Which item of the list is the first of <paramref name="was"/>.</param>
+    private static string? Moved(string text, int first, string[] was, string[] now)
+    {
+        if (was.Length < 2 || was.Length != now.Length)
+        {
+            return null;
+        }
+
+        int end = first + was.Length - 1;
+        return AlikeAtStart([was[^1], .. was[..^1]], now) == now.Length ? Move(text, end, first)
+            : AlikeAtStart([.. was[1..], was[0]], now) == now.Length ? Move(text, first, end)
+            : null;
+    }
 
     /// <summary>The list with an item in another place. Its comments go with it, and every other line stays.</summary>
     private static string Move(string text, int from, int to)

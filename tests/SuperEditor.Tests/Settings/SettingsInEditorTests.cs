@@ -72,14 +72,13 @@ public sealed class SettingsInEditorTests : IDisposable
     {
         var hierarchy = Run.FrameOf("hierarchy");
         var view = Run.FrameOf("scene-view");
-        var properties = Run.FrameOf("properties");
         Assert.False(Window.Open);
 
         Run.Click("open-settings");
 
         Assert.True(Window.Open);
         var scrim = Run.FrameOf("settings-scrim");
-        Assert.Equal(new UiRect(hierarchy.X, hierarchy.Y, properties.Right - hierarchy.X, view.Bottom - hierarchy.Y), scrim);
+        Assert.Equal(Run.Game.Panels.Room, scrim);
         Assert.True(Run.FrameOf("title-bar").Bottom <= scrim.Y, "The title bar should stay in reach.");
         Assert.True(scrim.Bottom <= Run.FrameOf("status-bar").Y, "The status bar should stay in sight.");
 

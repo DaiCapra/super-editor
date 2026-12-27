@@ -37,9 +37,7 @@ public static class SceneIcons
         }
 
         // Worked out once, as a scene can have thousands of them.
-        var forward = Vector3.Normalize(camera.Target - camera.Position);
-        var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
-        var up = Vector3.Cross(right, forward);
+        var (right, up, forward) = HandleSize.Axes(camera);
         float half = ComponentIcon.Size / 2f;
         float perDepth = 2f * MathF.Tan(camera.FieldOfView / 2f) / screen.Y;
         var shown = new List<(float Apart, int Index, float Unit)>();

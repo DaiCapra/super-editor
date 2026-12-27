@@ -27,4 +27,12 @@ public static class HandleSize
     /// <summary>The way a camera looks at a point, one unit long. Without perspective that's the same for every point.</summary>
     public static Vector3 Sight(in Camera camera, Vector3 point) =>
         Vector3.Normalize((camera.IsOrthographic ? camera.Target : point) - camera.Position);
+
+    /// <summary>The ways to the right, up and into the screen for a camera, each one unit long.</summary>
+    internal static (Vector3 Right, Vector3 Up, Vector3 Forward) Axes(in Camera camera)
+    {
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
+        return (right, Vector3.Cross(right, forward), forward);
+    }
 }

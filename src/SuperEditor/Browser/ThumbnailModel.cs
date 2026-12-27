@@ -118,6 +118,13 @@ public sealed class ThumbnailModel
             seen[i] = new Seen(place, near, world, Vector3.Transform(vertex.Normal, stand.Rotation), vertex.Uv);
         }
 
+        _eye = eye;
+        return Fill(seen) ? seen : null;
+    }
+
+    /// <summary>Moves and scales what's seen so that it fills the picture. Returns whether it has any size there.</summary>
+    private bool Fill(Seen[] seen)
+    {
         var least = new Vector2(float.MaxValue);
         var most = new Vector2(float.MinValue);
         foreach (uint index in _model.Indices)
@@ -129,7 +136,7 @@ public sealed class ThumbnailModel
         float widest = MathF.Max(most.X - least.X, most.Y - least.Y);
         if (!(widest > 0f))
         {
-            return null;
+            return false;
         }
 
         float scale = _size * (1f - Margin * 2f) / widest;
@@ -139,8 +146,7 @@ public sealed class ThumbnailModel
             seen[i] = seen[i] with { Place = (seen[i].Place - middle) * scale + new Vector2(_size / 2f) };
         }
 
-        _eye = eye;
-        return seen;
+        return true;
     }
 
     private void Triangle(in Seen a, in Seen b, in Seen c, int material)

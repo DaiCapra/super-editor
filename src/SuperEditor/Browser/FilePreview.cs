@@ -34,9 +34,10 @@ public sealed class FilePreview(ContentBrowser files, GamePlay play, InnerGames 
     internal FilePreviewSound Sound { get; } = new(files, content, audio);
 
     /// <summary>Has what was read keep up with what's selected, and lets it go once the files are put away. It's called once a tick.</summary>
-    public void Update()
+    /// <param name="shown">Whether there's a place in the window where it shows.</param>
+    public void Update(bool shown)
     {
-        var item = files.Showing ? files.Item : null;
+        var item = shown && files.Showing ? files.Item : null;
         _picture.Update(item is { Kind: FileKind.Texture } ? (item, files.FileOf(item)) : null);
         Sound.Update(item is { Kind: FileKind.Sound } ? (item, files.FileOf(item)) : null);
     }

@@ -1,3 +1,5 @@
+using SuperEditor.Commands;
+
 namespace SuperEditor.Browser;
 
 /// <summary>What a file in the content folder is, as far as the content browser tells them apart.</summary>
@@ -24,7 +26,7 @@ public enum FileKind
 public sealed record ContentItem(string Path, FileKind Kind, long Size = 0, DateTime Changed = default)
 {
     /// <summary>What it's called in its folder, with a file's extension.</summary>
-    public string Name => Path[(Path.LastIndexOf('/') + 1)..];
+    public string Name => ContentFiles.NameOf(Path);
 
     /// <summary>The folder it's in, by its path from the content folder, which itself is an empty text.</summary>
     public string Folder => ContentFolder.Above(Path);

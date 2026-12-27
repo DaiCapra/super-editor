@@ -88,7 +88,8 @@ public sealed record ConeShape(Vector3 Tip, Vector3 Forward, float Range, float 
 }
 
 /// <summary>
-/// What a camera sees up to its target, on a screen of the usual shape. The triangle over it says which way is up.
+/// What a camera sees up to its target, on a screen of the usual shape, with a line to the target. The triangle over it says
+/// which way is up.
 /// </summary>
 public sealed record FrustumShape(Camera Camera, Color Color) : SceneShape(Color)
 {
@@ -110,6 +111,7 @@ public sealed record FrustumShape(Camera Camera, Color Color) : SceneShape(Color
             debug.Line(near[i], far[i], Color, look);
         }
 
+        debug.Line(Camera.Position, Camera.Target, Color, look);
         debug.Path(far, Color, closed: true, look);
         if (Camera.IsOrthographic)
         {

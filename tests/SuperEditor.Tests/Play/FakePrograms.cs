@@ -34,6 +34,8 @@ internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine,
 
     public int ExitCode { get; private set; }
 
+    public bool HasWindow { get; set; }
+
     public bool Killed { get; private set; }
 
     /// <summary>Writes a line, as the program would to its output.</summary>

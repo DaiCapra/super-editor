@@ -75,6 +75,9 @@ public sealed class WindowFrame
     /// <summary>Whether the editor draws its own title bar here. Elsewhere the window keeps the system's.</summary>
     public static bool IsSupported => OperatingSystem.IsWindows();
 
+    /// <summary>The window, or zero until <see cref="Attach"/> has found one.</summary>
+    public nint Handle => _window;
+
     public bool Maximized => _window != 0 && IsZoomed(_window);
 
     /// <summary>The edges a drag moves when Windows says this is under the mouse, or none for a part that resizes nothing.</summary>
@@ -207,6 +210,13 @@ public sealed class WindowFrame
 
     private nint Procedure(nint window, uint message, nint wParam, nint lParam)
     {
+        // The game that plays inside the window has the keyboard after a click in it. Windows leaves it there when the
+        // window round it is clicked, as that's in front already.
+        if (message is WmLeftDown or WmRightDown or WmMiddleDown or WmSideDown && GetFocus() != window)
+        {
+            SetFocus(window);
+        }
+
         switch (message)
         {
             case WmNcCalcSize when wParam != 0:

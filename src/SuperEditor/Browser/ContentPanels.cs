@@ -1,11 +1,10 @@
 using Super.Ui;
 using SuperEditor.Hierarchy;
-using SuperEditor.Properties;
 
 namespace SuperEditor.Browser;
 
-/// <summary>The project's content folders as a tree, along the left of the window where the hierarchy is while the scene shows.</summary>
-public sealed record FolderTreePanel(ContentBrowser Files, SideTabs Tabs) : UiView
+/// <summary>The project's content folders as a tree, beside what's in the open one.</summary>
+public sealed record FolderTreePanel(ContentBrowser Files) : UiView
 {
     /// <summary>The id of a folder's row. The content folder itself is an empty text.</summary>
     public static string RowId(string folder) => "folder:" + folder;
@@ -19,7 +18,7 @@ public sealed record FolderTreePanel(ContentBrowser Files, SideTabs Tabs) : UiVi
         var content = rows.Count == 0
             ? EditorLook.Note(Files.HasProject ? "This project has no content folder yet." : "No project is open.", 13f).Padding(12f).Id("folders-note")
             : EditorLook.Rows(rows, row => new FolderRowView(Files, row), _ => false, 0).Stretched();
-        return EditorLook.Panel(EditorLayout.HierarchyWidth, Tabs.AsHeader(), content, Environment.Theme.Colors).Id("folders");
+        return EditorLook.Panel(content, Environment.Theme.Colors).Id("folders");
     }
 }
 
@@ -50,7 +49,7 @@ internal sealed record FolderRowView(ContentBrowser Files, FolderRow Row) : UiVi
 }
 
 /// <summary>
-/// What's in the open folder, in the middle of the window where the scene view is while the scene shows: as a list or as
+/// What's in the open folder: as a list or as
 /// tiles, as big as the slider says. A click selects, and a double click or Enter opens. The buttons under the folder's
 /// name ask for one kind of file or several, and then those in the folders under it show too.
 /// </summary>
@@ -121,12 +120,10 @@ public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnail
     private UiView PathOf(string folder, ThemeColors colors)
     {
         var path = new HStack(VerticalAlignment.Center, 6f) { Part("", colors) };
-        for (int slash = folder.Length == 0 ? -1 : 0; slash >= 0;)
+        foreach (string part in ContentFolder.DownTo(folder))
         {
-            int next = folder.IndexOf('/', slash + 1);
             path.Add(new Icon(IconName.ChevronRight).FontSize(10f).Foreground(colors.MutedForeground));
-            path.Add(Part(next < 0 ? folder : folder[..next], colors));
-            slash = next;
+            path.Add(Part(part, colors));
         }
 
         return path;

@@ -59,6 +59,9 @@ public sealed record SceneToolMenu(
     Func<SceneToolContext, string> Picked,
     Func<SceneToolContext, IReadOnlyList<MenuItem>> Items) : SceneTool(Id)
 {
+    /// <summary>Something else that the items go by than what's picked, so that they're made again when it changes.</summary>
+    public Func<SceneToolContext, bool> Follows { get; init; } = _ => false;
+
     public override UiView View(SceneToolContext context) => new SceneToolMenuView(this, context);
 }
 
@@ -88,12 +91,13 @@ internal sealed record SceneToolButtonView(SceneToolButton Tool, SceneToolContex
     }
 }
 
-/// <summary>A menu of the toolbar, which is built again only when another value is picked.</summary>
+/// <summary>A menu of the toolbar, which is built again only when another value is picked or what else its items go by changes.</summary>
 internal sealed record SceneToolMenuView(SceneToolMenu Tool, SceneToolContext Context) : UiView
 {
     protected override UiView Build()
     {
         string picked = Use(() => Tool.Picked(Context));
+        Use(() => Tool.Follows(Context));
         var colors = Environment.Theme.Colors;
         return new Menu(picked, Tool.Items(Context))
             .Id(Tool.ViewId)

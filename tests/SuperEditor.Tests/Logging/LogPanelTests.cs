@@ -1,4 +1,5 @@
 using System.Numerics;
+using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Logging;
@@ -68,7 +69,7 @@ public class LogPanelTests
 
         run.Click(Toggle);
         var panel = run.FrameOf(LogPanel.PanelId);
-        Assert.Equal((run.ScreenSize.X, EditorLayout.LogHeight), (panel.Width, panel.Height));
+        Assert.Equal((run.ScreenSize.X, EditorLayout.LogHeight - UsualLayout.Tabs), (panel.Width, panel.Height));
         Assert.Equal(before.Height - EditorLayout.LogHeight - EditorLayout.Line, run.Game.Viewport.Pane.Height);
         Assert.True(run.Element(Toggle).Checked);
 
@@ -88,7 +89,8 @@ public class LogPanelTests
         run.Ticks(3);
 
         var line = run.ShownText.Single(shown => shown.Text == "Loaded 3 catalogs.");
-        var kind = run.ShownText.Single(shown => shown.Text == "Game");
+        var log = run.FrameOf("log");
+        var kind = run.ShownText.Single(shown => shown.Text == "Game" && shown.Frame.Y > log.Y);
         Assert.Equal(line.Frame.Y + line.Frame.Height / 2f, kind.Frame.Y + kind.Frame.Height / 2f, 1f);
         Assert.True(kind.Frame.Right <= line.Frame.X);
         Assert.Contains(run.ShownText, shown => shown.Text == "Editor");
@@ -143,7 +145,7 @@ public class LogPanelTests
         Assert.Equal(Enumerable.Range(EditorLog.Capacity - shown.Count, shown.Count), shown);
         Assert.All(
             run.ShownText.Where(text => text.Text.StartsWith("line ")),
-            text => Assert.InRange(text.Frame.Bottom, panel.Y + LogPanel.HeaderHeight, panel.Bottom));
+            text => Assert.InRange(text.Frame.Bottom, panel.Y, panel.Bottom));
     }
 
     [Fact]
@@ -317,5 +319,147 @@ public class LogPanelTests
         _log.Add(LogKind.Editor, "The build failed.", problem: true);
         run.Ticks(2);
         Assert.NotNull(run.Element(Toggle).Value);
+    }
+
+    /// <summary>Where a line's text shows.</summary>
+    private static UiRect FrameOfLine(HeadlessRun<EditorGame> run, string text) => run.ShownText.Single(shown => shown.Text == text).Frame;
+
+    /// <summary>Just inside the start of a line's text, or just past its end.</summary>
+    private static Vector2 StartOf(UiRect line) => new(line.X + 0.5f, line.Middle.Y);
+
+    private static Vector2 EndOf(UiRect line) => new(line.Right + 5f, line.Middle.Y);
+
+    private static void DragTo(HeadlessRun<EditorGame> run, Vector2 from, Vector2 to)
+    {
+        run.HoldAt(from);
+        run.MoveTo(to, ticks: 3);
+        run.LetGo();
+    }
+
+    [Fact]
+    public void Copies_a_part_of_a_line_that_the_mouse_is_dragged_over()
+    {
+        _log.Add(LogKind.Game, "iiiiWWWW");
+        _log.Add(LogKind.Game, "iiii");
+        using var run = Start(0);
+        var line = FrameOfLine(run, "iiiiWWWW");
+
+        // The letters aren't equally wide, so the middle of the text isn't the middle letter.
+        DragTo(run, new Vector2(FrameOfLine(run, "iiii").Right, line.Middle.Y), EndOf(line));
+        run.PressWith(Key.LeftControl, Key.C);
+        Assert.Equal("WWWW", run.Game.Copied);
+
+        DragTo(run, new Vector2(FrameOfLine(run, "iiii").Right, line.Middle.Y), StartOf(line));
+        run.PressWith(Key.LeftControl, Key.C);
+        Assert.Equal("iiii", run.Game.Copied);
+    }
+
+    [Fact]
+    public void Copies_several_lines_and_whole_ones_as_they_were_said()
+    {
+        _log.Add(LogKind.Build, "first");
+        _log.Add(LogKind.Game, "one\ntwo");
+        _log.Add(LogKind.Game, "last");
+        using var run = Start(0);
+
+        DragTo(run, EndOf(FrameOfLine(run, "last")), StartOf(FrameOfLine(run, "first")));
+        run.PressWith(Key.LeftControl, Key.C);
+
+        Assert.Equal(string.Join(Environment.NewLine, "first", "one\ntwo", "last"), run.Game.Copied);
+    }
+
+    [Fact]
+    public void Copies_all_of_a_line_that_is_cut_off()
+    {
+        string text = "long " + new string('x', 3000);
+        _log.Add(LogKind.Game, text);
+        using var run = Start(0);
+        var line = run.ShownText.Single(shown => shown.Text.StartsWith("long ")).Frame;
+
+        DragTo(run, StartOf(line), new Vector2(run.FrameOf(LogPanel.PanelId).Right - 14f, line.Middle.Y));
+
+        Assert.Equal(text, run.Game.LogText.Text);
+    }
+
+    [Fact]
+    public void Stops_selecting_when_the_button_is_let_go_and_a_click_selects_nothing()
+    {
+        using var run = Start(5);
+        DragTo(run, StartOf(FrameOfLine(run, "line 1")), EndOf(FrameOfLine(run, "line 2")));
+        string selected = run.Game.LogText.Text;
+        Assert.Equal("line 1" + Environment.NewLine + "line 2", selected);
+
+        run.MoveTo(FrameOfLine(run, "line 4").Middle, ticks: 5);
+        Assert.Equal(selected, run.Game.LogText.Text);
+
+        run.Input.Hold(Key.LeftShift);
+        run.ClickAt(EndOf(FrameOfLine(run, "line 3")));
+        run.Input.Release(Key.LeftShift);
+        run.Ticks(1);
+        Assert.EndsWith("line 3", run.Game.LogText.Text);
+
+        run.ClickAt(FrameOfLine(run, "line 4").Middle);
+        Assert.False(run.Game.LogText.Any);
+        run.PressWith(Key.LeftControl, Key.C);
+        Assert.Null(run.Game.Copied);
+    }
+
+    [Fact]
+    public void Scrolls_while_a_drag_is_held_over_the_lines_and_stops_when_it_ends()
+    {
+        using var run = Start(100);
+        var bottom = FrameOfLine(run, "line 99");
+
+        run.HoldAt(EndOf(bottom));
+        run.MoveTo(new Vector2(bottom.X, run.FrameOf(LogPanel.PanelId).Y - 40f), ticks: 60);
+        run.LetGo();
+        int top = Shown(run)[0];
+        Assert.True(top < 85, "It should have scrolled up.");
+        Assert.StartsWith($"line {top}", run.Game.LogText.Text);
+        Assert.EndsWith("line 99", run.Game.LogText.Text);
+
+        run.Ticks(30);
+        Assert.Equal(top, Shown(run)[0]);
+    }
+
+    [Fact]
+    public void Keeps_the_same_text_selected_as_lines_arrive_and_loses_what_the_log_drops()
+    {
+        using var run = Start(EditorLog.Capacity);
+        run.Click(BarTop);
+        DragTo(run, StartOf(FrameOfLine(run, "line 1")), EndOf(FrameOfLine(run, "line 2")));
+        string selected = run.Game.LogText.Text;
+        Assert.Equal("line 1" + Environment.NewLine + "line 2", selected);
+
+        _log.TakeBack(1);
+        Print(run, EditorLog.Capacity - 1, 1);
+        Assert.Equal(selected, run.Game.LogText.Text);
+
+        Print(run, EditorLog.Capacity, 1);
+        Assert.True(_log.Gone > 0);
+        Assert.False(run.Game.LogText.Any);
+    }
+
+    [Fact]
+    public void Selects_everything_for_the_key_over_the_log_and_from_the_menu()
+    {
+        using var run = Start(30);
+        string all = string.Join(Environment.NewLine, Enumerable.Range(0, 30).Select(i => $"line {i}"));
+        run.PressWith(Key.LeftControl, Key.A);
+        Assert.False(run.Game.LogText.Any);
+
+        run.MoveTo(FrameOfLine(run, "line 29").Middle, ticks: 3);
+        run.PressWith(Key.LeftControl, Key.A);
+        Assert.Equal(all, run.Game.LogText.Text);
+
+        run.Click(LogPanel.ClearId);
+        Assert.False(run.Game.LogText.Any);
+        Print(run, 0, 30);
+        run.ClickAt(FrameOfLine(run, "line 29").Middle, MouseButton.Right);
+        run.PickItem("Select all");
+        run.ClickAt(FrameOfLine(run, "line 29").Middle, MouseButton.Right);
+        run.PickItem("Copy");
+        run.Ticks(2);
+        Assert.Equal(all, run.Game.Copied);
     }
 }

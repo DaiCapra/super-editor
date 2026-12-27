@@ -10,10 +10,11 @@ These are built, but for what their plans list as open:
 
 - [shell.md](shell.md): the command layer, the window layout, the command palette and `check`. It came first.
 - [record-form.md](record-form.md): the form that edits a record, its visual field editors, the schema hints they need, and field editor plugins. [odin-features.md](odin-features.md) builds on it, with attributes, tables and rules like those of Unity's Odin. Its stages 1 to 4 are built.
+- [docking.md](docking.md): panels that dock, tab, float and size anywhere inside the window.
 
 These are partly built:
 
-- [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the Game tab shows what's inside the running game and changes it, over the link in [game-link.md](game-link.md).
+- [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the Live tab shows what's inside the running game and changes it, over the link in [game-link.md](game-link.md).
 - [content-browser.md](content-browser.md): viewing and finding project files. It's done, but for moving whole folders and dragging a file into the scene view.
 - [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them, also in the running game. It's done, but for a few small things and two that need the engine.
 
@@ -79,16 +80,16 @@ The editor starts as the last run left it. This is partly done.
 - `EditorMemory` holds everything that's remembered, each thing a plain class with its defaults, kept as a JSON file of its own in the person's own folder. None of it is part of a project.
 - A new thing to remember is a class, `memory.Of<T>()` and changes made through `Remembered<T>.Change`. Reading it at the start and saving it need nothing more.
 - Every change is saved as it's made, so nothing is lost when the editor is closed or stopped. A save that fails is said once, and the next change tries again.
-- Remembered now: the settings, what's folded in the forms and which columns a table shows, how the scene view draws, and whether the log or the problems show.
+- Remembered now: the settings, what's folded in the forms and which columns a table shows, how the scene view draws, and where the panels are and which show.
 - A start-up option that says what shows, such as `--draw` or `--log`, and every `--screenshot`, starts from what's asked for and leaves the memory alone.
 
-Still open: the camera and what's selected in each scene, the scene and the record that were open, the left side's tab, the window's size and place, and anything remembered for one project alone, which could be kept in the project's `.super-editor` folder.
+Still open: the camera and what's selected in each scene, the scene and the record that were open, the window's size and place, and anything remembered for one project alone, which could be kept in the project's `.super-editor` folder.
 
 ## Later, each its own plan
 
 - Tile level editor for `TileLevel` fields.
 - Material graph node editor on `Canvas` and `PanZoom`. Graphs only cook at build time today, so live preview needs engine work.
-- Docking, more than one window, native file dialogs.
+- Panels in windows of their own, such as on a second screen, as the end of [docking.md](docking.md) says. Native file dialogs.
 - Shared editing over a network: one editor hosts and owns the files, the others send it their commands, and it applies them in order and broadcasts each one. Last write wins per field. Still to design: a check that every copy starts from the same commit and stays in step, presence (who has what selected), a relay for use outside a LAN, and keeping network commands inside the project folder. It matters most for scene editing, so it comes after that.
 - Scene inheritance, where one scene is based on another, as in Godot. Placing a scene and changing values covers most of it.
 

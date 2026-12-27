@@ -4,6 +4,7 @@ using Super.Ui;
 using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
+using SuperEditor.Docking;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Live;
@@ -16,15 +17,16 @@ using SuperEditor.Records;
 using SuperEditor.Remembering;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
+using SuperEditor.Tasks;
 
 namespace SuperEditor;
 
 /// <summary>
-/// The editor's window: the title bar along the top, the hierarchy of the open scene on the left, the scene view in
-/// the middle, the selected entity's properties on the right, the log or the problems under those three when they show, and the status bar along the bottom.
-/// While the records show, it's their list on the left, a catalog as a table in the middle and the form on the right.
-/// While the project's files show, it's the tree of folders on the left, what's in one in the middle and what there is to
-/// know about a file on the right, which for a record is its form. While the running game shows, its entities are on the left, the scene view in the middle is of those, and the components of the selected one are on the right. The settings window opens over everything between the two bars, and keeps the mouse and keys
+/// The editor's window: the title bar along the top, the status bar along the bottom, and between them the panels, which
+/// can be dragged beside, under or on top of each other, or left to float over the others. To start with, the hierarchy of the open
+/// scene is on the left, the scene view in the middle with the game, the records and the files behind it, the properties
+/// on the right, and the log and the problems along the bottom once they show. The properties are of what was selected last: an
+/// entity of the scene or of the running game, a record or a file. The settings window opens over everything between the two bars, and keeps the mouse and keys
 /// from it while it's open. The command palette opens under the title bar over all of that, the settings window
 /// included, and then the mouse and keys are the palette's.
 /// </summary>
@@ -71,6 +73,12 @@ public sealed class EditorGame : IGame
     private readonly BrowserKeys _browserKeys;
     private readonly SchemaWatch _schemas;
     private readonly WindowFrame _window;
+    private readonly PopupWatch _popups = new();
+
+    private readonly DockDrag _dock;
+
+    /// <summary>The scene that was open, to notice when someone opens another.</summary>
+    private string? _scene;
     private UiView? _ui;
 
     /// <summary>
@@ -87,6 +95,7 @@ public sealed class EditorGame : IGame
     /// <param name="check">What checks the content of the game. Without one, it's a check of the game that's played.</param>
     /// <param name="drawing">How the scene view draws as it starts. Without one, it's as the last run left it.</param>
     /// <param name="files">The content browser as it starts, such as open on a folder. Without one it looks as the last run left it, and the open scene shows.</param>
+    /// <param name="gameView">The Game tab as it starts. Without one the game plays in the editor's window.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -104,7 +113,8 @@ public sealed class EditorGame : IGame
         RecordSession? records = null,
         ContentCheck? check = null,
         SceneDrawing? drawing = null,
-        ContentBrowser? files = null)
+        ContentBrowser? files = null,
+        GameView? gameView = null)
     {
         _display = display;
         _input = input;
@@ -119,17 +129,18 @@ public sealed class EditorGame : IGame
         _schemas = new SchemaWatch(play, Check);
         Records = records ?? new RecordSession(session, Check);
         Files = files ?? new ContentBrowser(session, Records, Memory.Of<KeptBrowser>("How the files show"));
-        Live = new LiveView(play.Live, Records, session);
+        Live = new LiveView(play.Live, session);
         Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder, running: play.Live,
-            view: new EditorView(session, ShowScene, ShowSceneView));
+            view: new EditorView(session, ShowScene, () => Panels.Show(EditorPanel.Scene)));
         Moves = new LiveMoves(Live, session, Commands);
         Settings = new SettingsStore(Memory.Of<EditorSettings>("The settings"));
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
         _settingsRunner = new SettingsWindowRunner(input, SettingsWindow);
         Palette = palette ?? new CommandPaletteState();
-        Palette.Things = new QuickOpen(Files, new SideTabs(Records, Live, Files));
+        Palette.Things = new QuickOpen(Files);
         Thumbnails = new Thumbnails(session, Records, play, content);
         Preview = new FilePreview(Files, play, inner, content, audio);
+        LogText = new LogSelection(play.Log, CopyText);
         _paletteKeys = new CommandPaletteKeys(input, Palette);
         _hierarchyEdits = new HierarchyEdits(session, Commands, Settings.Values);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
@@ -156,6 +167,12 @@ public sealed class EditorGame : IGame
         _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
         _browserKeys = new BrowserKeys(input, Files, Preview);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
+        GameView = gameView ?? new GameView(play);
+        GameView.Host ??= new GameHost(() => _window.Handle);
+        GameView.Panels = Panels;
+        _scene = session.Name;
+        _dock = new DockDrag(Panels, input, () => display.UiScale * display.PixelsPerPoint);
+        FollowPicks();
         drawing ??= new SceneDrawing(Memory.Of<KeptDrawing>("How the scene view draws"));
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing, play, Settings.Change, Records.Folder,
             new SceneSources(session, Commands, Moves));
@@ -171,6 +188,9 @@ public sealed class EditorGame : IGame
 
     /// <summary>The scene view, for a test to look at.</summary>
     public SceneViewport Viewport { get; }
+
+    /// <summary>The Game tab, for a test to look at.</summary>
+    public GameView GameView { get; }
 
     /// <summary>What the editor remembers between runs, such as the settings and what was open, for a test to look at.</summary>
     public EditorMemory Memory { get; }
@@ -201,6 +221,12 @@ public sealed class EditorGame : IGame
 
     /// <summary>What moves the running game's entities, for a test to look at.</summary>
     public LiveMoves Moves { get; }
+
+    /// <summary>What's selected in the log, for a test to look at.</summary>
+    public LogSelection LogText { get; }
+
+    /// <summary>What was last copied from the log, for a test to look at.</summary>
+    public string? Copied { get; private set; }
 
     /// <summary>What checks the content of the project's game, for a test to look at.</summary>
     public ContentCheck Check { get; }
@@ -234,8 +260,54 @@ public sealed class EditorGame : IGame
         }
     }
 
+    /// <summary>Has the panels follow what's selected in them, and show what asks to be seen.</summary>
+    private void FollowPicks()
+    {
+        _session.Chosen = some => Pick(EditorPanel.Scene, some);
+        Live.Chosen = () => Panels.Select(EditorPanel.Live);
+        Live.SceneAsked = () => Panels.Show(EditorPanel.Hierarchy);
+        Records.Asked = () => Panels.Show(EditorPanel.Records);
+        Records.Chosen = some => Pick(EditorPanel.Records, some);
+        Files.Asked = () => Panels.Show(EditorPanel.Files);
+        Files.SceneAsked = ShowScene;
+        Files.Chosen = some => Pick(EditorPanel.Files, some);
+
+        void Pick(EditorPanel panel, bool some)
+        {
+            if (some)
+            {
+                Panels.Select(panel);
+            }
+            else
+            {
+                Panels.Work(panel);
+            }
+        }
+    }
+
+    /// <summary>Has the records, the files and the running game know whether they're in sight, as the panels have it.</summary>
+    private void FollowPanels()
+    {
+        Panels.HasLive = Live.Game.Linked;
+        bool records = Panels.IsVisible(EditorPanel.Records) || Panels.Subject == PropertiesOf.Record;
+        if (records != Records.Showing)
+        {
+            Records.Show(records);
+        }
+
+        bool files = Panels.IsVisible(EditorPanel.Files) || Panels.Subject == PropertiesOf.File;
+        if (files != Files.Showing)
+        {
+            Files.Show(files);
+        }
+
+        Live.Show(Panels.LiveLeads, listed: Panels.IsVisible(EditorPanel.Live));
+    }
+
     public void Update(GameTime time)
     {
+        FollowPanels();
+
         // Only a window someone sees has a size. A test or a screenshot has no frame to take over.
         if (_display.Size is not null)
         {
@@ -261,7 +333,9 @@ public sealed class EditorGame : IGame
 
         _play.Update();
         BuildFieldEditors();
-        _schemas.Update(awake: _display.Size is not null && _input.Window.HasFocus && Settings.Values.RefreshSchemas);
+        bool awake = _display.Size is not null && _input.Window.HasFocus;
+        _play.Ahead.Update(awake && Settings.Values.BuildAhead);
+        _schemas.Update(awake && Settings.Values.RefreshSchemas);
         if (Check.Update() && Check.Problems.Count > 0 && !Check.ByItself)
         {
             Panels.ShowProblems(true);
@@ -273,22 +347,41 @@ public sealed class EditorGame : IGame
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
         bool taken = _paletteKeys.Update(time);
         taken |= _settingsRunner.Update(hasKeys: !taken);
+        taken |= _dock.Held is not null;
+        _dock.Update();
         bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_componentEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
-        Viewport.Update(time, steer: toScene && !Records.Showing && !Files.Showing);
+        if (!taken && _input.Ctrl())
+        {
+            _input.DoPressed((Key.D1, true, () => Panels.Show(EditorPanel.Scene)), (Key.D2, true, () => Panels.Show(EditorPanel.Game)));
+        }
+
+        bool sceneShows = Panels.IsVisible(EditorPanel.Scene);
+        if (sceneShows && PressesScene())
+        {
+            Panels.Work(EditorPanel.Scene);
+        }
+
+        // The scene and the hierarchy share their keys, so the view has them unless other files or records are worked on.
+        var worked = Panels.Worked;
+        bool elsewhere = worked is EditorPanel.Records or EditorPanel.Files;
+        Viewport.Update(time, steer: toScene && sceneShows, shown: sceneShows, keys: !elsewhere);
         Thumbnails.Update();
-        Preview.Update();
-        Files.Width = ContentGridPanel.RoomIn(Viewport.Pane.Width);
+        Preview.Update(Preview.Large || (Panels.Subject == PropertiesOf.File && Panels.IsVisible(EditorPanel.Properties)));
+        Files.Width = ContentGridPanel.RoomIn(PanelPair.ChosenWidth(Panels, EditorPanel.Files));
+
+        LogText.Update(_input, time, _display.UiScale * _display.PixelsPerPoint);
+        bool toLog = toScene && !Viewport.Dragging && LogKeys();
 
         // While something in the scene view is being dragged the keys are the drag's: Escape gives it up and does
         // nothing else.
-        if (toScene && !Viewport.Dragging)
+        if (toScene && !toLog && !Viewport.Dragging)
         {
-            UndoAndRedo();
-            if (Files.Showing)
+            UndoAndRedo(ofGame: Live.Showing && !elsewhere);
+            if (worked == EditorPanel.Files)
             {
                 _browserKeys.Update();
             }
-            else if (Records.Showing)
+            else if (worked == EditorPanel.Records)
             {
                 _recordKeys.Update();
             }
@@ -303,6 +396,40 @@ public sealed class EditorGame : IGame
         }
 
         FollowWhatShows(time);
+        PlaceGame(time);
+    }
+
+    /// <summary>Copies what's selected in the log for Ctrl+C, and selects all of it for Ctrl+A with the mouse over it. Returns whether either was pressed for it.</summary>
+    private bool LogKeys()
+    {
+        if (!Panels.LogOpen || !_input.Ctrl())
+        {
+            return false;
+        }
+
+        if (_input.Pressed(Key.C) && LogText.Any)
+        {
+            LogText.Copy();
+            return true;
+        }
+
+        if (_input.Pressed(Key.A) && LogText.Hovered)
+        {
+            LogText.SelectAll();
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Copies a text. Only a window that someone sees uses their clipboard, and a test leaves it alone.</summary>
+    private void CopyText(string text)
+    {
+        Copied = text;
+        if (_display.Size is not null)
+        {
+            Clipboard.Copy(text);
+        }
     }
 
     /// <summary>
@@ -343,51 +470,53 @@ public sealed class EditorGame : IGame
     /// nothing changed builds nothing. Nothing fills the window behind them, as that would take the mouse from the
     /// scene view.
     /// </summary>
-    public UiView? Ui => _ui ??= Window(new SideTabs(Records, Live, Files));
+    public UiView? Ui => _ui ??= Window();
 
-    private WheelSpeed Window(SideTabs tabs) => new(Settings, new VStack(HorizontalAlignment.Leading, 0f)
+    private WheelSpeed Window() => new(Settings, new VStack(HorizontalAlignment.Leading, 0f)
     {
-        new TitleBar("Super Editor", _session, _window, _play, _display.Quit, SettingsWindow.Toggle),
+        _popups.Part("title bar", new TitleBar("Super Editor", _session, _window, _play, _display.Quit, SettingsWindow.Toggle)).EndsDrags(_dock),
         new Divider(),
-        new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            new HStack(VerticalAlignment.Top, 0f)
-            {
-                Part(
-                    forRecords: new RecordListPanel(Records, _recordNames, _recordClicks, tabs),
-                    forFiles: new FolderTreePanel(Files, tabs),
-                    otherwise: new EitherPart(() => Live.Showing, new LiveTreePanel(Live, tabs), new HierarchyPanel(_session, _hierarchyEdits, _hierarchyClicks, tabs))),
-                new Divider(),
-                Part(
-                    forRecords: new CatalogPanel(Records, _table, _recordNames, _recordClicks),
-                    forFiles: new ContentGridPanel(Files, Thumbnails),
-                    otherwise: new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources))),
-                new Divider(),
-                Part(
-                    forRecords: new RecordPanel(Records, _recordEdits, _recordNames, Check),
-                    forFiles: new EitherPart(
-                        () => _fileForm.Shows,
-                        new RecordPanel(_fileRecords, _fileEdits, _recordNames, Check) { OnOpen = record => Records.RevealFile(record.File) },
-                        new FilePanel(Files, Preview)),
-                    otherwise: new EitherPart(() => Live.Showing, new LivePropertiesPanel(Live, _liveEdits, _liveComponents) { Moves = Moves }, new PropertiesPanel(_session, _selected, _componentEdits, _hierarchyEdits, Commands))),
-            }
-            .Stretched(),
-            new LogPanel(_play.Log, Panels),
-            new ProblemsPanel(Check, _session, tabs, Commands, Panels),
-        }
-        .Stretched()
-        .Overlay(new LargePreview(Preview))
-        .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
-        .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
+        new DockView(Panels, _dock, Content, Actions, _popups)
+            .Stretched()
+            .Overlay(_popups.Part("tasks", new TasksWindow(_play.Tasks, Panels)).EndsDrags(_dock), Alignment.BottomTrailing)
+            .Overlay(new LargePreview(Preview))
+            .Overlay(new SettingsOverlay(Settings, SettingsWindow, SettingsCatalog.Pages))
+            .Overlay(new CommandPalette(Palette, Commands), Alignment.Top),
         new Divider(),
-        new StatusBar(_session, Records, Files, _window, _play.Log, Panels, Check),
+        _popups.Part("status bar", new StatusBar(_session, Records, Files, _window, _play.Log, Panels, Check, _play.Tasks)).EndsDrags(_dock),
     }
     .Stretched()
     .Theme(Theme.Dark));
 
-    /// <summary>One part of the window, such as its left side: what it has for the records or the files while those show, and what it has otherwise.</summary>
-    private EitherPart Part(UiView forRecords, UiView forFiles, UiView otherwise) =>
-        new(() => Records.Showing, forRecords, new EitherPart(() => Files.Showing, forFiles, otherwise));
+    /// <summary>What a panel has under its tab.</summary>
+    private UiView Content(EditorPanel panel) => panel switch
+    {
+        EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyEdits, _hierarchyClicks),
+        EditorPanel.Live => new LiveTreePanel(Live),
+        EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources)),
+        EditorPanel.Game => new GameViewPane(GameView),
+        EditorPanel.Records => new PanelPair(Panels, panel, new RecordListPanel(Records, _recordNames, _recordClicks), new CatalogPanel(Records, _table, _recordNames, _recordClicks)) { KeepsList = true },
+        EditorPanel.Files => new PanelPair(Panels, panel, new FolderTreePanel(Files), new ContentGridPanel(Files, Thumbnails)),
+        EditorPanel.Properties => new EitherPart(() => Panels.Subject == PropertiesOf.Record, new RecordPanel(Records, _recordEdits, _recordNames, Check), new EitherPart(
+            () => Panels.Subject == PropertiesOf.File,
+            new EitherPart(
+                () => _fileForm.Shows,
+                new RecordPanel(_fileRecords, _fileEdits, _recordNames, Check) { OnOpen = record => Records.RevealFile(record.File) },
+                new FilePanel(Files, Preview)),
+            new EitherPart(() => Live.Showing, new LivePropertiesPanel(Live, _liveEdits, _liveComponents) { Moves = Moves }, new PropertiesPanel(_session, _selected, _componentEdits, _hierarchyEdits, Commands)))),
+        EditorPanel.Log => new LogPanel(_play.Log, Panels, LogText),
+        _ => new ProblemsPanel(Check, _session, Records, Commands, Panels),
+    };
+
+    /// <summary>What a panel has at the end of the line with its tab, or null for nothing.</summary>
+    private UiView? Actions(EditorPanel panel) => panel switch
+    {
+        EditorPanel.Live => new LiveCount(Live),
+        EditorPanel.Records => new AddRecord(Records, _recordNames),
+        EditorPanel.Log => new ClearLog(_play.Log),
+        EditorPanel.Problems => new CheckButton(Check, Commands),
+        _ => null,
+    };
 
     /// <summary>
     /// Looks at the whole scene again for a field of view the session didn't know of when it opened the scene, as that
@@ -408,28 +537,49 @@ public sealed class EditorGame : IGame
     private static FormFolds Folds(EditorMemory memory, SceneSession session) =>
         new(memory.Of<FoldedParts>("What's folded in the forms"), session.Folder is { } scenes ? ProjectFolder.Of(scenes).Root : "");
 
-    /// <summary>Shows the open scene in place of whatever does.</summary>
-    private void ShowScene() => new SideTabs(Records, Live, Files).Show();
-
-    /// <summary>Shows the scene view, which is there with the running game too.</summary>
-    private void ShowSceneView()
+    /// <summary>Shows the open scene, with its hierarchy.</summary>
+    private void ShowScene()
     {
-        if (!Live.Showing)
+        Panels.Show(EditorPanel.Hierarchy);
+        Panels.Show(EditorPanel.Scene);
+    }
+
+    /// <summary>Whether a button of the mouse went down on the scene view itself. The interface keeps every other press from here.</summary>
+    private bool PressesScene()
+    {
+        var at = _input.Mouse.Position / (_display.UiScale * _display.PixelsPerPoint);
+        return Viewport.Pane.Contains(at.X, at.Y)
+            && (_input.Pressed(MouseButton.Left) || _input.Pressed(MouseButton.Right) || _input.Pressed(MouseButton.Middle));
+    }
+
+    /// <summary>Keeps the game in its panel. Opening another scene shows that, when the game is in front of it.</summary>
+    private void PlaceGame(GameTime time)
+    {
+        if (_session.Name != _scene)
         {
-            ShowScene();
+            _scene = _session.Name;
+            if (GameView.Showing && Panels.PlaceOf(EditorPanel.Game)!.Tabs.Contains(EditorPanel.Scene))
+            {
+                Panels.Show(EditorPanel.Scene);
+            }
         }
+
+        // The game's window is over everything the interface draws, so it makes way for what opens there.
+        _popups.Update(_input, time.Scaled(PopupWatch.SureTicks));
+        bool covered = Palette.Open || SettingsWindow.Open || Preview.Large || _popups.Open;
+        GameView.Update(Settings.Values.PlayInside, Panels.InsideOf(EditorPanel.Game), _display.UiScale * _display.PixelsPerPoint, covered, Panels.IsCovered(EditorPanel.Game));
     }
 
     /// <summary>Has the records, the files and the running game keep up with the scene and the commands, whoever ran those.</summary>
     private void FollowWhatShows(GameTime time)
     {
-        Records.Follow();
         Live.Follow();
+        FollowPanels();
         Moves.Update();
         _hierarchyClicks.Follow(time);
-        Files.Follow(time, othersShow: Records.Showing || Live.Showing);
+        Files.Follow(time);
         _fileForm.Follow();
-        if (Records.Showing || Files.Showing || Live.Showing)
+        if (Live.Showing || !Panels.IsVisible(EditorPanel.Hierarchy) || Panels.Worked is EditorPanel.Records or EditorPanel.Files)
         {
             _hierarchyEdits.Leave();
         }
@@ -466,10 +616,10 @@ public sealed class EditorGame : IGame
 
     /// <summary>
     /// Ctrl+Z takes back the last command and Ctrl+Y, or Ctrl+Shift+Z, does it again. Both are commands themselves, so
-    /// a key does nothing an agent can't. While the running game shows, they're only for the last things that were moved there
+    /// a key does nothing an agent can't. While the running game is worked in, they're only for the last things that were moved there
     /// and are saved, as long as nothing else was changed after that. Anything else they'd take back is in a file that doesn't show.
     /// </summary>
-    private void UndoAndRedo()
+    private void UndoAndRedo(bool ofGame)
     {
         if (!_input.Ctrl())
         {
@@ -478,7 +628,7 @@ public sealed class EditorGame : IGame
 
         if (_input.Pressed(Key.Y) || (_input.Shift() && _input.Pressed(Key.Z)))
         {
-            if (Live.Showing)
+            if (ofGame)
             {
                 Moves.Redo();
             }
@@ -493,7 +643,7 @@ public sealed class EditorGame : IGame
             _fileEdits.Settle();
             _componentEdits.Settle();
             _liveEdits.Settle();
-            if (Live.Showing)
+            if (ofGame)
             {
                 Moves.Undo();
             }

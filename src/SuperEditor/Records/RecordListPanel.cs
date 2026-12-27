@@ -4,11 +4,11 @@ using SuperEditor.Hierarchy;
 namespace SuperEditor.Records;
 
 /// <summary>
-/// The project's records, along the left of the window where the hierarchy is while the scene shows: each catalog with
+/// The project's records as a list, beside the table of one catalog: each catalog with
 /// its records under it. A click on a record selects it, and one on a catalog
 /// shows it as the table, or folds it when it is that already.
 /// </summary>
-public sealed record RecordListPanel(RecordSession Records, RecordNames Names, RecordClicks Clicks, SideTabs Tabs) : UiView
+public sealed record RecordListPanel(RecordSession Records, RecordNames Names, RecordClicks Clicks) : UiView
 {
     /// <summary>The id of the button that adds a record.</summary>
     public const string AddId = "record-add";
@@ -26,28 +26,13 @@ public sealed record RecordListPanel(RecordSession Records, RecordNames Names, R
     {
         var rows = Use(() => Records.Rows);
         int reveals = Use(() => Records.Reveals);
-        string? catalog = Use(() => Records.Catalog);
-        bool naming = Use(() => Names.Renaming is not null);
         var content = rows.Count == 0 ? Note() : EditorLook.Rows(
             rows,
             row => new RecordRowView(Records, Names, Clicks, row),
             row => row.Listed is { } listed && listed.Record.File == Records.Revealed,
             reveals).Stretched();
-
-        // A button keeps the keyboard after a click. Another one while an id is typed doesn't have it.
-        return EditorLook.Panel(EditorLayout.HierarchyWidth, Header(catalog).Id(naming), content, Environment.Theme.Colors).Id("records");
+        return EditorLook.Panel(content, Environment.Theme.Colors).Id("records");
     }
-
-    private UiView Header(string? catalog) => new HStack(VerticalAlignment.Center, 8f)
-    {
-        Tabs,
-        new Spacer(),
-        catalog is null ? null : new Button("Add", () => Names.Add(catalog)) { Style = ButtonStyle.Secondary }
-            .ControlSize(ControlSize.Small)
-            .Tooltip(EditorLook.Tip($"Add a record to {catalog}", Environment.Theme.Colors))
-            .Id(AddId),
-    }
-    .AsHeader();
 
     private UiView Note()
     {
@@ -55,6 +40,26 @@ public sealed record RecordListPanel(RecordSession Records, RecordNames Names, R
             ? "This project has no catalogs yet. Run the game from its source once, which writes a schema for each."
             : "No project is open.";
         return EditorLook.Note(text, 13f).Padding(12f).Id("records-note");
+    }
+}
+
+/// <summary>The button that adds a record to the catalog that shows, at the end of the line with the tab.</summary>
+internal sealed record AddRecord(RecordSession Records, RecordNames Names) : UiView
+{
+    protected override UiView Build()
+    {
+        string? catalog = Use(() => Records.Catalog);
+
+        // A button keeps the keyboard after a click. Another one while an id is typed doesn't have it.
+        bool naming = Use(() => Names.Renaming is not null);
+        return catalog is null ? new Spacer().Frame(0f, 0f) : new HStack
+        {
+            new Button("Add", () => Names.Add(catalog)) { Style = ButtonStyle.Secondary }
+                .ControlSize(ControlSize.Small)
+                .Tooltip(EditorLook.Tip($"Add a record to {catalog}", Environment.Theme.Colors))
+                .Id(RecordListPanel.AddId),
+        }
+        .Id(naming);
     }
 }
 

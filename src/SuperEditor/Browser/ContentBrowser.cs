@@ -7,13 +7,6 @@ using SuperEditor.Remembering;
 
 namespace SuperEditor.Browser;
 
-/// <summary>One row of the content browser's tree of folders.</summary>
-/// <param name="Path">The folder's path from the content folder, which itself is an empty text.</param>
-public sealed record FolderRow(string Path, int Depth, bool HasChildren, bool Open)
-{
-    public string Name => Path.Length == 0 ? RecordFolder.ContentFolder : Path[(Path.LastIndexOf('/') + 1)..];
-}
-
 /// <summary>How the content browser looked, kept between runs.</summary>
 public sealed class KeptBrowser
 {
@@ -41,11 +34,8 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     private readonly Remembered<KeptBrowser> _kept = kept ?? new Remembered<KeptBrowser>();
     private readonly ContentFolder? _content = records.Folder is { } folder ? new ContentFolder(ProjectFolder.Of(session.Folder!), folder) : null;
 
-    /// <summary>The folders whose own folders show in the tree.</summary>
-    private readonly HashSet<string> _opened = new(StringComparer.Ordinal) { "" };
+    private readonly FolderTree _tree = new();
 
-    private IReadOnlyList<string> _folders = [];
-    private int _sceneReveals = session.Reveals;
     private (string Path, long Tick)? _clicked;
     private long _tick;
     private int _doubleClick = DoubleClick;
@@ -53,11 +43,11 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     /// <summary>Whether a project is open, which can have content.</summary>
     public bool HasProject => _content is not null;
 
-    /// <summary>Whether the content browser shows in place of the open scene.</summary>
+    /// <summary>Whether the files are in sight, in their own panel or in the properties. They're only looked through again while they are.</summary>
     public bool Showing { get; private set; }
 
     /// <summary>The tree's rows, those under a closed folder left out. There are none when the project has no content folder.</summary>
-    public IReadOnlyList<FolderRow> Rows { get; private set; } = [];
+    public IReadOnlyList<FolderRow> Rows => _tree.Rows;
 
     /// <summary>The open folder's path from the content folder, which itself is an empty text.</summary>
     public string Folder { get; private set; } = "";
@@ -102,7 +92,19 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     /// <summary>How long the editor has run, in seconds, as of the last tick.</summary>
     internal double Seconds { get; private set; }
 
-    /// <summary>Shows the content browser, or puts it away.</summary>
+    /// <summary>Has the window show the files, as something in them asked to be seen.</summary>
+    public Action? Asked { get; set; }
+
+    /// <summary>Has the window show the open scene, as one was opened from here.</summary>
+    public Action? SceneAsked { get; set; }
+
+    /// <summary>
+    /// Told when a file is selected here by whoever does it, which the properties follow. With false it's that something else was
+    /// done among the files, such as going to a folder, which is on the way to a file.
+    /// </summary>
+    public Action<bool>? Chosen { get; set; }
+
+    /// <summary>Says whether the files are in sight.</summary>
     public void Show(bool on)
     {
         Showing = on;
@@ -118,11 +120,7 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     {
         Folder = folder;
         Select(null);
-        for (string above = ContentFolder.Above(folder); above.Length > 0; above = ContentFolder.Above(above))
-        {
-            _opened.Add(above);
-        }
-
+        _tree.OpenTo(folder);
         Refresh();
     }
 
@@ -140,12 +138,19 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     /// <summary>Selects what's at a path in the open folder, or nothing.</summary>
     public void Select(string? path, bool reveal = false)
     {
-        Selected = Items.Any(item => item.Path == path) ? path : null;
-        Large &= Selected is not null;
+        Keep(path);
         if (reveal && Selected is not null)
         {
             Reveals++;
         }
+
+        Chosen?.Invoke(Item is { Kind: not FileKind.Folder });
+    }
+
+    private void Keep(string? path)
+    {
+        Selected = Items.Any(item => item.Path == path) ? path : null;
+        Large &= Selected is not null;
     }
 
     /// <summary>Shows the selected file large, or no longer.</summary>
@@ -185,6 +190,7 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     {
         Filter = new HashSet<FileKind>();
         Show(true);
+        Asked?.Invoke();
         Enter(ContentFolder.Above(path));
         Select(path, reveal: true);
     }
@@ -199,16 +205,15 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
                 break;
             case FileKind.Record:
                 records.RevealFile(ContentFolder.InProject(item.Path));
-                Show(false);
                 break;
             case FileKind.Scene:
-                string scene = session.Folder!.NameOf(ProjectFolder.Of(session.Folder).FileOf(ContentFolder.InProject(item.Path)));
+                string scene = session.Folder!.NameOf(FileOf(item));
                 if (scene != session.Name)
                 {
                     session.Open(scene);
                 }
 
-                Show(false);
+                SceneAsked?.Invoke();
                 break;
             case FileKind.Model or FileKind.Texture or FileKind.Sound:
                 Select(item.Path);
@@ -227,11 +232,7 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     }
 
     /// <summary>Shows a folder's own folders in the tree, or hides them.</summary>
-    public void Fold(string folder)
-    {
-        _opened.SymmetricExceptWith([folder]);
-        MakeRows();
-    }
+    public void Fold(string folder) => _tree.Fold(folder);
 
     /// <summary>
     /// Moves the selection by this many places. From the last row but one, a step down past the end of a shorter last row
@@ -253,21 +254,12 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
         }
     }
 
-    /// <summary>
-    /// Keeps the time for telling two clicks from a double one, and puts the browser away when something else asks to be
-    /// seen: a record, the running game, or an entity picked in the scene.
-    /// </summary>
-    public void Follow(GameTime time, bool othersShow)
+    /// <summary>Keeps the time, for telling two clicks from a double one.</summary>
+    public void Follow(GameTime time)
     {
         _tick = time.Tick;
         Seconds = time.TotalSeconds;
         _doubleClick = time.Scaled(DoubleClick);
-        if (othersShow || session.Reveals != _sceneReveals)
-        {
-            Show(false);
-        }
-
-        _sceneReveals = session.Reveals;
     }
 
     /// <summary>Looks through the folders again while they show. When one goes away meanwhile, the next look finds what's there then.</summary>
@@ -282,13 +274,12 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
     private void Look(ContentFolder content)
     {
         var folders = content.Folders();
-        _folders = folders;
+        _tree.Take(folders);
         while (Folder.Length > 0 && !folders.Contains(Folder))
         {
             Folder = ContentFolder.Above(Folder);
         }
 
-        MakeRows();
         var found = folders.Count == 0 ? []
             : Filter.Count == 0 ? content.In(Folder)
             : content.Under(Folder).Where(item => Filter.Contains(item.Kind));
@@ -304,31 +295,6 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
             Items = items;
         }
 
-        Select(Selected);
-    }
-
-    private void MakeRows()
-    {
-        var under = _folders.Where(folder => folder.Length > 0).OrderBy(folder => folder, HierarchyRows.ByName).ToLookup(ContentFolder.Above);
-        var rows = new List<FolderRow>();
-        if (_folders.Count > 0)
-        {
-            Add("", 0);
-        }
-
-        if (!rows.SequenceEqual(Rows))
-        {
-            Rows = rows;
-        }
-
-        void Add(string folder, int depth)
-        {
-            bool open = _opened.Contains(folder);
-            rows.Add(new FolderRow(folder, depth, under.Contains(folder), open));
-            foreach (string inside in open ? under[folder] : [])
-            {
-                Add(inside, depth + 1);
-            }
-        }
+        Keep(Selected);
     }
 }

@@ -58,8 +58,8 @@ public sealed class EditorGameTests : IDisposable
         Assert.Equal(Run.ScreenSize.Y, status.Bottom);
         Assert.Equal(status.Y - EditorLayout.Line, hierarchy.Bottom);
 
-        // The scene view reads the mouse from the sizes in EditorLayout, so those must be where it's drawn.
-        Assert.Equal(EditorLayout.SceneView(Run.ScreenSize.X, Run.ScreenSize.Y), view);
+        // The scene view reads the mouse from the panels' places, so those must be where it's drawn.
+        Assert.Equal(UsualLayout.SceneView(Run.ScreenSize.X, Run.ScreenSize.Y), view);
         Assert.Equal(view, Run.Game.Viewport.Pane);
         Assert.Equal(status.Y - EditorLayout.Line, view.Bottom);
         Assert.True(hierarchy.Right <= view.X);
@@ -82,11 +82,11 @@ public sealed class EditorGameTests : IDisposable
         var view = Run.FrameOf("scene-view");
         var log = Run.FrameOf("log");
         var status = Run.FrameOf("status-bar");
-        Assert.Equal(EditorLayout.SceneView(Run.ScreenSize.X, Run.ScreenSize.Y, bottomOpen: true), view);
+        Assert.Equal(UsualLayout.SceneView(Run.ScreenSize.X, Run.ScreenSize.Y, bottomOpen: true), view);
         Assert.Equal(view, Run.Game.Viewport.Pane);
         Assert.Equal(before.Height - EditorLayout.LogHeight - EditorLayout.Line, view.Height);
-        Assert.Equal((0f, Run.ScreenSize.X, EditorLayout.LogHeight), (log.X, log.Width, log.Height));
-        Assert.Equal(view.Bottom + EditorLayout.Line, log.Y);
+        Assert.Equal((0f, Run.ScreenSize.X, EditorLayout.LogHeight - UsualLayout.Tabs), (log.X, log.Width, log.Height));
+        Assert.Equal(view.Bottom + EditorLayout.Line + UsualLayout.Tabs, log.Y);
         Assert.Equal(status.Y - EditorLayout.Line, log.Bottom);
         Assert.Equal(view.Bottom, Run.FrameOf("hierarchy").Bottom);
         Assert.Equal(view.Bottom, Run.FrameOf("properties").Bottom);
@@ -269,7 +269,7 @@ public sealed class EditorGameTests : IDisposable
         {
             host.ClickAt(new Vector3(300f, 0.5f, 0f));
             host.Run.Ticks(3);
-            Assert.InRange(host.Run.Element(row).Frame.Y, list.Y + HierarchyPanel.HeaderHeight, list.Bottom - HierarchyPanel.RowHeight);
+            Assert.InRange(host.Run.Element(row).Frame.Y, list.Y, list.Bottom - HierarchyPanel.RowHeight);
         }
     }
 

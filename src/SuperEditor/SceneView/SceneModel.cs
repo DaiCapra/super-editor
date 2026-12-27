@@ -9,7 +9,17 @@ namespace SuperEditor.SceneView;
 /// <param name="Files">The build it's all in.</param>
 /// <param name="Pictures">The hash of each of its pictures. They stay in the build until they're needed, as those of a big scene are too much to keep.</param>
 /// <param name="Triangles">Its triangles by their hash, which are small and it can't be shown without.</param>
-public sealed record SharedParts(CookedFolder Files, IReadOnlySet<string> Pictures, IReadOnlyDictionary<string, byte[]> Triangles);
+public sealed record SharedParts(CookedFolder Files, IReadOnlySet<string> Pictures, IReadOnlyDictionary<string, byte[]> Triangles)
+{
+    /// <summary>One of the things a build keeps for its models to share, read whole, as it could still fail half way.</summary>
+    internal static byte[] Read(CookedFolder files, string hash)
+    {
+        using var stored = files.OpenObject(hash);
+        byte[] read = new byte[stored.Length];
+        stored.ReadExactly(read);
+        return read;
+    }
+}
 
 /// <summary>A model of the game's last build that was read whole, so that nothing about it can fail any more once it's shown.</summary>
 /// <param name="Name">Its name in the game's content, such as <c>props/log.glb</c>.</param>
@@ -61,9 +71,7 @@ public sealed record SceneModel(string Name, string Hash, byte[] Bytes, SharedPa
 
         Stream Triangles(string hash)
         {
-            using var stored = files.OpenObject(hash);
-            byte[] read = new byte[stored.Length];
-            stored.ReadExactly(read);
+            byte[] read = SharedParts.Read(files, hash);
             weight += read.Length;
             triangles[hash] = read;
             return new MemoryStream(read, writable: false);

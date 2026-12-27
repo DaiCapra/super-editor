@@ -1,7 +1,5 @@
-using System.Text.Json;
 using SuperEditor.Browser;
 using SuperEditor.Commands;
-using SuperEditor.Files;
 using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Records;
@@ -22,14 +20,9 @@ public sealed class RecordFolder(ProjectFolder project)
     /// <summary>The files the engine cooks a model from.</summary>
     internal static readonly string[] ModelExtensions = [".glb", ".gltf", ".fbx", ".obj"];
 
-    /// <summary>How many changed files are still read one after the other, as threads cost more than that saves.</summary>
-    private const int FewFiles = 16;
-
     private const string Naming = "A record is named by its catalog and its id, such as items/axe.";
 
-    /// <summary>What each file had when it was last read, by the file's full path.</summary>
-    private readonly Dictionary<string, Known> _known = new(StringComparer.Ordinal);
-
+    private readonly RecordReads _reads = new();
     private readonly SchemaFiles _schemas = new(project);
 
     /// <summary>The name of every folder that has a schema, in ordinal order.</summary>
@@ -44,7 +37,7 @@ public sealed class RecordFolder(ProjectFolder project)
         var catalogs = CatalogsFor(name);
         foreach (string catalog in catalogs)
         {
-            switch (Records(catalog).Where(listed => listed.Readable && listed.Record.Name == name).Select(listed => listed.Record).ToList())
+            switch (Readable(catalog).Where(record => record.Name == name).ToList())
             {
                 case [var found]:
                     return found;
@@ -66,11 +59,10 @@ public sealed class RecordFolder(ProjectFolder project)
 
         // Each catalog is looked through once. A name that isn't in there once is for Find to say something about.
         var known = Catalogs()
-            .SelectMany(Records)
-            .Where(listed => listed.Readable)
-            .GroupBy(listed => listed.Record.Name, StringComparer.Ordinal)
+            .SelectMany(Readable)
+            .GroupBy(record => record.Name, StringComparer.Ordinal)
             .Where(same => same.Count() == 1)
-            .ToDictionary(same => same.Key, same => same.First().Record, StringComparer.Ordinal);
+            .ToDictionary(same => same.Key, same => same.First(), StringComparer.Ordinal);
         return [.. names.Select(name => known.TryGetValue(name, out var record) ? record : Find(name))];
     }
 
@@ -90,7 +82,7 @@ public sealed class RecordFolder(ProjectFolder project)
     internal OpenRecord Open(RecordFile record) => new(project, record, _schemas.Of(record.SchemaFile, retry: true));
 
     /// <summary>Has a file read again whether it looks changed or not, as two writes close together can leave it looking the same.</summary>
-    public void Forget(string file) => _known.Remove(project.FileOf(file));
+    public void Forget(string file) => _reads.Forget(project.FileOf(file));
 
     /// <summary>
     /// Every file in a catalog, in the order of the files' names. One that can't be read as a record is there too, called
@@ -108,17 +100,20 @@ public sealed class RecordFolder(ProjectFolder project)
             .Where(file => IsRecord(file.Name))
             .OrderBy(file => file.FullName, StringComparer.Ordinal)
             .ToArray();
-        ReadTogether(files);
+        _reads.Together(files);
         return
         [
             .. files.Select(file =>
             {
-                var known = Read(file);
-                var record = new RecordFile(catalog, known.Id ?? file.Name, name + file.FullName[root.Length..].Replace(Path.DirectorySeparatorChar, '/'), schema);
-                return new ListedRecord(record, known.Id is not null, known.Values);
+                var read = _reads.Of(file);
+                var record = new RecordFile(catalog, read.Id ?? file.Name, name + file.FullName[root.Length..].Replace(Path.DirectorySeparatorChar, '/'), schema);
+                return new ListedRecord(record, read.Id is not null, read.Values);
             }),
         ];
     }
+
+    /// <summary>The files in a catalog that can be read as a record.</summary>
+    private IEnumerable<RecordFile> Readable(string catalog) => Records(catalog).Where(listed => listed.Readable).Select(listed => listed.Record);
 
     /// <summary>
     /// Every name that a field with this schema can have, as far as the content folder says: the ids of records, or the
@@ -128,7 +123,7 @@ public sealed class RecordFolder(ProjectFolder project)
     public IReadOnlyList<string> Names(FieldSchema schema) => schema.FileKind switch
     {
         null => [],
-        FileKind.Record => [.. schema.To.SelectMany(Records).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct().Order(HierarchyRows.ByName)],
+        FileKind.Record => [.. schema.To.SelectMany(Readable).Select(record => record.Id).Distinct().Order(HierarchyRows.ByName)],
         { } kind => Files(kind),
     };
 
@@ -166,7 +161,7 @@ public sealed class RecordFolder(ProjectFolder project)
     /// <summary>Says that none of these catalogs has a record, what the first has, and which file may be the one.</summary>
     private CommandRefused NoRecord(string name, IReadOnlyList<string> catalogs)
     {
-        string[] ids = [.. Records(catalogs[0]).Where(listed => listed.Readable).Select(listed => listed.Record.Id).Distinct()];
+        string[] ids = [.. Readable(catalogs[0]).Select(record => record.Id).Distinct()];
         string? unread = catalogs.SelectMany(Records).FirstOrDefault(listed => !listed.Readable)?.Record.File;
         string there = ids.Length > 0 ? $" It has {Wording.Sorted(ids)}." : unread is null ? " It has no records yet." : "";
         string unknown = unread is null ? "" : $" {unread} couldn't be read, so its id isn't known.";
@@ -212,73 +207,6 @@ public sealed class RecordFolder(ProjectFolder project)
 
     private string NameInContent(string path) => project.NameOf(path)[(ContentFolder.Length + 1)..];
 
-    /// <summary>What a file has, with no id when it can't be read or has none at its top. It's read only when it changed since it last was.</summary>
-    private Known Read(FileInfo file)
-    {
-        // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
-        var stamp = new FileStamp(file.LastWriteTimeUtc, file.Length);
-        if (_known.TryGetValue(file.FullName, out var known) && known.Stamp == stamp)
-        {
-            return known;
-        }
-
-        return _known[file.FullName] = Load(file, stamp);
-    }
-
-    /// <summary>
-    /// Reads the files that changed since they were last read on several threads at once, when there are many, such as
-    /// the first time a big catalog is listed. <see cref="Read"/> then finds each as it was just read.
-    /// </summary>
-    private void ReadTogether(FileInfo[] files)
-    {
-        var changed = files
-            .Select(file => (File: file, Stamp: new FileStamp(file.LastWriteTimeUtc, file.Length)))
-            .Where(file => !_known.TryGetValue(file.File.FullName, out var known) || known.Stamp != file.Stamp)
-            .ToArray();
-        if (changed.Length < FewFiles)
-        {
-            return;
-        }
-
-        var read = new Known[changed.Length];
-        Parallel.For(0, changed.Length, i => read[i] = Load(changed[i].File, changed[i].Stamp));
-        for (int i = 0; i < changed.Length; i++)
-        {
-            _known[changed[i].File.FullName] = read[i];
-        }
-    }
-
-    /// <summary>Reads a file, whatever was known of it. It touches nothing shared, so it can run beside others.</summary>
-    private static Known Load(FileInfo file, FileStamp stamp)
-    {
-        string? id = null;
-        JsonElement values = default;
-        try
-        {
-            if (JsonFiles.Parse(TextFiles.Read(file.FullName)) is { ValueKind: JsonValueKind.Object } record
-                && record.TryGetProperty("id", out var found)
-                && found.ValueKind == JsonValueKind.String
-                && found.GetString() is { Length: > 0 } text)
-            {
-                id = text;
-                JsonValues.ReadTexts(record);
-                values = record;
-            }
-        }
-        catch (Exception e) when (TextFiles.IsFailure(e))
-        {
-            // Something else may have had it open, so it's read again the next time.
-            stamp = FileStamp.Unread;
-        }
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            // Text with an escape in it that spells none, such as "\ud800", is an InvalidOperationException. A record
-            // with one still has its id.
-        }
-
-        return new Known(stamp, id, values);
-    }
-
     /// <summary>
     /// Whether the engine takes a file for a record. It skips one whose name starts with a dot, and the settings for how
     /// content is cooked, which are in a <c>cook.json</c> or beside a file, such as in <c>axe.glb.cook.json</c>.
@@ -288,8 +216,6 @@ public sealed class RecordFolder(ProjectFolder project)
         && !name.StartsWith('.')
         && name != "cook.json"
         && !name.EndsWith(".cook.json", StringComparison.Ordinal);
-
-    private sealed record Known(FileStamp Stamp, string? Id, JsonElement Values);
 
     /// <summary>A folder and all the ones under it, but for those whose names start with a dot, which the engine skips too.</summary>
     internal static IEnumerable<string> FoldersFrom(string folder) => Directory.EnumerateDirectories(folder)

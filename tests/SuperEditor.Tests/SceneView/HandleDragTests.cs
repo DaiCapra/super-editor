@@ -168,7 +168,7 @@ public sealed class HandleDragTests : IDisposable
         _host.Game.Settings.Change(settings => settings.SnapAngle = 90f);
         _host.Session.SelectSeveral(["aside", "cart", "near"]);
 
-        Drag(OnRing(1, 0f), OnRing(1, 80f), snap: true);
+        Drag(OnRing(1, 20f), OnRing(1, 105f), snap: true);
 
         Assert.Equal(
             "scene arrange yard {\"near\": {\"rotation\": [0, 90, 0]}, \"aside\": {\"position\": [0, 0, -3], \"rotation\": [0, 90, 0]}, "

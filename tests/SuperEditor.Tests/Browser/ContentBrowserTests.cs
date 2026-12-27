@@ -4,6 +4,7 @@ using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Remembering;
 using SuperEditor.Tests.Records;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Browser;
 
@@ -21,7 +22,7 @@ public class ContentBrowserTests
 
             before?.Invoke(project);
         });
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         return host;
     }
 
@@ -47,19 +48,18 @@ public class ContentBrowserTests
         Assert.Equal(["fonts", "items", "models", "scenes", "sounds", "textures", "notes.txt"], Names(host));
         Assert.True(host.Has("folders"));
         Assert.True(host.Has("files"));
-        Assert.True(host.Has("file-note"));
-        Assert.False(host.Has("hierarchy"));
+        Assert.True(host.Has("hierarchy"));
         Assert.False(host.Has("scene-view"));
         Assert.True(host.Has(ContentGridPanel.ItemId("notes.txt")));
 
-        host.Click(SideTabs.RecordsId);
+        host.Click(DockHeader.TabId(EditorPanel.Records));
         Assert.True(host.Has("records"));
         Assert.False(host.Has("files"));
 
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.True(host.Has("files"));
 
-        host.Click(SideTabs.HierarchyId);
+        host.Click(DockHeader.TabId(EditorPanel.Scene));
         Assert.True(host.Has("hierarchy"));
         Assert.True(host.Has("scene-view"));
         Assert.False(host.Has("files"));
@@ -153,7 +153,7 @@ public class ContentBrowserTests
         Assert.True(host.Has("record-id"));
         Assert.False(host.Has("files"));
 
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.Equal("items", Files(host).Folder);
         Files(host).Enter("scenes/props");
         host.Run.Ticks(2);
@@ -373,27 +373,26 @@ public class ContentBrowserTests
     public void Looks_at_no_folder_while_it_does_not_show()
     {
         using var host = Start();
-        host.Click(SideTabs.HierarchyId);
+        host.Click(DockHeader.TabId(EditorPanel.Scene));
         var items = Files(host).Items;
 
         host.Project.WriteFile("content/new.png", "");
         host.Run.Ticks(130);
         Assert.Same(items, Files(host).Items);
 
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.Contains("new.png", Names(host));
     }
 
     [Fact]
-    public void Picking_something_in_the_scene_or_a_record_puts_it_away()
+    public void Stays_when_something_is_picked_in_the_scene_and_makes_way_for_a_record_that_shares_its_place()
     {
         using var host = Start();
         host.Session.Select("door", reveal: true);
         host.Run.Ticks(3);
-        Assert.True(host.Has("hierarchy"));
-
-        host.Click(SideTabs.FilesId);
         Assert.True(host.Has("files"));
+        Assert.True(host.Has("entity-name"));
+
         host.Reveal("items/axe");
         Assert.True(host.Has("records"));
         Assert.False(Files(host).Showing);
@@ -404,7 +403,7 @@ public class ContentBrowserTests
     {
         using var host = RecordHost.Start(commands: new NotingRunner());
         host.Session.Select("door");
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
 
         host.Press(Key.Delete);
         host.Press(Key.F2);
@@ -422,13 +421,13 @@ public class ContentBrowserTests
         Directory.Delete(Path.Combine(empty.Root, "content"), recursive: true);
         using (var run = Editor.Start(empty.Open()))
         {
-            run.Click(SideTabs.FilesId);
+            run.Click(DockHeader.TabId(EditorPanel.Files));
             Assert.True(run.Shows("This project has no content folder yet."));
         }
 
         using (var run = Editor.Start())
         {
-            run.Click(SideTabs.FilesId);
+            run.Click(DockHeader.TabId(EditorPanel.Files));
             Assert.True(run.Shows("No project is open."));
         }
     }

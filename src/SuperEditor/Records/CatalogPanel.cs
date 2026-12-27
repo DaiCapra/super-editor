@@ -5,8 +5,8 @@ using SuperEditor.Hierarchy;
 namespace SuperEditor.Records;
 
 /// <summary>
-/// A catalog as a table, in the middle of the window where the scene view is while the scene shows. A click on a row
-/// selects its record for the form beside it, and one on a column's title sorts by it. The cells of the selected record
+/// A catalog as a table, beside the list of the records. A click on a row
+/// selects its record for the properties, and one on a column's title sorts by it. The cells of the selected record
 /// are fields to type in, where a value fits on a line.
 /// </summary>
 internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, RecordNames Names, RecordClicks Clicks) : UiView

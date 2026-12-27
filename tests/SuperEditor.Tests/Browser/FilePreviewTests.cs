@@ -6,6 +6,7 @@ using SuperEditor.Play;
 using SuperEditor.SceneView;
 using SuperEditor.Tests.Commands;
 using SuperEditor.Tests.SceneView;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Browser;
 
@@ -38,7 +39,7 @@ public class FilePreviewTests
             project.WriteFile("content/looks/notes.txt", "a");
             ModelPreviewHost.Build(project, Axe);
             var host = new Host(project, Editor.Start(project.Open(), play: hasGame ? GamePlay.For(project.Root) : null));
-            host.Click(SideTabs.FilesId);
+            host.Click(DockHeader.TabId(EditorPanel.Files));
             return host;
         }
 
@@ -156,11 +157,11 @@ public class FilePreviewTests
         var glass = host.PictureOf("looks/glass.tga");
         Assert.True(host.IsLetGo(wall));
 
-        host.Click(SideTabs.HierarchyId);
-        host.Run.Ticks(2);
+        host.Session.Select("door");
+        host.Run.Ticks(3);
         Assert.True(host.IsLetGo(glass));
 
-        host.Click(SideTabs.FilesId);
+        host.Pick("looks/glass.tga");
         host.Until(() => host.Looks.Picture is not null);
     }
 
@@ -215,8 +216,8 @@ public class FilePreviewTests
 
         host.Pick(Axe);
         host.Until(() => host.Model is { Hidden: false });
-        host.Click(SideTabs.HierarchyId);
-        host.Run.Ticks(ModelPreview.RestAfter + 2);
+        host.Session.Select("door");
+        host.Run.Ticks(ModelPreview.RestAfter + 3);
         Assert.True(host.Model is { Hidden: true, Paused: true });
     }
 
@@ -274,9 +275,10 @@ public class FilePreviewTests
         host.AssertSilent();
 
         host.PlayDrip();
-        host.Click(SideTabs.HierarchyId);
+        host.Session.Select("door");
+        host.Run.Ticks(2);
         host.AssertSilent();
-        host.Click(SideTabs.FilesId);
+        host.Pick(Drip);
         host.AssertSilent();
     }
 
@@ -399,10 +401,11 @@ public class FilePreviewTests
         Assert.True(host.Has(LargePreview.WindowId));
 
         host.Session.Select("door", reveal: true);
+        host.Game.Panels.Show(EditorPanel.Scene);
         host.Run.Ticks(3);
         Assert.False(host.Has(LargePreview.WindowId));
 
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.False(host.Has(LargePreview.WindowId));
         Assert.Equal(Wall, host.Files.Selected);
     }

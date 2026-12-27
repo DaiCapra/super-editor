@@ -3,7 +3,6 @@ using System.Text.Json;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Forms;
-using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Live;
@@ -18,8 +17,7 @@ namespace SuperEditor.Live;
 /// <param name="moves">What saves a place. Without it, that's only changed in the game too.</param>
 public sealed class LiveEdits(LiveView live, LiveMoves? moves = null) : IFormSubject, ICommandRunner
 {
-    /// <summary>The schemas by their text, so that the fields of a component stay the same ones while its values change.</summary>
-    private readonly Dictionary<string, FieldSchema> _schemas = new(StringComparer.Ordinal);
+    private readonly LiveSchemas _schemas = new();
 
     /// <summary>The command that puts back what the value had before the last one that wasn't in another's place, or null before any.</summary>
     private string? _back;
@@ -39,20 +37,8 @@ public sealed class LiveEdits(LiveView live, LiveMoves? moves = null) : IFormSub
 
     public int Revision { get; private set; }
 
-    /// <summary>
-    /// A component as a field with what's in it. The game says no more of its fields than their values, so what each
-    /// can be is told from those: a number stays one, and which numbers will do is for the game to say.
-    /// </summary>
-    public FormField Field(string component, JsonElement value)
-    {
-        string text = SchemaOf(value);
-        if (!_schemas.TryGetValue(text, out var schema))
-        {
-            _schemas[text] = schema = FieldSchema.Read(text);
-        }
-
-        return new FormField(component, component, schema, value, Required: true);
-    }
+    /// <summary>A component as a field with what's in it.</summary>
+    public FormField Field(string component, JsonElement value) => new(component, component, _schemas.Of(value), value, Required: true);
 
     /// <summary>Whether the entity still has the component. A part of a value, such as one number of a position, has no name the game knows.</summary>
     public bool Holds(object shown, string path) => Find(shown)?.Components.ContainsKey(path.Split('.')[0]) == true;
@@ -126,11 +112,15 @@ public sealed class LiveEdits(LiveView live, LiveMoves? moves = null) : IFormSub
         }
 
         string name = path[(LiveWorld.Transform.Length + 1)..];
+        return SceneTransform.Order.Contains(name) && Numbers(name, json) is { } value ? (id, TransformChange.Of(name, value)) : null;
+    }
+
+    /// <summary>The three numbers that a value is for a part of a transform, of which a scale can be one number for all, or null when it's none.</summary>
+    private static Vector3? Numbers(string name, string json)
+    {
         var transform = JsonFiles.Parse(JsonValues.Object([(name, json)]));
-        return SceneTransform.Order.Contains(name)
-            && (SceneTransform.Vector(transform, name) ?? (name == SceneTransform.Scale && SceneTransform.Number(SceneTransform.Written(transform, name)) is { } all ? new Vector3(all) : null)) is { } value
-                ? (id, TransformChange.Of(name, value))
-                : null;
+        return SceneTransform.Vector(transform, name)
+            ?? (name == SceneTransform.Scale && SceneTransform.Number(SceneTransform.Written(transform, name)) is { } all ? new Vector3(all) : null);
     }
 
     private CommandResult Sent(string command)
@@ -167,31 +157,6 @@ public sealed class LiveEdits(LiveView live, LiveMoves? moves = null) : IFormSub
     }
 
     private LiveEntity? Find(object shown) => live.Game.World.Entities.GetValueOrDefault((string)shown);
-
-    /// <summary>What a value can be changed to, going by what it is. One that says nothing, such as null, can't be edited.</summary>
-    private static string SchemaOf(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.Number => """{"type":"number"}""",
-        JsonValueKind.True or JsonValueKind.False => """{"type":"boolean"}""",
-        JsonValueKind.String when !IsStandIn(value.GetString()!) => """{"type":"string"}""",
-        JsonValueKind.Array => ListSchema([.. value.EnumerateArray()]),
-        JsonValueKind.Object => ObjectSchema([.. value.EnumerateObject()]),
-        _ => "{}",
-    };
-
-    private static string ObjectSchema(IReadOnlyList<JsonProperty> fields) =>
-        $$"""{"type":"object","properties":{{{string.Join(',', fields.Select(field => $"{JsonValues.Text(field.Name)}:{SchemaOf(field.Value)}"))}}},"required":[{{string.Join(',', fields.Select(field => JsonValues.Text(field.Name)))}}]}""";
-
-    /// <summary>Two to four numbers are taken for ones that belong together, such as a position or a color. A list of several kinds of things can't be edited.</summary>
-    private static string ListSchema(IReadOnlyList<JsonElement> items)
-    {
-        string[] kinds = [.. items.Select(SchemaOf).Distinct()];
-        string size = kinds is ["""{"type":"number"}"""] && items.Count is >= 2 and <= 4 ? $",\"minItems\":{items.Count},\"maxItems\":{items.Count}" : "";
-        return kinds is [var kind] ? $$"""{"type":"array","items":{{kind}}{{size}}}""" : "{}";
-    }
-
-    /// <summary>Whether a text stands for something the game can't write out, such as <c>&lt;Inventory&gt;</c>.</summary>
-    private static bool IsStandIn(string text) => text is ['<', .., '>'];
 
     private sealed record Refusal(string Entity, string Path, string Why);
 }

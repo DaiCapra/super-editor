@@ -243,46 +243,39 @@ public sealed class EditorCommands(
             });
             _number = entry?.Number;
             Forget(values.Changes.SelectMany(change => new[] { change.File, change.MovedTo }).OfType<string>().Concat(without?.Files ?? []));
-
-            if (values.Changes.Any(change => change.MovedTo is not null || ComesOrGoes(change)))
-            {
-                session.RefreshNames();
-            }
-
-            if (OpenNow(scenes, project, values.Changes) is { } scene)
-            {
-                Follow(scene);
-            }
-            else if (LeftFor(scenes, project, values.Changes) is { } other)
-            {
-                session.Open(other);
-            }
-            else
-            {
-                session.Reload(result.Moved);
-            }
-
+            Refresh(scenes, project, values.Changes, result.Moved);
             return result;
         }
     }
 
-    /// <summary>What the open scene is called now that its file was moved, or null when it wasn't.</summary>
-    private string? OpenNow(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes) =>
-        session.Name is { } open && changes.LastOrDefault(change => change.File == project.NameOf(scenes.FileOf(open)))?.MovedTo is { } to
-            ? scenes.NameOf(project.FileOf(to))
-            : null;
+    /// <summary>Has the session go on from what a command changed in the files.</summary>
+    private void Refresh(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes, EntityMove? moved)
+    {
+        if (changes.Any(change => change.MovedTo is not null || ComesOrGoes(change)))
+        {
+            session.RefreshNames();
+        }
+
+        var last = session.Name is { } open ? changes.LastOrDefault(change => change.File == FileOf(open)) : null;
+        if (last?.MovedTo is { } to)
+        {
+            Follow(scenes.NameOf(project.FileOf(to)));
+        }
+        else if (last is { After: null } && ComesOrGoes(last) && session.Names.FirstOrDefault(name => changes.Any(change => change.File == FileOf(name))) is { } other)
+        {
+            // The open one's file is gone, as after the undo of what made it, so it's another that the same command changed.
+            session.Open(other);
+        }
+        else
+        {
+            session.Reload(moved);
+        }
+
+        string FileOf(string scene) => project.NameOf(scenes.FileOf(scene));
+    }
 
     /// <summary>Whether a change is a whole file that's there now and wasn't, or the other way round.</summary>
     private static bool ComesOrGoes(ValueChange change) => change.IsFile && (change.Before is null || change.After is null);
-
-    /// <summary>
-    /// The scene to go to when the open one's file is gone, as after the undo of what made it: another one that the same
-    /// command changed. Null when the open one is still there, or there's no such other.
-    /// </summary>
-    private string? LeftFor(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes) =>
-        session.Name is { } open && changes.LastOrDefault(change => change.File == project.NameOf(scenes.FileOf(open))) is { After: null } gone && ComesOrGoes(gone)
-            ? session.Names.FirstOrDefault(name => changes.Any(change => change.File == project.NameOf(scenes.FileOf(name))))
-            : null;
 
     /// <summary>
     /// Opens the scene that was open under its new name. What's selected and folded stays so, and the camera where it is, as

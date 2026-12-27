@@ -8,7 +8,7 @@ namespace SuperEditor.Hierarchy;
 /// hides them. A double click points the scene view's camera at an entity. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
 /// scene, with the other selected ones when it's one of them.
 /// </summary>
-public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks, SideTabs Tabs) : UiView
+public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, HierarchyClicks Clicks) : UiView
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
@@ -40,10 +40,10 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         // A menu picked with the keys gets the keyboard back when it closes. Other menus while a name is typed don't
         // have it, so it's the name's.
         var content = new VStack(HorizontalAlignment.Leading, 0f) { Menus(names)?.Id(naming), Tree(reveals) }.Stretched();
-        return EditorLook.Panel(EditorLayout.HierarchyWidth, Tabs.AsHeader(), content, Environment.Theme.Colors).Id("hierarchy");
+        return EditorLook.Panel(content, Environment.Theme.Colors).Id("hierarchy");
     }
 
-    /// <summary>The menus over the tree, on a line of their own as the tabs leave no room for a scene's name. It's null for none.</summary>
+    /// <summary>The menus over the tree, on a line of their own as the tabs over them leave no room for a scene's name. It's null for none.</summary>
     private UiView? Menus(IReadOnlyList<string> names)
     {
         // With no other scene there's nothing to choose between, and the scene view already says which is open.

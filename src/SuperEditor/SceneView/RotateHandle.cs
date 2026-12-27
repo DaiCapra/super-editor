@@ -95,11 +95,9 @@ public static class RotateHandle
         float nearest = MoveHandle.Reach;
         for (int axis = 0; axis < 3; axis++)
         {
-            foreach (var (from, to) in Shown(camera, screen.Y, Ring(place, axis)))
+            foreach (var piece in Shown(camera, screen.Y, Ring(place, axis)))
             {
-                if (camera.Pixel(from, screen) is { } start
-                    && camera.Pixel(to, screen) is { } end
-                    && SceneHandle.Distance(point, start, end) is var distance && distance < nearest)
+                if (SceneHandle.Distance(camera, screen, piece, point) is { } distance && distance < nearest)
                 {
                     (on, nearest) = (axis, distance);
                 }
@@ -131,7 +129,7 @@ public static class RotateHandle
         float front = MathF.Atan2(-Vector3.Dot(ring.Second, sight), -Vector3.Dot(ring.First, sight));
         var way = ring.At(front + MathF.PI / 2f) * (Radius * unit);
         var line = Vector3.Normalize(way);
-        return MoveHandle.Along(ring.Origin, line, to) - MoveHandle.Along(ring.Origin, line, from) is { } along
+        return MoveHandle.Along(ring.Origin, line, from, to) is { } along
             ? float.RadiansToDegrees(along / way.Length())
             : null;
     }
@@ -167,10 +165,10 @@ public static class RotateHandle
         foreach (int axis in SceneHandle.LitLast(look.Lit))
         {
             bool lit = axis == look.Lit;
-            var color = SceneHandle.ColorOf(axis, lit);
+            var (color, line) = (SceneHandle.ColorOf(axis, lit), SceneHandle.LineOf(lit));
             foreach (var (from, to) in Shown(camera, look.ScreenHeight, Ring(place, axis)))
             {
-                debug.Line(from, to, color, new DebugLook(Thickness: lit ? 5f : 3f, OnTop: true));
+                debug.Line(from, to, color, line);
             }
         }
     }

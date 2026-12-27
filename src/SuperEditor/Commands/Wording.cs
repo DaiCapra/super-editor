@@ -19,4 +19,7 @@ internal static class Wording
 
         return names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
     }
+
+    /// <summary>Lines under a heading, to go after the first line of an answer, or nothing when there are none.</summary>
+    public static string Lines(string heading, IReadOnlyList<string> lines) => lines.Count == 0 ? "" : $"\n{heading}\n{string.Join('\n', lines)}";
 }

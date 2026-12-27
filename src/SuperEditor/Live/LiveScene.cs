@@ -1,6 +1,4 @@
 using System.Numerics;
-using System.Text.Json;
-using SuperEditor.Files;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Live;
@@ -12,10 +10,10 @@ namespace SuperEditor.Live;
 /// </summary>
 public sealed class LiveScene(LiveWorld world)
 {
-    private readonly Dictionary<string, Node> _byId = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LiveNode> _byId = new(StringComparer.Ordinal);
 
     /// <summary>Every entity, parents before their children.</summary>
-    private List<Node> _nodes = [];
+    private List<LiveNode> _nodes = [];
 
     private IReadOnlyDictionary<string, ModelBox> _boxes = new Dictionary<string, ModelBox>();
     private int _told = -1;
@@ -157,7 +155,7 @@ public sealed class LiveScene(LiveWorld world)
         bool changed = reshaped;
         foreach (var node in _nodes)
         {
-            Read(node);
+            Reads += node.Read();
             var was = node.Placed;
             var now = Place(node);
             if (ReferenceEquals(was, now))
@@ -179,7 +177,7 @@ public sealed class LiveScene(LiveWorld world)
     }
 
     /// <summary>What shows for an entity now, which is what did when nothing about it changed. Its parent's turn has been.</summary>
-    private PlacedEntity Place(Node node)
+    private PlacedEntity Place(LiveNode node)
     {
         var local = Tries(node) is { } values ? SceneTransform.Of(values) : Super.Transform.Identity;
         string? parent = node.Above?.Id;
@@ -202,61 +200,8 @@ public sealed class LiveScene(LiveWorld world)
             : new PlacedEntity(node.Id, node.Id, parent, local, node.World, look, node.Model) { Size = size, Dress = node.Dress, Components = node.Components, Icon = node.Icon };
     }
 
-    private TransformValues? Tries(Node node) =>
+    private TransformValues? Tries(LiveNode node) =>
         node.Values is { } values && Tried is { } tried && tried.Id == node.Id ? tried.Change.Over(values) : node.Values;
-
-    /// <summary>Takes in the components that the game sent anew. One it didn't is the same text, and isn't read again.</summary>
-    private void Read(Node node)
-    {
-        node.IconMoved = false;
-        if (node.Revision == node.Entity.Revision)
-        {
-            return;
-        }
-
-        node.Revision = node.Entity.Revision;
-        string? transform = node.Entity.TransformText;
-        if (transform != node.TransformText)
-        {
-            node.TransformText = transform;
-            node.Values = transform is null ? null : LinkTransform.Read(transform);
-            Reads++;
-        }
-
-        string? model = node.Entity.ModelText;
-        if (model != node.ModelText)
-        {
-            node.ModelText = model;
-            node.HasModel = model is not null;
-            node.Dress = ModelDress.None;
-            node.Model = null;
-            Reads++;
-            if (model is not null)
-            {
-                var json = JsonFiles.Parse(model);
-                node.Dress = ModelDress.Of(new SceneEntity
-                {
-                    Name = node.Id,
-                    Path = node.Id,
-                    Components = new Dictionary<string, JsonElement> { [LiveWorld.Model] = json },
-                });
-
-                // A model that code made has no file, and comes as a text such as <model 3>. A box stands in for it.
-                node.Model = JsonValues.TextOf(SceneComponent.ValueOf(json)) is { Length: > 0 } name && name[0] != '<' ? name : null;
-            }
-
-            node.BuiltIn = ModelBox.OfShape(node.Model);
-        }
-
-        if (node.Kinds != node.Entity.Kinds)
-        {
-            node.Kinds = node.Entity.Kinds;
-            node.Icon = node.HasModel ? null : ComponentIcons.Of(node.Components, placed: node.Values is not null);
-        }
-
-        node.IconMoved = node.Rest != node.Entity.Rest && node.Icon is { Place: not null };
-        node.Rest = node.Entity.Rest;
-    }
 
     /// <summary>
     /// Puts the entities in an order that has parents before their children, whichever the game told of first, and says
@@ -265,28 +210,11 @@ public sealed class LiveScene(LiveWorld world)
     private bool Order()
     {
         var entities = world.Entities;
-        var under = new Dictionary<string, List<LiveEntity>>(StringComparer.Ordinal);
-        var tops = new List<LiveEntity>();
-        foreach (var entity in entities.Values)
-        {
-            if (AboveOf(entity) is not { } above)
-            {
-                tops.Add(entity);
-            }
-            else if (under.TryGetValue(above, out var siblings))
-            {
-                siblings.Add(entity);
-            }
-            else
-            {
-                under.Add(above, [entity]);
-            }
-        }
-
-        var nodes = new List<Node>(entities.Count);
+        var under = entities.Values.ToLookup(AboveOf, StringComparer.Ordinal);
+        var nodes = new List<LiveNode>(entities.Count);
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var waiting = new Stack<(LiveEntity Entity, Node? Above)>();
-        foreach (var top in tops.Concat(entities.Values))
+        var waiting = new Stack<(LiveEntity Entity, LiveNode? Above)>();
+        foreach (var top in under[null].Concat(entities.Values))
         {
             waiting.Push((top, null));
             while (waiting.TryPop(out var next))
@@ -297,10 +225,10 @@ public sealed class LiveScene(LiveWorld world)
                 }
 
                 // An id is only ever one entity's, but a game that starts anew uses them again.
-                var node = _byId.GetValueOrDefault(next.Entity.Id) is { } known && ReferenceEquals(known.Entity, next.Entity) ? known : new Node(next.Entity);
+                var node = _byId.GetValueOrDefault(next.Entity.Id) is { } known && ReferenceEquals(known.Entity, next.Entity) ? known : new LiveNode(next.Entity);
                 node.Above = next.Above;
                 nodes.Add(node);
-                foreach (var child in under.GetValueOrDefault(node.Id) ?? [])
+                foreach (var child in under[node.Id])
                 {
                     waiting.Push((child, node));
                 }
@@ -341,53 +269,5 @@ public sealed class LiveScene(LiveWorld world)
         }
 
         return true;
-    }
-
-    /// <summary>An entity with what was read of it.</summary>
-    private sealed class Node(LiveEntity entity)
-    {
-        public LiveEntity Entity { get; } = entity;
-
-        public string Id => Entity.Id;
-
-        public Node? Above { get; set; }
-
-        /// <summary>The entity's revision when it was read last.</summary>
-        public int Revision { get; set; } = -1;
-
-        /// <summary>The entity's other revisions then: of all but its transform, and of which components it has.</summary>
-        public int Rest { get; set; } = -1;
-
-        public int Kinds { get; set; } = -1;
-
-        /// <summary>Whether its icon may stand elsewhere on it than when everything was last laid out, as a component can say where on its entity it is.</summary>
-        public bool IconMoved { get; set; }
-
-        public LiveComponents Components { get; } = new(entity);
-
-        public ComponentIcon? Icon { get; set; }
-
-        public string? TransformText { get; set; }
-
-        /// <summary>The numbers of its transform, or null when it has none. One that isn't a number counts as left out.</summary>
-        public TransformValues? Values { get; set; }
-
-        public string? ModelText { get; set; }
-
-        public bool HasModel { get; set; }
-
-        /// <summary>The name of its model, or null when it has none that a file could name.</summary>
-        public string? Model { get; set; }
-
-        public ModelBox? BuiltIn { get; set; }
-
-        public ModelDress Dress { get; set; } = ModelDress.None;
-
-        public Matrix4x4 World { get; set; } = Matrix4x4.Identity;
-
-        /// <summary>Whether it stands elsewhere than when everything was last laid out.</summary>
-        public bool Moved { get; set; }
-
-        public PlacedEntity? Placed { get; set; }
     }
 }

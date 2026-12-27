@@ -107,7 +107,7 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
         {
             hold.Tried = null;
         }
-        else if (MoveHandle.Along(grip.At, grip.Way, session.Camera.Current.Ray(at, screen)) - MoveHandle.Along(grip.At, grip.Way, hold.From) is { } along)
+        else if (MoveHandle.Along(grip.At, grip.Way, hold.From, session.Camera.Current.Ray(at, screen)) is { } along)
         {
             float number = Changed(grip, along * grip.PerUnit, step);
             hold.Tried = number == grip.Number ? null : new TriedField(hold.Shape.Key, hold.Shape.Component, grip.Field, grip.Json(number));
@@ -170,20 +170,28 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
     private (int Shape, int Point)? PointAt(IReadOnlyList<PlacedShape> shapes, in Camera camera, Vector2 screen, Vector2 at)
     {
         (int, int)? found = null;
-        string? pointed = Pointed;
         float nearest = Reach;
-        for (int i = 0; i < shapes.Count; i++)
+        foreach (var (shape, point, grip) in GripsOf(shapes, Pointed))
         {
-            for (int j = 0; shapes[i].Key == pointed && j < shapes[i].Shape.Grips.Count; j++)
+            if (Pixel(grip, camera, screen) is { } pixel && Vector2.Distance(pixel, at) is var distance && distance < nearest)
             {
-                if (Pixel(shapes[i].Shape.Grips[j], camera, screen) is { } pixel && Vector2.Distance(pixel, at) is var distance && distance < nearest)
-                {
-                    (found, nearest) = ((i, j), distance);
-                }
+                (found, nearest) = ((shape, point), distance);
             }
         }
 
         return found;
+    }
+
+    /// <summary>The points of the shapes of the entity with this key, each with which shape's and which of that one's it is.</summary>
+    private static IEnumerable<(int Shape, int Point, ShapeGrip Grip)> GripsOf(IReadOnlyList<PlacedShape> shapes, string? key)
+    {
+        for (int i = 0; i < shapes.Count; i++)
+        {
+            for (int j = 0; shapes[i].Key == key && j < shapes[i].Shape.Grips.Count; j++)
+            {
+                yield return (i, j, shapes[i].Shape.Grips[j]);
+            }
+        }
     }
 
     /// <summary>
@@ -202,9 +210,9 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
     public static void Draw(DebugCanvas debug, in Camera camera, Vector2 screen, ShapesLook look)
     {
         var shapes = look.Shapes ?? [];
-        foreach (var shape in shapes)
+        foreach (var placed in shapes)
         {
-            shape.Shape.Draw(debug, Line);
+            placed.Shape.Draw(debug, Line);
         }
 
         if (screen.X <= 0f || screen.Y <= 0f)
@@ -212,24 +220,13 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
             return;
         }
 
-        var forward = Vector3.Normalize(camera.Target - camera.Position);
-        var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up));
-        var up = Vector3.Cross(right, forward);
-        for (int i = 0; i < shapes.Count; i++)
+        foreach (var (shape, point, grip) in GripsOf(shapes, look.Points))
         {
-            for (int j = 0; shapes[i].Key == look.Points && j < shapes[i].Shape.Grips.Count; j++)
+            bool lit = look.Lit == (shape, point);
+            if ((lit || Pixel(grip, camera, screen) is not null) && HandleSize.UnitAt(camera, screen.Y, grip.At) is { } unit)
             {
-                var grip = shapes[i].Shape.Grips[j];
-                bool lit = look.Lit == (i, j);
-                if ((lit || Pixel(grip, camera, screen) is not null) && HandleSize.UnitAt(camera, screen.Y, grip.At) is { } unit)
-                {
-                    float size = (lit ? PointSize * 1.4f : PointSize) * unit;
-                    for (int line = 0; line < PointLines; line++)
-                    {
-                        var row = grip.At + up * (size * ((line + 0.5f) / PointLines - 0.5f));
-                        debug.Line(row - right * (size / 2f), row + right * (size / 2f), lit ? Color.White : shapes[i].Shape.Color, new DebugLook(Thickness: 2f, OnTop: true));
-                    }
-                }
+                float size = (lit ? PointSize * 1.4f : PointSize) * unit;
+                SceneHandle.Square(debug, camera, grip.At, size, PointLines, lit ? Color.White : shapes[shape].Shape.Color);
             }
         }
     }

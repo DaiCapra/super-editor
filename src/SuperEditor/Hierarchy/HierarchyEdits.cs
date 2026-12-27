@@ -137,6 +137,15 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
         }
     }
 
+    /// <summary>Gives the selected entity's camera the view that the scene view has.</summary>
+    public void AimCamera()
+    {
+        if (CameraAim.Command(session) is { } command)
+        {
+            commands.Run(command);
+        }
+    }
+
     /// <summary>Adds an entity under another one, or at the top for null, and starts typing its name.</summary>
     public void Add(string? parent)
     {

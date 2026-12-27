@@ -1,0 +1,253 @@
+using Super;
+using Super.Testing;
+using Super.Ui;
+using SuperEditor.Hierarchy;
+using SuperEditor.Play;
+using SuperEditor.Records;
+using SuperEditor.Settings;
+using SuperEditor.Docking;
+
+namespace SuperEditor.Tests.Play;
+
+public sealed class GameViewTests : IDisposable
+{
+    private readonly TempGame _game = new();
+    private readonly TempProject _project = TempProject.Yard(SceneView.SceneViewHost.Yard);
+    private readonly FakeHost _host = new();
+    private readonly HeadlessRun<EditorGame> _run;
+
+    public GameViewTests() => _run = Editor.Start(_project.Open("near"), _game.Play, gameView: new GameView(_game.Play) { Host = _host });
+
+    private GameView View => _run.Game.GameView;
+
+    public void Dispose()
+    {
+        _run.Dispose();
+        _project.Dispose();
+        _game.Dispose();
+    }
+
+    [Fact]
+    public void Shows_the_scene_and_the_game_in_turn_by_their_tabs_and_by_their_keys()
+    {
+        var pane = _run.FrameOf("scene-view");
+        Assert.True(_run.Element(DockHeader.TabId(EditorPanel.Scene)).Checked);
+
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        Assert.False(_run.Has("scene-view"));
+        Assert.Equal(pane, _run.FrameOf(GameViewPane.PaneId));
+        Assert.True(_run.Element(DockHeader.TabId(EditorPanel.Game)).Checked);
+        Assert.True(_run.Shows("Demo isn't playing."));
+        Assert.True(_run.Has("hierarchy"));
+
+        _run.PressWith(Key.LeftControl, Key.D1);
+        Assert.True(_run.Has("scene-view"));
+        _run.PressWith(Key.LeftControl, Key.D2);
+        Assert.True(_run.Has(GameViewPane.PaneId));
+        _run.Click(DockHeader.TabId(EditorPanel.Scene));
+        Assert.True(_run.Has("scene-view"));
+    }
+
+    [Fact]
+    public void Play_brings_up_the_game_inside_the_window_with_the_keyboard_and_the_scene_comes_back_after_it()
+    {
+        var build = StartBuild();
+        Assert.True(View.Showing);
+        Assert.True(_run.Shows("Building Demo…"));
+
+        var game = Finish(build);
+        Assert.Equal(["--parent-window", FakeHost.Handle.ToString()], game.Command.Arguments.TakeLast(2));
+        Assert.True(_run.Shows("Starting Demo…"));
+        Assert.False(_host.Shown);
+
+        _host.HasGame = true;
+        _run.Ticks(2);
+        Assert.True(_host.Shown);
+        Assert.Equal(1, _host.Focused);
+        var pane = _run.Game.Viewport.Pane;
+        Assert.Equal(new WindowBounds((int)pane.X, (int)pane.Y, (int)pane.Right, (int)pane.Bottom), _host.Bounds);
+
+        _host.HasGame = false;
+        game.Exit(0);
+        _run.Ticks(3);
+        Assert.False(_host.Shown);
+        Assert.True(_run.Has("scene-view"));
+    }
+
+    [Fact]
+    public void Leaves_the_tab_that_was_chosen_during_the_game_when_it_ends()
+    {
+        var game = PlayInside();
+        _run.Click(DockHeader.TabId(EditorPanel.Scene));
+        Assert.False(_host.Shown);
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        Assert.True(_host.Shown);
+        Assert.Equal(2, _host.Focused);
+
+        _host.HasGame = false;
+        game.Exit(0);
+        _run.Ticks(3);
+        Assert.True(View.Showing);
+        Assert.True(_run.Shows("Demo isn't playing."));
+    }
+
+    [Fact]
+    public void Starts_the_game_from_the_tab()
+    {
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        _run.Click(GameViewPane.StartId);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+        _run.Ticks(1);
+        Assert.False(_run.Has(GameViewPane.StartId));
+    }
+
+    [Fact]
+    public void Plays_in_a_window_of_its_own_when_the_settings_say_so()
+    {
+        _run.Game.Settings.Change(settings => settings.PlayInside = false);
+        var game = Finish(StartBuild());
+
+        Assert.DoesNotContain("--parent-window", game.Command.Arguments);
+        Assert.True(_run.Has("scene-view"));
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        Assert.True(_run.Shows("Demo plays in a window of its own."));
+        Assert.False(_host.Shown);
+    }
+
+    [Fact]
+    public void Plays_in_a_window_of_its_own_where_nothing_can_hold_it()
+    {
+        _host.Opens = false;
+        Assert.DoesNotContain("--parent-window", Finish(StartBuild()).Command.Arguments);
+        Assert.True(_run.Shows("Demo plays in a window of its own."));
+    }
+
+    [Fact]
+    public void Makes_way_for_a_menu_the_palette_and_the_settings_and_comes_back_after_them()
+    {
+        PlayInside();
+        _run.MoveTo(_run.FrameOf("properties").Middle, ticks: 20);
+        Assert.True(_host.Shown);
+
+        _run.Click(HierarchyPanel.RowId("near"), MouseButton.Right);
+        _run.Ticks(20);
+        Assert.Contains(_run.Elements, element => element.Role == UiRole.MenuItem);
+        Assert.False(_host.Shown);
+        _run.Press(Key.Escape);
+        _run.Ticks(20);
+        Assert.True(_host.Shown);
+
+        _run.Game.Palette.Show();
+        _run.Ticks(2);
+        Assert.False(_host.Shown);
+        _run.Game.Palette.Close();
+        _run.Ticks(20);
+        Assert.True(_host.Shown);
+
+        _run.Game.SettingsWindow.Show();
+        _run.Ticks(2);
+        Assert.False(_host.Shown);
+        _run.Game.SettingsWindow.Close();
+        _run.Ticks(20);
+        Assert.True(_host.Shown);
+        Assert.Equal(1, _host.Focused);
+    }
+
+    [Fact]
+    public void Stays_while_the_mouse_goes_over_every_part_of_the_window()
+    {
+        PlayInside();
+        _run.Game.Panels.ShowLog(true);
+        _run.Ticks(3);
+        foreach (string part in new[] { "title-bar", "hierarchy", DockHeader.HeaderId(EditorPanel.Hierarchy), DockHeader.HeaderId(EditorPanel.Scene), GameViewPane.PaneId, "properties", "log", "status-bar" })
+        {
+            _run.MoveTo(_run.FrameOf(part).Middle, ticks: 20);
+            Assert.True(_host.Shown, $"The game went away with the mouse over {part}.");
+        }
+    }
+
+    [Fact]
+    public void Records_show_in_place_of_the_game_and_the_game_comes_back_beside_their_list()
+    {
+        PlayInside();
+        _run.Click(DockHeader.TabId(EditorPanel.Records));
+        Assert.False(_host.Shown);
+        Assert.Equal("Records", _run.Element(DockHeader.TabId(EditorPanel.Scene)).Label);
+
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        Assert.True(_host.Shown);
+        Assert.True(_run.Game.Records.Showing);
+    }
+
+    [Fact]
+    public void Commands_that_aim_the_camera_show_the_scene()
+    {
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        _run.Game.Commands.Run("camera view top");
+        _run.Ticks(1);
+        Assert.True(_run.Has("scene-view"));
+    }
+
+    [Fact]
+    public void Leaves_the_mouse_and_keys_of_the_scene_alone_behind_the_game_and_draws_no_picture()
+    {
+        var camera = _run.Service<SceneSession>().Camera;
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        var before = camera.Current;
+        _run.Wheel(_run.FrameOf(GameViewPane.PaneId).Middle, 3f);
+        Assert.Equal(before, camera.Current);
+        Assert.True(Assert.Single(_run.Service<InnerGames>().Running).Hidden);
+        _run.Click(DockHeader.TabId(EditorPanel.Scene));
+        Assert.False(Assert.Single(_run.Service<InnerGames>().Running).Hidden);
+    }
+
+    private FakeProgram PlayInside()
+    {
+        var game = Finish(StartBuild());
+        _host.HasGame = true;
+        _run.Ticks(2);
+        Assert.True(_host.Shown);
+        return game;
+    }
+
+    private FakeProgram StartBuild()
+    {
+        _game.Play.Play();
+        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == 1, "the build to start", () => _run.Ticks(1));
+        _run.Ticks(1);
+        return _game.Programs.Last;
+    }
+
+    private FakeProgram Finish(FakeProgram build)
+    {
+        _game.MakeExe();
+        build.Exit(0);
+        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == 2, "the game to start", () => _run.Ticks(1));
+        _run.Ticks(1);
+        return _game.Programs.Last;
+    }
+
+    /// <summary>A place for a game with no window in it.</summary>
+    private sealed class FakeHost : IGameHost
+    {
+        public const int Handle = 4711;
+
+        public bool Opens { get; set; } = true;
+
+        public bool IsSupported => true;
+
+        public bool HasGame { get; set; }
+
+        public bool Shown { get; private set; }
+
+        public WindowBounds Bounds { get; private set; }
+
+        public int Focused { get; private set; }
+
+        public nint Open() => Opens ? Handle : 0;
+
+        public void Place(WindowBounds bounds, bool shown) => (Bounds, Shown) = (bounds, shown);
+
+        public void Focus() => Focused++;
+    }
+}

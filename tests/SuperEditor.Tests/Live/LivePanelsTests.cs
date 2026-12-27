@@ -3,6 +3,7 @@ using Super.Testing;
 using SuperEditor.Live;
 using SuperEditor.Play;
 using SuperEditor.Tests.Play;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Live;
 
@@ -25,11 +26,11 @@ public class LivePanelsTests
     private static HeadlessRun<EditorGame> Show(FakeLinkedGame game, SceneSession? session = null)
     {
         var run = Editor.Start(session, game.Play);
-        Assert.False(Has(run, SideTabs.GameId), "There's no game to show yet.");
+        Assert.False(Has(run, DockHeader.TabId(EditorPanel.Live)), "There's no game to show yet.");
         game.Start(() => run.Ticks(1));
         run.Ticks(2);
         Assert.Empty(game.TakeAsked());
-        run.Click(SideTabs.GameId);
+        run.Click(DockHeader.TabId(EditorPanel.Live));
         game.Tell(1, () => run.Ticks(1), Yard);
         run.Ticks(2);
         return run;
@@ -190,7 +191,7 @@ public class LivePanelsTests
         run.Ticks(2);
         Assert.Null(session.Scene!.Find("lamp"));
 
-        run.Click(SideTabs.HierarchyId);
+        run.Click(DockHeader.TabId(EditorPanel.Hierarchy));
         run.PressWith(Key.LeftControl, Key.Z);
         run.Ticks(2);
         Assert.NotNull(session.Scene!.Find("lamp"));
@@ -257,29 +258,26 @@ public class LivePanelsTests
     }
 
     [Fact]
-    public void Goes_back_to_the_scene_when_the_game_ends_or_another_tab_is_picked()
+    public void Goes_back_to_the_scene_when_the_game_ends_or_the_hierarchy_is_picked()
     {
         using var game = new FakeLinkedGame();
         using var run = Show(game);
 
-        run.Click(SideTabs.HierarchyId);
+        run.Click(DockHeader.TabId(EditorPanel.Hierarchy));
         Assert.True(Has(run, "hierarchy"));
         Assert.False(run.Game.Live.Showing);
         game.Until(() => game.TakeAsked().Contains("unwatch entities"), "the editor to stop asking", () => run.Ticks(1));
 
-        run.Click(SideTabs.GameId);
-        run.Click(SideTabs.RecordsId);
-        Assert.True(run.Game.Records.Showing);
-        Assert.False(run.Game.Live.Showing);
-        run.Click(SideTabs.GameId);
-        Assert.False(run.Game.Records.Showing);
+        run.Click(DockHeader.TabId(EditorPanel.Live));
+        run.Click(DockHeader.TabId(EditorPanel.Records));
+        Assert.True(Has(run, "records"));
         Assert.True(Has(run, "live-tree"));
 
         game.Project.Programs.Last.Exit(0);
         game.Until(() => game.Play.State == PlayState.Stopped, "the game to end", () => run.Ticks(1));
         run.Ticks(2);
         Assert.True(Has(run, "hierarchy"));
-        Assert.False(Has(run, SideTabs.GameId));
+        Assert.False(Has(run, DockHeader.TabId(EditorPanel.Live)));
     }
 
     /// <summary>The scene's own entity is still selected behind it, and Delete would take it out of the file unseen.</summary>

@@ -3,17 +3,19 @@ using Super;
 using Super.Ui;
 using SuperEditor.Browser;
 using SuperEditor.Checking;
+using SuperEditor.Docking;
 using SuperEditor.Logging;
 using SuperEditor.Records;
+using SuperEditor.Tasks;
 
 namespace SuperEditor;
 
 /// <summary>
 /// The thin bar along the window's bottom edge: on the left the toggles that show the log and the problems, and the last
-/// thing the editor or a command said, on the right what's selected, and in the corner a grip that resizes the window.
+/// thing the editor or a command said, on the right what's selected and what the editor does in the background, and in the corner a grip that resizes the window.
 /// <see cref="WindowFrame"/> makes the grip work, as it makes the title bar move the window.
 /// </summary>
-public sealed record StatusBar(SceneSession Session, RecordSession Records, ContentBrowser Files, WindowFrame Window, EditorLog Log, EditorPanels Panels, ContentCheck Check) : UiView
+public sealed record StatusBar(SceneSession Session, RecordSession Records, ContentBrowser Files, WindowFrame Window, EditorLog Log, EditorPanels Panels, ContentCheck Check, BackgroundTasks Tasks) : UiView
 {
     public const float Height = 24f;
 
@@ -45,6 +47,8 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Cont
                 .Id("status"),
             new Spacer(),
             about is null ? null : EditorLook.Note(about).LineLimit(1).Id("status-selection"),
+            new TasksToggle(Tasks, Panels),
+            new PanelsMenu(Panels),
 
             // A maximized window can't be resized, and elsewhere the system's own frame has its own grips.
             WindowFrame.IsSupported && !maximized
@@ -61,9 +65,9 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Cont
     }
 
     /// <summary>What's selected, the folder that's open while no file in it is, or how many entities the open scene has while none of them is.</summary>
-    private string? About() => Files.Showing
+    private string? About() => Panels.Subject == PropertiesOf.File
         ? ContentFolder.InProject(Files.Selected ?? Files.Folder)
-        : Records.Showing ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
+        : Panels.Subject == PropertiesOf.Record ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
         : Session.Selection.Count > 1 ? $"{Session.Selection.Count} entities selected"
         : Session.Selected ?? Session.Scene?.All.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
 

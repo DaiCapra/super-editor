@@ -11,13 +11,22 @@ internal sealed record FileTile(ContentBrowser Files, Thumbnails Thumbnails, Con
     /// <summary>How big the drawing is on a tile this wide.</summary>
     public static float GlyphOf(float width) => MathF.Round(width * 0.5f);
 
+    /// <summary>A file or a folder that a click selects and that can be dragged, the same for a tile and a row.</summary>
+    public static UiView Pickable(ContentBrowser files, ContentItem item, Func<PressState, UiView> look, bool selected, ThemeColors colors) =>
+        EditorLook.Clickable(look, () => files.Click(item))
+            .Draggable(new CarriedFile(item.Path, item.Kind), EditorLook.Tip(item.Name, colors))
+            .Semantics(UiRole.Option, item.Name, FileLook.NameOf(item.Kind).One, selected)
+            .Id(ContentGridPanel.ItemId(item.Path));
+
     protected override UiView Build()
     {
         bool selected = Use(() => Files.Selected == Item.Path);
         var picture = Use(() => Thumbnails.Of(Item));
         var colors = Environment.Theme.Colors;
         float size = GlyphOf(Width);
-        return EditorLook.Clickable(
+        return Pickable(
+            Files,
+            Item,
             look => new VStack(HorizontalAlignment.Center, Inset)
             {
                 picture is null ? FileLook.Glyph(Item.Kind, size) : new Image(picture, ImageFit.Contain).Frame(size, size).Id(ContentGridPanel.PictureId(Item.Path)),
@@ -27,10 +36,8 @@ internal sealed record FileTile(ContentBrowser Files, Thumbnails Thumbnails, Con
             .Frame(width: Width - Inset, height: Height - Inset, alignment: Alignment.Top)
             .Background(selected ? EditorLook.Accent : look.Hovered ? colors.Hover : default)
             .CornerRadius(5f),
-            () => Files.Click(Item))
-        .Draggable(new CarriedFile(Item.Path, Item.Kind), EditorLook.Tip(Item.Name, colors))
-        .Semantics(UiRole.Option, Item.Name, FileLook.NameOf(Item.Kind).One, selected)
-        .Id(ContentGridPanel.ItemId(Item.Path))
+            selected,
+            colors)
         .Frame(width: Width, height: Height, alignment: Alignment.TopLeading);
     }
 }
@@ -46,7 +53,9 @@ internal sealed record FileLine(ContentBrowser Files, ContentItem Item) : UiView
         bool selected = Use(() => Files.Selected == Item.Path);
         bool below = Use(() => Files.Folder != Item.Folder);
         var colors = Environment.Theme.Colors;
-        return EditorLook.Clickable(
+        return FileTile.Pickable(
+            Files,
+            Item,
             look => new HStack(VerticalAlignment.Center, 8f)
             {
                 FileLook.Glyph(Item.Kind, 14f),
@@ -57,9 +66,7 @@ internal sealed record FileLine(ContentBrowser Files, ContentItem Item) : UiView
             }
             .Padding(8f, 0f)
             .AsRow(HierarchyPanel.RowHeight, selected, look.Hovered, colors),
-            () => Files.Click(Item))
-        .Draggable(new CarriedFile(Item.Path, Item.Kind), EditorLook.Tip(Item.Name, colors))
-        .Semantics(UiRole.Option, Item.Name, FileLook.NameOf(Item.Kind).One, selected)
-        .Id(ContentGridPanel.ItemId(Item.Path));
+            selected,
+            colors);
     }
 }

@@ -7,6 +7,7 @@ using SuperEditor.Commands;
 using SuperEditor.Play;
 using SuperEditor.Tests.Records;
 using SuperEditor.Tests.SceneView;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Browser;
 
@@ -33,7 +34,7 @@ public class ThumbnailTests
 
     private static RecordHost Show(RecordHost host, string folder)
     {
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
         host.Game.Files.Enter(folder);
         host.Run.Ticks(2);
         return host;

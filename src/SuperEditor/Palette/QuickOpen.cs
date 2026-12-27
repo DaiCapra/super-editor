@@ -3,8 +3,7 @@ using SuperEditor.Browser;
 namespace SuperEditor.Palette;
 
 /// <summary>Finds the project's files and records by part of their name, for the command palette to open.</summary>
-/// <param name="tabs">What the window shows, for a file to come in place of the records or the running game.</param>
-public sealed class QuickOpen(ContentBrowser files, SideTabs tabs)
+public sealed class QuickOpen(ContentBrowser files)
 {
     private Task<IReadOnlyList<FileMatch>> _files = Task.FromResult<IReadOnlyList<FileMatch>>([]);
 
@@ -43,10 +42,9 @@ public sealed class QuickOpen(ContentBrowser files, SideTabs tabs)
         }
     }
 
-    /// <summary>Opens a scene or a record where it's edited, and shows any other file in the Files tab.</summary>
+    /// <summary>Opens a scene or a record where it's edited, and shows any other file in the Files panel.</summary>
     public void Open(FileMatch file)
     {
-        tabs.Show();
         if (file.IsEdited)
         {
             files.Open(file.Item);

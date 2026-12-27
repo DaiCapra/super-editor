@@ -4,13 +4,13 @@ Part of the [Super Editor plan](editor.md). The first thing built: the command l
 
 This part is done, but for a few things in the window. The commands, `--do`, `--commands`, `--describe` and `--as`, which says who the author is, all work, with `undo` and `redo` on the journal on disk. The two tests of the commands below are there. The window has its layout, with the log or a list of problems along the bottom, and Ctrl+P or F1 opens the command palette. `check` and `schemas refresh` are done, and their engine work is merged in `super`. The editor also runs `schemas refresh` by itself once the game's code has changed. The tests in `tests/SuperEditor.Tests/Speed` hold the start and an edit to the speed budget. They have no window and no GPU, so they time the editor's own work.
 
-The project's files are a tab on the left too, as [content-browser.md](content-browser.md) says. Still open: the panels have fixed widths, with no divider to drag, and there is no menu bar. `Super.Ui` has neither of those two yet.
+The project's files are a panel too, as [content-browser.md](content-browser.md) says. The panels can be moved, floated and sized, as [docking.md](docking.md) says. Still open: there is no menu bar, which `Super.Ui` doesn't have yet.
 
 - The command layer first: a registry of named commands, `--do`, `--commands`, `--describe`, and `undo` and `redo` built on it with the journal on disk. Each command has an author and names its target, as [commands.md](commands.md) says.
 - A test runs the same commands on two copies of a project and checks the bytes match.
 - A test runs every registered command that changes something, undoes it and checks the project's bytes are back as they were.
-- Fixed layout: project tree on the left, document in the middle, properties on the right, log at the bottom.
-- Needs in `Super.Ui`: split pane with a draggable divider, tree view, menu bar with submenus.
+- The layout to start with: project tree on the left, document in the middle, properties on the right, log at the bottom.
+- Needs in `Super.Ui`: tree view, menu bar with submenus.
 - Open a project folder from a command-line argument. No file dialog yet.
 - A command palette: press a key, type a few letters and pick any command from the list. It is built from the command registry, so a new command shows up in it with no extra work. It finds the project's files and records too.
 - A `check` command that scans the whole project and prints every problem as `file:line: problem`: a reference to a record that doesn't exist, a missing model, a value its schema doesn't allow. It exits with an error code when it finds any, so CI can run it and an agent can run it after its edits.

@@ -67,6 +67,19 @@ public class AddedComponentTests
     }
 
     [Fact]
+    public void A_camera_that_is_added_looks_ahead_and_not_at_the_point_it_is_at()
+    {
+        using var host = PropertiesHost.WithComponents(Yard("""
+            "eye": { "transform": {} }
+            """), "eye", new NotingRunner(), WithRig);
+
+        host.Click("add-component");
+        host.Click("name:camera");
+
+        Assert.Equal(["""scene set yard eye camera { "position": [0, 0, 0], "target": [0, 0, -5] }"""], host.Commands.Lines);
+    }
+
+    [Fact]
     public void A_component_that_must_have_values_is_written_with_the_ones_Super_adds_it_with()
     {
         using var host = PropertiesHost.WithComponents(Yard("""

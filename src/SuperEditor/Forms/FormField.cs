@@ -78,8 +78,11 @@ public sealed record FormField(string Path, string Label, FieldSchema Schema, Js
     }
 
     /// <summary>The value at a place in this field's list or vector, as a field of its own.</summary>
-    public FormField Item(int index, string path, string label) =>
-        new(path, label, Schema.Items!, new FieldPart(this, null, index).In(Value), Required: false, new FieldPart(this, null, index));
+    public FormField Item(int index, string path, string label)
+    {
+        var part = new FieldPart(this, null, index);
+        return new(path, label, Schema.Items!, part.In(Value), Required: false, part);
+    }
 
     /// <summary>The item at a place in this field's list, or the one that would come next for as many as it has.</summary>
     public FormField Item(int index) => Item(index, $"{Path}[{index}]", $"{Label} {index + 1}");

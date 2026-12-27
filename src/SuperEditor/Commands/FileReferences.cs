@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using SuperEditor.Browser;
 using SuperEditor.Files;
 using SuperEditor.Records;
@@ -13,12 +12,9 @@ namespace SuperEditor.Commands;
 /// </summary>
 /// <param name="from">The path the file has, from the content folder.</param>
 /// <param name="to">The path it gets.</param>
-internal sealed partial class FileReferences(CommandCall call, string from, string to)
+internal sealed class FileReferences(CommandCall call, string from, string to)
 {
     private const string SchemaKey = "$schema";
-
-    /// <summary>What the schema of the scenes is called, as if they were a catalog.</summary>
-    private const string Scenes = "scenes";
 
     /// <summary>What the game and the content call the file: a scene by its name, and any other file by its path.</summary>
     private readonly string _name = ContentFiles.SceneIn(from) ?? from;
@@ -53,7 +49,7 @@ internal sealed partial class FileReferences(CommandCall call, string from, stri
 
         foreach (string scene in call.Scenes.Names())
         {
-            string file = call.Project.NameOf(call.Scenes.FileOf(scene));
+            string file = SceneTree.FileOf(call, scene);
             if (RecordReferences.MayHave(call.Values.Text(file)!, [_name]) && (_isScene ? ChangePlaced(file) : ChangeScene(scene, file)))
             {
                 SceneNames.Add(scene);
@@ -79,12 +75,11 @@ internal sealed partial class FileReferences(CommandCall call, string from, stri
     /// </summary>
     public IReadOnlyList<string> Mentions()
     {
-        string content = call.Project.FileOf(RecordFolder.ContentFolder) + Path.DirectorySeparatorChar;
         var code = FileLines.Code(call.Project).SelectMany(file =>
         {
             // A material's code in the content folder names pictures by their paths from its own folder.
             string name = call.Project.NameOf(file);
-            string? path = file.StartsWith(content, StringComparison.Ordinal) ? name[(RecordFolder.ContentFolder.Length + 1)..] : null;
+            string? path = ContentFolder.IsIn(name, RecordFolder.ContentFolder) ? ContentFiles.InContent(name) : null;
             return FileLines.In(NowIn(name), File.ReadLines(file), line => Says(line) || (path is not null && LeadsHere(path, line)));
         });
         var data = ContentWith(".json").SelectMany(path =>
@@ -106,7 +101,7 @@ internal sealed partial class FileReferences(CommandCall call, string from, stri
         .SelectMany(path =>
         {
             string file = ContentFolder.InProject(path);
-            string[] texts = [.. RulesIn(path, call.Values.Text(file)!)];
+            string[] texts = [.. CookPatterns.Telling(path, call.Values.Text(file)!, from, to)];
             return FileLines.In(file, LinesOf(file), line => texts.Any(text => line.Contains(text, StringComparison.Ordinal)));
         }));
 
@@ -139,7 +134,7 @@ internal sealed partial class FileReferences(CommandCall call, string from, stri
     /// <summary>Changes the components of a scene that name the file, which its schema knows.</summary>
     private bool ChangeScene(string scene, string file)
     {
-        var read = call.Records.Schema(Scenes, retry: true);
+        var read = call.Records.Schema(ContentFiles.Scenes, retry: true);
         if (read.Schema is not { } schema)
         {
             string gone = read.Problem is FileNotFoundException or DirectoryNotFoundException ? "is gone" : "can't be read";
@@ -263,61 +258,6 @@ internal sealed partial class FileReferences(CommandCall call, string from, stri
         }
     }
 
-    /// <summary>
-    /// The patterns of a file of rules that fit only one of the two paths, and the paths in it that lead to the file, each
-    /// as the file writes it. They all count from its folder.
-    /// </summary>
-    private IEnumerable<string> RulesIn(string path, string text)
-    {
-        string folder = ContentFolder.Above(path);
-        JsonElement value;
-        try
-        {
-            value = JsonFiles.Parse(text);
-            JsonValues.ReadTexts(value);
-        }
-        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
-        {
-            // The cook says what's wrong with it. A line with the file's own name is still worth a look.
-            return [ContentFiles.NameOf(from)];
-        }
-
-        IEnumerable<JsonElement> rules = value.ValueKind == JsonValueKind.Object && value.TryGetProperty("rules", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
-        var patterns = rules
-            .Where(rule => rule.ValueKind == JsonValueKind.Object)
-            .Select(rule => rule.TryGetProperty("match", out var match) ? JsonValues.TextOf(match) : null)
-            .OfType<string>()
-            .Where(pattern => Fits(pattern, from) != Fits(pattern, to));
-        return patterns.Concat(Texts(value).Where(text => RelativePaths.To(folder, text) == from)).Select(JsonValues.Text);
-
-        bool Fits(string pattern, string file) => ContentFolder.IsIn(file, folder)
-            && Regex.IsMatch(folder.Length == 0 ? file : file[(folder.Length + 1)..], Pattern(pattern), RegexOptions.Singleline | RegexOptions.CultureInvariant);
-    }
-
-    /// <summary>
-    /// A rule's pattern as the engine reads it: a star stays inside one part of a path, and two as a whole part cross any
-    /// number of them.
-    /// </summary>
-    private static string Pattern(string pattern) => $"^{Wildcards().Replace(pattern, part => part.Value switch
-    {
-        "**/" when part.Index == 0 || pattern[part.Index - 1] == '/' => "(?:[^/]+/)*",
-        "**" when (part.Index == 0 || pattern[part.Index - 1] == '/') && part.Index + 2 == pattern.Length => ".*",
-        "?" => "[^/]",
-        ['*', ..] => part.Value.EndsWith('/') ? "[^/]*/" : "[^/]*",
-        var plain => Regex.Escape(plain),
-    })}$";
-
-    [GeneratedRegex(@"\*\*/|\*+|\?|[^*?]+")]
-    private static partial Regex Wildcards();
-
-    private static IEnumerable<string> Texts(JsonElement value) => value.ValueKind switch
-    {
-        JsonValueKind.String => [value.GetString()!],
-        JsonValueKind.Array => value.EnumerateArray().SelectMany(Texts),
-        JsonValueKind.Object => value.EnumerateObject().SelectMany(member => Texts(member.Value)),
-        _ => [],
-    };
-
     /// <summary>The lines of a JSON file as this command leaves it.</summary>
     private string[] LinesOf(string file) => call.Values.Text(file)!.Split('\n');
 
@@ -336,12 +276,12 @@ internal sealed partial class FileReferences(CommandCall call, string from, stri
 
     /// <summary>The same for a name from the project's folder.</summary>
     private string NowIn(string file) =>
-        ContentFolder.IsIn(file, RecordFolder.ContentFolder) ? ContentFolder.InProject(NowAt(file[(RecordFolder.ContentFolder.Length + 1)..])) : file;
+        ContentFolder.IsIn(file, RecordFolder.ContentFolder) ? ContentFolder.InProject(NowAt(ContentFiles.InContent(file))) : file;
 
     /// <summary>The files in the content folder that end like this, by their paths in ordinal order.</summary>
     private IEnumerable<string> ContentWith(string extension) => RecordFolder.FoldersFrom(call.Project.FileOf(RecordFolder.ContentFolder))
         .SelectMany(folder => Directory.EnumerateFiles(folder, "*" + extension))
-        .Select(file => call.Project.NameOf(file)[(RecordFolder.ContentFolder.Length + 1)..])
+        .Select(file => ContentFiles.InContent(call.Project.NameOf(file)))
         .Where(path => !ContentFiles.NameOf(path).StartsWith('.'))
         .Order(StringComparer.Ordinal);
 }

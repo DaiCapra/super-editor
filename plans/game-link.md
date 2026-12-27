@@ -7,7 +7,7 @@ All the steps under [Order](#order) are built. The engine's side is `--link <pat
 ## What's built
 
 - The game listens on a socket that is a file, so nothing is open on the network. `GamePlay` picks the path, starts the game with it and takes the file away afterwards.
-- The Game tab, beside Hierarchy and Records, shows the running game's entities as a tree. The components of the selected one are in the properties, as they are now, in fields that change them in the game. What the game refuses is said under the field, in the game's words. The editor asks for the entities only while the tab shows.
+- The Live tab, beside Hierarchy and Records, shows the running game's entities as a tree. The components of the selected one are in the properties, as they are now, in fields that change them in the game. What the game refuses is said under the field, in the game's words. The editor asks for the entities only while the tab shows.
 - Pause and Step are in the title bar, after Play and Stop.
 - `scene capture <new scene>` saves the running game's entities as a scene file, and answers with what no scene file can hold. Undo takes the file away again.
 - In the engine's test, 5,000 entities that all move add about 0.2 ms to a tick with a program on the link. The game copies its components and another thread does the rest.
@@ -17,9 +17,9 @@ All the steps under [Order](#order) are built. The engine's side is `--link <pat
 - The log panel still reads what the game prints from its output, though the link carries it too. The output also has what comes before the link is up and what a crash leaves, and both would show every line twice. The link's log is for tools that didn't start the game.
 - The link needs the `content.dev.json` that a build writes beside a game and never publishes. A published game has the link's code, but nothing can turn it on. A game with no content has no such file, so it has no link either, and the editor starts it without one.
 - A game that was paused goes on when the editor lets go.
-- A value set in the Game tab changes the game alone, also for an entity from a scene file, and the panel says so. The transform is the exception: for an entity of the open scene it's written to the file as well, as [scenes.md](scenes.md) says.
-- A change to the game alone is no editor command, so it isn't in the history. While the Game tab shows, Ctrl+Z and Ctrl+Y are only for the moves made there that are in the file.
-- The fields are told from the values the game sends: numbers, texts, yes or no, vectors and lists. An enum is a text to type, and a wrong one is refused by the game. Pickers, sliders and units are still to come: the Hierarchy tab has them now, from the component schemas, and the Game tab doesn't read those yet.
+- A value set in the Live tab changes the game alone, also for an entity from a scene file, and the panel says so. The transform is the exception: for an entity of the open scene it's written to the file as well, as [scenes.md](scenes.md) says.
+- A change to the game alone is no editor command, so it isn't in the history. While the Live tab shows, Ctrl+Z and Ctrl+Y are only for the moves made there that are in the file.
+- The fields are told from the values the game sends: numbers, texts, yes or no, vectors and lists. An enum is a text to type, and a wrong one is refused by the game. Pickers, sliders and units are still to come: the Hierarchy tab has them now, from the component schemas, and the Live tab doesn't read those yet.
 - `scene capture` waits for the game's answer, five seconds at most, so that the command has its result like any other. It only works in the editor that runs the game, not with `--do`.
 
 ## What it carries

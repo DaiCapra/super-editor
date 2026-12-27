@@ -50,7 +50,7 @@ internal static class RecordReferences
     public static IReadOnlyList<string> Mentions(ProjectFolder project, string id)
     {
         string text = JsonValues.Text(id);
-        return FileLines.Named(FileLines.Code(project).Concat(Scenes(project)).Select(file => (project.NameOf(file), File.ReadLines(file))), line => line.Contains(text, StringComparison.Ordinal));
+        return FileLines.Named(project, FileLines.Code(project).Concat(Scenes(project)), line => line.Contains(text, StringComparison.Ordinal));
     }
 
     /// <summary>

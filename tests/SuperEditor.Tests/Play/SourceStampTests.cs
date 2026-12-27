@@ -6,7 +6,7 @@ public sealed class SourceStampTests : IDisposable
 {
     private readonly TempGame _game = new();
 
-    private string Stamp => SourceStamp.Of(_game.Play.Profile!);
+    private string Stamp => string.Join('\n', SourceStamp.Files(_game.Play.Profile!).Select(file => $"{file.Key} {file.Value}").Order());
 
     public void Dispose() => _game.Dispose();
 
@@ -35,6 +35,7 @@ public sealed class SourceStampTests : IDisposable
     [InlineData("src/Lib/obj/Lib.dll")]
     [InlineData("data/downloads/pack.zip")]
     [InlineData("out/recordings/a.mp4")]
+    [InlineData("data/.schemas/items.schema.json")]
     [InlineData("src/Demo/.super-editor/journal.jsonl")]
     public void Leaves_out_what_a_build_writes_what_the_project_says_no_build_reads_and_the_editors_own_folder(string file)
     {

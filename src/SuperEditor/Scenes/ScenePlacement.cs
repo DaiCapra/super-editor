@@ -197,7 +197,7 @@ public static class ScenePlacement
     /// be one unit long. An icon has no box to go through.
     /// </summary>
     public static string? Pick(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
-        .Select(entity => (entity.Owner, Distance: entity is { Look: not PlacedLook.Icon, Box: { } box } ? Hit(box, ray) : null))
+        .Select(entity => (entity.Owner, Distance: Hit(entity, ray)))
         .Where(hit => hit.Distance < float.PositiveInfinity)
         .OrderBy(hit => hit.Distance)
         .FirstOrDefault().Owner;
@@ -211,7 +211,7 @@ public static class ScenePlacement
     /// that of a room round the camera, doesn't count.
     /// </summary>
     public static Vector3? Touched(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
-        .Select(entity => entity is { Look: not PlacedLook.Icon, Box: { } box } ? Hit(box, ray) : null)
+        .Select(entity => Hit(entity, ray))
         .Where(distance => distance is > 0f and < float.PositiveInfinity)
         .Min() is { } nearest ? ray.Origin + ray.Direction * nearest : null;
 
@@ -242,6 +242,9 @@ public static class ScenePlacement
 
         return owners;
     }
+
+    /// <summary>How far along a ray it enters an entity's box, or null when it misses or the entity has none. An icon has none.</summary>
+    private static float? Hit(PlacedEntity entity, Ray ray) => entity is { Look: not PlacedLook.Icon, Box: { } box } ? Hit(box, ray) : null;
 
     /// <summary>
     /// How far along a ray it enters the unit cube moved by <paramref name="box"/>, in lengths of the ray's direction, or

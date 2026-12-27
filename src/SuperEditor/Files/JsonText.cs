@@ -130,8 +130,8 @@ public static class JsonText
     /// <exception cref="JsonTextException">The text isn't JSON, or it has no key at the path.</exception>
     public static JsonRoom? Room(string before, string after, IReadOnlyList<string> path, bool above = false)
     {
-        int index = Member(after, path).Index;
-        string left = Cut(after, path, above).Text;
+        var (inside, index) = Member(after, path);
+        string left = JsonObjectText.Remove(after, inside, index, above).Text;
         return left == before ? null : new JsonRoom(In(before), In(left));
 
         string In(string text) => text[Holder(text, path)!.Gap(index)];
@@ -144,8 +144,8 @@ public static class JsonText
     /// <exception cref="JsonTextException">The text isn't JSON, or it has no key at the path.</exception>
     public static string TakeOut(string text, IReadOnlyList<string> path, JsonRoom? room, bool above = false)
     {
-        int index = Member(text, path).Index;
-        string left = Cut(text, path, above).Text;
+        var (inside, index) = Member(text, path);
+        string left = JsonObjectText.Remove(text, inside, index, above).Text;
         var gap = Holder(left, path)!.Gap(index);
         return room is not null && left[gap] == room.Left ? left[..gap.Start] + room.Before + left[gap.End..] : left;
     }

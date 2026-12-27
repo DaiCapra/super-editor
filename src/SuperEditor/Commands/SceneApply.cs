@@ -56,11 +56,15 @@ internal static class SceneApply
         Write(call.Values, source, there, json);
         TakeAway(call.Values, tree, here, fields);
         var after = Others(call, tree, entity, placed, inside, component);
+        return new CommandResult(true, $"{there.Name} is {JsonValues.Spaced(JsonFiles.Parse(json))}, and {tree.Name} {entity} has it from there.{Following(before, after)}");
+    }
 
+    /// <summary>What the answer says of the other places of the scene, by what each had before and has now.</summary>
+    private static string Following(List<(string Place, string? Json)> before, List<(string Place, string? Json)> after)
+    {
         string[] following = [.. before.Zip(after).Where(pair => !JsonValues.Same(pair.First.Json, pair.Second.Json)).Select(pair => pair.First.Place)];
-        string follow = following.Length == 0 ? " No other place changes with it."
+        return following.Length == 0 ? " No other place changes with it."
             : $" {Wording.Listed(following)} {(following.Length == 1 ? "follows" : "follow")} it too.";
-        return new CommandResult(true, $"{there.Name} is {JsonValues.Spaced(JsonFiles.Parse(json))}, and {tree.Name} {entity} has it from there.{follow}");
     }
 
     /// <summary>
@@ -76,17 +80,19 @@ internal static class SceneApply
             var (holder, key) = Holder(source, here.Component, "");
             everywhere = key.Length == 0
                 ? $"scene remove {CommandArguments.Written(placed)} {CommandArguments.Written(holder)}"
-                : $"scene take-out {CommandArguments.Written(placed)} {CommandArguments.Written(holder)} {CommandArguments.Written(key)}";
+                : TakeOut(holder, key);
         }
         else if ((ScenePath.ParentOf(here.Component) is not { } inside || whole.FindInside(inside) is not null) && (here.Component.Contains(ScenePath.Separator) || whole.Scene.Entities is [_]))
         {
             var (holder, key) = Holder(source, ScenePath.ParentOf(here.Component) ?? "", ScenePath.NameOf(here.Component));
             bool own = source.Read()!.Find(holder)!.Has(key);
-            everywhere = own ? SceneValue.Command(placed, holder, key, null) : $"scene take-out {CommandArguments.Written(placed)} {CommandArguments.Written(holder)} {CommandArguments.Written(key)}";
+            everywhere = own ? SceneValue.Command(placed, holder, key, null) : TakeOut(holder, key);
         }
 
         return new CommandRefused($"{here.Scene}: {here.Component} is taken out of {entity}, and only a value can be applied to {placed}."
             + (everywhere.Length == 0 ? "" : $" To take it out everywhere, run {back} and then {everywhere}."));
+
+        string TakeOut(string holder, string key) => $"scene take-out {CommandArguments.Written(placed)} {CommandArguments.Written(holder)} {CommandArguments.Written(key)}";
     }
 
     /// <summary>Refuses one value of a component that the source lacks, when that can't be there with this value alone.</summary>
@@ -159,7 +165,7 @@ internal static class SceneApply
             // One of the two is only the main value, which is that field of the other.
             if (JsonValues.IsObject(was))
             {
-                Lay(values, source.File, [.. there.ComponentAt, SceneComponent.ValueField], json, schema is null ? null : SceneTexts.FieldOf(schema, SceneComponent.ValueField), schema?.Names);
+                Lay(values, source.File, [.. there.ComponentAt, SceneComponent.ValueField], json, SceneTexts.FieldOf(schema, SceneComponent.ValueField), schema?.Names);
             }
             else
             {
@@ -168,8 +174,8 @@ internal static class SceneApply
         }
         else
         {
-            var field = there.Fields.Aggregate(schema, (known, key) => known is null ? null : SceneTexts.FieldOf(known, key));
-            var holder = there.Fields.SkipLast(1).Aggregate(schema, (known, key) => known is null ? null : SceneTexts.FieldOf(known, key));
+            var field = there.Fields.Aggregate(schema, (known, key) => SceneTexts.FieldOf(known, key));
+            var holder = there.Fields.SkipLast(1).Aggregate(schema, (known, key) => SceneTexts.FieldOf(known, key));
             bool isTransform = ScenePath.NameOf(there.Component) == SceneTransform.Component;
             Lay(values, source.File, [.. there.ComponentAt, .. there.Fields], json, field, isTransform ? SceneTransform.Order : holder?.Names);
         }
@@ -185,7 +191,7 @@ internal static class SceneApply
             var inside = schema?.Names is { Count: > 0 } names ? names : ScenePath.NameOf(at[^1]) == SceneTransform.Component ? SceneTransform.Order : null;
             foreach (string key in JsonValues.Keys(json).Distinct())
             {
-                Lay(values, file, [.. at, key], JsonText.Get(json, [key])!, schema is null ? null : SceneTexts.FieldOf(schema, key), inside);
+                Lay(values, file, [.. at, key], JsonText.Get(json, [key])!, SceneTexts.FieldOf(schema, key), inside);
             }
         }
         else

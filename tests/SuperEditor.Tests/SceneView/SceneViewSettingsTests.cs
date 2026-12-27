@@ -1,5 +1,6 @@
 using System.Numerics;
 using Super;
+using SuperEditor.Docking;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
 using static SuperEditor.Tests.SceneView.SceneViewHost;
@@ -366,7 +367,10 @@ public class SceneViewSettingsTests
         run.Game.Steers = false;
         run.UiScale = 2f;
         run.Ticks(SceneViewport.SettleTicks * 2);
-        Assert.Equal(EditorLayout.SceneView(run.ScreenSize.X / 2f, run.ScreenSize.Y / 2f), viewport.Pane);
+
+        // There's too little room for the panels at the sides to keep their width.
+        Assert.InRange(viewport.Pane.Width, DockPlaces.SmallestPart, EditorLayout.HierarchyWidth);
+        Assert.Equal(run.ScreenSize.Y / 2f - StatusBar.Height - EditorLayout.Line, viewport.Pane.Bottom);
         Assert.Equal(2, viewport.Pictures);
         Assert.Equal((int)MathF.Round(viewport.Pane.Width * 2f), viewport.Image!.Width);
 

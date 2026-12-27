@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Super;
 using Super.Ui;
@@ -25,10 +24,6 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// </summary>
     private const int SliderRest = 24;
 
-    /// <summary>How much a number changes for each pixel that it's dragged. One above 1 changes by its root times this.</summary>
-    private const double DragStep = 0.03;
-    private const double Faster = 4;
-    private const double Slower = 0.25;
     private int _editorsSet;
 
     private readonly FormFolds _folds = folds ?? new FormFolds();
@@ -356,14 +351,8 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
             return;
         }
 
-        bool slow = input.Down(Key.LeftAlt) || input.Down(Key.RightAlt);
-        double step = DragStep * Math.Max(1, Math.Sqrt(Math.Abs(drag.From))) * (input.Shift() ? Faster : 1) * (slow ? Slower : 1);
-        var schema = drag.Field.Schema;
-        double at = drag.At + input.Mouse.Delta.X * step;
-        at = Math.Min(Math.Max(at, schema.Minimum ?? at), schema.Maximum ?? at);
-        _drag = drag with { At = at };
-        int digits = schema.IsOnly("integer") ? 0 : slow ? 3 : 2;
-        string text = Math.Round(at, digits).ToString(CultureInfo.InvariantCulture);
+        _drag = drag = drag.Moved(input);
+        string text = drag.Text(input);
         if (text != Typed(drag.Field.Path))
         {
             bool each = subject.TakesEachStepOf(drag.Shown, drag.Field.Path);
@@ -646,10 +635,6 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     }
 
     private sealed record Sending(string Json, int Revision);
-
-    /// <param name="From">What the number was at the start.</param>
-    /// <param name="At">What it is by now, before it's rounded.</param>
-    private sealed record NumberDrag(object Shown, FormField Field, Func<FormField, string, TypedValue> Read, double From, double At);
 
     private sealed record Refusal(object Shown, string Path, string Text, int Revision);
 }

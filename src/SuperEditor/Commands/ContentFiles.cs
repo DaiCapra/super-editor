@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using SuperEditor.Browser;
-using SuperEditor.Files;
 using SuperEditor.Records;
 using SuperEditor.Scenes;
 
@@ -21,7 +20,8 @@ internal static partial class ContentFiles
     /// <summary>What comes after a file's name for the file with its own settings for that, such as <c>axe.glb.cook.json</c>.</summary>
     public const string CookSettings = "." + CookRules;
 
-    private const string Scenes = "scenes";
+    /// <summary>The folder that scenes are in, which is also what their schema is called.</summary>
+    public const string Scenes = "scenes";
 
     /// <summary>The endings of two parts that say what a file is, which the engine tells from the last part alone.</summary>
     private static readonly string[] LongEndings = [".material.cs", ".material.json", ".ambience.json", ".lut.png"];
@@ -62,7 +62,7 @@ internal static partial class ContentFiles
         {
             throw new CommandRefused(there is null
                 ? $"There's no {CommandArguments.Written(path)} in the content folder. A file is named by its path from there, such as models/axe.glb."
-                : $"There's no {path} in the content folder. It has {there[(RecordFolder.ContentFolder.Length + 1)..]}, and the case of a name counts.");
+                : $"There's no {path} in the content folder. It has {InContent(there)}, and the case of a name counts.");
         }
 
         CheckCookFile(call, path);
@@ -138,27 +138,6 @@ internal static partial class ContentFiles
         return folder;
     }
 
-    /// <summary>Refuses a new path for a file when that would make it something else, break it or be in the way of another file.</summary>
-    public static void CheckPlace(CommandCall call, string from, string to)
-    {
-        if (IsCookFile(to))
-        {
-            throw new CommandRefused($"{to} would say how content is cooked, as every file of such a name does. Pick another one.");
-        }
-
-        CheckScene(from, to);
-        CheckCatalog(call, from, to);
-        CheckBeside(call, from, to);
-        foreach (string ending in new[] { "", CookSettings })
-        {
-            // Settings for a file that was never there would count for the one that comes there.
-            if (call.Values.Taken(ContentFolder.InProject(to + ending), but: ContentFolder.InProject(from + ending)) is { } there)
-            {
-                throw new CommandRefused($"There's a {there} already. Nothing is ever written over it.");
-            }
-        }
-    }
-
     /// <summary>The record in a file, as the innermost catalog it's in has it, or null when it's no record that can be read.</summary>
     public static RecordFile? RecordIn(CommandCall call, string path) => CatalogsOf(call, path)
         .AsEnumerable()
@@ -179,7 +158,7 @@ internal static partial class ContentFiles
     private static partial Regex InQuotes();
 
     /// <summary>A path as it's written from the content folder, when it may be written from the project's.</summary>
-    private static string InContent(string name) =>
+    public static string InContent(string name) =>
         name.StartsWith(RecordFolder.ContentFolder + "/", StringComparison.Ordinal) ? name[(RecordFolder.ContentFolder.Length + 1)..] : name;
 
     /// <summary>The end of a file's name that says what kind of file it is.</summary>
@@ -187,7 +166,7 @@ internal static partial class ContentFiles
         LongEndings.FirstOrDefault(ending => path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)) ?? Path.GetExtension(path);
 
     /// <summary>Whether a file has settings for the cook and isn't content itself.</summary>
-    private static bool IsCookFile(string path) => NameOf(path) == CookRules || path.EndsWith(CookSettings, StringComparison.Ordinal);
+    public static bool IsCookFile(string path) => NameOf(path) == CookRules || path.EndsWith(CookSettings, StringComparison.Ordinal);
 
     private static void CheckCookFile(CommandCall call, string path)
     {
@@ -201,76 +180,9 @@ internal static partial class ContentFiles
             : $"{path} says how content is cooked, and what it's for hangs on where it is and what it's called. Move it by hand.");
     }
 
-    private static void CheckScene(string from, string to)
-    {
-        if (SceneIn(from) is { } scene && SceneIn(to) is null)
-        {
-            throw new CommandRefused($"{from} is the scene {scene}, and scenes have to be in {Scenes}. Name a folder there, such as {Scenes}/props.");
-        }
-
-        if (SceneIn(from) is null && SceneIn(to) is not null)
-        {
-            throw new CommandRefused($"{from} would be a scene in {ContentFolder.Above(to)}, as every JSON file there is one. Name another folder.");
-        }
-    }
-
-    /// <summary>
-    /// Refuses to take a record out of its catalog. What names it looks for it there, and another catalog can have records
-    /// of another kind.
-    /// </summary>
-    private static void CheckCatalog(CommandCall call, string from, string to)
-    {
-        if (!RecordFolder.IsRecord(NameOf(from)) || SceneIn(from) is not null || ContentFolder.Above(from) == ContentFolder.Above(to))
-        {
-            return;
-        }
-
-        if (!HasSchemas(call))
-        {
-            throw new CommandRefused($"There are no schemas in {RecordFolder.SchemasFolder}, so whether {from} is a record isn't known. Run the game from its source once, which writes them.");
-        }
-
-        var was = CatalogsOf(call, from);
-        var now = CatalogsOf(call, to);
-        if (!was.SequenceEqual(now))
-        {
-            throw new CommandRefused(was.Count == 0
-                ? $"{from} would be a record of {now[^1]}, as every JSON file there is one. Name another folder."
-                : $"{RecordIn(call, from)?.Name ?? from} is in the catalog {was[^1]}, and what names it looks for it there. It can only go in a folder of {was[^1]} that's no catalog of its own.");
-        }
-    }
-
-    /// <summary>
-    /// Refuses to take a model to another folder when it's in several files, as it finds the others by their paths from its
-    /// own folder.
-    /// </summary>
-    private static void CheckBeside(CommandCall call, string from, string to)
-    {
-        string folder = ContentFolder.Above(from);
-        Func<string, IEnumerable<string>>? named = Path.GetExtension(from).ToUpperInvariant() switch
-        {
-            ".GLTF" => line => Quoted(line).Select(Uri.UnescapeDataString),
-            ".OBJ" => line => line.StartsWith("mtllib ", StringComparison.Ordinal) ? [line["mtllib ".Length..].Trim()] : [],
-            _ => null,
-        };
-        if (named is null || folder == ContentFolder.Above(to))
-        {
-            return;
-        }
-
-        string? beside = File.ReadLines(call.Project.FileOf(ContentFolder.InProject(from)))
-            .SelectMany(named)
-            .Select(text => RelativePaths.To(folder, text))
-            .FirstOrDefault(path => IsThere(call, path));
-        if (beside is not null)
-        {
-            throw new CommandRefused($"{from} reads {beside} by its path from the folder they're in, so it can't go to another one alone. Move them together by hand.");
-        }
-    }
-
     /// <summary>Whether the game has written what its records are.</summary>
     public static bool HasSchemas(CommandCall call) => Directory.Exists(call.Project.FileOf(RecordFolder.SchemasFolder));
 
     /// <summary>The catalogs a path is in, as one can be in another, with the innermost last.</summary>
-    private static List<string> CatalogsOf(CommandCall call, string path) => [.. call.Records.Catalogs().Where(catalog => ContentFolder.IsIn(path, catalog))];
+    public static List<string> CatalogsOf(CommandCall call, string path) => [.. call.Records.Catalogs().Where(catalog => ContentFolder.IsIn(path, catalog))];
 }

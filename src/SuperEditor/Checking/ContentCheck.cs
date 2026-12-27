@@ -8,6 +8,7 @@ using SuperEditor.Logging;
 using SuperEditor.Play;
 using SuperEditor.Records;
 using SuperEditor.Scenes;
+using SuperEditor.Tasks;
 
 namespace SuperEditor.Checking;
 
@@ -35,6 +36,8 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     private readonly ProjectFolder _project;
     private readonly SceneFolder _scenes;
     private readonly ProgramOutput _output;
+    private readonly GameBuilder _builder;
+    private readonly DefenderExclusions _defender;
 
     /// <summary>What the game printed, where its mistakes are, and what it wrote to its error output.</summary>
     private readonly ConcurrentQueue<string> _printed = new();
@@ -42,8 +45,6 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
     private Step _step;
     private bool _forSchemas;
-    private Task<string>? _stamp;
-
     /// <summary>The stamp of the game's code as the run began, which is what its schemas are written from.</summary>
     private Task<string>? _code;
 
@@ -56,6 +57,8 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     /// <summary>Whether something was put right since the last run began.</summary>
     private bool _again;
     private IRunningProgram? _running;
+    private BackgroundTask? _task;
+    private bool _stopped;
     private long _startedAt;
     private Dictionary<string, string> _schemasBefore = [];
 
@@ -79,15 +82,15 @@ public sealed class ContentCheck : IGameRuns, IDisposable
 
         // A launcher.json that can't be read is no reason to leave the game out. It's what has to be put right first.
         OnlyScenes = play.Profile is null && session.Folder is not null && GameProfile.FindRoot(_project.Root) is null;
-        play.Taken = () => _step is Step.Building or Step.Running;
+        _builder = new GameBuilder(play, _output);
+        _defender = new DefenderExclusions(play);
     }
 
     private enum Step
     {
         None,
 
-        /// <summary>Looking for what changed since the last build, and waiting for a build of Play's to end.</summary>
-        Looking,
+        /// <summary>Building what changed since the last build, once any other build has ended.</summary>
         Building,
         Running,
 
@@ -166,8 +169,10 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         _output.ClearProblems();
         _printed.Clear();
         _errors.Clear();
-        _step = Step.Looking;
-        _stamp = GameBuild.Look(profile);
+        _step = Step.Building;
+        
+        // Nobody asked for one of its own, so when only what changed doesn't build, that's left for the next Play.
+        _builder.Begin(said => _play.Log.Add(LogKind.Editor, said), triesAll: !byItself);
         _code = GameBuild.LookAtCode(profile);
         return new CommandResult(true, forSchemas ? $"Having {profile.Name} write its schemas…" : $"Checking the content of {profile.Name}…");
     }
@@ -188,6 +193,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     /// <summary>Moves on from whatever has finished since the last call, and says whether that has ended the run.</summary>
     public bool Update()
     {
+        _defender.Update();
         if (_again && !Running && _play.State == PlayState.Stopped)
         {
             Begin(forSchemas: false, byItself: true);
@@ -208,12 +214,12 @@ public sealed class ContentCheck : IGameRuns, IDisposable
         _output.Drain();
         switch (_step)
         {
-            case Step.Looking when _stamp is { IsCompleted: true } stamp && _play.State != PlayState.Building:
-                Build(profile, stamp.Result);
+            case Step.Building when _builder.Update() is { } built:
+                Built(profile, built);
                 break;
-            case Step.Building when _running is { HasExited: true } build:
+            case Step.Running when _stopped && _running is { HasExited: true }:
                 _running = null;
-                Built(profile, build.ExitCode);
+                End(false, $"The check of {profile.Name} was stopped.", []);
                 break;
             case Step.Running when _running is { HasExited: true } game && _inScenes is { IsCompleted: true } scenes:
                 _running = null;
@@ -245,30 +251,31 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     }
 
     /// <summary>Ends a build or a game that's still running with the editor.</summary>
-    public void Dispose() => _running?.Kill();
-
-    private void Build(GameProfile profile, string stamp)
+    public void Dispose()
     {
-        if (GameBuild.IsCurrent(profile, stamp))
-        {
-            Run(profile);
-        }
-        else if (_play.State != PlayState.Stopped)
-        {
-            End(false, $"{profile.Name} has changed since it was built, and it can't be built while it plays. Stop it first.", []);
-        }
-        else
-        {
-            Start(Step.Building, GameBuild.Command(profile), line => _output.Add(LogKind.Build, line), null, $"Building {profile.Name}…");
-        }
+        _running?.Kill();
+        _builder.Kill();
     }
 
-    private void Built(GameProfile profile, int code)
+    public CommandResult LeaveOutOfDefender(bool leaveOut) => _defender.Change(leaveOut);
+
+    /// <summary>Whether Windows is still asking about Defender.</summary>
+    internal bool AsksWindows => _defender.Running;
+
+    /// <summary>What came of asking it.</summary>
+    internal CommandResult? DefenderAnswer => _defender.Answer;
+
+    private void Built(GameProfile profile, BuildOutcome outcome)
     {
-        if (code == 0)
+        if (outcome == BuildOutcome.Built)
         {
-            GameBuild.KeepStamp(profile, _stamp!.Result);
             Run(profile);
+            return;
+        }
+
+        if (outcome == BuildOutcome.Stopped || _builder.NotStarted is not null)
+        {
+            End(false, _builder.NotStarted is { } why ? $"Couldn't start dotnet. {why}" : "The build was stopped.", []);
             return;
         }
 
@@ -295,8 +302,8 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             _readsScenes = SuperHas(exe, Encoding.UTF8.GetBytes(SceneMark));
             _inScenes = Task.Run(() => SceneCheck.Of(_scenes, _project));
             _startedAt = Stopwatch.GetTimestamp();
+            _stopped = false;
             Start(
-                Step.Running,
                 new ProgramCommand(exe, [Option], profile.Root, new Dictionary<string, string?> { ["DOTNET_TieredCompilation"] = "1" }),
                 _printed.Enqueue,
                 line =>
@@ -399,7 +406,7 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             : (true, (written.Length > 0 ? $"Wrote {written}." : "The schemas were up to date.") + also);
     }
 
-    private void Start(Step step, ProgramCommand command, Action<string> onLine, Action<string>? onError, string status)
+    private void Start(ProgramCommand command, Action<string> onLine, Action<string>? onError, string status)
     {
         try
         {
@@ -411,8 +418,19 @@ public sealed class ContentCheck : IGameRuns, IDisposable
             return;
         }
 
-        _step = step;
+        _step = Step.Running;
+        _task = _play.Tasks.Begin(_forSchemas ? $"Writing the schemas of {_play.Profile!.Name}" : $"Checking the content of {_play.Profile!.Name}", "", Stop);
         _play.Log.Add(LogKind.Editor, status);
+    }
+
+    /// <summary>Ends the game that looks at its content, before it's done.</summary>
+    private void Stop()
+    {
+        if (_running is { } running && !_stopped)
+        {
+            _stopped = true;
+            Task.Run(running.Kill);
+        }
     }
 
     /// <summary>Ends the run with an answer, which has each problem on a line of its own under what sums it up.</summary>
@@ -420,6 +438,14 @@ public sealed class ContentCheck : IGameRuns, IDisposable
     private void End(bool ok, string said, IReadOnlyList<ContentProblem> problems, bool looked = false)
     {
         _step = Step.None;
+        _builder.Release();
+        if (_task is { } task)
+        {
+            // One that found mistakes has done what it's for.
+            _play.Tasks.End(task, looked ? TaskOutcome.Done : _stopped ? TaskOutcome.Stopped : TaskOutcome.Failed);
+            _task = null;
+        }
+
         string text = string.Join('\n', problems.Select(problem => problem.ToString()).Prepend(said));
         if (ByItself && !looked)
         {

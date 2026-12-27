@@ -52,7 +52,11 @@ internal sealed class TempGame : TempFolder
 
     public string Marker => Path.Combine(StateFolder, "Demo", "game-recording");
 
+    /// <summary>The program a build makes.</summary>
     public string Exe => Play.Profile!.Exe(GameBuild.Configuration);
+
+    /// <summary>The copy of it that's played.</summary>
+    public string PlayedExe => Play.Profile!.PlayedExe;
 
     public string Path_(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 

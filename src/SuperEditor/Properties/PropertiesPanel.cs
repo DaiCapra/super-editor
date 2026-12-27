@@ -10,7 +10,7 @@ using SuperEditor.Scenes;
 namespace SuperEditor.Properties;
 
 /// <summary>
-/// The properties of the selected entity, along the right of the window: what it's called, and a form for each of its
+/// The properties of the selected entity: what it's called, and a form for each of its
 /// components, those it has from the scene it places too. A component that the game's schema says nothing of shows as the
 /// file has it. It changes nothing itself. Each edit is one command, as <see cref="FieldEdits"/> says.
 /// </summary>
@@ -39,9 +39,9 @@ public sealed record PropertiesPanel(SceneSession Session, SelectionSubject Subj
         return Framed(several is null ? Content(selected, naming, wrong) : new SeveralForm(Session, Subject, Edits, several).Id((several, naming)), Environment.Theme.Colors);
     }
 
-    /// <summary>The panel with its header and this under it, whatever the properties are of.</summary>
+    /// <summary>The panel with this in it, whatever the properties are of.</summary>
     internal static UiView Framed(UiView? content, ThemeColors colors) =>
-        EditorLook.Panel(EditorLayout.PropertiesWidth, EditorLook.Title("Properties").AsHeader(), content, colors).Id("properties");
+        EditorLook.Panel(content, colors).Id("properties");
 
     /// <summary>What stands in the panel while there's nothing to show the properties of.</summary>
     internal static UiView Nothing() => EditorLook.Note("Nothing is selected.").Padding(Inset);

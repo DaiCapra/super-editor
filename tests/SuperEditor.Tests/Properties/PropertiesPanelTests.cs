@@ -17,11 +17,11 @@ public class PropertiesPanelTests
     }
 
     [Fact]
-    public void Shows_nothing_but_its_header_with_no_scene_open()
+    public void Shows_nothing_with_no_scene_open()
     {
         using var run = Editor.Start();
 
-        Assert.Equal(["Properties"], Texts(run));
+        Assert.Empty(Texts(run));
     }
 
     [Fact]
@@ -29,18 +29,18 @@ public class PropertiesPanelTests
     {
         using var host = PropertiesHost.Noting(null);
 
-        Assert.Equal(["Properties", "Nothing is selected."], Texts(host.Run));
+        Assert.Equal(["Nothing is selected."], Texts(host.Run));
     }
 
     [Fact]
     public void Shows_an_entitys_name_and_its_path_when_it_is_under_another()
     {
         using var host = PropertiesHost.Noting("door/handle");
-        Assert.Equal(["Properties", "handle", "door/handle", "Transform"], Texts(host.Run).Take(4));
+        Assert.Equal(["handle", "door/handle", "Transform"], Texts(host.Run).Take(3));
 
         host.Session.Select("door");
         host.Run.Ticks(2);
-        Assert.Equal(["Properties", "door", "Transform"], Texts(host.Run).Take(3));
+        Assert.Equal(["door", "Transform"], Texts(host.Run).Take(2));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class PropertiesPanelTests
     {
         using var host = PropertiesHost.Noting("torch");
 
-        Assert.Equal(["Properties", "torch", "Places the scene props/torch.", "Change inside", "Take out", "Transform"], Texts(host.Run).Take(6));
+        Assert.Equal(["torch", "Places the scene props/torch.", "Change inside", "Take out", "Transform"], Texts(host.Run).Take(5));
         Assert.Equal(["-2", "1", "0"], host.Row("position"));
     }
 

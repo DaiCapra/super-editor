@@ -88,6 +88,12 @@ public sealed class SceneCamera
         ? Camera.Orthographic(Position, Pivot, Shown) with { FieldOfView = FieldOfView, Reach = Standoff * 2f }
         : new Camera(Position, Pivot, FieldOfView));
 
+    /// <summary>
+    /// Where it sees from and what it looks at, for another camera to do the same. Without perspective that's from as far
+    /// off as one with it would show as much.
+    /// </summary>
+    public (Vector3 Eye, Vector3 Target) Sight => _through is { } camera ? (camera.Position, camera.Target) : (Pivot + Back * Distance, Pivot);
+
     /// <summary>How many units of the world show from the bottom of the view to its top, at the pivot.</summary>
     private float Shown => 2f * Distance * MathF.Tan(FieldOfView / 2f);
 

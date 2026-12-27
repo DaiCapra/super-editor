@@ -5,11 +5,12 @@ using System.Text;
 namespace SuperEditor;
 
 /// <summary>
-/// What <see cref="WindowFrame"/> needs of Windows: its messages, its numbers and the calls themselves. A bool goes over
+/// What <see cref="WindowFrame"/> and <see cref="Play.GameHost"/> need of Windows: its messages, its numbers and the calls themselves. A bool goes over
 /// as Windows' own BOOL and a struct with its fields in order, which is what .NET does unless it's told otherwise.
 /// </summary>
 internal static class WindowsApi
 {
+    public const uint WmNull = 0x0000;
     public const uint WmNcCalcSize = 0x0083;
     public const uint WmNcHitTest = 0x0084;
     public const uint WmNcPaint = 0x0085;
@@ -24,6 +25,9 @@ internal static class WindowsApi
     public const uint WmMouseMove = 0x0200;
     public const uint WmLeftDown = 0x0201;
     public const uint WmLeftUp = 0x0202;
+    public const uint WmRightDown = 0x0204;
+    public const uint WmMiddleDown = 0x0207;
+    public const uint WmSideDown = 0x020B;
     public const uint WmCaptureChanged = 0x0215;
     public const uint WmNcMouseLeave = 0x02A2;
     public const uint WmMouseLeave = 0x02A3;
@@ -43,15 +47,27 @@ internal static class WindowsApi
     public const int GwlStyle = -16;
     public const int GwlWindowProcedure = -4;
     public const uint WsPopup = 0x80000000;
+    public const uint WsChild = 0x40000000;
+    public const uint WsVisible = 0x10000000;
+    public const uint WsClipSiblings = 0x04000000;
+    public const uint WsClipChildren = 0x02000000;
     public const uint WsOverlappedWindow = 0x00CF0000;
 
     public const uint SwpNoZOrder = 0x0004;
     public const uint SwpNoActivate = 0x0010;
     public const uint SwpFrameChanged = 0x0020;
 
+    /// <summary>Leaves the change to the window's own thread, so a program that's busy keeps no one waiting.</summary>
+    public const uint SwpAsync = 0x4000;
+
+    public const int SwHide = 0;
     public const int SwMaximize = 3;
     public const int SwMinimize = 6;
+    public const int SwShowInactive = 8;
     public const int SwRestore = 9;
+
+    /// <summary>The first window inside another.</summary>
+    public const uint GwChild = 5;
 
     public const uint ScSize = 0xF000;
     public const uint ScMove = 0xF010;
@@ -75,6 +91,8 @@ internal static class WindowsApi
     /// <summary>The number .NET gives the icon it builds into a program, which is the one named in the project file.</summary>
     public const nint ProgramIcon = 32512;
 
+    public const uint CfUnicodeText = 13;
+
     public const uint TmeLeave = 0x0002;
     public const uint TmeNonClient = 0x0010;
 
@@ -85,7 +103,27 @@ internal static class WindowsApi
 
     public delegate nint WindowProcedure(nint window, uint message, nint wParam, nint lParam);
 
+    public delegate void MessageAnswer(nint window, uint message, nint state, nint result);
+
     public delegate bool WindowVisitor(nint window, nint state);
+
+    /// <summary>A kind of window, as Windows is told of it. Its fields are those of WNDCLASSEXW.</summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct WindowKind
+    {
+        public int Size;
+        public uint Style;
+        public nint Procedure;
+        public int KindBytes;
+        public int WindowBytes;
+        public nint Module;
+        public nint Icon;
+        public nint Cursor;
+        public nint Background;
+        public string? Menu;
+        public string Name;
+        public nint SmallIcon;
+    }
 
     public struct TrackMouse
     {
@@ -170,11 +208,73 @@ internal static class WindowsApi
     [DllImport("user32.dll")]
     public static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
 
+    /// <summary>Sends a message without waiting: the answer comes once the window's thread has handled it.</summary>
+    [DllImport("user32.dll")]
+    public static extern bool SendMessageCallbackW(nint window, uint message, nint wParam, nint lParam, MessageAnswer answer, nint state);
+
     [DllImport("user32.dll")]
     public static extern nint LoadImageW(nint module, nint name, uint kind, int width, int height, uint flags);
 
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int index);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern ushort RegisterClassExW(ref WindowKind kind);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint CreateWindowExW(
+        uint extendedStyle, string kind, string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint module, nint state);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetActiveWindow();
+
+    [DllImport("user32.dll")]
+    public static extern bool OpenClipboard(nint window);
+
+    [DllImport("user32.dll")]
+    public static extern bool EmptyClipboard();
+
+    [DllImport("user32.dll")]
+    public static extern nint SetClipboardData(uint format, nint memory);
+
+    [DllImport("user32.dll")]
+    public static extern bool CloseClipboard();
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindow(nint window);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetWindow(nint window, uint which);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetFocus();
+
+    [DllImport("user32.dll")]
+    public static extern nint SetFocus(nint window);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(nint window, out uint process);
+
+    [DllImport("user32.dll")]
+    public static extern bool AttachThreadInput(uint thread, uint to, bool attach);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetPropW(nint window, nint name);
+
+    [DllImport("user32.dll")]
+    public static extern int SetPropW(nint window, nint name, nint value);
+
+    [DllImport("user32.dll")]
+    public static extern nint RemovePropW(nint window, nint name);
+
+    [DllImport("kernel32.dll")]
+    public static extern bool VirtualProtect(nint place, nint size, uint access, out uint before);
+
+    [DllImport("gdi32.dll")]
+    public static extern nint CreateSolidBrush(uint color);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern nint GetModuleHandleW(string? name);

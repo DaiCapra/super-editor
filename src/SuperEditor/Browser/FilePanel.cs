@@ -3,7 +3,7 @@ using SuperEditor.Properties;
 
 namespace SuperEditor.Browser;
 
-/// <summary>What there is to know about the selected file, along the right of the window where an entity's properties are while the scene shows.</summary>
+/// <summary>What there is to know about the selected file, in the properties after one was selected.</summary>
 public sealed record FilePanel(ContentBrowser Files, FilePreview Preview) : UiView
 {
     public const string OpenId = "file-open";

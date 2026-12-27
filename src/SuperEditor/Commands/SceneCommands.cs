@@ -213,10 +213,8 @@ internal static class SceneCommands
     private static string InCode(CommandCall call, List<string> old, string[] under)
     {
         var paths = old.SelectMany(path => under.Select(rest => path + rest)).ToHashSet(StringComparer.Ordinal);
-        var lines = FileLines.Named(
-            FileLines.Code(call.Project).Select(file => (call.Project.NameOf(file), File.ReadLines(file))),
-            line => line.Contains('"') && ContentFiles.Quoted(line).Any(paths.Contains));
-        return lines.Count == 0 ? "" : $"\nThese lines of code have the old path too and weren't changed:\n{string.Join('\n', lines)}";
+        var lines = FileLines.Named(call.Project, FileLines.Code(call.Project), line => line.Contains('"') && ContentFiles.Quoted(line).Any(paths.Contains));
+        return Wording.Lines("These lines of code have the old path too and weren't changed:", lines);
     }
 
     /// <summary>
@@ -281,9 +279,13 @@ internal static class SceneCommands
 
         string[] naming = [.. entities.SelectMany(tree.Naming).Distinct()];
         bool one = entities.Length == 1;
-        string still = naming.Length == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Length == 1 ? "names" : "name")} {(one ? "it" : "them")}.";
-        return new CommandResult(true, $"{tree.Name}: {Wording.Listed(entities)} {(one ? "is" : "are")} removed.{still}");
+        return new CommandResult(true, $"{tree.Name}: {Wording.Listed(entities)} {(one ? "is" : "are")} removed.{StillNaming(naming, one ? "it" : "them")}");
     }
+
+    /// <summary>What an answer says of the values that still name what's gone, or nothing when none does.</summary>
+    /// <param name="gone">What the sentence calls that: it or them.</param>
+    private static string StillNaming(IReadOnlyList<string> naming, string gone) =>
+        naming.Count == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Count == 1 ? "names" : "name")} {gone}.";
 
     /// <summary>
     /// Takes an entity or a component out of the scene that an entity places, in that place only. What was changed in it there
@@ -299,8 +301,7 @@ internal static class SceneCommands
         var (isEntity, dropped) = tree.TakeOut(entity, path);
         string gone = dropped.Count == 0 ? "" : $" What was changed in it there is gone too: {Wording.Listed(dropped)}.";
         var naming = isEntity ? tree.Naming(ScenePath.Join(entity, path)) : [];
-        string still = naming.Count == 0 ? "" : $" {Wording.Listed(naming)} still {(naming.Count == 1 ? "names" : "name")} it.";
-        return new CommandResult(true, $"{tree.Name}: {path} is taken out of {entity}.{gone}{still}");
+        return new CommandResult(true, $"{tree.Name}: {path} is taken out of {entity}.{gone}{StillNaming(naming, "it")}");
     }
 
     /// <summary>Answers with a scene as text, for an agent to look at what it built.</summary>

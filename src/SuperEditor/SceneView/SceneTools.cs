@@ -26,11 +26,20 @@ public static class SceneTools
                 tools => tools.Sources.Now.FrameSelection()),
             new SceneToolMenu("view", "Which side the scene is seen from. Turning the camera goes back to perspective",
                 tools => tools.Session.Camera.View == CameraView.Perspective ? "3D" : tools.Session.Camera.View.ToString(),
-                tools => [.. CameraViews.All.Select(view => new MenuItem(view.ToString(), () => tools.Session.Camera.LookFrom(view))
-                {
-                    Checked = view == tools.Session.Camera.View,
-                    Shortcut = KeyOf(view),
-                })]),
+                tools =>
+                [
+                    .. CameraViews.All.Select(view => new MenuItem(view.ToString(), () => tools.Session.Camera.LookFrom(view))
+                    {
+                        Checked = view == tools.Session.Camera.View,
+                        Shortcut = KeyOf(view),
+                    }),
+                    MenuItem.Divider,
+                    new MenuItem("Align camera with view", tools.Edits.AimCamera)
+                    {
+                        Shortcut = "Ctrl+Shift+F",
+                        Disabled = !CanAim(tools),
+                    },
+                ]) { Follows = CanAim },
         ],
         [
             Handle(HandleTool.Move, "Move", "Move what's selected along an arrow (W)", EditorIcon.Move),
@@ -82,6 +91,9 @@ public static class SceneTools
         CameraView.Right => "Num 3",
         _ => "Ctrl+Num 3",
     };
+
+    /// <summary>Whether a camera is selected that can be given the view. A running game moves its own.</summary>
+    private static bool CanAim(SceneToolContext tools) => tools.Sources.Live is null && CameraAim.CanAim(tools.Session);
 
     /// <summary>Whether something selected can be put elsewhere: one of these entities of the open scene, or the running game's.</summary>
     private static bool CanPut(SceneToolContext tools, IReadOnlyList<string> paths) =>

@@ -7,15 +7,13 @@ using SuperEditor.Settings;
 
 namespace SuperEditor.Browser;
 
-/// <summary>A file's preview in the panel on the right: as wide as the panel, with what reading it told under it.</summary>
+/// <summary>A file's preview in the properties: as wide as the panel, with what reading it told under it.</summary>
 public sealed record FilePreviewView(FilePreview Preview, ContentItem Item) : UiView
 {
     public const string PictureId = "file-picture";
     public const string PlayId = "file-play";
     public const string NoteId = "file-preview-note";
     public const string FactId = "file-fact";
-
-    private const float Width = EditorLayout.PropertiesWidth - 2f * PropertiesPanel.Inset;
 
     /// <summary>The tallest a picture gets for each unit of its width, so what there's to know about it stays in sight.</summary>
     private const float Tallest = 1.25f;
@@ -40,7 +38,7 @@ public sealed record FilePreviewView(FilePreview Preview, ContentItem Item) : Ui
             : 1f;
         return new VStack(HorizontalAlignment.Leading, 8f)
         {
-            note ?? FilePicture.Of(looks, Environment.Theme.Colors).Frame(width: Width, height: Width * shape).CornerRadius(Environment.Theme.RadiusSmall).Id(PictureId),
+            note ?? FilePicture.Of(looks, Environment.Theme.Colors).AspectRatio(1f / shape).CornerRadius(Environment.Theme.RadiusSmall).Id(PictureId),
             fact,
         };
     }

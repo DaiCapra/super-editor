@@ -15,7 +15,7 @@ public sealed record RecordRow(string Catalog, ListedRecord? Listed, int Count, 
 
 /// <summary>
 /// The project's records as the window shows them: every catalog with what's in it, which record is selected and what
-/// its file holds, and whether the records show or the open scene does. The files are the only state of the records
+/// its file holds, and whether any of that is in sight. The files are the only state of the records
 /// themselves, so they're read again when they change on disk. A form edits the selected record, or several as one: what
 /// it knows as <see cref="Shown"/> is a <see cref="RecordFile"/> or a <see cref="RecordGroup"/>.
 /// </summary>
@@ -25,7 +25,6 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
 {
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private IReadOnlyList<(string Name, IReadOnlyList<ListedRecord> Records)> _catalogs = [];
-    private int _sceneReveals = scene.Reveals;
 
     /// <summary>The files of the selected records. The one that was clicked last is <see cref="Selected"/>.</summary>
     private HashSet<string> _picked = new(StringComparer.Ordinal);
@@ -48,7 +47,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     /// <summary>Whether a project is open, which can have records.</summary>
     public bool HasProject => Folder is not null;
 
-    /// <summary>Whether the window shows the records in place of the open scene's hierarchy and properties.</summary>
+    /// <summary>Whether the records are in sight, in their own panel or in the properties. They're only read again while they are.</summary>
     public bool Showing { get; private set; }
 
     /// <summary>The rows of the list: each catalog in ordinal order, with its records by id under it unless it's folded.</summary>
@@ -105,7 +104,13 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
 
     private IEnumerable<ListedRecord> All => _catalogs.SelectMany(catalog => catalog.Records);
 
-    /// <summary>Shows the records, or the open scene.</summary>
+    /// <summary>Has the window show the records, as something in them asked to be seen.</summary>
+    public Action? Asked { get; set; }
+
+    /// <summary>Told when a record is selected here, or none is, by whoever does it. The properties and the keys follow.</summary>
+    public Action<bool>? Chosen { get; set; }
+
+    /// <summary>Says whether the records are in sight.</summary>
     public void Show(bool records)
     {
         Showing = records;
@@ -129,6 +134,8 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         {
             Pick(Listed(file), []);
         }
+
+        Chosen?.Invoke(Selected is not null);
     }
 
     /// <summary>
@@ -150,6 +157,8 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
             string[] left = [.. _picked.Where(picked => picked != file)];
             Pick(Selected == file ? Listed(left.LastOrDefault()) : now, left);
         }
+
+        Chosen?.Invoke(Selected is not null);
     }
 
     /// <summary>Selects every record from the selected one to this one, in the order they show.</summary>
@@ -176,6 +185,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         if (files.OrderByDescending(file => file == Selected).Select(Listed).FirstOrDefault(listed => listed is { Readable: true }) is { } first)
         {
             Pick(first, files.Intersect(Of(first.Record.Catalog).Where(listed => listed.Readable).Select(listed => listed.Record.File)));
+            Chosen?.Invoke(true);
         }
     }
 
@@ -253,6 +263,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     public void Reveal(string name)
     {
         Show(true);
+        Asked?.Invoke();
         Reveal(All.FirstOrDefault(listed => listed.Record.Name == name)?.Record);
     }
 
@@ -260,6 +271,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
     public void RevealFile(string file)
     {
         Show(true);
+        Asked?.Invoke();
         Reveal(Listed(file)?.Record);
     }
 
@@ -271,18 +283,6 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
         }
 
         Select(record?.File, reveal: true);
-    }
-
-    /// <summary>
-    /// Goes back to the scene when something in it was picked, such as in the scene view, so that what was picked shows.
-    /// </summary>
-    public void Follow()
-    {
-        if (scene.Reveals != _sceneReveals)
-        {
-            _sceneReveals = scene.Reveals;
-            Show(false);
-        }
     }
 
     /// <summary>Reads the selected record and the schemas again when their files changed.</summary>

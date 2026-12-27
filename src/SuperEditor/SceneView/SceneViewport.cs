@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Super;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Docking;
 using SuperEditor.Play;
 using SuperEditor.Records;
 using SuperEditor.Settings;
@@ -16,7 +17,7 @@ namespace SuperEditor.SceneView;
 /// out here and moves the camera the inner game draws from.
 /// </summary>
 /// <param name="commands">What changes the scene's files when something in the view is moved.</param>
-/// <param name="panels">Which of the window's parts show, as the view gets the room of one that doesn't.</param>
+/// <param name="panels">Where the window's parts are, the view among them.</param>
 /// <param name="drawing">How the view draws as it starts. Without one it's shaded.</param>
 /// <param name="play">The project's game, whose last build has the models. Without one only the built-in shapes show, and boxes for the rest.</param>
 /// <param name="change">Changes the settings in a way that's kept, for the fly speed that the wheel sets.</param>
@@ -107,11 +108,14 @@ public sealed class SceneViewport(
     /// while nothing in it changes. Without <paramref name="steer"/> it leaves the mouse and keys alone, for while they
     /// belong to something over the view, and lets go of what they were doing.
     /// </summary>
-    public void Update(GameTime time, bool steer = true)
+    /// <param name="shown">Whether the view shows. While it doesn't, its picture isn't drawn.</param>
+    /// <param name="keys">Whether the keys are the view's too, and not only the mouse.</param>
+    public void Update(GameTime time, bool steer = true, bool shown = true, bool keys = true)
     {
         float scale = display.UiScale * display.PixelsPerPoint;
         var screen = input.ScreenSize / scale;
-        Pane = EditorLayout.SceneView(screen.X, screen.Y, panels.BottomOpen);
+        panels.Room = EditorLayout.Room(screen.X, screen.Y);
+        Pane = panels.InsideOf(EditorPanel.Scene) ?? Pane;
 
         // Kept to what a camera can show. One that isn't a number leaves the camera's as it is.
         if (!float.IsNaN(Settings.FieldOfView))
@@ -132,7 +136,7 @@ public sealed class SceneViewport(
         Dragging = _controls.Dragging;
         if (steer)
         {
-            _controls.Steer(time, Pane, scale);
+            _controls.Steer(time, Pane, scale, keys);
         }
         else
         {
@@ -144,7 +148,7 @@ public sealed class SceneViewport(
         // Last, so what the mouse and keys just did shows in this tick's frame.
         if (_game is { } game)
         {
-            game.Hidden = !WantsFrame;
+            game.Hidden = !shown || !WantsFrame;
         }
     }
 

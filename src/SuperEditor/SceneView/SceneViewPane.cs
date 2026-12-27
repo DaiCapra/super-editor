@@ -105,7 +105,8 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
     .CornerRadius(6f)
     .Id("scene-empty");
 
-    private static UiView Problems(string[] problems, ThemeColors colors)
+    /// <summary>A list of what's wrong, for a corner of a view.</summary>
+    internal static UiView Problems(string[] problems, ThemeColors colors)
     {
         var list = new VStack(HorizontalAlignment.Leading, 3f);
         foreach (string problem in problems.Take(ProblemsShown))

@@ -8,10 +8,9 @@ using SuperEditor.Properties;
 namespace SuperEditor.Live;
 
 /// <summary>
-/// The entities of the running game as a tree, along the left of the window where the hierarchy is while the scene
-/// shows. What's in them is changed in <see cref="LivePropertiesPanel"/>.
+/// The entities of the running game as a tree. What's in them is changed in <see cref="LivePropertiesPanel"/>.
 /// </summary>
-public sealed record LiveTreePanel(LiveView Live, SideTabs Tabs) : UiView
+public sealed record LiveTreePanel(LiveView Live) : UiView
 {
     /// <summary>The id of the row for the entity with this id.</summary>
     public static string RowId(string id) => "live:" + id;
@@ -22,20 +21,25 @@ public sealed record LiveTreePanel(LiveView Live, SideTabs Tabs) : UiView
     protected override UiView Build()
     {
         var rows = Use(() => Live.Rows);
-        int entities = Use(() => Live.Game.World.Entities.Count);
         bool told = Use(() => Live.Game.World.Tick is not null);
         int reveals = Use(() => Live.Reveals);
-        var header = new HStack(VerticalAlignment.Center, 8f)
-        {
-            Tabs,
-            new Spacer(),
-            told ? EditorLook.Note(entities.ToString()).LineLimit(1).Padding(0f, 6f, 0f, 0f).Tooltip(EditorLook.Tip($"{entities} entities", Environment.Theme.Colors)).Id("live-count") : null,
-        }
-        .AsHeader();
         var content = rows.Count == 0
             ? EditorLook.Note(told ? "The game has no entities." : "Waiting for the game's entities…", 13f).Padding(12f).Id("live-note")
             : EditorLook.Rows(rows, row => new LiveRowView(Live, row), row => row.Id == Live.Revealed, reveals).Stretched();
-        return EditorLook.Panel(EditorLayout.HierarchyWidth, header, content, Environment.Theme.Colors).Id("live-tree");
+        return EditorLook.Panel(content, Environment.Theme.Colors).Id("live-tree");
+    }
+}
+
+/// <summary>How many entities the running game has, at the end of the line with the tab.</summary>
+internal sealed record LiveCount(LiveView Live) : UiView
+{
+    protected override UiView Build()
+    {
+        int entities = Use(() => Live.Game.World.Entities.Count);
+        bool told = Use(() => Live.Game.World.Tick is not null);
+        return told
+            ? EditorLook.Note(entities.ToString()).LineLimit(1).Padding(0f, 6f, 0f, 0f).Tooltip(EditorLook.Tip($"{entities} entities", Environment.Theme.Colors)).Id("live-count")
+            : new Spacer().Frame(0f, 0f);
     }
 }
 

@@ -86,8 +86,8 @@ public class GameProfileTests
 
         // Keys are read whatever their case, as the launcher reads them.
         Assert.Equal("Demo.Game", profile.ExeName);
-        Assert.Equal(game.Path_("src/Demo.Game/bin/Debug/net10.0/Demo.Game" + suffix), profile.Exe("Debug"));
-        Assert.Equal(named.Path_("src/Demo/bin/Debug/net9.0/Play" + suffix), named.Play.Profile!.Exe("Debug"));
+        Assert.Equal(game.Path_("src/Demo.Game/bin/editor/bin/Demo.Game/debug/Demo.Game" + suffix), profile.Exe("Debug"));
+        Assert.Equal(named.Path_("src/Demo/bin/editor/bin/Demo/debug/Play" + suffix), named.Play.Profile!.Exe("Debug"));
 
         // With no engine folder named, the game builds against the checkout beside it.
         Assert.Equal(Path.GetFullPath(Path.Combine(game.Root, "..", "super")), profile.EngineFolder);

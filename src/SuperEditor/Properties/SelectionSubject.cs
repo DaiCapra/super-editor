@@ -114,7 +114,7 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
     /// <summary>Whether the scene's own file writes a value for any of the entities.</summary>
     public bool IsWritten(SelectedEntities several, string path) =>
         In(several) is var entities && ComponentOf(entities, path) is var component
-        && entities.Any(entity => path == component ? Written(entity, component) is not null : Writes(entity, component, path[(component.Length + 1)..]));
+        && entities.Any(entity => path == component ? Written(entity, component) is not null : Writes(entity, component, Inside(component, path)));
 
     /// <summary>The components that can be added to those of the entities that don't have them.</summary>
     public IReadOnlyList<string> Addable(SelectedEntities several)
@@ -162,7 +162,7 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
         }
 
         string component = ComponentOf(In(several), path);
-        return path != component && Shared(several, component)?.Mixed.Contains(path[(component.Length + 1)..]) == true;
+        return path != component && Shared(several, component)?.Mixed.Contains(Inside(component, path)) == true;
     }
 
     public JsonElement? Value(object shown, string path)
@@ -186,7 +186,7 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
             return entities.All(entity => Written(entity, component) is not null) ? Shared(several, component)?.Field.Set : null;
         }
 
-        return RecordSession.At(Shared(several, component)?.Field.Set, path[(component.Length + 1)..]);
+        return RecordSession.At(Shared(several, component)?.Field.Set, Inside(component, path));
     }
 
     public string Command(object shown, string path, string? json) => shown is SelectedEntities several
@@ -236,7 +236,7 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
     {
         if (json is not null && Find(one) is { } entity && Added(entity).FirstOrDefault(known => IsIn(path, known.Name)) is { HasValues: true } added && path != added.Name)
         {
-            string[] at = path[(added.Name.Length + 1)..].Split('.');
+            string[] at = Inside(added.Name, path).Split('.');
             string inside = at.Skip(1).Reverse().Aggregate(json, (value, key) => JsonValues.Object([(key, value)]));
             var others = added.Values.EnumerateObject().Where(member => member.Name != at[0]).Select(member => (member.Name, JsonValues.Spaced(member.Value)));
             return SceneValue.Command(one.Scene, one.Entity, added.Name, JsonValues.Object([.. others, (at[0], inside)]));
@@ -264,7 +264,7 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
         if (json is null)
         {
             // One that doesn't write it has nothing to take out, which a command would refuse.
-            return Line(entities.Where(entity => path == component ? entity.Has(component) : Writes(entity, component, path[(component.Length + 1)..])), path, null);
+            return Line(entities.Where(entity => path == component ? entity.Has(component) : Writes(entity, component, Inside(component, path))), path, null);
         }
 
         if (path == component)
@@ -317,6 +317,9 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
 
     private static bool IsIn(string path, string component) =>
         path == component || (path.StartsWith(component, StringComparison.Ordinal) && path[component.Length] == '.');
+
+    /// <summary>The rest of a path after the component it's in, such as <c>falloff.start</c>.</summary>
+    private static string Inside(string component, string path) => path[(component.Length + 1)..];
 
     /// <summary>The component a path is in: the longest name that any of the entities has it by, or up to the first dot after the way there.</summary>
     private string ComponentOf(IReadOnlyList<SceneEntity> entities, string path) =>
@@ -384,10 +387,10 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
             return ([], []);
         }
 
-        var now = (problems, session.Revision, components.Revision, (object?)Several ?? selected);
-        if (_placedOf is not { } known || !ReferenceEquals(known.Of, problems) || (known.Scene, known.Schemas) != (now.Item2, now.Item3) || !Equals(known.Shown, now.Item4))
+        object shown = (object?)Several ?? selected;
+        if (_placedOf is not { } known || !ReferenceEquals(known.Of, problems) || (known.Scene, known.Schemas) != Revision || !Equals(known.Shown, shown))
         {
-            _placedOf = now;
+            _placedOf = (problems, session.Revision, components.Revision, shown);
             string file = ProjectFolder.Of(folder).NameOf(folder.FileOf(scene));
             var found = check.Of(file).Where(problem => problem.Entity is { } entity && (Several is { } several ? several.Paths.Contains(entity) : entity == selected)).ToList();
             var placed = found.Select(problem => (Problem: problem, Path: Several is null ? PlaceOf(problem, session.Scene?.Find(selected)) : null)).ToList();

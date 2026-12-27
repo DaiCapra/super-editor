@@ -111,7 +111,7 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
         entity.PlacedScene is not null && entity.Components.TryGetValue(key, out var written) && written.ValueKind == JsonValueKind.Null;
 
     /// <summary>The least a component has to have in it, as JSON. A value that only a person can say is left out.</summary>
-    public string Start(string component) => (_schemas.Of(component) is { } schema ? FieldStart.Of(schema.Fields) : null) ?? "{}";
+    public string Start(string component) => component == SceneCameraComponent.Name ? SceneCameraComponent.Start : (_schemas.Of(component) is { } schema ? FieldStart.Of(schema.Fields) : null) ?? "{}";
 
     /// <summary>The component of an entity's file, or null when that has none, or has null to take one out of a placed scene.</summary>
     private static JsonElement? Written(SceneEntity entity, string component) =>

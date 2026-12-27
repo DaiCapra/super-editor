@@ -1,5 +1,6 @@
 using Super.Testing;
 using SuperEditor.Live;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Live;
 
@@ -13,7 +14,7 @@ public class LiveRevealTests
         var run = Editor.Start(play: game.Play);
         game.Start(() => run.Ticks(1));
         run.Ticks(2);
-        run.Click(SideTabs.GameId);
+        run.Click(DockHeader.TabId(EditorPanel.Live));
         game.Tell(1, () => run.Ticks(1),
         [
             .. Enumerable.Range(100, 200).Select(i => $"spawn #{i}.0 yard a{i}"),

@@ -25,7 +25,8 @@ internal static class Editor
         EditorPanels? panels = null,
         CommandPaletteState? palette = null,
         SettingsWindowState? settingsWindow = null,
-        UserData? userData = null)
+        UserData? userData = null,
+        GameView? gameView = null)
     {
         var open = session ?? SceneSession.Start(null);
         var game = play ?? new GamePlay(null, null, log: log);
@@ -37,6 +38,7 @@ internal static class Editor
             Add(palette);
             Add(settingsWindow);
             Add(userData);
+            Add(gameView);
 
             void Add<T>(T? given)
                 where T : class

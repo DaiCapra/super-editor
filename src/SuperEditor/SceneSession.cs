@@ -179,6 +179,9 @@ public sealed class SceneSession
     /// <summary>The scene with what it places laid out in it, which is what the hierarchy lists, or the file alone.</summary>
     private Scene? Shown => Whole?.Scene ?? Scene;
 
+    /// <summary>Told when something is selected here, or nothing is, by whoever does it. The properties and the keys follow.</summary>
+    public Action<bool>? Chosen { get; set; }
+
     /// <summary>Opens another scene of the folder by name, with nothing selected and the camera on all of it.</summary>
     public void Open(string name)
     {
@@ -346,7 +349,7 @@ public sealed class SceneSession
     public void Select(string? path, bool reveal = false)
     {
         string? found = path is not null && Scene?.Find(path) is not null ? path : null;
-        SetSelection(found is null ? [] : [found], found, found, reveal);
+        PickAs(found is null ? [] : [found], found, found, reveal);
     }
 
     /// <summary>
@@ -358,7 +361,7 @@ public sealed class SceneSession
         string[] found = [.. paths.Where(path => Scene?.Find(path) is not null).Distinct()];
         if (found.Length > 0)
         {
-            SetSelection(found, found[^1], found[^1], reveal);
+            PickAs(found, found[^1], found[^1], reveal);
         }
     }
 
@@ -377,11 +380,11 @@ public sealed class SceneSession
         {
             string[] left = [.. Selection.Where(picked => picked != path)];
             string? selected = Selected == path ? left.LastOrDefault() : Selected;
-            SetSelection(left, selected, selected);
+            PickAs(left, selected, selected);
         }
         else
         {
-            SetSelection([.. Selection, path], path, path, reveal);
+            PickAs([.. Selection, path], path, path, reveal);
         }
     }
 
@@ -400,7 +403,7 @@ public sealed class SceneSession
             return;
         }
 
-        SetSelection(rows[Math.Min(from, to)..(Math.Max(from, to) + 1)], path, _anchor ?? Selected, reveal);
+        PickAs(rows[Math.Min(from, to)..(Math.Max(from, to) + 1)], path, _anchor ?? Selected, reveal);
     }
 
     /// <summary>
@@ -412,15 +415,26 @@ public sealed class SceneSession
         string[] rows = OwnRows();
         if (rows.Length > 0)
         {
-            SetSelection(rows, Selected is { } selected && rows.Contains(selected) ? selected : rows[0], _anchor);
+            PickAs(rows, Selected is { } selected && rows.Contains(selected) ? selected : rows[0], _anchor);
         }
     }
 
     /// <summary>Has the hierarchy open the selected entity's parents and scroll to it, with the selection as it is.</summary>
-    public void RevealSelected() => Reveal(true);
+    public void RevealSelected()
+    {
+        Reveal(true);
+        Chosen?.Invoke(Selected is not null);
+    }
 
     /// <summary>The paths of the rows that are the scene's own, from the top down.</summary>
     private string[] OwnRows() => [.. Rows.Where(row => !row.Placed).Select(row => row.Path)];
+
+    /// <summary>The same as <see cref="SetSelection"/>, for a selection that someone makes.</summary>
+    private void PickAs(IReadOnlyList<string> paths, string? selected, string? anchor, bool reveal = false)
+    {
+        SetSelection(paths, selected, anchor, reveal);
+        Chosen?.Invoke(selected is not null);
+    }
 
     /// <summary>
     /// Makes these the selected entities, with one of them the one that was picked last and one the one that a click

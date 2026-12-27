@@ -13,7 +13,7 @@ internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IR
 
         // What's wrong with a field that's folded away is said here.
         string? refused = Use(() => Fields.Select(field => Edits.Refused(field.Field.Path, inside: true)).FirstOrDefault(problem => problem is not null));
-        string? missing = Fields.Any(field => field.Field.IsMissing) ? "Something in here has to be set." : null;
+        string? missing = Fields.Any(field => field.Field.IsMissing) ? FieldLook.MissingInside : null;
         var colors = Environment.Theme.Colors;
         return new VStack(HorizontalAlignment.Leading, 6f)
         {

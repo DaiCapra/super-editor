@@ -21,4 +21,16 @@ public sealed class WaitingCheck(ContentCheck check) : IGameRuns
 
         return check.Answer!;
     }
+
+    public CommandResult LeaveOutOfDefender(bool leaveOut)
+    {
+        var begun = check.LeaveOutOfDefender(leaveOut);
+        while (check.AsksWindows)
+        {
+            check.Update();
+            Thread.Sleep(10);
+        }
+
+        return begun.Ok ? check.DefenderAnswer! : begun;
+    }
 }

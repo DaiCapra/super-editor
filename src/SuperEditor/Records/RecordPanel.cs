@@ -6,7 +6,7 @@ using SuperEditor.Properties;
 namespace SuperEditor.Records;
 
 /// <summary>
-/// The selected record as a form, along the right of the window where an entity's properties are while the scene shows.
+/// The selected record as a form, in the properties after a record was selected.
 /// It changes nothing itself. Each edit is one command, as <see cref="FieldEdits"/> says.
 /// </summary>
 /// <param name="Names">The id that's typed in the list, as the keyboard is that's then.</param>
@@ -15,7 +15,7 @@ public sealed record RecordPanel(RecordSession Records, FieldEdits Edits, Record
 {
     public const string OpenId = "record-open";
 
-    /// <summary>Shows the record in the Records tab, for a form that's beside something else. Without it there's no button for that.</summary>
+    /// <summary>Shows the record in the Records panel, for a form that's beside something else. Without it there's no button for that.</summary>
     public Action<RecordFile>? OnOpen { get; init; }
 
     /// <summary>How many of several records are named over the form.</summary>

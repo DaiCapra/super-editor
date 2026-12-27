@@ -66,7 +66,7 @@ internal static class ComponentShapes
     private static readonly Color Light = Color.Hex("#FFD774");
     private static readonly Color Solid = Color.Hex("#8FE37A");
     private static readonly Color Zone = Color.Hex("#6FD6E8");
-    private static readonly Color View = Color.Hex("#A5C8FF");
+    internal static readonly Color View = Color.Hex("#A5C8FF");
 
     /// <summary>What an angle is when a camera doesn't say how wide it sees, in degrees.</summary>
     private const float UsualView = 45f;
@@ -84,7 +84,7 @@ internal static class ComponentShapes
             zone.Vector("size") is { } size ? Box(zone.Scaled(1f), Vector3.Zero, "size", size, Zone)
             : zone.Size("radius") is { } radius ? Ball(zone.Scaled(1f), zone.World.Translation, "radius", radius, Zone)
             : null),
-        new("camera", camera => CameraOf(camera.Json, camera.World) is { } seen ? new FrustumShape(seen, View) : null),
+        new(SceneCameraComponent.Name, camera => CameraOf(camera.Json, camera.World) is { } seen ? new FrustumShape(seen, View) : null),
     ];
 
     /// <summary>
@@ -94,7 +94,7 @@ internal static class ComponentShapes
     public static Camera? CameraOf(JsonElement component, in Matrix4x4 world)
     {
         var json = new ShapedComponent(component, SceneEntity.NoComponents, world);
-        if (json.Vector("position") is not { } position || json.Vector("target") is not { } target || json.At(position) == json.At(target))
+        if (json.Vector(SceneCameraComponent.Position) is not { } position || json.Vector(SceneCameraComponent.Target) is not { } target || json.At(position) == json.At(target))
         {
             return null;
         }

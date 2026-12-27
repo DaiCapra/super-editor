@@ -53,8 +53,7 @@ public static class ScaleHandle
         for (int axis = 0; axis < 3; axis++)
         {
             if (Line(camera, screen.Y, place, axis) is { } line
-                && camera.Pixel(line.To, screen) is { } end
-                && SceneHandle.Distance(point, middle, end) is var distance && distance < nearest)
+                && SceneHandle.Distance(camera, screen, line, point) is { } distance && distance < nearest)
             {
                 (on, nearest) = (axis, distance);
             }
@@ -72,7 +71,7 @@ public static class ScaleHandle
     {
         var way = Vector3.Normalize(place.Own(axis));
         return HandleSize.UnitAt(camera, screenHeight, place.Origin) is { } unit
-            && MoveHandle.Along(place.Origin, way, to) - MoveHandle.Along(place.Origin, way, from) is { } along
+            && MoveHandle.Along(place.Origin, way, from, to) is { } along
                 ? 1f + along / (MoveHandle.ArrowLength * unit)
                 : null;
     }
@@ -91,30 +90,17 @@ public static class ScaleHandle
             return;
         }
 
-        var forward = Vector3.Normalize(camera.Target - camera.Position);
-        var right = Vector3.Normalize(Vector3.Cross(forward, camera.Up)) * unit;
-        var up = Vector3.Cross(right, forward);
         foreach (int axis in SceneHandle.LitLast(look.Lit))
         {
             if (Line(camera, look.ScreenHeight, place, axis) is { } line)
             {
                 bool lit = axis == look.Lit;
                 var color = SceneHandle.ColorOf(axis, lit);
-                debug.Line(line.From, line.To, color, new DebugLook(Thickness: lit ? 5f : 3f, OnTop: true));
-                Box(line.To, BoxSize, color);
+                debug.Line(line.From, line.To, color, SceneHandle.LineOf(lit));
+                SceneHandle.Square(debug, camera, line.To, BoxSize * unit, BoxLines, color);
             }
         }
 
-        Box(place.Origin, MiddleSize, look.Lit == All ? Color.White : MiddleColor);
-
-        // A square that faces the camera, out of lines close enough together to look solid.
-        void Box(Vector3 center, float size, Color color)
-        {
-            for (int i = 0; i < BoxLines; i++)
-            {
-                var row = center + up * (size * ((i + 0.5f) / BoxLines - 0.5f));
-                debug.Line(row - right * (size / 2f), row + right * (size / 2f), color, new DebugLook(Thickness: 2f, OnTop: true));
-            }
-        }
+        SceneHandle.Square(debug, camera, place.Origin, MiddleSize * unit, BoxLines, look.Lit == All ? Color.White : MiddleColor);
     }
 }

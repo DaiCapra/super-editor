@@ -1,6 +1,5 @@
 using System.Text.Json;
 using SuperEditor.Files;
-using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
@@ -28,7 +27,7 @@ internal static class SceneCapture
         int count = Count(read.Entities);
         string[] leftOut = [.. captured.LeftOut.Select(left => $"{left.What} of {(left.Entities == 1 ? "one entity" : $"{left.Entities} entities")}: it {left.Why.TrimEnd('.')}.")];
         return new CommandResult(true, $"{scene} has {(count == 1 ? "the one entity" : $"the {count} entities")} of the running game, in {file}."
-            + (leftOut.Length == 0 ? "" : $"\nIt doesn't have these, as no scene file can:\n{string.Join('\n', leftOut)}"));
+            + Wording.Lines("It doesn't have these, as no scene file can:", leftOut));
     }
 
     /// <summary>Entities by name, each over several lines as people write them in a scene file.</summary>

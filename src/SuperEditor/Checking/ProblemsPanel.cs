@@ -1,14 +1,16 @@
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Docking;
 using SuperEditor.Logging;
+using SuperEditor.Records;
 
 namespace SuperEditor.Checking;
 
 /// <summary>
-/// Every problem the last check found, along the bottom of the window where the log shows otherwise. A click on one
+/// Every problem the last check found. A click on one
 /// goes to its record or its scene, and one with a fix has a button that runs that.
 /// </summary>
-public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, SideTabs Tabs, ICommandRunner Commands, EditorPanels Panels) : UiView
+public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, RecordSession Records, ICommandRunner Commands, EditorPanels Panels) : UiView
 {
     public const string PanelId = "problems";
     public const string CheckId = "problems-check";
@@ -28,16 +30,11 @@ public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, Side
         var problems = Use(() => Check.Problems);
         bool running = Use(() => Check.Running);
         var answer = Use(() => Check.Answer);
-        return EditorLook.BottomPanel(
-            Use(() => Panels.ProblemsOpen),
-            PanelId,
-            "Problems",
-            new LogButton(CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f)),
-            () => Panels.ShowProblems(false),
+        return EditorLook.Panel(
             problems.Count > 0
-                ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Check, Scenes, Tabs, Commands, row.Problem, row.Index), RowHeight) }.Stretched()
+                ? new ScrollView { new LazyVStack<(ContentProblem Problem, int Index)>([.. problems.Select((problem, index) => (problem, index))], row => new ProblemRow(Check, Scenes, Records, Commands, Panels, row.Problem, row.Index), RowHeight) }.Stretched()
                 : EditorLook.Note(Note(running, answer)).Padding(12f, 8f).Id(NoteId),
-            Environment.Theme.Colors);
+            Environment.Theme.Colors).Id(PanelId);
     }
 
     private string Note(bool running, CommandResult? answer) =>
@@ -49,8 +46,18 @@ public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, Side
         : answer.Text;
 }
 
+/// <summary>The button that checks the content, at the end of the line with the tab.</summary>
+internal sealed record CheckButton(ContentCheck Check, ICommandRunner Commands) : UiView
+{
+    protected override UiView Build()
+    {
+        bool running = Use(() => Check.Running);
+        return new LogButton(ProblemsPanel.CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f));
+    }
+}
+
 /// <summary>One problem: the record or file it's in, what's wrong, and what fixes it when the game says so.</summary>
-internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, SideTabs Tabs, ICommandRunner Commands, ContentProblem Problem, int Index) : UiView
+internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, RecordSession Records, ICommandRunner Commands, EditorPanels Panels, ContentProblem Problem, int Index) : UiView
 {
     private const float PlaceWidth = 260f;
 
@@ -90,11 +97,12 @@ internal sealed record ProblemRow(ContentCheck Check, SceneSession Scenes, SideT
 
         if (Scenes.RevealFile(file, Problem.Entity))
         {
-            Tabs.Show();
+            Panels.Show(EditorPanel.Hierarchy);
+            Panels.Show(EditorPanel.Scene);
         }
         else
         {
-            Tabs.Records.RevealFile(file);
+            Records.RevealFile(file);
         }
     }
 }

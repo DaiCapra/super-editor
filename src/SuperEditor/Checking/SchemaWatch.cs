@@ -24,8 +24,9 @@ public sealed class SchemaWatch(GamePlay play, ContentCheck check, TimeSpan? bet
     /// </param>
     public void Update(bool awake)
     {
-        // A game that plays keeps its files from being built, and a check that runs writes the schemas itself.
-        if (!awake || play.Profile is not { } profile || play.State != PlayState.Stopped || check.Running)
+        // A build and a second game could be felt in one that plays, and a check that runs writes the schemas itself.
+        // What's about to be built ahead of Play, or just didn't build there, needn't be tried here as well.
+        if (!awake || play.Profile is not { } profile || play.State != PlayState.Stopped || check.Running || play.Ahead.HoldsBack)
         {
             return;
         }

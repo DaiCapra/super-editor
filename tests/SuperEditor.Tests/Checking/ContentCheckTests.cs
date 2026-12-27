@@ -5,6 +5,7 @@ using SuperEditor.Commands;
 using SuperEditor.Play;
 using SuperEditor.Tests.Commands;
 using SuperEditor.Tests.Play;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Checking;
 
@@ -218,11 +219,10 @@ public sealed class ContentCheckTests : IDisposable
         End(_game.Programs.Started.Single(program => program.Command.Arguments.Contains("--check-content")), 0, "No mistakes in items.");
         Assert.Equal(PlayState.Playing, _game.Play.State);
 
+        // The game plays from a copy of its build, so a check can build beside it.
         _game.WriteFile("src/Demo/Program.cs", "// changed");
-        _check.Check();
-        Until(() => !_check.Running, "the check to end");
-        Assert.Contains("can't be built while it plays", _check.Answer!.Text);
-        Assert.Equal(3, _game.Programs.Started.Count);
+        Assert.Equal("dotnet", Start().Command.FileName);
+        Assert.Equal(PlayState.Playing, _game.Play.State);
     }
 
     [Fact]
@@ -492,7 +492,7 @@ public sealed class ContentCheckTests : IDisposable
         _readsScenes = true;
         _game.WriteFile("content/scenes/cellar.json", """{ "lights": {}, "entities": {} }""");
         using var run = Checked("scenes/cellar.json:1: lights isn't something a scene has");
-        run.Click(SideTabs.FilesId);
+        run.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.True(run.Game.Files.Showing);
 
         run.Click(ProblemsPanel.RowId(0));
@@ -665,7 +665,7 @@ public sealed class ContentCheckTests : IDisposable
 
         // They show by themselves, and one click further is the record with them in its form.
         Assert.True(run.Game.Panels.ProblemsOpen);
-        Assert.Equal(EditorLayout.SceneView(run.ScreenSize.X, run.ScreenSize.Y, bottomOpen: true), run.Game.Viewport.Pane);
+        Assert.Equal(UsualLayout.SceneView(run.ScreenSize.X, run.ScreenSize.Y, bottomOpen: true), run.Game.Viewport.Pane);
         Assert.True(run.Shows("content/items/axe.json:2"));
         run.Click(ProblemsPanel.RowId(0));
         run.Ticks(3);

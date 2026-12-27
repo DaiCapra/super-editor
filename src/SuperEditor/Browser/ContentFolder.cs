@@ -27,6 +27,9 @@ public sealed class ContentFolder(ProjectFolder project, RecordFolder records)
     /// <summary>The folder a file or a folder is in. The content folder is in itself.</summary>
     public static string Above(string path) => path.LastIndexOf('/') is var slash and >= 0 ? path[..slash] : "";
 
+    /// <summary>A folder and all those it's in, from the top down. The content folder itself is left out.</summary>
+    internal static IEnumerable<string> DownTo(string folder) => folder.Length == 0 ? [] : DownTo(Above(folder)).Append(folder);
+
     /// <summary>What a file or a folder is called from the project's folder, such as <c>content/models/axe.glb</c>.</summary>
     public static string InProject(string path) => path.Length == 0 ? RecordFolder.ContentFolder : $"{RecordFolder.ContentFolder}/{path}";
 
@@ -56,11 +59,15 @@ public sealed class ContentFolder(ProjectFolder project, RecordFolder records)
     private IEnumerable<ContentItem> FilesOf(string folder, IReadOnlyList<string> catalogs) => new DirectoryInfo(folder)
         .EnumerateFiles()
         .Where(file => IsShown(file.Name))
-        .Select(file => NameOf(file.FullName) is var path ? new ContentItem(path, KindOf(path, catalogs), file.Length, file.LastWriteTimeUtc) : null!);
+        .Select(file =>
+        {
+            string path = NameOf(file.FullName);
+            return new ContentItem(path, KindOf(path, catalogs), file.Length, file.LastWriteTimeUtc);
+        });
 
     private static FileKind KindOf(string path, IReadOnlyList<string> catalogs)
     {
-        if (RecordFolder.IsRecord(path[(path.LastIndexOf('/') + 1)..]))
+        if (RecordFolder.IsRecord(ContentFiles.NameOf(path)))
         {
             return IsIn(path, Scenes) ? FileKind.Scene : catalogs.Any(catalog => IsIn(path, catalog)) ? FileKind.Record : FileKind.Other;
         }

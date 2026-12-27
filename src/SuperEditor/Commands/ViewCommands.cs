@@ -39,14 +39,18 @@ internal static class ViewCommands
         string from = call.Arguments.Next();
         string to = call.Arguments.Next();
         call.Arguments.End();
-        var (position, target) = (Point(from), Point(to));
-        if (position == target)
-        {
-            throw new CommandRefused("The camera can't look at the point it's at. The second point is what it looks at.");
-        }
-
+        var (position, target) = Sight(from, to);
         View(call).Place(position, target);
         return new CommandResult(true, $"The camera is at {from} and looks at {to}.");
+    }
+
+    /// <summary>Where a camera is put and the point it looks at, as a command writes them.</summary>
+    internal static (Vector3 Position, Vector3 Target) Sight(string from, string to)
+    {
+        var (position, target) = (Point(from), Point(to));
+        return position != target
+            ? (position, target)
+            : throw new CommandRefused("The camera can't look at the point it's at. The second point is what it looks at.");
     }
 
     /// <summary>The scene and the entities that are named, all of which have to be there.</summary>

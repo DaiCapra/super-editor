@@ -3,6 +3,7 @@ using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Docking;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
 
@@ -22,11 +23,15 @@ internal sealed class RecordHost(TempProject project, HeadlessRun<EditorGame> ru
         var host = new RecordHost(project, Editor.Start(project.Open(), commands: commands));
         if (record is not null)
         {
+            host.Widen();
             host.Reveal(record);
         }
 
         return host;
     }
+
+    /// <summary>Puts the hierarchy away, so that the table of a catalog has room for all its columns.</summary>
+    public void Widen() => Game.Panels.Close(EditorPanel.Hierarchy);
 
     /// <summary>A catalog's schema with these fields after the id. That has to be set, and so do the others that are named.</summary>
     public static string Schema(string fields, params string[] required) =>

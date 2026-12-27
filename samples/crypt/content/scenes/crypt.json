@@ -3,8 +3,9 @@
 {
   "$schema": "../.schemas/scenes.schema.json",
   "entities": {
+    "Camera": { "transform": { "position": [3.91, 7.151, 10.433], "rotation": [-28.073, 20.626, 0] }, "camera": { "position": [0, 0, 0], "target": [0, 0, -16.448] } },
     "floor": {
-      "transform": { "position": [0, -0.2, 0], "scale": [12, 0.2, 9] },
+      "transform": { "scale": [12, 0.2, 9] },
       "model": "models/floor.glb",
       "static": {},
     },
@@ -22,7 +23,7 @@
           "static": {},
         },
         "west": {
-          "transform": { "position": [-6, 0, 0], "rotation": [0, 90, 0], "scale": [9, 3, 0.4] },
+          "transform": { "position": [-5.837, 0, 0], "rotation": [0, 90, 0], "scale": [9, 3, 0.4] },
           "model": "models/wall.glb",
           "static": {},
         },

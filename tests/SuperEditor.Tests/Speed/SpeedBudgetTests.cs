@@ -8,6 +8,7 @@ using SuperEditor.Tests.Commands;
 using SuperEditor.Tests.Play;
 using SuperEditor.Tests.Records;
 using Xunit.Abstractions;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Speed;
 
@@ -200,7 +201,7 @@ public class SpeedBudgetTests(ITestOutputHelper output)
             }
         });
         var files = host.Game.Files;
-        host.Click(SideTabs.FilesId);
+        host.Click(DockHeader.TabId(EditorPanel.Files));
 
         SpeedBudget.Keeps(
             output,

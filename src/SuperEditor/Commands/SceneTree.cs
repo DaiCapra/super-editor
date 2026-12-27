@@ -34,10 +34,11 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
             throw new CommandRefused($"There's no scene {scene}. {(scenes.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(scenes)}.")}");
         }
 
-        return new SceneTree(call.Values, scene, FileOf(scene), name => scenes.Contains(name) ? Read(call.Values, FileOf(name)) : null, TextsOf(call.Records));
-
-        string FileOf(string name) => call.Project.NameOf(call.Scenes.FileOf(name));
+        return new SceneTree(call.Values, scene, FileOf(call, scene), name => scenes.Contains(name) ? Read(call.Values, FileOf(call, name)) : null, TextsOf(call.Records));
     }
+
+    /// <summary>What the project calls the file of a scene, which needn't be there.</summary>
+    internal static string FileOf(CommandCall call, string scene) => call.Project.NameOf(call.Scenes.FileOf(scene));
 
     /// <summary>
     /// The scenes that place another one straight away, each with the paths of its entities that do. Only a file that has
@@ -47,7 +48,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
     {
         foreach (string name in call.Scenes.Names())
         {
-            if (call.Values.Text(call.Project.NameOf(call.Scenes.FileOf(name))) is { } text && RecordReferences.MayHave(text, [scene]))
+            if (call.Values.Text(FileOf(call, name)) is { } text && RecordReferences.MayHave(text, [scene]))
             {
                 var tree = Of(call, name);
                 string[] placings = [.. (tree.Read()?.All ?? []).Where(entity => entity.PlacedScene == scene).Select(entity => entity.Path)];
@@ -191,19 +192,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
             var siblings = JsonValues.Keys(values.Get(File, at));
             if (!siblings.Contains(name))
             {
-                // What shows under an entity that places a scene is that scene's, and is changed in its file.
-                if (parent.Length > 0 && PlacedBy([.. at[..^1]]) is { } placed)
-                {
-                    string inside = entity[(parent.Length + 1)..];
-
-                    // The entity here stands for the one at the top of a scene that has only that one.
-                    string there = find(placed)?.Scene is { Entities: [var top] } ? ScenePath.Join(top.Path, inside) : inside;
-                    string here = Placed(placed)?.FindInside(inside) is null ? "" : $" To change it only here, write {inside}/ before its component on {parent}, such as {inside}/{SceneTransform.Component}.";
-                    throw new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {there}.{here}");
-                }
-
-                string has = siblings.Count == 0 ? "nothing" : Wording.Sorted(siblings);
-                throw new CommandRefused($"{Name} has no entity {entity}. {(parent.Length == 0 ? "At its top" : $"Under {parent}")} it has {has}.");
+                throw NoEntity(entity, parent, parent.Length > 0 ? PlacedBy([.. at[..^1]]) : null, siblings);
             }
 
             at.Add(name);
@@ -211,6 +200,26 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
         }
 
         return [.. at];
+    }
+
+    /// <summary>The refusal for an entity that isn't there.</summary>
+    /// <param name="parent">How far its path does lead, or nothing when it's not at the top either.</param>
+    /// <param name="placed">The scene that the parent places, or null when it places none.</param>
+    /// <param name="siblings">What there is under the parent.</param>
+    private CommandRefused NoEntity(string entity, string parent, string? placed, IReadOnlyList<string> siblings)
+    {
+        if (placed is null)
+        {
+            string has = siblings.Count == 0 ? "nothing" : Wording.Sorted(siblings);
+            return new CommandRefused($"{Name} has no entity {entity}. {(parent.Length == 0 ? "At its top" : $"Under {parent}")} it has {has}.");
+        }
+
+        // What shows under an entity that places a scene is that scene's, and is changed in its file. The entity here stands
+        // for the one at the top of a scene that has only that one.
+        string inside = entity[(parent.Length + 1)..];
+        string there = find(placed)?.Scene is { Entities: [var top] } ? ScenePath.Join(top.Path, inside) : inside;
+        string here = Placed(placed)?.FindInside(inside) is null ? "" : $" To change it only here, write {inside}/ before its component on {parent}, such as {inside}/{SceneTransform.Component}.";
+        return new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {there}.{here}");
     }
 
     /// <summary>

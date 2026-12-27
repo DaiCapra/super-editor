@@ -43,6 +43,23 @@ public static class SettingsCatalog
                 (settings, value) => settings.ScrollSpeed = value,
                 Min: 0.25f, Max: 3f, Step: 0.25f, Unit: "×"),
         ]),
+        new SettingsSection("Game",
+        [
+            new ToggleSetting(
+                "interface.play-inside",
+                "Play in the Game tab",
+                "Opens the game inside the editor from the next Play on, and not in a window of its own.",
+                ["game view", "embed", "window", "run", "popup", "separate"],
+                settings => settings.PlayInside,
+                (settings, value) => settings.PlayInside = value),
+            new ToggleSetting(
+                "interface.build-ahead",
+                "Build ahead of Play",
+                "Builds the game a moment after something in it changed, so Play starts it at once.",
+                ["background", "compile", "automatic", "faster", "cook", "wait"],
+                settings => settings.BuildAhead,
+                (settings, value) => settings.BuildAhead = value),
+        ]),
         new SettingsSection("Records",
         [
             new ToggleSetting(

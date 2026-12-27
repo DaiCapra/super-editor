@@ -41,42 +41,10 @@ internal static class EditorLook
     public static UiView Stretched(this UiView view) =>
         view.Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading);
 
-    /// <summary>A panel down a side of the window: its header with this under it.</summary>
-    public static UiView Panel(float width, UiView header, UiView? content, ThemeColors colors) => new VStack(HorizontalAlignment.Leading, 0f)
-    {
-        header,
-        new Divider(),
-        content,
-    }
-    .Frame(width: width, maxHeight: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-    .Background(colors.Surface);
-
-    /// <summary>
-    /// A panel along the bottom of the window, which takes no room while it's put away: a thin header with a button of
-    /// its own and one that puts it away, and this under it.
-    /// </summary>
-    /// <param name="id">The panel's id, which is also what a sentence calls it.</param>
-    public static UiView BottomPanel(bool open, string id, string title, LogButton button, Action close, UiView content, ThemeColors colors) => new VStack(HorizontalAlignment.Leading, 0f)
-    {
-        open ? new Divider() : null,
-        open ? new VStack(HorizontalAlignment.Leading, 0f)
-        {
-            new HStack(VerticalAlignment.Center, 4f)
-            {
-                Title(title),
-                new Spacer(),
-                button,
-                new LogButton($"{id}-close", "Close", $"Put the {id} away", close, new Icon(IconName.Close).FontSize(12f).Frame(width: 24f)),
-            }
-            .AsHeader(LogPanel.HeaderHeight),
-            new Divider(),
-            content,
-        }
-        .Frame(height: EditorLayout.LogHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading)
-        .Background(colors.Surface)
-        .Id(id) : null,
-    }
-    .Frame(maxWidth: UiExtensions.Infinity);
+    /// <summary>What a panel of the window has under its tab, over all the room there is.</summary>
+    public static UiView Panel(UiView? content, ThemeColors colors) => new VStack(HorizontalAlignment.Leading, 0f) { content }
+        .Stretched()
+        .Background(colors.Surface);
 
     /// <summary>Makes a view the line over a panel.</summary>
     public static UiView AsHeader(this UiView line, float height = HierarchyPanel.HeaderHeight) =>
@@ -84,6 +52,18 @@ internal static class EditorLook
 
     /// <summary>What's clicked and leaves the keyboard where it is.</summary>
     public static UiView Clickable(Func<PressState, UiView> look, Action onClick) => new Pressable(look, onClick) { Focusable = false };
+
+    /// <summary>One of the titles in a row that choose what shows under them, with a line under the one that does.</summary>
+    public static UiView Tab(string title, bool shown, Action show, ThemeColors colors) => Clickable(
+        look => new Text(title)
+            .FontSize(12f)
+            .Weight(FontWeight.SemiBold)
+            .Foreground(shown || look.Hovered ? colors.Foreground : colors.MutedForeground)
+            .LineLimit(1)
+            .Frame(minHeight: 24f)
+            .Overlay(new Rectangle().Fill(shown ? colors.Primary : default).Frame(height: 2f), Alignment.Bottom),
+        show)
+        .Semantics(UiRole.Tab, title, isChecked: shown);
 
     /// <summary>An icon that's lit while the mouse is over what's clicked.</summary>
     public static UiView Icon(IconName icon, float size, PressState look, ThemeColors colors) =>

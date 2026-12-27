@@ -1,5 +1,4 @@
 using SuperEditor.Hierarchy;
-using SuperEditor.Records;
 
 namespace SuperEditor.Live;
 
@@ -9,10 +8,10 @@ namespace SuperEditor.Live;
 public sealed record LiveRow(string Id, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open);
 
 /// <summary>
-/// What the window shows of the running game: whether its entities have the place of the open scene's, which one is
+/// What the window shows of the running game: whether the scene view is of its entities and not of the open scene's, which one is
 /// selected and what's folded. It only looks, so the scene stays as it was behind it.
 /// </summary>
-public sealed class LiveView(LiveGame game, RecordSession records, SceneSession session)
+public sealed class LiveView(LiveGame game, SceneSession session)
 {
     private readonly HashSet<string> _folded = [];
     private IReadOnlyList<LiveRow> _rows = [];
@@ -28,7 +27,13 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
     /// <summary>Which of the game's entities are the open scene's.</summary>
     public LiveOrigins Origins { get; } = new(game.World, session);
 
-    /// <summary>Whether the running game shows in place of the open scene.</summary>
+    /// <summary>Has the window show the open scene's hierarchy, as an entity in it was picked while the running game shows.</summary>
+    public Action? SceneAsked { get; set; }
+
+    /// <summary>Told when an entity is selected here, by whoever does it. The properties and the keys follow.</summary>
+    public Action? Chosen { get; set; }
+
+    /// <summary>Whether the running game is what the scene view and the properties are of, in place of the open scene.</summary>
     public bool Showing { get; private set; }
 
     /// <summary>
@@ -71,17 +76,17 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
         }
     }
 
-    /// <summary>Shows the running game in place of the scene and the records, or puts it away.</summary>
-    public void Show(bool on)
+    /// <summary>Has the scene view and the properties be of the running game in place of the open scene, or of that again.</summary>
+    /// <param name="listed">Whether the game's entities are in sight without that, beside the hierarchy.</param>
+    public void Show(bool on, bool listed = false)
     {
-        if (on)
+        if (on && !Showing)
         {
-            records.Show(false);
             _inScene = session.Selected;
         }
 
         Showing = on;
-        game.Watch(on);
+        game.Watch(on || listed);
     }
 
     /// <summary>
@@ -97,6 +102,11 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
 
         Selected = id;
         Revealed = reveal ? id : null;
+        if (id is not null)
+        {
+            Chosen?.Invoke();
+        }
+
         if (Revealed is null)
         {
             return;
@@ -129,8 +139,7 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
     }
 
     /// <summary>
-    /// Puts the running game away once there is none, and when something else asks to be seen: a record, or an entity
-    /// picked in the scene view.
+    /// Puts the running game away once there is none, and when an entity of the open scene is picked, such as by a command.
     /// </summary>
     public void Follow()
     {
@@ -142,9 +151,13 @@ public sealed class LiveView(LiveGame game, RecordSession records, SceneSession 
             Scene.StopTrying();
         }
 
-        if (Showing && (!game.Linked || records.Showing || (session.Selected is { } picked && picked != _inScene)))
+        if (Showing && (!game.Linked || (session.Selected is { } picked && picked != _inScene)))
         {
             Show(false);
+            if (game.Linked)
+            {
+                SceneAsked?.Invoke();
+            }
         }
 
         _inScene = session.Selected;

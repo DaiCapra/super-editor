@@ -55,7 +55,7 @@ internal static class RecordCommands
         string[] missing = [.. fields.Where(field => field.Json is null).Select(field => field.Name)];
         string[] lines =
         [
-            $"\"$schema\": {JsonValues.Text(string.Concat(Enumerable.Repeat("../", record.Catalog.Split('/').Length)) + record.SchemaFile["content/".Length..])}",
+            $"\"$schema\": {JsonValues.Text(RelativePaths.From(record.Catalog, ContentFiles.InContent(record.SchemaFile)))}",
             $"\"id\": {JsonValues.Text(record.Id)}",
             .. fields.Where(field => field.Json is not null).Select(field => $"{JsonValues.Text(field.Name)}: {field.Json}"),
         ];
@@ -100,7 +100,7 @@ internal static class RecordCommands
 
         string also = changed == 0 ? "" : $", also in the {(changed == 1 ? "record that names" : $"{changed} records that name")} it";
         var mentions = RecordReferences.Mentions(call.Project, record.Id);
-        string lines = mentions.Count == 0 ? "" : $"\nThese lines have \"{record.Id}\" too and weren't changed:\n{string.Join('\n', mentions)}";
+        string lines = Wording.Lines($"These lines have \"{record.Id}\" too and weren't changed:", mentions);
         return new CommandResult(true, $"{record.Name} is now {renamed.Name}{also}.{lines}");
     }
 

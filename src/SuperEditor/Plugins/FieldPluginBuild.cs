@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using SuperEditor.Logging;
 using SuperEditor.Play;
+using SuperEditor.Tasks;
 
 namespace SuperEditor.Plugins;
 
@@ -14,6 +15,7 @@ public sealed class FieldPluginBuild(GamePlay play)
     private readonly ConcurrentQueue<string> _lines = new();
 
     private IRunningProgram? _running;
+    private BackgroundTask? _task;
 
     /// <summary>
     /// Whether the project has field editors whose assembly isn't there, or is older than a file of their project. A
@@ -60,6 +62,7 @@ public sealed class FieldPluginBuild(GamePlay play)
         }
 
         play.Log.Add(LogKind.Editor, $"Building the field editors of {project}…");
+        _task = play.Tasks.Begin("Building the field editors", project);
         return true;
     }
 
@@ -77,6 +80,7 @@ public sealed class FieldPluginBuild(GamePlay play)
         }
 
         _running = null;
+        play.Tasks.End(_task!, ended.ExitCode == 0 ? TaskOutcome.Done : TaskOutcome.Failed);
         string project = play.Profile!.FromRoot(play.Profile.FieldEditorProject!);
         play.Log.Add(LogKind.Editor, ended.ExitCode == 0 ? $"Built the field editors of {project}." : $"The field editors of {project} didn't build.", problem: ended.ExitCode != 0);
         return true;

@@ -56,16 +56,18 @@ public sealed class SceneTexts(Func<string, FieldSchema?> fields)
     {
         // A component that isn't an object is only the value of its main field.
         bool isShort = keys.Count == 1 && value.ValueKind != JsonValueKind.Object;
-        return (isShort ? [SceneComponent.ValueField] : keys.Skip(1)).Aggregate(FieldsOf(keys[0]), (schema, key) => schema is null ? null : FieldOf(schema, key));
+        return (isShort ? [SceneComponent.ValueField] : keys.Skip(1)).Aggregate(FieldsOf(keys[0]), (schema, key) => FieldOf(schema, key));
     }
 
-    /// <summary>The schema of a field, in whichever way of writing the value has it, or null when none does.</summary>
-    internal static FieldSchema? FieldOf(FieldSchema schema, string key, int deep = Deepest) =>
-        schema.Names.Contains(key) || schema.Entries is not null ? schema.Field(key)
+    /// <summary>The schema of a field, in whichever way of writing the value has it, or null when none does. A schema that isn't known has none.</summary>
+    internal static FieldSchema? FieldOf(FieldSchema? schema, string key, int deep = Deepest) =>
+        schema is null ? null
+        : schema.Names.Contains(key) || schema.Entries is not null ? schema.Field(key)
         : deep == 0 ? null
         : schema.Ways.Select(way => FieldOf(way, key, deep - 1)).FirstOrDefault(field => field is not null);
 
-    private static IEnumerable<string> Texts(JsonElement value) => value.ValueKind switch
+    /// <summary>Every text in a value at any depth. A key isn't one.</summary>
+    internal static IEnumerable<string> Texts(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => JsonValues.TextOf(value) is { } text ? [text] : [],
         JsonValueKind.Array => value.EnumerateArray().SelectMany(Texts),

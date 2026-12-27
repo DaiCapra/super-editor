@@ -23,6 +23,12 @@ public sealed class EditorSettings
     /// <summary>Whether the game is built and writes its schemas when its code has changed.</summary>
     public bool RefreshSchemas { get; set; } = true;
 
+    /// <summary>Whether the game is built a moment after it changed, and not only when Play is pressed.</summary>
+    public bool BuildAhead { get; set; } = true;
+
+    /// <summary>Whether the game plays in the editor's Game tab, and not in a window of its own.</summary>
+    public bool PlayInside { get; set; } = true;
+
     /// <summary>The angle the scene view covers from top to bottom, in degrees.</summary>
     public float FieldOfView { get; set; } = 50f;
 

@@ -33,5 +33,5 @@ It takes the best part of four apps: quick open from VS Code, thumbnails with fi
 - Quick open: the command palette from [shell.md](shell.md) also finds files and records by part of their name. One box for both: a name opens it, a command runs it.
 - Preview pane: an image, a model turning in an inner game, a sound with a play button. Space shows the selected file's preview large, and space again closes it.
 - Drag a file out of the browser: onto a field in the form to set it, or later into the scene view to place it. Each drop is one command.
-- Not taken: Unreal's collections and Unity's labels, which organise files in a second way beside folders. Unreal's pop-up drawer waits for docking.
+- Not taken: Unreal's collections and Unity's labels, which organise files in a second way beside folders. Nor Unreal's pop-up drawer, as the Files panel can dock under the scene view.
 - `move` and `rename` commands that rewrite every `Ref<T>`, model name and `$schema` path pointing at the file, and report what they changed. They don't change C# code. A call such as `content.Model("farm/sheep.glb")` still has the old name, so they list every line of code that mentions it, as `file:line`.

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Super;
 using Super.Ui;
@@ -114,9 +113,9 @@ internal sealed record SharedTransform(SelectionSubject Subject, FieldEdits Edit
             numbers.Add(new HStack(VerticalAlignment.Center, 3f)
             {
                 new Text(number.Label[^1..]).FontSize(11f).Weight(FontWeight.SemiBold).Foreground(ink).Frame(width: AxisWidth, height: FieldLook.Height)
-                    .Draggable(start => start.Button == MouseButton.Left ? Edits.Grab(number, Read) : null)
+                    .Draggable(start => start.Button == MouseButton.Left ? Edits.Grab(number, NumberEditor.ReadFloat) : null)
                     .Id(VectorEditor.DragId(number.Path)),
-                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", Read) { Live = true },
+                new FieldText(number, Edits, number.Set?.GetRawText() ?? "", NumberEditor.ReadFloat) { Live = true },
             });
         }
 
@@ -132,14 +131,5 @@ internal sealed record SharedTransform(SelectionSubject Subject, FieldEdits Edit
             FieldLook.Refused(refused, path, colors),
         }
         .Id(FieldLook.RowId(path));
-    }
-
-    /// <summary>A number the game can read, which keeps these as floats.</summary>
-    private static TypedValue Read(FormField field, string text)
-    {
-        var typed = NumberEditor.Read(field, text);
-        return typed.Json is { } json && !float.IsFinite(float.Parse(json, NumberStyles.Float, CultureInfo.InvariantCulture))
-            ? new TypedValue(null, $"{text.Trim()} is too big a number.")
-            : typed;
     }
 }

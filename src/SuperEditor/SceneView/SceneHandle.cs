@@ -68,12 +68,36 @@ public static class SceneHandle
     /// <summary>The colour of an axis' part, which is lighter when it's lit.</summary>
     internal static Color ColorOf(int axis, bool lit) => lit ? AxisColors.Of(axis).Mix(Color.White, Lightened) : AxisColors.Of(axis);
 
+    /// <summary>How the line of an axis' part is drawn, which is thicker when it's lit.</summary>
+    internal static DebugLook LineOf(bool lit) => new(Thickness: lit ? 5f : 3f, OnTop: true);
+
+    /// <summary>Draws a square that faces the camera, out of lines close enough together to look solid.</summary>
+    /// <param name="size">How wide it is in the world.</param>
+    /// <param name="lines">How many lines fill it.</param>
+    internal static void Square(DebugCanvas debug, in Camera camera, Vector3 center, float size, int lines, Color color)
+    {
+        var (right, up, _) = HandleSize.Axes(camera);
+        for (int i = 0; i < lines; i++)
+        {
+            var row = center + up * (size * ((i + 0.5f) / lines - 0.5f));
+            debug.Line(row - right * (size / 2f), row + right * (size / 2f), color, new DebugLook(Thickness: 2f, OnTop: true));
+        }
+    }
+
     /// <summary>The three axes with the lit one last, so that what's drawn for it is over the others where they meet.</summary>
     internal static IEnumerable<int> LitLast(int? lit) => Enumerable.Range(0, 3).OrderBy(axis => axis == lit);
 
-    /// <summary>How far a point is from the nearest place on the line between two others.</summary>
-    internal static float Distance(Vector2 point, Vector2 from, Vector2 to)
+    /// <summary>
+    /// How far a point on a screen of this size is from the nearest place on a line in the world, or null when an end of
+    /// that line doesn't show.
+    /// </summary>
+    internal static float? Distance(in Camera camera, Vector2 screen, (Vector3 From, Vector3 To) ends, Vector2 point)
     {
+        if (camera.Pixel(ends.From, screen) is not { } from || camera.Pixel(ends.To, screen) is not { } to)
+        {
+            return null;
+        }
+
         var line = to - from;
         float length = line.LengthSquared();
         float share = length > 0f ? Math.Clamp(Vector2.Dot(point - from, line) / length, 0f, 1f) : 0f;

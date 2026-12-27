@@ -1,5 +1,4 @@
 using SuperEditor.Browser;
-using SuperEditor.Records;
 
 namespace SuperEditor.Commands;
 
@@ -37,7 +36,7 @@ internal static class FileCommands
     public static CommandResult Move(CommandCall call)
     {
         string named = call.Arguments.Next();
-        string path = ContentFiles.Named(call, named) ?? call.Records.Find(named).File[(RecordFolder.ContentFolder.Length + 1)..];
+        string path = ContentFiles.Named(call, named) ?? ContentFiles.InContent(call.Records.Find(named).File);
         string folder = ContentFiles.NextFolder(call, path);
         call.Arguments.End();
         if (folder == ContentFolder.Above(path))
@@ -51,13 +50,13 @@ internal static class FileCommands
     /// <summary>Gives a file another path and has everything that names it follow, and answers with what that changed.</summary>
     private static CommandResult Move(CommandCall call, string from, string to)
     {
-        ContentFiles.CheckPlace(call, from, to);
+        NewPlace.Check(call, from, to);
         string? record = ContentFiles.RecordIn(call, from)?.Name;
         var references = new FileReferences(call, from, to);
         references.Change();
-        string lines = Lines("These lines have the old name too and weren't changed:", references.Mentions())
-            + Lines("These rules for the cook fit only the old name or only the new one, and weren't changed:", references.Rules())
-            + Lines("These lines name files by their paths from the folder it was in, and weren't changed:", references.Beside());
+        string lines = Wording.Lines("These lines have the old name too and weren't changed:", references.Mentions())
+            + Wording.Lines("These rules for the cook fit only the old name or only the new one, and weren't changed:", references.Rules())
+            + Wording.Lines("These lines name files by their paths from the folder it was in, and weren't changed:", references.Beside());
 
         call.Values.Move(ContentFolder.InProject(from), ContentFolder.InProject(to));
         if (references.HasSettings)
@@ -88,6 +87,4 @@ internal static class FileCommands
     /// <summary>How many were changed, with their names when they're few, such as <c>2 scenes (crypt and props/torch)</c>. Null for none.</summary>
     private static string? Counted(IReadOnlyCollection<string> names, string what) => names.Count == 0 ? null
         : $"{names.Count} {what}{(names.Count == 1 ? "" : "s")}{(names.Count > Few ? "" : $" ({Wording.Sorted(names)})")}";
-
-    private static string Lines(string heading, IReadOnlyList<string> lines) => lines.Count == 0 ? "" : $"\n{heading}\n{string.Join('\n', lines)}";
 }

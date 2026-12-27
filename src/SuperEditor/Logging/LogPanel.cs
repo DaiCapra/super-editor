@@ -1,9 +1,10 @@
 using Super.Ui;
+using SuperEditor.Docking;
 
 namespace SuperEditor.Logging;
 
-/// <summary>The log along the bottom of the window: its lines, with the button that empties it over them.</summary>
-public sealed record LogPanel(EditorLog Log, EditorPanels Panels) : UiView
+/// <summary>The log: its lines, as many as the panel has room for.</summary>
+public sealed record LogPanel(EditorLog Log, EditorPanels Panels, LogSelection Selection) : UiView
 {
     public const string PanelId = "log";
     public const string ClearId = "log-clear";
@@ -11,12 +12,16 @@ public sealed record LogPanel(EditorLog Log, EditorPanels Panels) : UiView
 
     public const float HeaderHeight = 28f;
 
-    protected override UiView Build() => EditorLook.BottomPanel(
-        Use(() => Panels.LogOpen),
-        PanelId,
-        "Log",
-        new LogButton(ClearId, "Clear", "Empty the log", Log.Clear, new Text("Clear").FontSize(12f).Padding(8f, 0f)),
-        () => Panels.ShowLog(false),
-        new LogList(Log),
-        Environment.Theme.Colors);
+    protected override UiView Build()
+    {
+        float height = Use(() => Panels.InsideOf(EditorPanel.Log)?.Height ?? 0f);
+        return EditorLook.Panel(new LogList(Log, Selection, height), Environment.Theme.Colors).Id(PanelId);
+    }
+}
+
+/// <summary>The button that empties the log, at the end of the line with its tab.</summary>
+internal sealed record ClearLog(EditorLog Log) : UiView
+{
+    protected override UiView Build() =>
+        new LogButton(LogPanel.ClearId, "Clear", "Empty the log", Log.Clear, new Text("Clear").FontSize(12f).Padding(8f, 0f));
 }

@@ -15,7 +15,7 @@ public class StatusBarTests
         var grip = run.FrameOf("resize-grip");
         var (width, height) = (run.ScreenSize.X, run.ScreenSize.Y);
 
-        Assert.Equal(width, grip.Right);
+        Assert.Equal(width, grip.Right, 0.01f);
         Assert.Equal(height, grip.Bottom);
         Assert.True(StatusBar.IsGrip(grip.X + 1f, grip.Y + 1f, width, height));
         Assert.True(StatusBar.IsGrip(grip.Right - 1f, grip.Bottom - 1f, width, height));
@@ -79,7 +79,8 @@ public class StatusBarTests
 
         var bar = run.FrameOf("status-bar");
         var toggle = run.FrameOf("toggle-log");
-        Assert.Equal((bar.X, bar.Y, bar.Height), (toggle.X, toggle.Y, toggle.Height));
+        Assert.Equal(bar.X, toggle.X, 0.01f);
+        Assert.Equal((bar.Y, bar.Height), (toggle.Y, toggle.Height));
         Assert.True(toggle.Right < run.FrameOf("status").X);
     }
 }

@@ -9,7 +9,11 @@ public sealed record ProgramCommand(
     string FileName,
     IReadOnlyList<string> Arguments,
     string WorkingDirectory,
-    IReadOnlyDictionary<string, string?> Environment);
+    IReadOnlyDictionary<string, string?> Environment)
+{
+    /// <summary>A file it reads that's written just before it starts, or null for none.</summary>
+    public (string File, string Text)? Writes { get; init; }
+}
 
 /// <summary>A program that was started.</summary>
 public interface IRunningProgram
@@ -18,6 +22,9 @@ public interface IRunningProgram
 
     /// <summary>What it exited with, once it has.</summary>
     int ExitCode { get; }
+
+    /// <summary>Whether it has opened a window of its own. One inside another program's window doesn't count.</summary>
+    bool HasWindow { get; }
 
     /// <summary>Ends it and everything it started, and waits a moment for them to be gone.</summary>
     void Kill();
@@ -137,6 +144,21 @@ public sealed class SystemPrograms : IPrograms
         public void StreamEnded() => Interlocked.Decrement(ref _open);
 
         public int ExitCode => process.ExitCode;
+
+        public bool HasWindow
+        {
+            get
+            {
+                try
+                {
+                    return OperatingSystem.IsWindows() && process.MainWindowHandle != 0;
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+        }
 
         public void Kill()
         {

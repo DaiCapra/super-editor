@@ -98,7 +98,7 @@ public class CommandListTests
         }
     }
 
-    /// <summary>Counts how often the game was to look at its content.</summary>
+    /// <summary>Counts how often the game, or Windows about its folders, was to do something.</summary>
     private sealed class NotingGame : IGameRuns
     {
         public int Runs { get; private set; }
@@ -108,6 +108,8 @@ public class CommandListTests
             Runs++;
             return new CommandResult(true, "Ran.");
         }
+
+        public CommandResult LeaveOutOfDefender(bool leaveOut) => Check();
     }
 
     [Fact]

@@ -11,7 +11,8 @@
   <Import Project="..\..\..\..\Super.local.props" Condition="Exists('..\..\..\..\Super.local.props')" />
 
   <ItemGroup>
-    <ProjectReference Include="$(SuperSource)\src\Super\Super.csproj" Condition="'$(SuperSource)' != ''" />
+    <!-- Super builds optimized in a debug game too, as its renderer is most of a frame. -->
+    <ProjectReference Include="$(SuperSource)\src\Super\Super.csproj" SetConfiguration="Configuration=Release" Condition="'$(SuperSource)' != ''" />
     <SuperContent Include="..\..\content" />
   </ItemGroup>
 

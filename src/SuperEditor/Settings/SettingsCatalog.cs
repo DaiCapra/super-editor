@@ -60,6 +60,16 @@ public static class SettingsCatalog
                 settings => settings.BuildAhead,
                 (settings, value) => settings.BuildAhead = value),
         ]),
+        new SettingsSection("Scenes",
+        [
+            new ToggleSetting(
+                "interface.open-scene-files",
+                "Open scenes from Explorer",
+                "Double-clicked scene files open in this editor.",
+                ["file type", "association", "double click", "windows", "default program"],
+                settings => settings.OpenSceneFiles,
+                (settings, value) => settings.OpenSceneFiles = value),
+        ]),
         new SettingsSection("Records",
         [
             new ToggleSetting(

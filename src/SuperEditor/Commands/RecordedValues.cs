@@ -297,7 +297,7 @@ public sealed class RecordedValues(ProjectFolder project)
         steps.Done(project.FileOf(RecordFolder.ContentFolder));
     }
 
-    /// <summary>What a sentence calls a value, such as <c>entities.door.model in content/scenes/crypt.json</c>.</summary>
+    /// <summary>What a sentence calls a value, such as <c>entities.door.model in content/scenes/crypt.scene</c>.</summary>
     public static string Name(string file, IReadOnlyList<string> path) => path.Count == 0 ? file : $"{string.Join('.', path)} in {file}";
 
     private void Change(string file, IReadOnlyList<string> path, Func<string, string> change)

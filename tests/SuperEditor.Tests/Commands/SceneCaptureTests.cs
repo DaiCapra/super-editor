@@ -14,8 +14,8 @@ public class SceneCaptureTests
 
         var result = commands.Does("scene capture levels/night");
 
-        Assert.Equal("levels/night has the 3 entities of the running game, in content/scenes/levels/night.json.", result.Text);
-        string written = File.ReadAllText(Path.Combine(project.Root, "content/scenes/levels/night.json"));
+        Assert.Equal("levels/night has the 3 entities of the running game, in content/scenes/levels/night.scene.", result.Text);
+        string written = File.ReadAllText(Path.Combine(project.Root, "content/scenes/levels/night.scene"));
         Assert.Equal("""
             {
               "$schema": "../../.schemas/scenes.schema.json",
@@ -37,7 +37,7 @@ public class SceneCaptureTests
         Assert.Contains("handle", commands.Does("scene describe levels/night").Text);
 
         commands.Does("undo");
-        Assert.False(File.Exists(Path.Combine(project.Root, "content/scenes/levels/night.json")));
+        Assert.False(File.Exists(Path.Combine(project.Root, "content/scenes/levels/night.scene")));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class SceneCaptureTests
 
         Assert.Equal(
             """
-            crash has the one entity of the running game, in content/scenes/crash.json.
+            crash has the one entity of the running game, in content/scenes/crash.scene.
             It doesn't have these, as no scene file can:
             hunger of 3 entities: it is not a component scene files can write. Mark it first.
             model.texture of one entity: it was made in code.
@@ -60,7 +60,7 @@ public class SceneCaptureTests
     }
 
     [Theory]
-    [InlineData("scene capture yard", "There's a scene yard already, in content/scenes/yard.json. Pick another name.")]
+    [InlineData("scene capture yard", "There's a scene yard already, in content/scenes/yard.scene. Pick another name.")]
     [InlineData("scene capture ../night", "../night can't be a scene's name, as its file is called that too. Use letters, numbers and dashes, such as before-the-crash.")]
     [InlineData("scene capture night/", "night/ can't be a scene's name, as its file is called that too. Use letters, numbers and dashes, such as before-the-crash.")]
     [InlineData("scene capture night watch", "scene capture doesn't take watch at its end. It's written scene capture <new scene>, such as scene capture before-the-crash.")]

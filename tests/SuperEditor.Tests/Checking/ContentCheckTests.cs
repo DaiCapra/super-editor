@@ -32,7 +32,7 @@ public sealed class ContentCheckTests : IDisposable
 
     /// <summary>A scene with a mistake that only the editor knows, on the second line, and what that is.</summary>
     private const string Ghost = "{ \"entities\": {\n  \"hall\": { \"children\": { \"ghost\": { \"scene\": \"props/ghost\" } } } } }";
-    private const string InGhost = "content/scenes/cellar.json:2: \"ghost\" places props/ghost, which isn't among the scenes.";
+    private const string InGhost = "content/scenes/cellar.scene:2: \"ghost\" places props/ghost, which isn't among the scenes.";
 
     private readonly TempGame _game = new();
 
@@ -42,7 +42,7 @@ public sealed class ContentCheckTests : IDisposable
 
     public ContentCheckTests()
     {
-        _game.WriteFile("content/scenes/yard.json", """{ "entities": {} }""");
+        _game.WriteFile("content/scenes/yard.scene", """{ "entities": {} }""");
         _game.WriteFile(AxeFile, Axe);
         _game.WriteFile(SchemaFile, Schema);
         _check = new ContentCheck(_game.Play, SceneSession.Start(_game.Root));
@@ -283,7 +283,7 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void A_mistake_in_a_scene_fails_a_check_the_game_finds_nothing_in()
     {
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
 
         Assert.Equal(new CommandResult(false, $"Demo has 1 problem in its content.\n{InGhost}"), End(Begin(), 0, "No mistakes in items."));
         Assert.Equal("hall/ghost", Assert.Single(_check.Problems).Entity);
@@ -297,7 +297,7 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void Mistakes_in_scenes_hide_no_game_that_didnt_get_to_look_at_its_content()
     {
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
 
         string error = $"{_game.Path_(AxeFile)}(3): error SUPER001: ',' is wrong. [{_game.Path_("src/Demo/Demo.csproj")}]";
         Assert.Equal("Demo has 1 problem in its content.\ncontent/items/axe.json:3: ',' is wrong.", End(Start(), 1, error).Text);
@@ -309,20 +309,20 @@ public sealed class ContentCheckTests : IDisposable
     public void A_game_that_reads_scenes_has_the_last_word_on_them_and_a_mistake_is_listed_once()
     {
         _readsScenes = true;
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
 
         var answer = End(
             Begin(), 1,
             Mistakes[0],
-            "scenes/cellar.json:2: hall/ghost scene props/ghost isn't one of the scenes",
-            "scenes/cellar.json:2: hall opens-with is not a component. The name is opensWith");
+            "scenes/cellar.scene:2: hall/ghost scene props/ghost isn't one of the scenes",
+            "scenes/cellar.scene:2: hall opens-with is not a component. The name is opensWith");
 
         Assert.Equal(
             [
                 "Demo has 3 problems in its content.",
                 "content/items/axe.json:2: chopPower must be from 0 to 10",
-                "content/scenes/cellar.json:2: hall/ghost scene props/ghost isn't one of the scenes",
-                "content/scenes/cellar.json:2: hall opens-with is not a component. The name is opensWith",
+                "content/scenes/cellar.scene:2: hall/ghost scene props/ghost isn't one of the scenes",
+                "content/scenes/cellar.scene:2: hall opens-with is not a component. The name is opensWith",
             ],
             answer.Text.Split('\n'));
         Assert.Equal([null, "hall/ghost", "hall"], _check.Problems.Select(problem => problem.Entity));
@@ -336,10 +336,10 @@ public sealed class ContentCheckTests : IDisposable
     public void The_editor_speaks_for_the_scenes_a_game_didnt_come_to_before_it_stopped()
     {
         const string Stopped = "The game stopped while it was loading, so what it loads after that wasn't checked and the schemas weren't written: no";
-        const string InYard = "scenes/yard.json:1: gate model must be text";
+        const string InYard = "scenes/yard.scene:1: gate model must be text";
         _readsScenes = true;
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
-        _game.WriteFile("content/scenes/yard.json", """{ "entities": { "gate": { "model": 4, "scene": "gone" } } }""");
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
+        _game.WriteFile("content/scenes/yard.scene", """{ "entities": { "gate": { "model": 4, "scene": "gone" } } }""");
 
         var game = Begin();
         game.SayError(Stopped);
@@ -351,8 +351,8 @@ public sealed class ContentCheckTests : IDisposable
     public void A_click_on_a_mistake_the_game_found_in_a_scene_opens_it_with_the_entity_selected()
     {
         _readsScenes = true;
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
-        using var run = Checked("scenes/cellar.json:2: hall/ghost scene props/ghost isn't one of the scenes");
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
+        using var run = Checked("scenes/cellar.scene:2: hall/ghost scene props/ghost isn't one of the scenes");
 
         run.Click(ProblemsPanel.RowId(0));
 
@@ -384,7 +384,7 @@ public sealed class ContentCheckTests : IDisposable
         project.Write("yard", """{ "lights": {}, "entities": {} }""");
         Assert.False(Answer().Ok);
         Assert.EndsWith(
-            $"Only the scenes were checked. They have 2 problems.\n{InGhost}\ncontent/scenes/yard.json:1: \"lights\" isn't something a scene has. Its entities go under \"entities\".",
+            $"Only the scenes were checked. They have 2 problems.\n{InGhost}\ncontent/scenes/yard.scene:1: \"lights\" isn't something a scene has. Its entities go under \"entities\".",
             check.Answer!.Text);
         run.Ticks(120); // The list of scenes is looked at only now and then.
         run.Click(ProblemsPanel.RowId(0));
@@ -474,8 +474,8 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void A_click_on_a_mistake_in_a_scene_opens_that_scene_with_the_entity_selected()
     {
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
-        _game.WriteFile("content/scenes/attic.json", """{ "entities": {} }""");
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
+        _game.WriteFile("content/scenes/attic.scene", """{ "entities": {} }""");
         using var run = Checked(Mistakes[0]);
         run.Click(ProblemsPanel.RowId(0));
         var scenes = run.Service<SceneSession>();
@@ -490,8 +490,8 @@ public sealed class ContentCheckTests : IDisposable
     public void A_click_on_a_mistake_in_the_open_scene_itself_puts_the_files_away()
     {
         _readsScenes = true;
-        _game.WriteFile("content/scenes/cellar.json", """{ "lights": {}, "entities": {} }""");
-        using var run = Checked("scenes/cellar.json:1: lights isn't something a scene has");
+        _game.WriteFile("content/scenes/cellar.scene", """{ "lights": {}, "entities": {} }""");
+        using var run = Checked("scenes/cellar.scene:1: lights isn't something a scene has");
         run.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.True(run.Game.Files.Showing);
 
@@ -629,7 +629,7 @@ public sealed class ContentCheckTests : IDisposable
     [Fact]
     public void The_command_line_waits_for_the_game_and_fails_when_something_is_wrong()
     {
-        _game.WriteFile("content/scenes/cellar.json", Ghost);
+        _game.WriteFile("content/scenes/cellar.scene", Ghost);
         var programs = new EndingPrograms(() => MakeGame());
         var output = new StringWriter { NewLine = "\n" };
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SuperEditor.Files;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
@@ -109,6 +110,6 @@ internal static class RecordReferences
     private static IEnumerable<string> Scenes(ProjectFolder project)
     {
         string scenes = Path.Combine(project.Root, "content", "scenes");
-        return Directory.Exists(scenes) ? Directory.EnumerateFiles(scenes, "*.json", SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
+        return Directory.Exists(scenes) ? Directory.EnumerateFiles(scenes, "*" + SceneFolder.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
     }
 }

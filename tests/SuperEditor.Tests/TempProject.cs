@@ -48,7 +48,7 @@ internal sealed class TempProject : TempFolder
     }
 
     /// <summary>The file a scene of this name is kept in.</summary>
-    public string FileOf(string scene) => Path.Combine(Scenes, scene.Replace('/', Path.DirectorySeparatorChar) + ".json");
+    public string FileOf(string scene) => Path.Combine(Scenes, scene.Replace('/', Path.DirectorySeparatorChar) + ".scene");
 
     /// <summary>Writes a scene's file and gives its path back.</summary>
     public string Write(string scene, string json) => WriteFile(FileOf(scene), json);

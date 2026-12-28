@@ -31,7 +31,7 @@ internal static partial class ContentFiles
 
     /// <summary>The name of the scene in a file, or null when it's no scene's.</summary>
     public static string? SceneIn(string path) =>
-        ContentFolder.IsIn(path, Scenes) && RecordFolder.IsRecord(NameOf(path)) ? path[(Scenes.Length + 1)..^SceneFolder.Extension.Length] : null;
+        ContentFolder.IsIn(path, Scenes) && SceneFolder.IsScene(NameOf(path)) ? path[(Scenes.Length + 1)..^SceneFolder.Extension.Length] : null;
 
     /// <summary>
     /// The path of the file a name is of, or null when it's a record's name to look up. A name is a record's when there's

@@ -127,12 +127,12 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     public void Keeps_its_state_beside_the_scenes_when_they_are_in_no_project()
     {
         using var project = new TempProject();
-        string file = project.WriteFile("yard.json", """{ "entities": { "gate": {} } }""");
+        string file = project.WriteFile("yard.scene", """{ "entities": { "gate": {} } }""");
 
         new EditorCommands(SceneSession.Start(file)).Does("scene set yard gate open true");
 
         Assert.Equal("""{ "entities": { "gate": { "open": true } } }""", File.ReadAllText(file));
-        Assert.Contains("\"file\":\"yard.json\"", Assert.Single(project.Journal()));
+        Assert.Contains("\"file\":\"yard.scene\"", Assert.Single(project.Journal()));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         var commands = With(CommandEffect.Edit, call =>
         {
-            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opensWith"], "\"key\"");
+            call.Values.Set("content/scenes/crypt.scene", ["entities", "door", "opensWith"], "\"key\"");
             throw new CommandRefused("That's as far as it goes.");
         });
 
@@ -192,9 +192,9 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         var before = Project.Files();
         var commands = With(CommandEffect.Edit, call =>
         {
-            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opensWith"], "\"key\"");
-            call.Values.Set("content/scenes/crypt.json", ["entities", "door", "opensWith"], "\"spell\"");
-            call.Values.Remove("content/scenes/props/torch.json", ["entities", "flame"]);
+            call.Values.Set("content/scenes/crypt.scene", ["entities", "door", "opensWith"], "\"key\"");
+            call.Values.Set("content/scenes/crypt.scene", ["entities", "door", "opensWith"], "\"spell\"");
+            call.Values.Remove("content/scenes/props/torch.scene", ["entities", "flame"]);
             return new CommandResult(true, "Done.");
         });
 
@@ -202,7 +202,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         Assert.Equal(3, Project.Entries()[0].Changes!.Count);
         commands.Does("undo");
 
-        Assert.Equal(before["content/scenes/crypt.json"], Project.Files()["content/scenes/crypt.json"]);
+        Assert.Equal(before["content/scenes/crypt.scene"], Project.Files()["content/scenes/crypt.scene"]);
         Assert.NotNull(SceneSession.Start(Project.FileOf("props/torch")).Scene!.Find("flame"));
     }
 
@@ -212,7 +212,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         var before = Project.Files();
         var commands = With(CommandEffect.None, call =>
         {
-            call.Values.Remove("content/scenes/crypt.json", ["entities", "door"]);
+            call.Values.Remove("content/scenes/crypt.scene", ["entities", "door"]);
             return new CommandResult(true, "Looked at the door.");
         });
 

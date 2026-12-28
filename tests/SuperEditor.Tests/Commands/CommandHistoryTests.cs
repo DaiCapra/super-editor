@@ -6,7 +6,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
     private const string MoveTo2 = "scene set crypt door transform.position [2, 0, 0]";
     private const string MoveTo3 = "scene set crypt door transform.position [3, 0, 0]";
     private const string Lock = "scene set crypt door opensWith \"key\"";
-    private const string Position = "entities.door.transform.position in content/scenes/crypt.json";
+    private const string Position = "entities.door.transform.position in content/scenes/crypt.scene";
 
     private string PositionOf(string entity = "door") =>
         Project.Open().Scene!.Find(entity)!.Components["transform"].GetProperty("position").GetRawText();
@@ -116,7 +116,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
         Project.Commands("claude").Does(later);
 
         Assert.Equal(
-            $"Can't undo {command}: {value} in content/scenes/crypt.json was changed since, by claude with {later}.",
+            $"Can't undo {command}: {value} in content/scenes/crypt.scene was changed since, by claude with {later}.",
             Project.Commands("daniel").Refuses("undo"));
     }
 
@@ -214,7 +214,7 @@ public class CommandHistoryTests() : ProjectTests(CommandProject.Sample())
         Project.Commands().Does(MoveTo1);
         File.Delete(Project.FileOf("crypt"));
 
-        Assert.Equal("There's no content/scenes/crypt.json in the project.", Project.Commands().Refuses("undo"));
+        Assert.Equal("There's no content/scenes/crypt.scene in the project.", Project.Commands().Refuses("undo"));
         Assert.False(File.Exists(Project.FileOf("crypt")));
     }
 }

@@ -18,6 +18,7 @@ The project to open comes first. These options say what the picture shows:
 | Option | What it shows |
 | --- | --- |
 | `--select door/handle` | That entity selected |
+| `--tab props/torch` | That scene too, in a tab of its own that's in front |
 | `--view top` | The scene from that side: `perspective`, `top`, `bottom`, `front`, `back`, `left` or `right` |
 | `--camera <entity>` | The scene through that entity's camera |
 | `--draw wireframe` | The scene drawn that way: `shaded`, `wireframe`, `shaded-wireframe` or `unlit` |

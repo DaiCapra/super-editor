@@ -125,7 +125,7 @@ public class SceneSeveralValuesTests() : ProjectTests(TempProject.YardWithLamp(Y
     [Theory]
     [InlineData("scene unset yard crate model.value", "yard: crate model.value is all that model has, so there would be nothing left of it. scene unset yard crate model removes the component.")]
     [InlineData("scene unset yard crate model.opacity", "yard: crate model.opacity isn't set, so there's nothing to remove.")]
-    [InlineData("scene set yard crate model.value.x 1", "entities.crate.model in content/scenes/yard.json isn't an object, so there's no value in it. Set it as a whole.")]
+    [InlineData("scene set yard crate model.value.x 1", "entities.crate.model in content/scenes/yard.scene isn't an object, so there's no value in it. Set it as a whole.")]
     public void Refuses_what_would_leave_nothing_or_can_not_be_there(string command, string why) => Project.RefusesAndChangesNothing(command, why);
 
     [Fact]

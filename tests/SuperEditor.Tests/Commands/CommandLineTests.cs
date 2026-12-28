@@ -120,8 +120,8 @@ public class CommandLineTests() : ProjectTests(CommandProject.Sample())
         var (code, lines) = Run(project.Root, "--describe");
 
         Assert.Equal(0, code);
-        Assert.Contains("yard.json:3: \"lamp\" places props/lamp, which isn't among the scenes.", lines);
-        Assert.Contains("yard.json:4: The entity \"gate\" must be an object of components.", lines);
+        Assert.Contains("yard.scene:3: \"lamp\" places props/lamp, which isn't among the scenes.", lines);
+        Assert.Contains("yard.scene:4: The entity \"gate\" must be an object of components.", lines);
     }
 
     [Fact]

@@ -17,9 +17,9 @@ public class CommandJournalTests() : ProjectTests(CommandProject.Sample())
 
         Assert.Equal(
             [
-                """{"number":1,"author":"daniel","command":"scene set crypt door/handle transform.position [1, 0, 2]","changes":[{"file":"content/scenes/crypt.json","path":["entities","door","children","handle","transform","position"],"before":"[0.55, 1.1, 0.12]","after":"[1, 0, 2]"}]}""",
-                """{"number":2,"author":"claude","command":"scene unset crypt lever transform","changes":[{"file":"content/scenes/crypt.json","path":["entities","lever","transform"],"before":"{ \"position\": [2.2, 0, 3.6], \"rotation\": [0, -30, 0], \"scale\": [0.2, 1, 0.2] }","next":"model"}]}""",
-                """{"number":3,"author":"claude","command":"scene set crypt door locked true","changes":[{"file":"content/scenes/crypt.json","path":["entities","door","locked"],"after":"true","next":"children"}]}""",
+                """{"number":1,"author":"daniel","command":"scene set crypt door/handle transform.position [1, 0, 2]","changes":[{"file":"content/scenes/crypt.scene","path":["entities","door","children","handle","transform","position"],"before":"[0.55, 1.1, 0.12]","after":"[1, 0, 2]"}]}""",
+                """{"number":2,"author":"claude","command":"scene unset crypt lever transform","changes":[{"file":"content/scenes/crypt.scene","path":["entities","lever","transform"],"before":"{ \"position\": [2.2, 0, 3.6], \"rotation\": [0, -30, 0], \"scale\": [0.2, 1, 0.2] }","next":"model"}]}""",
+                """{"number":3,"author":"claude","command":"scene set crypt door locked true","changes":[{"file":"content/scenes/crypt.scene","path":["entities","door","locked"],"after":"true","next":"children"}]}""",
                 """{"number":4,"author":"daniel","command":"undo","undoes":1}""",
                 """{"number":5,"author":"daniel","command":"redo","redoes":1}""",
             ],
@@ -42,7 +42,7 @@ public class CommandJournalTests() : ProjectTests(CommandProject.Sample())
         Project.Commands().Does("scene set crypt door locked true");
         File.WriteAllLines(Project.State("journal.jsonl"),
         [
-            """{"number":1,"author":"daniel","command":"scene set crypt door locked true","changes":[{"file":"content/scenes/crypt.json","path":["entities","door","locked"],"after":"true","next":"children"}]}""",
+            """{"number":1,"author":"daniel","command":"scene set crypt door locked true","changes":[{"file":"content/scenes/crypt.scene","path":["entities","door","locked"],"after":"true","next":"children"}]}""",
             """{"number":2,"author":"daniel","command":"copy items/axe hatchet","changes":[{"file":"content/items/hatchet.json","path":[],"after":"{ \"id\": \"hatchet\" }"}]}""",
             """{"number":3,"author":"daniel","command":"nothing","changes":[{"file":"content/items/hatchet.json","path":[]}]}""",
         ]);

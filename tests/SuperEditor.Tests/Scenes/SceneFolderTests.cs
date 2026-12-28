@@ -20,7 +20,7 @@ public class SceneFolderTests() : ProjectTests(new TempProject())
     }
 
     [Theory]
-    [InlineData("content/scenes/props/torch.json", "props/torch")]
+    [InlineData("content/scenes/props/torch.scene", "props/torch")]
     [InlineData("content/scenes/props", null)]
     [InlineData("content/scenes", null)]
     public void Finds_a_projects_scenes_from_a_scene_file_or_a_folder_among_them(string path, string? scene)
@@ -35,9 +35,9 @@ public class SceneFolderTests() : ProjectTests(new TempProject())
     [Fact]
     public void Takes_a_scene_file_in_no_project_with_the_files_beside_it_and_not_those_in_folders_under_it()
     {
-        string level = Project.WriteFile("loose/level.json", "{}");
-        Project.WriteFile("loose/other.json", "{}");
-        Project.WriteFile("loose/bin/built.json", "{}");
+        string level = Project.WriteFile("loose/level.scene", "{}");
+        Project.WriteFile("loose/other.scene", "{}");
+        Project.WriteFile("loose/bin/built.scene", "{}");
 
         var (folder, scene) = SceneFolder.Locate(level);
 

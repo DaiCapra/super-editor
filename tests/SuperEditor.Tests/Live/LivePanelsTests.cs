@@ -208,7 +208,7 @@ public class LivePanelsTests
         var result = run.Game.Commands.Run("scene capture night");
 
         Assert.True(result.Ok, result.Text);
-        Assert.Contains("\"door\": {}", File.ReadAllText(Path.Combine(project.Root, "content/scenes/night.json")));
+        Assert.Contains("\"door\": {}", File.ReadAllText(Path.Combine(project.Root, "content/scenes/night.scene")));
     }
 
     /// <summary>The editor beside a game with an entity that has every kind of value, which is selected, and another with one of its components.</summary>

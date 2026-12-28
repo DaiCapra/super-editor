@@ -60,10 +60,10 @@ public sealed class GamePlayTests : IDisposable
     [Fact]
     public void Finds_the_game_from_a_scene_file_inside_the_project_and_says_what_is_wrong_with_a_bad_launcher_file()
     {
-        _game.WriteFile("content/scenes/yard.json", "{}");
+        _game.WriteFile("content/scenes/yard.scene", "{}");
         using var broken = new TempGame("{ \"name\": \"Demo\" }");
 
-        Assert.Equal("Demo", GamePlay.For(_game.Path_("content/scenes/yard.json"), _game.Programs).Profile?.Name);
+        Assert.Equal("Demo", GamePlay.For(_game.Path_("content/scenes/yard.scene"), _game.Programs).Profile?.Name);
         Assert.Equal("Demo", GamePlay.For(_game.Path_("content/scenes"), _game.Programs).Profile?.Name);
 
         var play = GamePlay.For(broken.Root, broken.Programs);

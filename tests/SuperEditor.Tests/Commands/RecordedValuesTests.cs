@@ -7,7 +7,7 @@ namespace SuperEditor.Tests.Commands;
 public class RecordedValuesTests() : ProjectTests(TempProject.With(("yard", Yard)))
 {
     private const string Yard = """{ "entities": { "gate": { "open": true } } }""";
-    private const string YardFile = "content/scenes/yard.json";
+    private const string YardFile = "content/scenes/yard.scene";
 
     [Fact]
     public void Writes_no_file_before_it_is_told_to()
@@ -70,14 +70,14 @@ public class RecordedValuesTests() : ProjectTests(TempProject.With(("yard", Yard
 
         var refused = Assert.Throws<CommandRefused>(() => values.SetEach(YardFile, [(["a", "b"], "3")]));
 
-        Assert.Equal("a.b in content/scenes/yard.json is there twice, so it isn't clear which is meant. Take one of them out by hand first.", refused.Message);
+        Assert.Equal("a.b in content/scenes/yard.scene is there twice, so it isn't clear which is meant. Take one of them out by hand first.", refused.Message);
     }
 
     [Fact]
     public void Knows_a_moved_file_by_its_new_name_only()
     {
         var values = new RecordedValues(new ProjectFolder(Project.Root));
-        const string barn = "content/scenes/barn.json";
+        const string barn = "content/scenes/barn.scene";
 
         values.Move(YardFile, barn);
 
@@ -85,11 +85,11 @@ public class RecordedValuesTests() : ProjectTests(TempProject.With(("yard", Yard
         Assert.Null(values.Text(YardFile));
         Assert.Equal(Yard, values.Text(barn));
         values.Set(barn, ["entities", "gate", "open"], "false");
-        values.Move(barn, "content/scenes/shed.json");
+        values.Move(barn, "content/scenes/shed.scene");
         Assert.Equal(Yard, Project.Read("yard"));
 
         values.Write(() => { });
-        Assert.Equal(["content/scenes/shed.json"], Project.Files().Keys);
+        Assert.Equal(["content/scenes/shed.scene"], Project.Files().Keys);
         Assert.Equal(Yard.Replace("true", "false"), Project.Read("shed"));
     }
 
@@ -99,7 +99,7 @@ public class RecordedValuesTests() : ProjectTests(TempProject.With(("yard", Yard
         var before = Project.Files();
         var values = new RecordedValues(new ProjectFolder(Project.Root));
         values.Set(YardFile, ["entities", "gate", "open"], "false");
-        values.Move(YardFile, "content/scenes/new/yard.json");
+        values.Move(YardFile, "content/scenes/new/yard.scene");
 
         Assert.Throws<IOException>(() => values.Write(() => throw new IOException("The disk is full.")));
 

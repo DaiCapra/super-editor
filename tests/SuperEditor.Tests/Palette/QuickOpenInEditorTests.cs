@@ -84,7 +84,7 @@ public class QuickOpenInEditorTests(ITestOutputHelper output)
 
         host.Reveal("items/axe");
         Assert.True(host.Has("records"));
-        Open(host, "crypt.json");
+        Open(host, "crypt.scene");
         Assert.True(host.Has("scene-view"));
         Assert.Equal("crypt", host.Session.Name);
     }

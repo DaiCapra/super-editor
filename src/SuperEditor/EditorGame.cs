@@ -72,6 +72,7 @@ public sealed class EditorGame : IGame
     private readonly RecordKeys _recordKeys;
     private readonly BrowserKeys _browserKeys;
     private readonly SchemaWatch _schemas;
+    private readonly SceneFileType? _sceneFiles = SceneFileType.OfThisProgram();
     private readonly WindowFrame _window;
     private readonly PopupWatch _popups = new();
 
@@ -335,6 +336,7 @@ public sealed class EditorGame : IGame
         BuildFieldEditors();
         bool awake = _display.Size is not null && _input.Window.HasFocus;
         _play.Ahead.Update(awake && Settings.Values.BuildAhead);
+        _sceneFiles?.Update(awake, Settings.Values.OpenSceneFiles);
         _schemas.Update(awake && Settings.Values.RefreshSchemas);
         if (Check.Update() && Check.Problems.Count > 0 && !Check.ByItself)
         {
@@ -352,7 +354,12 @@ public sealed class EditorGame : IGame
         bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_componentEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
         if (!taken && _input.Ctrl())
         {
-            _input.DoPressed((Key.D1, true, () => Panels.Show(EditorPanel.Scene)), (Key.D2, true, () => Panels.Show(EditorPanel.Game)));
+            _input.DoPressed(
+                (Key.D1, true, () => Panels.Show(EditorPanel.Scene)),
+                (Key.D2, true, () => Panels.Show(EditorPanel.Game)),
+                (Key.PageDown, true, () => _session.StepTab(1)),
+                (Key.PageUp, true, () => _session.StepTab(-1)),
+                (Key.W, _session.Name is not null && Panels.IsVisible(EditorPanel.Scene), () => _session.Close(_session.Name!)));
         }
 
         bool sceneShows = Panels.IsVisible(EditorPanel.Scene);
@@ -493,7 +500,7 @@ public sealed class EditorGame : IGame
     {
         EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyEdits, _hierarchyClicks),
         EditorPanel.Live => new LiveTreePanel(Live),
-        EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources)),
+        EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources), ShowScene),
         EditorPanel.Game => new GameViewPane(GameView),
         EditorPanel.Records => new PanelPair(Panels, panel, new RecordListPanel(Records, _recordNames, _recordClicks), new CatalogPanel(Records, _table, _recordNames, _recordClicks)) { KeepsList = true },
         EditorPanel.Files => new PanelPair(Panels, panel, new FolderTreePanel(Files), new ContentGridPanel(Files, Thumbnails)),

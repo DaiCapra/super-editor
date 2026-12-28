@@ -37,7 +37,7 @@ public class SceneExtractTests
 
         string answer = Extracts(project, "yard", "gate", "props/gate");
 
-        Assert.Equal("yard: gate is a scene of its own now, props/gate in content/scenes/props/gate.json, and places that where it was.", answer);
+        Assert.Equal("yard: gate is a scene of its own now, props/gate in content/scenes/props/gate.scene, and places that where it was.", answer);
         Assert.Equal("""
             {
               "$schema": "../../.schemas/scenes.schema.json",
@@ -195,7 +195,7 @@ public class SceneExtractTests
 
     [Theory]
     [InlineData("gait gate", "yard has no entity gait. At its top it has gate and lever.")]
-    [InlineData("gate yard", "There's a scene yard already, in content/scenes/yard.json. Pick another name.")]
+    [InlineData("gate yard", "There's a scene yard already, in content/scenes/yard.scene. Pick another name.")]
     [InlineData("gate props//gate", "props//gate can't be a scene's name, as its file is called that too. Use letters, numbers and dashes, such as before-the-crash.")]
     [InlineData("gate ../gate", "../gate can't be a scene's name, as its file is called that too. Use letters, numbers and dashes, such as before-the-crash.")]
     public void Refuses_what_is_not_there_and_a_name_no_scene_can_have(string what, string why)
@@ -218,7 +218,7 @@ public class SceneExtractTests
     {
         using var project = TempProject.With(("yard", """{ "entities": { "hut": { "children": { "a": 1 } }, "ok": {} } }"""));
 
-        project.ChangesNothing(commands => Assert.StartsWith("content/scenes/yard.json has a mistake in hut, on line 1, that has to be fixed first.", commands.Refuses("scene extract yard hut hut")));
+        project.ChangesNothing(commands => Assert.StartsWith("content/scenes/yard.scene has a mistake in hut, on line 1, that has to be fixed first.", commands.Refuses("scene extract yard hut hut")));
     }
 
     /// <summary>Makes a scene of an entity, and checks that all of the scene it was in is as before with nothing wrong in it.</summary>

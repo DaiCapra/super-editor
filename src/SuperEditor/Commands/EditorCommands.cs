@@ -251,17 +251,21 @@ public sealed class EditorCommands(
     /// <summary>Has the session go on from what a command changed in the files.</summary>
     private void Refresh(SceneFolder scenes, ProjectFolder project, IReadOnlyList<ValueChange> changes, EntityMove? moved)
     {
+        foreach (var change in changes)
+        {
+            if (change.MovedTo is { } to)
+            {
+                session.Rename(NameOf(change.File), NameOf(to));
+            }
+        }
+
         if (changes.Any(change => change.MovedTo is not null || ComesOrGoes(change)))
         {
             session.RefreshNames();
         }
 
         var last = session.Name is { } open ? changes.LastOrDefault(change => change.File == FileOf(open)) : null;
-        if (last?.MovedTo is { } to)
-        {
-            Follow(scenes.NameOf(project.FileOf(to)));
-        }
-        else if (last is { After: null } && ComesOrGoes(last) && session.Names.FirstOrDefault(name => changes.Any(change => change.File == FileOf(name))) is { } other)
+        if (last is { After: null } && ComesOrGoes(last) && session.Names.FirstOrDefault(name => changes.Any(change => change.File == FileOf(name))) is { } other)
         {
             // The open one's file is gone, as after the undo of what made it, so it's another that the same command changed.
             session.Open(other);
@@ -272,33 +276,11 @@ public sealed class EditorCommands(
         }
 
         string FileOf(string scene) => project.NameOf(scenes.FileOf(scene));
+        string NameOf(string file) => scenes.NameOf(project.FileOf(file));
     }
 
     /// <summary>Whether a change is a whole file that's there now and wasn't, or the other way round.</summary>
     private static bool ComesOrGoes(ValueChange change) => change.IsFile && (change.Before is null || change.After is null);
-
-    /// <summary>
-    /// Opens the scene that was open under its new name. What's selected and folded stays so, and the camera where it is, as
-    /// nothing in the scene has changed.
-    /// </summary>
-    private void Follow(string scene)
-    {
-        string[] selected = [.. session.Selection.OrderBy(path => path == session.Selected)];
-        var folded = Entities().Where(session.IsCollapsed).ToHashSet(StringComparer.Ordinal);
-        var camera = session.Camera;
-        var (pivot, yaw, pitch, distance) = (camera.Pivot, camera.Yaw, camera.Pitch, camera.Distance);
-
-        session.Open(scene);
-        session.SelectSeveral(selected);
-        foreach (string path in Entities().Where(path => session.IsCollapsed(path) != folded.Contains(path)))
-        {
-            session.Toggle(path);
-        }
-
-        (camera.Pivot, camera.Yaw, camera.Pitch, camera.Distance) = (pivot, yaw, pitch, distance);
-
-        string[] Entities() => [.. (session.Whole?.Scene ?? session.Scene)?.All.Select(entity => entity.Path) ?? []];
-    }
 
     /// <summary>The command a line starts with the name of, and what comes after the name.</summary>
     private (EditorCommand Command, CommandArguments Arguments) Find(string line)

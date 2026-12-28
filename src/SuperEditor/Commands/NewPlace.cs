@@ -1,5 +1,6 @@
 using SuperEditor.Browser;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
@@ -36,7 +37,7 @@ internal static class NewPlace
 
         if (ContentFiles.SceneIn(from) is null && ContentFiles.SceneIn(to) is not null)
         {
-            throw new CommandRefused($"{from} would be a scene in {ContentFolder.Above(to)}, as every JSON file there is one. Name another folder.");
+            throw new CommandRefused($"{from} would be a scene in {ContentFolder.Above(to)}, as every {SceneFolder.Extension} file there is one. Name another folder.");
         }
     }
 

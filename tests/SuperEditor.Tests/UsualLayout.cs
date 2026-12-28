@@ -1,5 +1,6 @@
 using Super.Ui;
 using SuperEditor.Docking;
+using SuperEditor.SceneView;
 
 namespace SuperEditor.Tests;
 
@@ -14,7 +15,7 @@ internal static class UsualLayout
     {
         const float left = EditorLayout.HierarchyWidth + EditorLayout.Line;
         const float right = EditorLayout.PropertiesWidth + EditorLayout.Line;
-        const float top = TitleBar.Height + EditorLayout.Line + Tabs;
+        const float top = TitleBar.Height + EditorLayout.Line + Tabs + SceneTabs.Height;
         float bottom = StatusBar.Height + EditorLayout.Line + (bottomOpen ? EditorLayout.LogHeight + EditorLayout.Line : 0f);
         return new UiRect(left, top, width - left - right, height - top - bottom);
     }

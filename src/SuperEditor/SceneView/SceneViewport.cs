@@ -115,7 +115,7 @@ public sealed class SceneViewport(
         float scale = display.UiScale * display.PixelsPerPoint;
         var screen = input.ScreenSize / scale;
         panels.Room = EditorLayout.Room(screen.X, screen.Y);
-        Pane = panels.InsideOf(EditorPanel.Scene) ?? Pane;
+        Pane = panels.InsideOf(EditorPanel.Scene) is { } inside ? SceneTabs.Under(inside, session) : Pane;
 
         // Kept to what a camera can show. One that isn't a number leaves the camera's as it is.
         if (!float.IsNaN(Settings.FieldOfView))

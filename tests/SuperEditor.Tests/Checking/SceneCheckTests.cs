@@ -54,7 +54,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
 
         var problem = Assert.Single(Check(Project));
 
-        Assert.Equal($"content/scenes/halls/one.json:2: {text}", problem.ToString());
+        Assert.Equal($"content/scenes/halls/one.scene:2: {text}", problem.ToString());
         Assert.Equal(entity, problem.Entity);
     }
 
@@ -83,9 +83,9 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
 
         Assert.Equal(
             [
-                """content/scenes/crypt.json:6: "flam/pointLight" changes "flam" in props/torch, which has no entity there.""",
-                """content/scenes/crypt.json:8: "bracket" is in props/torch already. To change it here, write its path before the component, as in "bracket/transform".""",
-                """content/scenes/crypt.json:13: "right" places props/lamp, which isn't among the scenes.""",
+                """content/scenes/crypt.scene:6: "flam/pointLight" changes "flam" in props/torch, which has no entity there.""",
+                """content/scenes/crypt.scene:8: "bracket" is in props/torch already. To change it here, write its path before the component, as in "bracket/transform".""",
+                """content/scenes/crypt.scene:13: "right" places props/lamp, which isn't among the scenes.""",
             ],
             Found());
         Assert.Equal(["left", "left/bracket", "right"], Check(Project).Select(problem => problem.Entity));
@@ -94,7 +94,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
     [Theory]
     [InlineData("props/Torch")]
     [InlineData("Props/torch")]
-    [InlineData("props/torch.json")]
+    [InlineData("props/torch.scene")]
     [InlineData("../scenes/props/torch")]
     [InlineData("")]
     public void Takes_a_placed_scene_only_by_the_name_a_game_knows_it_by(string name)
@@ -102,7 +102,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
         Project.Write("props/torch", """{ "entities": { "flame": {} } }""");
         Project.Write("crypt", $$"""{ "entities": { "torch": { "scene": "{{name}}" } } }""");
 
-        Assert.StartsWith($"content/scenes/crypt.json:1: \"torch\" places {name}, which isn't among the scenes", Assert.Single(Found()));
+        Assert.StartsWith($"content/scenes/crypt.scene:1: \"torch\" places {name}, which isn't among the scenes", Assert.Single(Found()));
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
               }
             }
             """).Scene;
-        ContentProblem About(int? line, string text) => SceneCheck.About(ContentProblem.FromGame($"scenes/crypt.json{(line is null ? "" : $":{line}")}: {text}", name => name), scene);
+        ContentProblem About(int? line, string text) => SceneCheck.About(ContentProblem.FromGame($"scenes/crypt.scene{(line is null ? "" : $":{line}")}: {text}", name => name), scene);
 
         Assert.Equal(("door/handle", "entities.door.children.handle"), (About(4, "door/handle model is missing").Entity, About(4, "door/handle model is missing").Field));
         Assert.Equal("door frame", About(7, "door frame model must be text").Entity);
@@ -131,7 +131,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
         Assert.Equal("door", About(null, "door model must be text").Entity);
         Assert.Equal((null, null), (About(9, "gate must be an object, with its components in it").Entity, About(9, "gate must be an object").Field));
         Assert.Equal((null, "entities"), (About(1, "entities is missing").Entity, About(1, "entities is missing").Field));
-        Assert.Null(SceneCheck.About(ContentProblem.FromGame("scenes/crypt.json:3: this is not valid JSON: no", name => name), null).Field);
+        Assert.Null(SceneCheck.About(ContentProblem.FromGame("scenes/crypt.scene:3: this is not valid JSON: no", name => name), null).Field);
     }
 
     [Theory]
@@ -179,7 +179,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
             Project.Write(scene, """{ "entities": { "left": { "scene": "props/torch" }, "right": { "scene": "props/torch" } } }""");
         }
 
-        Assert.Equal(["""content/scenes/props/torch.json:3: "flame" places props/flame, which isn't among the scenes."""], Found());
+        Assert.Equal(["""content/scenes/props/torch.scene:3: "flame" places props/flame, which isn't among the scenes."""], Found());
     }
 
     [Fact]
@@ -197,8 +197,8 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
 
         Assert.Equal(
             [
-                """content/scenes/crypt.json:3: "north/way//back" places crypt, which is the scene it's in, so it would never end.""",
-                """content/scenes/hall.json:1: "back//north/way" places hall, which is the scene it's in, so it would never end.""",
+                """content/scenes/crypt.scene:3: "north/way//back" places crypt, which is the scene it's in, so it would never end.""",
+                """content/scenes/hall.scene:1: "back//north/way" places hall, which is the scene it's in, so it would never end.""",
             ],
             Found());
         Assert.Equal(["north/way", "back"], Check(Project).Select(problem => problem.Entity));
@@ -209,11 +209,11 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
     {
         Project.Write("crypt", """{ "entities": { "torch": { "scene": "props/torch" } } }""");
         string torch = Project.Write("props/torch", "{\n  \"entities\"");
-        Assert.StartsWith("content/scenes/props/torch.json:2: ", Assert.Single(Found()));
+        Assert.StartsWith("content/scenes/props/torch.scene:2: ", Assert.Single(Found()));
 
         using (new FileStream(torch, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            Assert.StartsWith("content/scenes/props/torch.json:1: The file couldn't be read: ", Assert.Single(Found()));
+            Assert.StartsWith("content/scenes/props/torch.scene:1: The file couldn't be read: ", Assert.Single(Found()));
         }
     }
 }

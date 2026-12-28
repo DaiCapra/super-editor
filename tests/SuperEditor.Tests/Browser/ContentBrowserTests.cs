@@ -82,7 +82,7 @@ public class ContentBrowserTests
         Is("textures/stone/floor.TGA", FileKind.Texture);
         Is("sounds/drip.ogg", FileKind.Sound);
         Is("fonts/title.ttf", FileKind.Font);
-        Is("scenes/props/torch.json", FileKind.Scene);
+        Is("scenes/props/torch.scene", FileKind.Scene);
         Is("items/axe.json", FileKind.Record);
         Is("loose.json", FileKind.Other);
         Is("notes.txt", FileKind.Other);
@@ -157,7 +157,7 @@ public class ContentBrowserTests
         Assert.Equal("items", Files(host).Folder);
         Files(host).Enter("scenes/props");
         host.Run.Ticks(2);
-        host.Click(ContentGridPanel.ItemId("scenes/props/torch.json"));
+        host.Click(ContentGridPanel.ItemId("scenes/props/torch.scene"));
         host.Click(FilePanel.OpenId);
         host.Run.Ticks(2);
         Assert.Equal("props/torch", host.Session.Name);
@@ -173,7 +173,7 @@ public class ContentBrowserTests
         Files(host).Enter("scenes");
         host.Run.Ticks(2);
 
-        DoubleClick(host, "scenes/crypt.json");
+        DoubleClick(host, "scenes/crypt.scene");
 
         Assert.True(host.Has("scene-view"));
         Assert.Equal("door", host.Session.Selected);

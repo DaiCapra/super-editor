@@ -349,9 +349,9 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
                     var after = project.Files();
                     Assert.True(IsWhole(project, scene, entities.Length + (command.Contains("add") ? 1 : 0), whole: !command.Contains("remove")), line);
                     commands.Does("undo");
-                    Assert.True(before[$"content/scenes/{scene}.json"] == project.Files()[$"content/scenes/{scene}.json"], line);
+                    Assert.True(before[$"content/scenes/{scene}.scene"] == project.Files()[$"content/scenes/{scene}.scene"], line);
                     commands.Does("redo");
-                    Assert.True(after[$"content/scenes/{scene}.json"] == project.Files()[$"content/scenes/{scene}.json"], line);
+                    Assert.True(after[$"content/scenes/{scene}.scene"] == project.Files()[$"content/scenes/{scene}.scene"], line);
                     commands.Does("undo");
                     ran++;
                 }
@@ -386,14 +386,14 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         string before = Project.Read("yard");
 
         Assert.Equal(
-            "Can't undo scene rename yard zone field: entities.zone in content/scenes/yard.json was changed since, by claude with scene add yard zone.",
+            "Can't undo scene rename yard zone field: entities.zone in content/scenes/yard.scene was changed since, by claude with scene add yard zone.",
             Project.Commands("daniel").Refuses("undo"));
         Assert.Equal(before, Project.Read("yard"));
 
         Project.Commands("claude").Does("undo");
         Project.Commands("claude").Does("scene remove yard field");
         Assert.Equal(
-            "Can't undo scene rename yard zone field: entities.field in content/scenes/yard.json was changed since, by claude with scene remove yard field.",
+            "Can't undo scene rename yard zone field: entities.field in content/scenes/yard.scene was changed since, by claude with scene remove yard field.",
             Project.Commands("daniel").Refuses("undo"));
 
         Project.Commands("claude").Does("undo");
@@ -420,7 +420,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         string[] lines = project.Commands().Does("scene describe yard").Text.Split('\n');
 
         Assert.Equal(["yard", "  gate", "    bell: loud true", "  lamp: scene \"gone\""], lines[..4]);
-        Assert.Contains("yard.json:1: \"lamp\" places gone, which isn't among the scenes.", lines);
+        Assert.Contains("yard.scene:1: \"lamp\" places gone, which isn't among the scenes.", lines);
     }
 
     /// <summary>Whether a scene reads without a problem and, when nothing was taken out, has this many entities.</summary>

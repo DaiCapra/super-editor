@@ -4,6 +4,7 @@ using Super.Ui;
 using SuperEditor.Hierarchy;
 using SuperEditor.Play;
 using SuperEditor.Records;
+using SuperEditor.SceneView;
 using SuperEditor.Settings;
 using SuperEditor.Docking;
 
@@ -27,10 +28,13 @@ public sealed class GameViewTests : IDisposable
         _game.Dispose();
     }
 
+    /// <summary>The scene view's place with the tabs of the scenes over it, which is all the room a panel has there.</summary>
+    private static UiRect WithTabs(UiRect view) => view with { Y = view.Y - SceneTabs.Height, Height = view.Height + SceneTabs.Height };
+
     [Fact]
     public void Shows_the_scene_and_the_game_in_turn_by_their_tabs_and_by_their_keys()
     {
-        var pane = _run.FrameOf("scene-view");
+        var pane = WithTabs(_run.FrameOf("scene-view"));
         Assert.True(_run.Element(DockHeader.TabId(EditorPanel.Scene)).Checked);
 
         _run.Click(DockHeader.TabId(EditorPanel.Game));
@@ -64,7 +68,7 @@ public sealed class GameViewTests : IDisposable
         _run.Ticks(2);
         Assert.True(_host.Shown);
         Assert.Equal(1, _host.Focused);
-        var pane = _run.Game.Viewport.Pane;
+        var pane = WithTabs(_run.Game.Viewport.Pane);
         Assert.Equal(new WindowBounds((int)pane.X, (int)pane.Y, (int)pane.Right, (int)pane.Bottom), _host.Bounds);
 
         _host.HasGame = false;

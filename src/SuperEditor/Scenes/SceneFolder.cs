@@ -1,7 +1,8 @@
 namespace SuperEditor.Scenes;
 
 /// <summary>
-/// The folder a project keeps its scenes in, <c>content/scenes</c>, with one scene in each JSON file. A scene's name
+/// The folder a project keeps its scenes in, <c>content/scenes</c>, with one scene in each file that ends in
+/// <c>.scene</c>, which is JSON. A scene's name
 /// is its file's path from there, with forward slashes and no extension, such as <c>props/torch</c>.
 /// </summary>
 /// <param name="root">The folder.</param>
@@ -11,7 +12,7 @@ namespace SuperEditor.Scenes;
 /// </param>
 public sealed class SceneFolder(string root, bool deep = true)
 {
-    internal const string Extension = ".json";
+    internal const string Extension = ".scene";
 
     private const string ContentFolder = "content";
     private const string ScenesFolder = "scenes";
@@ -78,6 +79,9 @@ public sealed class SceneFolder(string root, bool deep = true)
 
         return true;
     }
+
+    /// <summary>Whether a file of this name is a scene. The engine skips one whose name starts with a dot.</summary>
+    internal static bool IsScene(string name) => name.EndsWith(Extension, StringComparison.Ordinal) && !name.StartsWith('.');
 
     /// <summary>The name of the scene a file under the folder holds.</summary>
     public string NameOf(string file)

@@ -7,8 +7,9 @@ using SuperEditor.SceneView;
 namespace SuperEditor;
 
 /// <summary>
-/// The scene the editor has open: what its file holds, where everything in it stands, what's selected, how the
-/// hierarchy is folded and where the scene view looks from. The files are the only state of the scene itself, so
+/// The scenes the editor has open, each a tab, and the one of them that shows: what its file holds, where everything in
+/// it stands, what's selected, how the hierarchy is folded and where the scene view looks from. The others keep what was
+/// selected and folded in them and where the camera was. The files are the only state of the scene itself, so
 /// <see cref="Refresh"/> reads them again when they change on disk.
 /// </summary>
 public sealed class SceneSession
@@ -25,6 +26,9 @@ public sealed class SceneSession
 
     /// <summary>The entity a click with Shift selects from: the last one that was picked by itself or added.</summary>
     private string? _anchor;
+
+    /// <summary>How the open scenes that don't show were left, by their names.</summary>
+    private readonly Dictionary<string, LeftScene> _left = new(StringComparer.Ordinal);
 
     /// <summary>What the open scene's files last held, or null when none is open.</summary>
     private SceneFiles? _files;
@@ -79,7 +83,13 @@ public sealed class SceneSession
     /// <summary>The name of every scene in the folder. It's a new list whenever the names change.</summary>
     public IReadOnlyList<string> Names { get; private set; }
 
-    /// <summary>The open scene's name, such as <c>crypt</c>, or null when none is open.</summary>
+    /// <summary>
+    /// The names of the scenes that are open, in the order they were opened, with <see cref="Name"/> among them. It's a new
+    /// list whenever it changes.
+    /// </summary>
+    public IReadOnlyList<string> Tabs { get; private set; } = [];
+
+    /// <summary>The name of the open scene that shows, such as <c>crypt</c>, or null when none is open.</summary>
     public string? Name { get; private set; }
 
     /// <summary>
@@ -182,7 +192,10 @@ public sealed class SceneSession
     /// <summary>Told when something is selected here, or nothing is, by whoever does it. The properties and the keys follow.</summary>
     public Action<bool>? Chosen { get; set; }
 
-    /// <summary>Opens another scene of the folder by name, with nothing selected and the camera on all of it.</summary>
+    /// <summary>
+    /// Shows a scene of the folder by name. One that's open already is as it was left, and any other opens in a tab of its
+    /// own, with nothing selected and the camera on all of it. The one that shows stays as it is.
+    /// </summary>
     public void Open(string name)
     {
         if (Folder is null)
@@ -190,16 +203,138 @@ public sealed class SceneSession
             throw new InvalidOperationException("A scene can only be opened from a folder of scenes.");
         }
 
+        if (name == Name)
+        {
+            Refresh();
+            return;
+        }
+
+        if (Name is { } last)
+        {
+            if (Names.Contains(last))
+            {
+                _left[last] = new LeftScene(Selection, Selected, _anchor, [.. _collapsed], [.. _openedPlaced], Camera.Kept, _opened);
+            }
+            else
+            {
+                // Its file is gone, so there's nothing to go back to.
+                Tabs = [.. Tabs.Where(tab => tab != last)];
+            }
+        }
+
+        Show(name);
+    }
+
+    /// <summary>
+    /// Closes the tab of an open scene. When it's the one that shows, the next one does then, or the one before the last.
+    /// After the only one, no scene is open. It's false when the scene had no tab.
+    /// </summary>
+    public bool Close(string name)
+    {
+        int at = Tabs.ToList().IndexOf(name);
+        if (at < 0)
+        {
+            return false;
+        }
+
+        Tabs = [.. Tabs.Where(tab => tab != name)];
+        _left.Remove(name);
+        if (name == Name && Tabs.Count > 0)
+        {
+            Show(Tabs[Math.Min(at, Tabs.Count - 1)]);
+        }
+        else if (name == Name)
+        {
+            ShowNothing();
+        }
+
+        return true;
+    }
+
+    /// <summary>Shows the open scene this many tabs after the one that shows, or before it for a negative number, round from the last to the first.</summary>
+    public void StepTab(int by)
+    {
+        if (Name is { } name && Tabs.Count > 1)
+        {
+            int at = Tabs.ToList().IndexOf(name);
+            Open(Tabs[((at + by) % Tabs.Count + Tabs.Count) % Tabs.Count]);
+        }
+    }
+
+    /// <summary>Has an open scene go on under another name, as its file has that now. Nothing else about it changes.</summary>
+    public void Rename(string from, string to)
+    {
+        if (!Tabs.Contains(from))
+        {
+            return;
+        }
+
+        Tabs = [.. Tabs.Select(tab => tab == from ? to : tab)];
+        if (_left.Remove(from, out var left))
+        {
+            _left[to] = left;
+        }
+
+        if (Name == from)
+        {
+            Name = to;
+            Load();
+        }
+    }
+
+    /// <summary>Shows a scene as it was left, or as one that was just opened, and leaves the last one behind.</summary>
+    private void Show(string name)
+    {
         StopTrying();
-        Select(null);
+        SetSelection([], null, null);
+        if (!Tabs.Contains(name))
+        {
+            Tabs = [.. Tabs, name];
+        }
+
         Name = name;
         _files = null;
         _collapsed.Clear();
         _openedPlaced.Clear();
+        bool wasOpen = _left.Remove(name, out var left);
+        if (wasOpen)
+        {
+            _collapsed.UnionWith(left!.Collapsed);
+            _openedPlaced.UnionWith(left.OpenedPlaced);
+            SetSelection(left.Selection, left.Selected, left.Anchor);
+        }
+
         Folded();
         Load();
-        _opened = CameraPlace.Of(Camera);
-        FrameAll();
+        if (wasOpen)
+        {
+            Camera.Restore(left!.Camera);
+            _opened = left.Opened;
+        }
+        else
+        {
+            _opened = Camera.Kept;
+            FrameAll();
+        }
+
+        Chosen?.Invoke(Selected is not null);
+    }
+
+    /// <summary>Has no scene open, and so nothing selected or shown.</summary>
+    private void ShowNothing()
+    {
+        SetSelection([], null, null);
+        Name = null;
+        _files = null;
+        _opened = null;
+        _collapsed.Clear();
+        _openedPlaced.Clear();
+        Folded();
+        StopTrying();
+        LayOut();
+        Revision++;
+        _tops = null;
+        Chosen?.Invoke(false);
     }
 
     /// <summary>
@@ -241,6 +376,10 @@ public sealed class SceneSession
                 folds.Clear();
                 folds.UnionWith(paths);
             }
+        }
+        else if (moved is not null && _left.TryGetValue(moved.Scene, out var left))
+        {
+            _left[moved.Scene] = left.With(moved);
         }
 
         Load();
@@ -305,7 +444,7 @@ public sealed class SceneSession
         if (_opened is { } opened)
         {
             _opened = null;
-            if (opened == CameraPlace.Of(Camera))
+            if (opened == Camera.Kept)
             {
                 FrameAll();
             }
@@ -326,7 +465,7 @@ public sealed class SceneSession
 
     /// <summary>
     /// Looks for scenes added to the folder or taken from it. The first scene of a project that had none is opened,
-    /// as it would have been had it been there from the start.
+    /// as it would have been had it been there from the start. When the project had scenes and all were closed, none is.
     /// </summary>
     public void RefreshNames()
     {
@@ -335,11 +474,25 @@ public sealed class SceneSession
             return;
         }
 
+        bool hadNone = Names.Count == 0;
         Names = names;
-        if (Name is null && First(names) is { } first)
+        if (Tabs.Any(IsGone))
+        {
+            foreach (string gone in Tabs.Where(IsGone))
+            {
+                _left.Remove(gone);
+            }
+
+            Tabs = [.. Tabs.Where(tab => !IsGone(tab))];
+        }
+
+        if (Name is null && hadNone && First(names) is { } first)
         {
             Open(first);
         }
+
+        // The one that shows stays, as its file may only be away for a moment.
+        bool IsGone(string tab) => tab != Name && !names.Contains(tab);
     }
 
     /// <summary>
@@ -476,7 +629,7 @@ public sealed class SceneSession
     }
 
     /// <summary>
-    /// Selects an entity of the scene in a file, such as <c>content/scenes/crypt.json</c>, and opens that scene when
+    /// Selects an entity of the scene in a file, such as <c>content/scenes/crypt.scene</c>, and opens that scene when
     /// another one is open. It's false, and nothing changes, when the file is no scene of the project.
     /// </summary>
     public bool RevealFile(string file, string? entity)
@@ -617,7 +770,7 @@ public sealed class SceneSession
 
         if (_opened is not null)
         {
-            _opened = CameraPlace.Of(Camera);
+            _opened = Camera.Kept;
         }
     }
 
@@ -645,9 +798,18 @@ public sealed class SceneSession
         _tops = null;
     }
 
-    /// <summary>Where a camera is and which way it looks. How wide it sees isn't part of it, as nobody moves it by that.</summary>
-    private readonly record struct CameraPlace(Vector3 Pivot, float Yaw, float Pitch, float Distance)
+    /// <summary>An open scene that doesn't show, as it was left.</summary>
+    /// <param name="Opened">What <see cref="_opened"/> was, for a scene that was left before its models were measured.</param>
+    private sealed record LeftScene(
+        IReadOnlyList<string> Selection, string? Selected, string? Anchor, IReadOnlyList<string> Collapsed, IReadOnlyList<string> OpenedPlaced, CameraPlace Camera, CameraPlace? Opened)
     {
-        public static CameraPlace Of(SceneCamera camera) => new(camera.Pivot, camera.Yaw, camera.Pitch, camera.Distance);
+        /// <summary>The same with an entity's paths as they are after it moved.</summary>
+        public LeftScene With(EntityMove moved)
+        {
+            return this with { Selection = Now(Selection), Selected = NowAt(Selected), Anchor = NowAt(Anchor), Collapsed = Now(Collapsed), OpenedPlaced = Now(OpenedPlaced) };
+
+            string? NowAt(string? path) => path is null ? null : moved.Moved(path) ?? path;
+            IReadOnlyList<string> Now(IReadOnlyList<string> paths) => [.. paths.Select(path => moved.Moved(path) ?? path)];
+        }
     }
 }

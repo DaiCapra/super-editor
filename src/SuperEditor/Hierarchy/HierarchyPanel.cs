@@ -69,6 +69,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyEdits Edits, 
         string? note = Session switch
         {
             { Name: null, Folder: null } => "No scene is open.",
+            { Name: null, Names.Count: > 0 } => "No scene is open.",
             { Name: null } => "This project has no scenes yet.",
             { Scene: null } => "The scene couldn't be read.",
             { Rows.Count: 0 } => "The scene has no entities.",

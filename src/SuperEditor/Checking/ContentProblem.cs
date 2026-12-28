@@ -82,11 +82,11 @@ public sealed partial record ContentProblem(string? File, int? Line, string Text
         };
     }
 
-    [GeneratedRegex(@"^(?<file>[^:]+\.json|content/[^:]+)(:(?<line>\d{1,9}))?: (?<text>.+)$", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"^(?<file>[^:]+\.(json|scene)|content/[^:]+)(:(?<line>\d{1,9}))?: (?<text>.+)$", RegexOptions.ExplicitCapture)]
     private static partial Regex Game();
 
     /// <summary>The place at the end is the reader's own, and the line is known already.</summary>
-    [GeneratedRegex(@"^(?<file>[^()]+\.json)\((?<line>\d{1,9})(,\d+)?\): error( \w+)?: (?<text>.+?)( LineNumber: .*)?$", RegexOptions.ExplicitCapture)]
+    [GeneratedRegex(@"^(?<file>[^()]+\.(json|scene))\((?<line>\d{1,9})(,\d+)?\): error( \w+)?: (?<text>.+?)( LineNumber: .*)?$", RegexOptions.ExplicitCapture)]
     private static partial Regex Build();
 
     [GeneratedRegex(@"\[\d+\]|[^.\[\]]+")]

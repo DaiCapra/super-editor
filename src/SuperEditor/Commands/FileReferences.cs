@@ -38,7 +38,7 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
     /// <summary>Changes every value that names the file, and the paths in the file itself that count from its folder.</summary>
     public void Change()
     {
-        call.Values.ReadTogether(ContentWith(".json").Select(ContentFolder.InProject));
+        call.Values.ReadTogether(DataFiles().Select(ContentFolder.InProject));
         foreach (var (record, _, texts) in RecordReferences.Holding(call, [_name], _name))
         {
             if (texts.Change(call.Values, record.File, (_, text, schema) => Follow(text, schema)))
@@ -57,7 +57,7 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
         }
 
         string[] ends = [ContentFiles.NameOf(from)];
-        foreach (string path in ContentWith(".json"))
+        foreach (string path in DataFiles())
         {
             string file = ContentFolder.InProject(path);
             CheckKnown(path, file);
@@ -82,7 +82,7 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
             string? path = ContentFolder.IsIn(name, RecordFolder.ContentFolder) ? ContentFiles.InContent(name) : null;
             return FileLines.In(NowIn(name), File.ReadLines(file), line => Says(line) || (path is not null && LeadsHere(path, line)));
         });
-        var data = ContentWith(".json").SelectMany(path =>
+        var data = DataFiles().SelectMany(path =>
         {
             string file = ContentFolder.InProject(path);
             return FileLines.In(NowIn(file), LinesOf(file), line => Says(line) && !(_isScene && IsKey(line)));
@@ -277,6 +277,9 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
     /// <summary>The same for a name from the project's folder.</summary>
     private string NowIn(string file) =>
         ContentFolder.IsIn(file, RecordFolder.ContentFolder) ? ContentFolder.InProject(NowAt(ContentFiles.InContent(file))) : file;
+
+    /// <summary>Every file of the content folder that has JSON in it, scenes among them.</summary>
+    private IEnumerable<string> DataFiles() => ContentWith(".json").Concat(ContentWith(SceneFolder.Extension)).Order(StringComparer.Ordinal);
 
     /// <summary>The files in the content folder that end like this, by their paths in ordinal order.</summary>
     private IEnumerable<string> ContentWith(string extension) => RecordFolder.FoldersFrom(call.Project.FileOf(RecordFolder.ContentFolder))

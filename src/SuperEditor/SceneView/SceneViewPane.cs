@@ -2,15 +2,17 @@ using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Play;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.SceneView;
 
 /// <summary>
 /// The scene view in the window: the picture of the open scene or of the running game, with the toolbar over one corner and, over another,
 /// what's wrong with its files and what stopped the game from playing. Only the toolbar takes the mouse, which
-/// <see cref="SceneControls"/> reads everywhere else for the camera and for picking.
+/// <see cref="SceneControls"/> reads everywhere else for the camera and for picking. The tabs of the open scenes are over all of it.
 /// </summary>
-public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play, SceneToolContext Tools) : UiView
+/// <param name="ShowScene">Has the window show the open scene, in place of the running game.</param>
+public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play, SceneToolContext Tools, Action ShowScene) : UiView
 {
     /// <summary>What shows before there's a picture, near the colour the picture's own sky has.</summary>
     private static readonly Color Backdrop = Color.Hex("#1B1C1F");
@@ -74,7 +76,8 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
         {
             _ when live => view,
             ({ } open, _) => view,
-            (_, { } folder) => view.Overlay(Empty("This project has no scenes yet.", $"A scene is a JSON file in {folder.Root}.", colors)),
+            (_, not null) when Session.Names.Count > 0 => view.Overlay(Empty("No scene is open.", "Double-click one in Files to open it.", colors)),
+            (_, { } folder) => view.Overlay(Empty("This project has no scenes yet.", $"A scene is a {SceneFolder.Extension} file in {folder.Root}.", colors)),
             _ => view.Overlay(Empty("No scene is open.", "Start the editor with a project's folder or a scene file.", colors)),
         };
 
@@ -92,7 +95,8 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
             view = view.Overlay(new SceneToolbar(Tools), Alignment.TopLeading);
         }
 
-        return view.Id("scene-view");
+        view = view.Id("scene-view");
+        return Use(() => Session.Tabs.Count) == 0 ? view : new VStack(HorizontalAlignment.Leading, 0f) { new SceneTabs(Session, ShowScene), view }.Stretched();
     }
 
     private static UiView Empty(string what, string next, ThemeColors colors) => new VStack(HorizontalAlignment.Center, 6f)

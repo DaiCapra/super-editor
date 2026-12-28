@@ -157,6 +157,18 @@ public sealed class SceneCamera
         _through = camera;
     }
 
+    /// <summary>All that says where it stands and which way it looks, to go back to with <see cref="Restore"/>. How wide it sees isn't part of it.</summary>
+    public CameraPlace Kept => new(Pivot, Yaw, Pitch, Distance, View, _perspective, _through);
+
+    /// <summary>Stands and looks as it did when this was kept.</summary>
+    public void Restore(CameraPlace place)
+    {
+        (Pivot, Yaw, Pitch, Distance) = (place.Pivot, place.Yaw, place.Pitch, place.Distance);
+        View = place.View;
+        _perspective = place.Perspective;
+        _through = place.Through;
+    }
+
     /// <summary>Changes one of the numbers that say where it stands, which ends looking through another camera.</summary>
     private void Move<T>(ref T field, T value)
         where T : struct, IEquatable<T>
@@ -280,3 +292,9 @@ public sealed class SceneCamera
         Distance = Math.Clamp(fits, MinDistance, MaxDistance);
     }
 }
+
+/// <summary>Where a <see cref="SceneCamera"/> stands and which way it looks.</summary>
+/// <param name="Perspective">The angles it goes back to when it sees with perspective again.</param>
+/// <param name="Through">The scene's own camera that it looks through, or null.</param>
+public readonly record struct CameraPlace(
+    Vector3 Pivot, float Yaw, float Pitch, float Distance, CameraView View, (float Yaw, float Pitch) Perspective, Camera? Through);

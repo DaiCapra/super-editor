@@ -50,11 +50,11 @@ public class ApplyToSourceTests
     [Fact]
     public void Says_why_it_could_not_be_applied_until_another_command_has_run()
     {
-        using var host = PropertiesHost.WithComponents(Lamp, "lamp", NotingRunner.Refusing("props/lamp.json can't be written to."));
+        using var host = PropertiesHost.WithComponents(Lamp, "lamp", NotingRunner.Refusing("props/lamp.scene can't be written to."));
 
         host.Click("apply-component:model");
         Assert.True(host.Has("refused:model"));
-        Assert.True(host.Shows("props/lamp.json can't be written to."));
+        Assert.True(host.Shows("props/lamp.scene can't be written to."));
 
         host.Commands.Answer = new CommandResult(true, "Done.");
         host.Click("apply-component:model");

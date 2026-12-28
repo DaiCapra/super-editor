@@ -117,7 +117,7 @@ public class EntityProblemTests
         Until(host, () => _programs.Started.Count == 2, "the game to start");
         foreach (string line in printed)
         {
-            _programs.Last.Say(line.StartsWith(' ') ? line : $"scenes/yard.json:9: {line}");
+            _programs.Last.Say(line.StartsWith(' ') ? line : $"scenes/yard.scene:9: {line}");
         }
 
         _programs.Last.Exit(1);

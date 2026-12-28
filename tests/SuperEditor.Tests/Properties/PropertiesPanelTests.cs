@@ -102,9 +102,9 @@ public class PropertiesPanelTests
 
         Assert.Equal(["scene set yard rules transform {}"], host.Commands.Lines);
 
-        host.Commands.Answer = new CommandResult(false, "yard.json can't be written to.");
+        host.Commands.Answer = new CommandResult(false, "yard.scene can't be written to.");
         host.Click("add-transform");
-        Assert.True(host.Shows("yard.json can't be written to."));
+        Assert.True(host.Shows("yard.scene can't be written to."));
     }
 
     [Fact]

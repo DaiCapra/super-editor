@@ -11,8 +11,6 @@ namespace SuperEditor.Browser;
 /// <param name="records">What knows which folders are catalogs.</param>
 public sealed class ContentFolder(ProjectFolder project, RecordFolder records)
 {
-    private const string Scenes = "scenes";
-
     /// <summary>What the engine cooks each kind of file from. A model's are in <see cref="RecordFolder"/>, which lists them for a form too.</summary>
     private static readonly (FileKind Kind, string[] Extensions)[] Known =
     [
@@ -67,9 +65,14 @@ public sealed class ContentFolder(ProjectFolder project, RecordFolder records)
 
     private static FileKind KindOf(string path, IReadOnlyList<string> catalogs)
     {
+        if (ContentFiles.SceneIn(path) is not null)
+        {
+            return FileKind.Scene;
+        }
+
         if (RecordFolder.IsRecord(ContentFiles.NameOf(path)))
         {
-            return IsIn(path, Scenes) ? FileKind.Scene : catalogs.Any(catalog => IsIn(path, catalog)) ? FileKind.Record : FileKind.Other;
+            return catalogs.Any(catalog => IsIn(path, catalog)) ? FileKind.Record : FileKind.Other;
         }
 
         return KindOf(path);

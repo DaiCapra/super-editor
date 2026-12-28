@@ -83,7 +83,7 @@ public sealed class SceneSessionTests : IDisposable
 
         Assert.Equal("cellar", session.Name);
         Assert.Null(session.Scene);
-        Assert.Contains("cellar.json: there's no such file", Assert.Single(session.Problems));
+        Assert.Contains("cellar.scene: there's no such file", Assert.Single(session.Problems));
 
         // It's read as soon as it's there.
         _project.Write("cellar", """{ "entities": { "barrel": {} } }""");
@@ -157,7 +157,7 @@ public sealed class SceneSessionTests : IDisposable
         Assert.True(_session.Refresh());
 
         string problem = Assert.Single(_session.Problems);
-        Assert.Equal("crypt.json:11: \"torch-left\" places props/Torch, which isn't among the scenes, as a name's case counts.", problem);
+        Assert.Equal("crypt.scene:11: \"torch-left\" places props/Torch, which isn't among the scenes, as a name's case counts.", problem);
         Assert.Contains(_session.Placed, placed => placed is { Key: "torch-left", Look: PlacedLook.Missing });
     }
 
@@ -171,7 +171,7 @@ public sealed class SceneSessionTests : IDisposable
         Assert.True(_session.Refresh());
         Assert.NotNull(_session.Scene!.Find("floor"));
         Assert.Equal("floor", _session.Selected);
-        Assert.StartsWith("crypt.json:4: ", Assert.Single(_session.Problems));
+        Assert.StartsWith("crypt.scene:4: ", Assert.Single(_session.Problems));
 
         _project.Write("crypt", Crypt);
         Assert.True(_session.Refresh());
@@ -195,9 +195,9 @@ public sealed class SceneSessionTests : IDisposable
 
         Assert.Equal(
             [
-                "crypt.json:3: \"ghost\" places props/ghost, which isn't among the scenes.",
-                "crypt.json:4: \"mirror\" places crypt, which is the scene it's in, so it would never end.",
-                "crypt.json:5: Two entities here are named \"door\". Only the first is read.",
+                "crypt.scene:3: \"ghost\" places props/ghost, which isn't among the scenes.",
+                "crypt.scene:4: \"mirror\" places crypt, which is the scene it's in, so it would never end.",
+                "crypt.scene:5: Two entities here are named \"door\". Only the first is read.",
             ],
             session.Problems);
     }
@@ -294,8 +294,10 @@ public sealed class SceneSessionTests : IDisposable
         Assert.Null(_session.Selected);
         Assert.Equal(["bracket", "flame"], _session.Rows.Select(row => row.Path));
 
+        // The first is as it was left.
         _session.Open("crypt");
-        Assert.False(_session.IsCollapsed("door"));
+        Assert.True(_session.IsCollapsed("door"));
+        Assert.Equal("floor", _session.Selected);
     }
 
     [Fact]
@@ -303,21 +305,21 @@ public sealed class SceneSessionTests : IDisposable
     {
         _session.Toggle("door");
 
-        Assert.True(_session.RevealFile("content/scenes/crypt.json", "door/handle"));
+        Assert.True(_session.RevealFile("content/scenes/crypt.scene", "door/handle"));
         Assert.Equal(("crypt", "door/handle", "door/handle"), (_session.Name, _session.Selected, _session.Revealed));
         Assert.False(_session.IsCollapsed("door"));
 
-        Assert.True(_session.RevealFile("content/scenes/props/torch.json", "flame"));
+        Assert.True(_session.RevealFile("content/scenes/props/torch.scene", "flame"));
         Assert.Equal(("props/torch", "flame", "flame"), (_session.Name, _session.Selected, _session.Revealed));
 
-        Assert.True(_session.RevealFile("content/scenes/crypt.json", null));
+        Assert.True(_session.RevealFile("content/scenes/crypt.scene", null));
         Assert.Equal(("crypt", null), (_session.Name, _session.Selected));
     }
 
     [Theory]
     [InlineData("content/items/axe.json")]
-    [InlineData("content/scenes/cellar.json")]
-    [InlineData("../elsewhere/crypt.json")]
+    [InlineData("content/scenes/cellar.scene")]
+    [InlineData("../elsewhere/crypt.scene")]
     public void Reveals_nothing_in_a_file_that_is_no_scene_of_the_project(string file)
     {
         _session.Select("floor");

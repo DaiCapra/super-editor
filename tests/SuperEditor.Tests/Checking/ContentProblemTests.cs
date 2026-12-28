@@ -69,6 +69,9 @@ public class ContentProblemTests
     [Fact]
     public void Reads_an_error_the_build_finds_in_a_content_file_and_no_other()
     {
+        var scene = ContentProblem.FromBuild(@"content\scenes\crypt.scene(3): error SUPER001: ',' is wrong.", name => name);
+        Assert.Equal((@"content\scenes\crypt.scene", 3), (scene.File, scene.Line));
+
         var problem = ContentProblem.FromBuild(@"content\items\axe.json(3): error SUPER001: ',' is an invalid start of a property name. LineNumber: 2 | BytePositionInLine: 14.", name => "game/" + name);
 
         Assert.Equal(@"game/content\items\axe.json:3: ',' is an invalid start of a property name.", problem.ToString());

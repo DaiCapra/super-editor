@@ -1,5 +1,6 @@
 using Super;
 using SuperEditor.Records;
+using SuperEditor.SceneView;
 using SuperEditor.Tests.Commands;
 using SuperEditor.Docking;
 
@@ -34,13 +35,14 @@ public class RecordListTests
         Assert.False(host.Has("records"));
         Assert.False(host.Has("catalog"));
         var middle = host.Run.FrameOf("scene-view");
+        float top = host.Run.FrameOf(SceneTabs.StripId).Y;
 
         host.Click(DockHeader.TabId(EditorPanel.Records));
 
         Assert.True(host.Has("hierarchy"));
         Assert.False(host.Has("scene-view"));
         var (list, table) = (host.Run.FrameOf("records"), host.Run.FrameOf("catalog"));
-        Assert.Equal((middle.X, middle.Y, middle.Bottom), (list.X, list.Y, list.Bottom));
+        Assert.Equal((middle.X, top, middle.Bottom), (list.X, list.Y, list.Bottom));
         Assert.Equal((list.Right + EditorLayout.Line, middle.Right), (table.X, table.Right));
         Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Listed(host));
         Assert.Equal(Listed(host), host.Ids("catalog"));

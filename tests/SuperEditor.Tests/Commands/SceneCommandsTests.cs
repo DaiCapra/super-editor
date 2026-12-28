@@ -86,7 +86,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     [InlineData("scene set crypt door leaf/model \"models/door.glb\"", "crypt: door places no scene, so there's no leaf in it to change. An entity of crypt itself is named by its path.")]
     [InlineData("scene set crypt torch-left flame//pointLight.range 9", "flame//pointLight.range doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.")]
     [InlineData("scene set crypt door transform..x 1", "transform..x doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.")]
-    [InlineData("scene set crypt floor model.file 1", "entities.floor.model in content/scenes/crypt.json isn't an object, so there's no file in it. Set it as a whole.")]
+    [InlineData("scene set crypt floor model.file 1", "entities.floor.model in content/scenes/crypt.scene isn't an object, so there's no file in it. Set it as a whole.")]
     [InlineData("scene unset crypt door/handle transform.rotation", "crypt: door/handle transform.rotation isn't set, so there's nothing to remove.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
@@ -142,7 +142,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
 
         string why = project.Commands().Refuses("scene set yard gate open true");
 
-        Assert.StartsWith("content/scenes/yard.json can't be read, so it has to be fixed by hand first. Line 3 ", why);
+        Assert.StartsWith("content/scenes/yard.scene can't be read, so it has to be fixed by hand first. Line 3 ", why);
         Assert.Equal(before, File.ReadAllText(file));
     }
 
@@ -162,7 +162,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
         using var project = TempProject.With(("yard", """{ "entities": { "gate": { "open": true }, "gate": {} } }"""));
 
         Assert.Equal(
-            "entities.gate in content/scenes/yard.json is there twice, so it isn't clear which is meant. Take one of them out by hand first.",
+            "entities.gate in content/scenes/yard.scene is there twice, so it isn't clear which is meant. Take one of them out by hand first.",
             project.Commands().Refuses("scene set yard gate open false"));
     }
 
@@ -235,7 +235,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
                 {
                     commands.Does($"scene unset {scene} {row.Path} {component}");
                     commands.Does("undo");
-                    Assert.True(before[$"content/scenes/{scene}.json"] == Project.Files()[$"content/scenes/{scene}.json"], $"{scene} {row.Path} {component}");
+                    Assert.True(before[$"content/scenes/{scene}.scene"] == Project.Files()[$"content/scenes/{scene}.scene"], $"{scene} {row.Path} {component}");
                 }
             }
         }

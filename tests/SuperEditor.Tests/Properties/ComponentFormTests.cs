@@ -421,7 +421,7 @@ public class ComponentFormTests
         using var host = Noting("""
             "bulb": { "pointLight": { "color": [1, 1, 1], "range": 6 } }
             """, "bulb");
-        host.Commands.Answer = new CommandResult(false, "yard.json can't be written to.");
+        host.Commands.Answer = new CommandResult(false, "yard.scene can't be written to.");
 
         host.Type("pointLight.color.x", "0");
         host.ClickBeside();
@@ -429,7 +429,7 @@ public class ComponentFormTests
         host.Click("remove-component:pointLight");
 
         Assert.Equal(["scene unset yard bulb pointLight"], host.Commands.Lines);
-        Assert.True(host.Shows("yard.json can't be written to."));
+        Assert.True(host.Shows("yard.scene can't be written to."));
     }
 
     /// <summary>The sample's schema has all of Super's own components, so each of them has to have a form that can be laid out.</summary>

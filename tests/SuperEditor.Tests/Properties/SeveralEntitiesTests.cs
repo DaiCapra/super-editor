@@ -319,12 +319,12 @@ public class SeveralEntitiesTests
     public void Says_why_an_edit_of_several_was_refused()
     {
         using var host = Noting(Doors, "door", "lever");
-        host.Commands.Answer = new CommandResult(false, "yard.json can't be written to.");
+        host.Commands.Answer = new CommandResult(false, "yard.scene can't be written to.");
 
         host.Enter(X, "5");
 
         Assert.True(host.Has("refused:transform.position"));
-        Assert.True(host.Shows("yard.json can't be written to."));
+        Assert.True(host.Shows("yard.scene can't be written to."));
     }
 
     [Fact]

@@ -76,6 +76,6 @@ public class TextFilesTests() : ProjectTests(new TempProject())
 
         var problem = Assert.Throws<IOException>(() => TextFiles.Read(file));
 
-        Assert.Equal("yard.json isn't UTF-8 text. Save it as UTF-8 in a text editor first.", problem.Message);
+        Assert.Equal("yard.scene isn't UTF-8 text. Save it as UTF-8 in a text editor first.", problem.Message);
     }
 }

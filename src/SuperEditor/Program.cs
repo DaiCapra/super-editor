@@ -47,6 +47,20 @@ var session = SceneSession.Start(open);
 // What comes after an option on the command line, or null when the option isn't there or is the last thing on it.
 string? After(string option) => args.SkipWhile(arg => arg != option).Skip(1).FirstOrDefault();
 
+// --tab props/torch opens that scene in a tab too, and shows it, such as for a screenshot of the tabs.
+if (args.Contains("--tab"))
+{
+    string? tab = After("--tab");
+    if (tab is null || !session.Names.Contains(tab))
+    {
+        Console.Error.WriteLine(tab is null ? "--tab needs the name of a scene after it, such as props/torch." : $"There's no scene {tab}.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    session.Open(tab);
+}
+
 // --select door/handle starts with that entity selected, such as for a screenshot of it.
 session.Select(After("--select"), reveal: true);
 

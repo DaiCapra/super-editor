@@ -10,7 +10,7 @@ namespace SuperEditor.Commands;
 /// as <c>door/handle</c>.
 /// </summary>
 /// <param name="name">The scene's name, such as <c>crypt</c>.</param>
-/// <param name="file">What the project calls the scene's file, such as <c>content/scenes/crypt.json</c>.</param>
+/// <param name="file">What the project calls the scene's file, such as <c>content/scenes/crypt.scene</c>.</param>
 /// <param name="find">Any scene of the project as it reads now, by its name, or null when there's none.</param>
 /// <param name="texts">What finds the texts in its components that name entities.</param>
 public sealed class SceneTree(RecordedValues values, string name, string file, Func<string, SceneReading?> find, SceneTexts texts)

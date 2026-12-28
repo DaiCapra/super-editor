@@ -157,10 +157,10 @@ public sealed class TransformFieldsTests : IDisposable
     [Fact]
     public void Says_why_a_change_was_refused_until_one_works()
     {
-        using var host = PropertiesHost.Start("door/handle", NotingRunner.Refusing("yard.json can't be written to."));
+        using var host = PropertiesHost.Start("door/handle", NotingRunner.Refusing("yard.scene can't be written to."));
 
         host.Enter(X, "2");
-        var refused = host.Run.ShownText.Single(shown => shown.Text == "yard.json can't be written to.");
+        var refused = host.Run.ShownText.Single(shown => shown.Text == "yard.scene can't be written to.");
         Assert.InRange(refused.Frame.Y, host.Run.FrameOf("edit:" + X).Bottom, host.Run.FrameOf("edit:transform.rotation.x").Y);
         Assert.Equal(Theme.Dark.Colors.Destructive, refused.Color);
         Assert.Equal("0.55", host.Value(X));
@@ -182,7 +182,7 @@ public sealed class TransformFieldsTests : IDisposable
     [Fact]
     public void Forgets_a_refusal_when_another_entity_is_selected_or_an_undo_works()
     {
-        using var host = PropertiesHost.Start("door/handle", NotingRunner.Refusing("yard.json can't be written to."));
+        using var host = PropertiesHost.Start("door/handle", NotingRunner.Refusing("yard.scene can't be written to."));
 
         host.Enter(X, "2");
         Assert.True(host.Has(Refusal));

@@ -65,7 +65,7 @@ public sealed class BuildPlanTests : IDisposable
         foreach (Action change in new Action[]
         {
             () => _game.WriteFile("content/items/axe.json", """{ "damage": 3 }"""),
-            () => _game.WriteFile("content/scenes/yard.json", "{}"),
+            () => _game.WriteFile("content/scenes/yard.scene", "{}"),
             () => File.Delete(_game.Path_("content/items/axe.json")),
         })
         {

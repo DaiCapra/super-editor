@@ -29,6 +29,9 @@ public sealed class EditorSettings
     /// <summary>Whether the game plays in the editor's Game tab, and not in a window of its own.</summary>
     public bool PlayInside { get; set; } = true;
 
+    /// <summary>Whether Windows opens a scene file with the editor on a double click.</summary>
+    public bool OpenSceneFiles { get; set; } = true;
+
     /// <summary>The angle the scene view covers from top to bottom, in degrees.</summary>
     public float FieldOfView { get; set; } = 50f;
 

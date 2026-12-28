@@ -439,12 +439,12 @@ public sealed class EditorGameTests : IDisposable
     [Fact]
     public void Shows_what_is_wrong_with_the_file_over_the_scene_view()
     {
-        Assert.DoesNotContain(Run.ShownText, shown => shown.Text.StartsWith("yard.json:"));
+        Assert.DoesNotContain(Run.ShownText, shown => shown.Text.StartsWith("yard.scene:"));
 
         _host.Project.Write("yard", "{ \"entities\": {");
         Run.Ticks(40);
 
-        Assert.Contains(Run.ShownText, shown => shown.Text.StartsWith("yard.json:1: "));
+        Assert.Contains(Run.ShownText, shown => shown.Text.StartsWith("yard.scene:1: "));
         Assert.True(Run.Shows("near"), "The last scene that could be read should still show.");
     }
 

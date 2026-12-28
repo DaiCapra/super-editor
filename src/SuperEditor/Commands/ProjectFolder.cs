@@ -4,7 +4,7 @@ namespace SuperEditor.Commands;
 
 /// <summary>
 /// The folder of the project whose files commands change. A file in it is named by its path from there with forward
-/// slashes, such as <c>content/scenes/crypt.json</c>, which is the same on every machine.
+/// slashes, such as <c>content/scenes/crypt.scene</c>, which is the same on every machine.
 /// </summary>
 public sealed class ProjectFolder(string root)
 {

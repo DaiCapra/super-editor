@@ -138,7 +138,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         string answer = DoesAndUndoes("rename models/torch.glb lamp.glb");
 
         Assert.Equal(
-            "models/torch.glb is now models/lamp.glb, also in 1 record (items/torch) and 2 scenes (props/torch and yard).\nThese lines have the old name too and weren't changed:\ncontent/scenes/yard.json:4",
+            "models/torch.glb is now models/lamp.glb, also in 1 record (items/torch) and 2 scenes (props/torch and yard).\nThese lines have the old name too and weren't changed:\ncontent/scenes/yard.scene:4",
             answer);
         Assert.Equal(yard.Replace("models/torch.glb", "models/lamp.glb").Replace("\"opens\": \"models/lamp.glb\"", "\"opens\": \"models/torch.glb\""), Project.Read("yard"));
     }
@@ -153,7 +153,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         int track = 1 + Array.FindIndex(Project.Read("crypt").Split('\n'), line => line.Contains("music/crypt.ogg"));
 
         Assert.Equal(
-            $"music/crypt.ogg is now music/deep.ogg.\nThese lines have the old name too and weren't changed:\nGame/Tunes.cs:2\ncontent/notes/tunes.json:2\ncontent/scenes/crypt.json:{track}",
+            $"music/crypt.ogg is now music/deep.ogg.\nThese lines have the old name too and weren't changed:\nGame/Tunes.cs:2\ncontent/notes/tunes.json:2\ncontent/scenes/crypt.scene:{track}",
             DoesAndUndoes("rename music/crypt.ogg deep"));
         Assert.Contains("\"music/crypt.ogg\"", Project.ReadFile("Game/Tunes.cs"));
     }
@@ -250,10 +250,10 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         Project.WriteFile("Game/Start.cs", "\nscenes.Load(\"props/torch\");");
         Project.Write("yard", """{ "entities": { "props/torch": 1, "a": { "opens": "props/torch", "children": { "b": { "scene": "props/torch" } } } } }""".Replace("\"props/torch\": 1, ", ""));
 
-        string answer = DoesAndUndoes("move scenes/props/torch.json scenes/lights/wall");
+        string answer = DoesAndUndoes("move scenes/props/torch.scene scenes/lights/wall");
 
         Assert.Equal(
-            "The scene props/torch is now lights/wall/torch, in content/scenes/lights/wall/torch.json, also in 2 scenes (crypt and yard).\nThese lines have the old name too and weren't changed:\nGame/Start.cs:2\ncontent/scenes/yard.json:1",
+            "The scene props/torch is now lights/wall/torch, in content/scenes/lights/wall/torch.scene, also in 2 scenes (crypt and yard).\nThese lines have the old name too and weren't changed:\nGame/Start.cs:2\ncontent/scenes/yard.scene:1",
             answer);
         Assert.Equal(torch.Replace("../../.schemas", "../../../.schemas"), Project.Read("lights/wall/torch"));
         Assert.Equal(crypt.Replace("\"props/torch\"", "\"lights/wall/torch\""), Project.Read("crypt"));
@@ -327,8 +327,9 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
     [InlineData("move models/axe.glb Models/tools", "There's no folder content/Models, but there's content/models, and the case of a name counts. Write it as it is.")]
     [InlineData("move models/axe.glb notes/a.json", "content/notes/a.json is a file, so nothing can go in it.")]
     [InlineData("move models/axe.glb models/tools/axe.glb", "models/tools/axe.glb reads like a file. Name the folder alone that axe.glb goes in. rename gives it another name.")]
-    [InlineData("move scenes/crypt.json models", "scenes/crypt.json is the scene crypt, and scenes have to be in scenes. Name a folder there, such as scenes/props.")]
-    [InlineData("move items/axe scenes", "items/axe.json would be a scene in scenes, as every JSON file there is one. Name another folder.")]
+    [InlineData("move scenes/crypt.scene models", "scenes/crypt.scene is the scene crypt, and scenes have to be in scenes. Name a folder there, such as scenes/props.")]
+    [InlineData("move items/axe scenes", "items/axe is in the catalog items, and what names it looks for it there. It can only go in a folder of items that's no catalog of its own.")]
+    [InlineData("move notes/old.scene scenes", "notes/old.scene would be a scene in scenes, as every .scene file there is one. Name another folder.")]
     [InlineData("move items/axe weapons", "items/axe is in the catalog items, and what names it looks for it there. It can only go in a folder of items that's no catalog of its own.")]
     [InlineData("move notes/a.json items", "notes/a.json would be a record of items, as every JSON file there is one. Name another folder.")]
     [InlineData("move items/none tools", "items has no none. It has axe, bread, crypt-key, steel-axe and torch.")]
@@ -337,6 +338,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
     public void Refuses_what_would_break_something(string command, string why, string? also = null, string? without = null)
     {
         Project.WriteFile("content/notes/a.json", "{}");
+        Project.WriteFile("content/notes/old.scene", "{}");
         Project.WriteFile("content/models/torch.glb.cook.json", "{}");
         Project.WriteFile("content/models/gone.glb.cook.json", "{}");
         Project.WriteFile("content/props/fern.gltf", """{ "buffers": [{ "uri": "fern%201.bin" }] }""");
@@ -402,13 +404,13 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         Assert.Equal(
             "There are no schemas in content/.schemas, so whether items/bread.json is a record isn't known. Run the game from its source once, which writes them.",
             Project.Commands().Refuses("move items/bread.json items/food"));
-        Project.Commands().Does("rename scenes/props/torch.json lamp");
+        Project.Commands().Does("rename scenes/props/torch.scene lamp");
         Assert.Contains("\"props/lamp\"", Project.Read("crypt"));
     }
 
     [Theory]
     [InlineData("content/items/axe.json", "{ \"id\": \"axe\", \"model\": \"models/axe.glb\" ")]
-    [InlineData("content/scenes/yard.json", "{ \"entities\": { \"a\": { \"model\": \"models/axe.glb\" } ")]
+    [InlineData("content/scenes/yard.scene", "{ \"entities\": { \"a\": { \"model\": \"models/axe.glb\" } ")]
     public void Refuses_when_what_may_name_the_file_cannot_be_read(string file, string text)
     {
         Project.WriteFile(file, text);
@@ -472,10 +474,10 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
     public void Undo_of_an_edit_says_who_moved_its_file_since()
     {
         Project.Commands("daniel").Does("scene set crypt lever transform.scale 1");
-        Project.Commands("claude").Does("rename scenes/crypt.json vault");
+        Project.Commands("claude").Does("rename scenes/crypt.scene vault");
 
         Assert.Equal(
-            "Can't undo scene set crypt lever transform.scale 1: entities.lever.transform.scale in content/scenes/crypt.json was changed since, by claude with rename scenes/crypt.json vault.",
+            "Can't undo scene set crypt lever transform.scale 1: entities.lever.transform.scale in content/scenes/crypt.scene was changed since, by claude with rename scenes/crypt.scene vault.",
             Project.Commands("daniel").Refuses("undo"));
     }
 
@@ -536,11 +538,11 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         var commands = new EditorCommands(session, author: "daniel");
         Assert.Equal("crypt", session.Name);
 
-        commands.Does("rename scenes/crypt.json vault");
+        commands.Does("rename scenes/crypt.scene vault");
         Check("vault");
         commands.Does("undo");
         Check("crypt");
-        commands.Does("move scenes/crypt.json scenes/old");
+        commands.Does("move scenes/crypt.scene scenes/old");
         Check("old/crypt");
 
         void Check(string name)

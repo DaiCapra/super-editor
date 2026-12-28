@@ -40,6 +40,13 @@ public sealed class LiveOrigins(LiveWorld world, SceneSession session)
         return _ids.GetValueOrDefault(key) ?? None;
     }
 
+    /// <summary>The same for what's at a path inside the scene that one of the open scene's entities places, such as <c>flame</c>.</summary>
+    public IReadOnlyList<string> IdsInside(string owner, string inside)
+    {
+        Follow();
+        return _keys.TryGetValue(ScenePath.Join(owner, inside), out string? key) ? IdsOf(key) : None;
+    }
+
     private string? KeyOf(LiveEntity entity) =>
         entity.Path is { } path && entity.Scene == session.Name ? _keys.GetValueOrDefault(path) : null;
 

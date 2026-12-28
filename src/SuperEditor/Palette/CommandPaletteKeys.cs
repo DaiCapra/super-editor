@@ -1,4 +1,6 @@
 using Super;
+using SuperEditor.Keyboard;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Palette;
 
@@ -6,7 +8,7 @@ namespace SuperEditor.Palette;
 /// The command palette's keys: what opens and closes it, and what moves through its list. Enter isn't one of them, as
 /// the box takes that itself.
 /// </summary>
-public sealed class CommandPaletteKeys(Input input, CommandPaletteState palette)
+public sealed class CommandPaletteKeys(Input input, CommandPaletteState palette, EditorSettings settings)
 {
     /// <summary>How many seconds an arrow is held before it moves on by itself.</summary>
     private const float RepeatAfter = 0.4f;
@@ -35,11 +37,14 @@ public sealed class CommandPaletteKeys(Input input, CommandPaletteState palette)
     });
 
     /// <summary>
-    /// Whether Ctrl+P or F1 was pressed. A focused text field, such as one of the properties, keeps Ctrl+P from the
-    /// editor but not a function key, so F1 opens the palette from there too.
+    /// Whether either of the palette's shortcuts was pressed. A focused text field, such as one of the properties, keeps
+    /// Ctrl+P from the editor but not a function key, so F1 opens the palette from there too.
     /// </summary>
-    private bool Toggles() =>
-        input.Pressed(Key.F1) || (input.Pressed(Key.P) && input.Ctrl());
+    private bool Toggles() => Toggles(Shortcuts.Palette) || Toggles(Shortcuts.PaletteToo);
+
+    /// <summary>The palette's own box shares its keys, so one that writes in it can't close it as well.</summary>
+    private bool Toggles(Shortcut shortcut) =>
+        shortcut.In(settings) is { } keys && !(palette.Open && keys.Types) && input.Pressed(keys);
 
     private void StepOrClose(GameTime time)
     {

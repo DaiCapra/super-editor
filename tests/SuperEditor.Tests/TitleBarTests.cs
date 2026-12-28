@@ -11,6 +11,7 @@ public class TitleBarTests
 
         foreach (var (id, part) in new[]
         {
+            (TitleBar.PanelsPlaceId, TitleBarPart.Panels),
             ("open-settings", TitleBarPart.Settings),
             ("minimize", TitleBarPart.Minimize),
             ("maximize", TitleBarPart.Maximize),

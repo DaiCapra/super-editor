@@ -1,6 +1,8 @@
 using Super;
 using Super.Ui;
+using SuperEditor.Keyboard;
 using SuperEditor.Logging;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Docking;
 
@@ -11,7 +13,7 @@ namespace SuperEditor.Docking;
 /// <param name="Content">What a panel has under its tab.</param>
 /// <param name="Actions">What a panel has at the end of the line with its tab while it shows, or null for nothing.</param>
 /// <param name="Popups">What's told of the mouse over each part, to know when something else is open over them.</param>
-public sealed record DockView(EditorPanels Panels, DockDrag Drag, Func<EditorPanel, UiView> Content, Func<EditorPanel, UiView?> Actions, PopupWatch Popups) : UiView
+public sealed record DockView(EditorPanels Panels, DockDrag Drag, Func<EditorPanel, UiView> Content, Func<EditorPanel, UiView?> Actions, PopupWatch Popups, EditorSettings Settings) : UiView
 {
     /// <summary>How wide the strip is that a line between two pieces is dragged by.</summary>
     private const float Grip = 7f;
@@ -83,7 +85,7 @@ public sealed record DockView(EditorPanels Panels, DockDrag Drag, Func<EditorPan
 
             // The scene view lets the mouse through, which it reads itself.
             Put(place.Inside, place.Front == EditorPanel.Scene ? panel : Watched(DockHeader.NameOf(place.Front), panel), place.Front);
-            Put(place.Header with { Height = place.Header.Height + EditorLayout.Line }, Watched(DockHeader.TabId(place.Tabs[0]) + " header", new DockHeader(Panels, Drag, place, Actions)), place.Group);
+            Put(place.Header with { Height = place.Header.Height + EditorLayout.Line }, Watched(DockHeader.TabId(place.Tabs[0]) + " header", new DockHeader(Panels, Drag, place, Actions, Settings)), place.Group);
         }
 
         UiView Watched(string name, UiView view)
@@ -133,7 +135,7 @@ internal sealed record DockArea(IReadOnlyList<UiRect> Frames, UiRect Room) : Lay
 }
 
 /// <summary>The line over a group: a tab for each of its panels, and what the one that shows has to say or do.</summary>
-public sealed record DockHeader(EditorPanels Panels, DockDrag Drag, DockPlace Place, Func<EditorPanel, UiView?> Actions) : UiView
+public sealed record DockHeader(EditorPanels Panels, DockDrag Drag, DockPlace Place, Func<EditorPanel, UiView?> Actions, EditorSettings Settings) : UiView
 {
     public static string NameOf(EditorPanel panel) => panel.ToString().ToLowerInvariant();
 
@@ -168,10 +170,15 @@ public sealed record DockHeader(EditorPanels Panels, DockDrag Drag, DockPlace Pl
         };
     }
 
-    private UiView Tab(EditorPanel panel, ThemeColors colors) => EditorLook.Tab(panel.ToString(), panel == Place.Front, () => Panels.Show(panel), colors)
-        .ContextMenu(Menu(panel))
-        .Draggable(start => start.Button != MouseButton.Left ? null : Drag.Grab(new PanelHold(panel)), _ => new DockCarried(Drag))
-        .Id(TabId(panel));
+    private UiView Tab(EditorPanel panel, ThemeColors colors)
+    {
+        var shows = panel switch { EditorPanel.Scene => Shortcuts.SceneTab, EditorPanel.Game => Shortcuts.GameTab, _ => null };
+        string? keys = Use(() => shows?.In(Settings))?.ToString();
+        var tab = EditorLook.Tab(panel.ToString(), panel == Place.Front, () => Panels.Show(panel), colors)
+            .ContextMenu(Menu(panel))
+            .Draggable(start => start.Button != MouseButton.Left ? null : Drag.Grab(new PanelHold(panel)), _ => new DockCarried(Drag));
+        return (keys is null ? tab : tab.Tooltip(EditorLook.Tip(shows!.Label, colors, keys: keys))).Id(TabId(panel));
+    }
 
     private MenuItem[] Menu(EditorPanel panel) =>
     [

@@ -31,7 +31,7 @@ The project to open comes first. These options say what the picture shows:
 | `--settings camera` | The settings window on that page |
 | `--palette "scene set"` | The command palette with that typed in it |
 
-Give it `--ticks 30` or more, as the palette fades in and thumbnails fill in one by one.
+Give it `--ticks 30` or more, as thumbnails fill in one by one.
 When something is still missing from the picture, give it more.
 
 # Issues

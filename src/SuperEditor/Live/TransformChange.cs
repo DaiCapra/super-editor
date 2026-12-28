@@ -59,6 +59,10 @@ public readonly record struct TransformChange(Vector3? Position = null, Vector3?
         Rotation is null ? null : values.Rotation,
         Scale is null ? null : values.Scale);
 
+    /// <summary>This change along with what another one changes besides.</summary>
+    public TransformChange Over(TransformChange other) =>
+        new(Position ?? other.Position, Rotation ?? other.Rotation, Scale ?? other.Scale);
+
     /// <summary>A transform with this changed.</summary>
     public TransformValues Over(TransformValues values) =>
         new(Position ?? values.Position, Rotation ?? values.Rotation, Scale ?? values.Scale);

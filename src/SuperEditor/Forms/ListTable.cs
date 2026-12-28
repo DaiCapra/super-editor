@@ -15,7 +15,7 @@ internal static class ListTable
     private const float ColumnGap = 6f;
 
     /// <summary>How wide a number or a toggle is beside one thing that needs more room, such as a name.</summary>
-    private const float SmallColumn = 56f;
+    private const float SmallColumn = 62f;
 
     /// <summary>The look of what's in a cell.</summary>
     public static FormLook Look { get; } = FormLook.Wide with { InCell = true };
@@ -117,7 +117,7 @@ internal sealed record TableCell(FieldEdits Edits, FormField Field, bool Applies
         bool unfolded = Use(() => Edits.Unfolded(Field));
         Use(() => Field.Schema.NamesSomething ? Edits.Subject.References : 0);
         var cell = !Applies
-            ? Field.Set is null ? new Spacer() : FieldLook.Value(Field.Set).Tooltip(EditorLook.Tip("Set in the file, but it doesn't apply now", colors))
+            ? Field.Set is null ? new Spacer() : FieldLook.Value(Field.Set).Tooltip(EditorLook.Tip("Set, but not used now", colors))
             : ListTable.Control(Field, Edits).Opacity(isDefault ? FieldRow.Quiet : 1f);
         if (Applies && Edits.Referred(Field) is not null)
         {
@@ -130,7 +130,7 @@ internal sealed record TableCell(FieldEdits Edits, FormField Field, bool Applies
 
         cell = cell.Frame(maxWidth: UiExtensions.Infinity, minHeight: FieldLook.Height, alignment: Alignment.Leading);
         cell = Applies ? FileDrop.On(Edits, Field, cell) : cell;
-        return (Field.Required || Field.Set is null ? cell : cell.ContextMenu([new MenuItem("Reset to the default", () => Edits.Reset(Field))]))
+        return (Field.Required || Field.Set is null ? cell : cell.ContextMenu([new MenuItem("Reset", () => Edits.Reset(Field))]))
             .Id(FieldLook.RowId(Field.Path));
     }
 }

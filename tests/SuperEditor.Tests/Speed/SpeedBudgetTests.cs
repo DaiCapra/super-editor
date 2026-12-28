@@ -223,10 +223,10 @@ public class SpeedBudgetTests(ITestOutputHelper output)
             });
     }
 
-    /// <summary>Makes the sample's items a thousand. It has five of its own.</summary>
+    /// <summary>Makes the sample's items a thousand. It has six of its own.</summary>
     private static void FillTo1000(TempProject project)
     {
-        for (int i = 5; i < 1000; i++)
+        for (int i = 6; i < 1000; i++)
         {
             project.WriteFile($"content/items/item-{i}.json", $$"""
                 {

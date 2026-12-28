@@ -228,7 +228,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
 
     [Theory]
     [InlineData("scene add crypt door", "crypt has an entity door already. Give this one another name.")]
-    [InlineData("scene add crypt gate/handle", "crypt has no entity gate. At its top it has door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
+    [InlineData("scene add crypt gate/handle", "crypt has no entity gate. At its top it has Camera, door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
     [InlineData("scene add crypt torch-left/smoke/puff", "crypt has no entity torch-left/smoke. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch smoke.")]
     [InlineData("scene add crypt door/", "door/ isn't an entity's path, which is names with a slash between them, such as door/handle.")]
     [InlineData("scene add crypt /door", "/door isn't an entity's path, which is names with a slash between them, such as door/handle.")]
@@ -248,7 +248,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     [InlineData("scene place crypt crypt again", "crypt can't be placed in itself, as that would never end.")]
     [InlineData("scene place props/torch crypt room", "crypt has props/torch placed in it, straight away or through another scene, so placing it in props/torch would never end.")]
     [InlineData("scene place crypt props/torch door", "crypt has an entity door already. Give this one another name.")]
-    [InlineData("scene remove crypt gate", "crypt has no entity gate. At its top it has door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
+    [InlineData("scene remove crypt gate", "crypt has no entity gate. At its top it has Camera, door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
     [InlineData("scene remove crypt torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene rename crypt door lever", "crypt has an entity lever already. Give this one another name.")]
     [InlineData("scene rename crypt door door", "crypt has an entity door already. Give this one another name.")]
@@ -258,7 +258,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     [InlineData("scene move crypt door/handle door", "crypt: door/handle is under door already.")]
     [InlineData("scene move crypt door door", "door can't go under itself.")]
     [InlineData("scene move crypt door door/handle", "door can't go under door/handle, which is under it.")]
-    [InlineData("scene move crypt door gate", "crypt has no entity gate. At its top it has door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
+    [InlineData("scene move crypt door gate", "crypt has no entity gate. At its top it has Camera, door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
     [InlineData("scene move crypt door torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene describe cript", "There's no scene cript. The project has crypt and props/torch.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)

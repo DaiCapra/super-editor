@@ -15,6 +15,9 @@
     <!-- The icons are Lucide's, whose license asks to be in every copy. -->
     <EmbeddedResource Include="Icons\icons.ttf" LogicalName="icons.ttf" />
     <None Include="Icons\LUCIDE-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="LUCIDE-LICENSE.txt" />
+    <!-- So do the licenses of the fonts. -->
+    <EmbeddedResource Include="Fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <None Include="Fonts\*-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 
   <Import Project="..\..\Super.props" />

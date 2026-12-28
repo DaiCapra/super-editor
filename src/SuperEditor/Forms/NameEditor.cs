@@ -90,7 +90,7 @@ internal sealed record NamePicker(Func<IReadOnlyList<string>> Find, string Nothi
                 Environment.Theme),
             names.Count > 0 && Preview is { } preview ? new ModelPreviewView(preview, model) : null,
             fitting.Length == 0
-                ? EditorLook.Note(names.Count == 0 ? Nothing : "Nothing matches.").Id("name-empty")
+                ? EditorLook.Note(names.Count == 0 ? Nothing : "No matches.").Id("name-empty")
                 : new ScrollView { new LazyVStack<string>(fitting, name => new NameRow(name, () => reached.Value = name, () => Pick(name)).Id("name:" + name), NameRow.Height) }
                     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: Math.Min(fitting.Length, MostRows) * NameRow.Height, alignment: Alignment.TopLeading)
                     .Id("names:" + query.Value),
@@ -106,11 +106,11 @@ internal sealed record NamePicker(Func<IReadOnlyList<string>> Find, string Nothi
 
     private static string NothingFor(FieldSchema schema) => schema.FileKind switch
     {
-        FileKind.Model => "The project has no models in its content folder.",
-        FileKind.Texture => "The project has no textures in its content folder.",
-        FileKind.Sound => "The project has no sounds in its content folder.",
-        FileKind.Record => $"There are no records in {(schema.To.Count == 0 ? "a catalog this can name" : Wording.Listed(schema.To))}.",
-        _ => schema.Kind == FieldSchema.SceneKind ? "The project has no scenes." : "There are no entities to name here.",
+        FileKind.Model => "No models.",
+        FileKind.Texture => "No textures.",
+        FileKind.Sound => "No sounds.",
+        FileKind.Record => schema.To.Count == 0 ? "No records." : $"No records in {Wording.Listed(schema.To)}.",
+        _ => schema.Kind == FieldSchema.SceneKind ? "No scenes." : "No entities.",
     };
 
     private void Pick(string name)

@@ -3,6 +3,7 @@ using Super.Ui;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.Fonts;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Scenes;
@@ -44,7 +45,7 @@ public sealed record PropertiesPanel(SceneSession Session, SelectionSubject Subj
         EditorLook.Panel(content, colors).Id("properties");
 
     /// <summary>What stands in the panel while there's nothing to show the properties of.</summary>
-    internal static UiView Nothing() => EditorLook.Note("Nothing is selected.").Padding(Inset);
+    internal static UiView Nothing() => EditorLook.Note("Nothing selected.").Padding(Inset);
 
     /// <param name="wrong">Whether something is wrong that no field shows.</param>
     private UiView? Content(string? selected, bool naming, bool wrong)
@@ -63,7 +64,7 @@ public sealed record PropertiesPanel(SceneSession Session, SelectionSubject Subj
         UiView?[] notes =
         [
             entity.Path == entity.Name ? null : EditorLook.Note(entity.Path).LineLimit(2).Id("entity-path"),
-            entity.PlacedScene is { } placed ? EditorLook.Note($"Places the scene {placed}.").LineLimit(2).Id("placed-scene") : null,
+            entity.PlacedScene is { } placed ? EditorLook.Note($"Scene: {placed}").LineLimit(2).Id("placed-scene") : null,
             EntityProblems.In(Subject, Edits, wrong),
             entity.PlacedScene is { } source && !Session.Whole.IsMissing(entity.Path) ? Inside(entity, source).Padding(6f, 0f, 0f, 0f) : null,
         ];
@@ -124,7 +125,7 @@ public sealed record PropertiesPanel(SceneSession Session, SelectionSubject Subj
         "Add component",
         "add-component",
         () => Subject.Addable(entity),
-        "It has every component there is.",
+        "No more components.",
         name => Edits.Set(Components.Field(entity, name)!, Components.Start(name)));
 
     /// <summary>
@@ -137,13 +138,13 @@ public sealed record PropertiesPanel(SceneSession Session, SelectionSubject Subj
             "Change inside",
             "change-inside",
             () => Components.Changeable(entity),
-            $"There's nothing more in {source} to change here.",
+            "Nothing more to change.",
             path => Edits.Set(Components.Field(entity, path)!, "{}")),
         new PickButton(
             "Take out",
             "take-out",
             () => Components.Removable(entity),
-            $"There's nothing in {source} to take out.",
+            "Nothing to take out.",
             path =>
             {
                 Edits.Settle();
@@ -156,7 +157,7 @@ public sealed record PropertiesPanel(SceneSession Session, SelectionSubject Subj
     {
         new VStack(HorizontalAlignment.Leading, 0f)
         {
-            Part(new VStack(HorizontalAlignment.Leading, 3f) { new Text(name).FontSize(15f).Weight(FontWeight.SemiBold).LineLimit(2).Id(nameId), notes.OfType<UiView>() }),
+            Part(new VStack(HorizontalAlignment.Leading, 3f) { new Text(name).AsTitle(15f).LineLimit(2).Id(nameId), notes.OfType<UiView>() }),
             parts.OfType<UiView>().SelectMany(part => new[] { new Divider(), Part(part) }),
         },
     }

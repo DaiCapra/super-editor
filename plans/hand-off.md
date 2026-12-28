@@ -6,7 +6,7 @@ The engine now reads scene files, follows a saved file and has a `Guarded` view,
 
 On the editor's `master`, in one commit with two other sessions' work: dragging numbers in the inspector (`src/SuperEditor/Forms/`) and Unity's camera controls (`SceneCamera`, `SceneControls`).
 
-- "Run this scene", "make this a scene", "apply to source" and `scene arrange` (`Commands/SceneExtract.cs`, `SceneApply.cs`, `SceneArrange.cs`, `Play/`).
+- "Make this a scene", "apply to source" and `scene arrange` (`Commands/SceneExtract.cs`, `SceneApply.cs`, `SceneArrange.cs`, `Play/`).
 - A form for several entities, components added automatically, and problems at their field (`Properties/`).
 - Handles to turn and scale, for several entities at once, and dropping to the floor. Views from the sides, icons, shapes, and commands to select and aim the camera (`SceneView/`).
 - The running game in the scene view (`Live/LiveScene.cs`, `Live/LiveMoves.cs`, `SceneView/SceneSources.cs`).
@@ -24,7 +24,7 @@ All committed and pushed, in both repos.
   - The editor reads scene files by the engine's rules (`src/SuperEditor/Scenes/WholeScene.cs`).
   - The hierarchy lists what a placed scene holds, and a rename or move follows into the scenes that place it (`Commands/SceneCommands.cs`, `FollowWherePlaced`).
   - Speed tests in `tests/SuperEditor.Tests/Speed/`.
-  - The game link, [game-link.md](game-link.md): the Live tab shows the running game's entities and changes them, Pause and Step, and `scene capture`. The engine's side is merged as #564 and #567.
+  - The game link, [game-link.md](game-link.md): the hierarchy shows the running game's own entities and the properties change them, Pause and Step, and `scene capture`. The engine's side is merged as #564 and #567.
   - The content browser, [content-browser.md](content-browser.md), with quick open, thumbnails, previews, dragging onto fields, and `move` and `rename` for files.
   - Fields for every component of a scene's entity, with "Add component" and a cross that removes one (`src/SuperEditor/Properties/ComponentSubject.cs`).
   - Taking something out of a placed scene and putting it back, and changing a component inside one, from the properties and the hierarchy (`scene take-out`, `SceneTree.TakeOut`).

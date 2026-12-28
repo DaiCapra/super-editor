@@ -13,7 +13,7 @@
       "transform": {},
       "children": {
         "north": {
-          "transform": { "position": [0, 0, -4.5], "scale": [12, 3, 0.4] },
+          "transform": { "position": [-0.052, 0, -4.5], "scale": [12, 3, 0.4] },
           "model": "models/wall.glb",
           "static": {},
         },
@@ -32,8 +32,8 @@
     "pillars": {
       "transform": {},
       "children": {
-        "pillar-1": { "transform": { "position": [-3.68, 0, -2.5], "scale": [0.7, 3, 0.7] }, "model": "models/pillar.glb" },
-        "pillar-2": { "transform": { "position": [3.5, 0, -2.5], "scale": [0.7, 3, 0.7] }, "model": "models/pillar.glb" },
+        "pillar-1": { "transform": { "position": [-3.687, 0, -2.5], "scale": [0.7, 3, 0.7] }, "model": "models/pillar.glb" },
+        "pillar-2": { "transform": { "position": [3.698, 0, -2.5], "scale": [0.7, 3, 0.7] }, "model": "models/pillar.glb" },
         "pillar-3": { "transform": { "position": [-3.5, 0, 2.5], "scale": [0.7, 3, 0.7] }, "model": "models/pillar.glb" },
         "pillar-4": { "transform": { "position": [3.5, 0, 2.5], "scale": [0.7, 3, 0.7] }, "model": "models/pillar.glb" },
       },
@@ -45,6 +45,7 @@
         "lid": {
           "transform": { "position": [0.25, 0.8, 0], "rotation": [0, 9, 0], "scale": [1.4, 0.18, 2.7] },
           "model": "models/sarcophagus-lid.glb",
+          "shadows": { "radius": 0 },
         },
       },
     },

@@ -131,6 +131,9 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     /// </summary>
     public (int Set, int Failures) EditorsStamp => (_editorsSet, Editors.Failures);
 
+    /// <summary>Says what the running game has now for a field, when that's something else than the field shows, or null.</summary>
+    public Func<FormField, string?>? InGame { get; init; }
+
     /// <summary>What shows a model that can be picked, or null for names alone.</summary>
     public ModelPreview? Preview { get; init; }
 

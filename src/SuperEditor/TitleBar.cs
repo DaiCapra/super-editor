@@ -1,8 +1,11 @@
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Docking;
 using SuperEditor.Icons;
+using SuperEditor.Keyboard;
 using SuperEditor.Play;
+using SuperEditor.Settings;
 
 namespace SuperEditor;
 
@@ -15,8 +18,11 @@ public enum TitleBarPart
     /// <summary>The empty part, which moves the window.</summary>
     Handle,
 
-    /// <summary>"Run this scene", Play, Stop, Pause, Step and Record, in the middle.</summary>
+    /// <summary>Play, Stop, Pause, Step, Record and the sound, in the middle.</summary>
     Controls,
+
+    /// <summary>The menu that shows and puts away the panels.</summary>
+    Panels,
 
     /// <summary>The gear, which opens the settings window.</summary>
     Settings,
@@ -27,16 +33,22 @@ public enum TitleBarPart
 
 /// <summary>
 /// The editor's own title bar, in place of the system's: the title, the open scene's name, the game's Play, Stop and
-/// the rest of <see cref="PlayControls"/> in the middle, the gear that opens the settings, and on Windows the buttons
+/// the rest of <see cref="PlayControls"/> in the middle, the menu of the panels, the gear that opens the settings, and on Windows the buttons
 /// that minimize, maximize and close the window. <see cref="WindowFrame"/> makes its empty part move the window.
 /// </summary>
-public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Window, GamePlay Play, Action Close, Action Settings) : UiView
+public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Window, GamePlay Play, EditorPanels Panels, Action Close, Action Settings, Action ToggleSound, EditorSettings Values) : UiView
 {
     public const float Height = 36f;
     public const float ButtonWidth = 46f;
 
+    /// <summary>How wide the place of the panels' menu is.</summary>
+    public const float PanelsWidth = 92f;
+
     /// <summary>The id of the open scene's name.</summary>
     public const string SceneNameId = "scene-name";
+
+    /// <summary>The id of the place of the panels' menu.</summary>
+    public const string PanelsPlaceId = "panels-place";
 
     private const float GlyphSize = 10f;
 
@@ -68,6 +80,7 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
             <= 2f * ButtonWidth => TitleBarPart.Maximize,
             <= 3f * ButtonWidth => TitleBarPart.Minimize,
             <= 4f * ButtonWidth => TitleBarPart.Settings,
+            <= 4f * ButtonWidth + PanelsWidth => TitleBarPart.Panels,
             _ => TitleBarPart.Handle,
         };
     }
@@ -76,12 +89,14 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
     {
         bool maximized = Use(() => Window.Maximized);
         string? scene = Use(() => Session.Name);
+        string? keys = Use(() => Shortcuts.Settings.In(Values))?.ToString();
         var row = new HStack(VerticalAlignment.Center, 0f)
         {
             EditorLook.Note(Title).Padding(12f, 0f),
             scene is null ? null : new Text(scene).FontSize(13f).Foreground(Environment.Theme.Colors.Foreground).LineLimit(1).Id(SceneNameId),
             new Spacer(),
-            CaptionButton("open-settings", "Settings", Settings, ink => EditorIcons.View(EditorIcon.Settings, GearSize, ink)).Tooltip(EditorLook.Tip("Settings (Ctrl+,)", Environment.Theme.Colors)),
+            new PanelsMenu(Panels).Frame(PanelsWidth, Height).Id(PanelsPlaceId),
+            CaptionButton("open-settings", "Settings", Settings, ink => EditorIcons.View(EditorIcon.Settings, GearSize, ink)).Tooltip(EditorLook.Tip("Settings", Environment.Theme.Colors, keys: keys)),
         };
 
         // Elsewhere the system's own frame stays, with its own buttons.
@@ -96,7 +111,7 @@ public sealed record TitleBar(string Title, SceneSession Session, WindowFrame Wi
         return row
             .Frame(height: Height, maxWidth: UiExtensions.Infinity)
             .Background(Environment.Theme.Colors.Surface)
-            .Overlay(new PlayControls(Play, Session), Alignment.Center)
+            .Overlay(new PlayControls(Play, Values, ToggleSound), Alignment.Center)
             .Id("title-bar");
     }
 

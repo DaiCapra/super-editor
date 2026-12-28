@@ -1,5 +1,6 @@
 using Super;
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Hierarchy;
 using SuperEditor.Logging;
 
@@ -8,10 +9,10 @@ namespace SuperEditor;
 /// <summary>What several of the editor's views look like, written down once so that they stay alike.</summary>
 internal static class EditorLook
 {
-    /// <summary>The blue that marks what's selected in a list, and the badge over the scene view.</summary>
-    public static readonly Color Accent = Color.Hex("#2B4C7E");
+    /// <summary>The quiet blue that marks what's selected in a list, and the badge over the scene view.</summary>
+    public static readonly Color Accent = Color.Hex("#2D3B4F");
 
-    private static readonly Color AccentHover = Color.Hex("#335A94");
+    private static readonly Color AccentHover = Color.Hex("#36475E");
 
     /// <summary>How many rows stay in sight above one a list scrolls to, so what it's under shows too.</summary>
     private const int RowsAbove = 3;
@@ -56,8 +57,7 @@ internal static class EditorLook
     /// <summary>One of the titles in a row that choose what shows under them, with a line under the one that does.</summary>
     public static UiView Tab(string title, bool shown, Action show, ThemeColors colors) => Clickable(
         look => new Text(title)
-            .FontSize(12f)
-            .Weight(FontWeight.SemiBold)
+            .AsTitle(12f)
             .Foreground(shown || look.Hovered ? colors.Foreground : colors.MutedForeground)
             .LineLimit(1)
             .Frame(minHeight: 24f)
@@ -87,16 +87,28 @@ internal static class EditorLook
 
     /// <summary>The title of a panel, or of a part of one.</summary>
     public static UiView Title(string text) =>
-        new Text(text).FontSize(12f).Weight(FontWeight.SemiBold).Foreground(Tone.Muted);
+        new Text(text).AsTitle(12f).Foreground(Tone.Muted);
 
     /// <summary>A quiet text, such as one that says why nothing shows.</summary>
     public static UiView Note(string text, float size = 12f) => new Text(text).FontSize(size).Foreground(Tone.Muted);
 
+    /// <summary>A shortcut's keys, as they show in a tooltip and in the settings window.</summary>
+    public static UiView Keys(string keys, ThemeColors colors) => new Text(keys)
+        .FontSize(11f)
+        .Foreground(colors.MutedForeground)
+        .LineLimit(1)
+        .Padding(5f, 1f)
+        .Background(colors.Raised)
+        .Border(1f, colors.Border)
+        .CornerRadius(3f);
+
     /// <summary>What a tooltip shows. One whose text can be long has a width it wraps at.</summary>
-    public static UiView Tip(string text, ThemeColors colors, float? maxWidth = null)
+    /// <param name="keys">The keys of the shortcut that does the same, after the text, or null for none.</param>
+    public static UiView Tip(string text, ThemeColors colors, float? maxWidth = null, string? keys = null)
     {
         var words = new Text(text).FontSize(12f).Foreground(colors.Foreground);
-        return (maxWidth is null ? words : words.Frame(maxWidth: maxWidth, alignment: Alignment.Leading))
+        var said = maxWidth is null ? words : words.Frame(maxWidth: maxWidth, alignment: Alignment.Leading);
+        return (keys is null ? said : new HStack(VerticalAlignment.Center, 8f) { said, Keys(keys, colors).LayoutPriority(1f) })
             .Padding(6f, 9f)
             .Background(colors.Surface)
             .Border(1f, colors.Border)

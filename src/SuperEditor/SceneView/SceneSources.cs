@@ -19,6 +19,12 @@ public sealed class SceneSources(SceneSession session, ICommandRunner commands, 
     /// <summary>The running game's entities, whether they're in view or not, or null where no game can show.</summary>
     internal LiveScene? Game => moves?.View.Scene;
 
+    /// <summary>Whether there's a running game to have in view.</summary>
+    public bool HasGame => moves is { View.Game.Linked: true };
+
+    /// <summary>Goes from the open scene to the running game, or back.</summary>
+    public void Switch() => moves?.View.Show(!moves.View.Showing);
+
     /// <summary>
     /// Whether the running game is to show but hasn't told of its entities yet. The open scene is still in view for that
     /// moment, and a click there would put the game away.

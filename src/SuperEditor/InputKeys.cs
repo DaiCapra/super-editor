@@ -1,4 +1,5 @@
 using Super;
+using SuperEditor.Keyboard;
 
 namespace SuperEditor;
 
@@ -6,8 +7,12 @@ namespace SuperEditor;
 internal static class InputKeys
 {
     /// <summary>Does what the first of these keys that was pressed is for. One that does nothing now is passed over.</summary>
-    public static void DoPressed(this Input input, params (Key Key, bool Works, Action Do)[] keys) =>
-        keys.FirstOrDefault(key => key.Works && input.Pressed(key.Key)).Do?.Invoke();
+    public static void DoPressed(this Input input, params (KeyPress Keys, bool Works, Action Do)[] keys) =>
+        keys.FirstOrDefault(key => key.Works && key.Keys.Happened(input)).Do?.Invoke();
+
+    /// <summary>Whether these keys were pressed, with Ctrl, Shift and Alt held just as they say. Null never is.</summary>
+    public static bool Pressed(this Input input, KeyChord? keys) =>
+        keys is { } chord && input.Pressed(chord.Key) && input.Ctrl() == chord.Ctrl && input.Shift() == chord.Shift && input.Alt() == chord.Alt;
 
     /// <summary>
     /// Whether this tick is one of every so many, for what's looked at a few times a second. The count is in ticks of a
@@ -23,4 +28,14 @@ internal static class InputKeys
     public static bool Shift(this Input input) => input.Down(Key.LeftShift) || input.Down(Key.RightShift);
 
     public static bool Alt(this Input input) => input.Down(Key.LeftAlt) || input.Down(Key.RightAlt);
+}
+
+/// <summary>What <see cref="InputKeys.DoPressed"/> waits for: a key whatever is held with it, or a shortcut's keys just as they are.</summary>
+internal readonly record struct KeyPress(Key? Key, KeyChord? Chord)
+{
+    public static implicit operator KeyPress(Key key) => new(key, null);
+
+    public static implicit operator KeyPress(KeyChord? chord) => new(null, chord);
+
+    public bool Happened(Input input) => Key is { } key ? input.Pressed(key) : input.Pressed(Chord);
 }

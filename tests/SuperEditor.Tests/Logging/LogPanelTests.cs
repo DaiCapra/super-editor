@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Numerics;
 using Super;
 using Super.Testing;
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Logging;
 using SuperEditor.Tests.Play;
 
@@ -39,6 +41,13 @@ public class LogPanelTests
     {
         Print(from, count);
         run.Ticks(2);
+    }
+
+    /// <summary>Checks that nothing is written anywhere in the log's panel.</summary>
+    private static void AssertNoText(HeadlessRun<EditorGame> run)
+    {
+        var panel = run.FrameOf(LogPanel.PanelId);
+        Assert.DoesNotContain(run.ShownText, shown => panel.Contains(shown.Frame.Middle.X, shown.Frame.Middle.Y));
     }
 
     /// <summary>The numbers of the lines the panel shows, from the top.</summary>
@@ -99,6 +108,54 @@ public class LogPanelTests
         Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "Playing Demo"));
     }
 
+    /// <summary>A clock that always says the same, in a place two hours ahead of UTC.</summary>
+    private sealed class StoppedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.CreateCustomTimeZone("ahead", TimeSpan.FromHours(2), "ahead", "ahead");
+
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    [Fact]
+    public void Shows_the_local_time_a_line_came_at_before_where_it_is_from_the_same_in_every_culture()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            // Danish writes a time with points.
+            CultureInfo.CurrentCulture = new CultureInfo("da-DK");
+            var log = new EditorLog(new StoppedClock(new DateTimeOffset(2026, 12, 28, 15, 4, 9, TimeSpan.Zero)));
+            log.Add(LogKind.Game, "Loaded 3 catalogs.");
+            var panels = new EditorPanels();
+            panels.ShowLog(true);
+            using var run = Editor.Start(log: log, panels: panels);
+
+            var time = Assert.Single(run.ShownText, shown => shown.Text == "17:04:09");
+            var line = Assert.Single(run.ShownText, shown => shown.Text == "Loaded 3 catalogs.");
+            var kind = Assert.Single(run.ShownText, shown => shown.Text == "Game" && shown.Frame.Middle.Y > line.Frame.Y && shown.Frame.Middle.Y < line.Frame.Bottom);
+            Assert.True(time.Frame.Right < kind.Frame.X);
+            Assert.True(kind.Frame.Right < line.Frame.X);
+            Assert.InRange(time.Frame.Middle.Y, line.Frame.Y, line.Frame.Bottom);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public void Writes_lines_in_letters_that_are_all_equally_wide()
+    {
+        _log.Add(LogKind.Game, "iiiiiiii");
+        _log.Add(LogKind.Game, "WWWWWWWW");
+        using var run = Start(0);
+
+        var narrow = Assert.Single(run.ShownText, shown => shown.Text == "iiiiiiii");
+        var wide = Assert.Single(run.ShownText, shown => shown.Text == "WWWWWWWW");
+        Assert.Same(EditorFonts.Mono, narrow.Font);
+        Assert.Equal(narrow.Frame.Width, wide.Frame.Width);
+    }
+
     [Fact]
     public void Marks_a_problem_and_keeps_a_long_line_on_one_row()
     {
@@ -119,19 +176,18 @@ public class LogPanelTests
     }
 
     [Fact]
-    public void Says_that_it_is_empty_until_a_line_arrives_and_again_once_it_is_cleared()
+    public void Has_no_text_until_a_line_arrives_or_once_it_is_cleared()
     {
         using var run = Start(0);
-        Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("The log is empty."));
+        AssertNoText(run);
 
         Print(run, 0, 3);
         Assert.Equal([0, 1, 2], Shown(run));
-        Assert.DoesNotContain(run.ShownText, shown => shown.Text.StartsWith("The log is empty."));
 
         run.Click(LogPanel.ClearId);
         Assert.Empty(_log.Lines);
         Assert.Empty(Shown(run));
-        Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("The log is empty."));
+        AssertNoText(run);
     }
 
     [Fact]
@@ -344,7 +400,6 @@ public class LogPanelTests
         using var run = Start(0);
         var line = FrameOfLine(run, "iiiiWWWW");
 
-        // The letters aren't equally wide, so the middle of the text isn't the middle letter.
         DragTo(run, new Vector2(FrameOfLine(run, "iiii").Right, line.Middle.Y), EndOf(line));
         run.PressWith(Key.LeftControl, Key.C);
         Assert.Equal("WWWW", run.Game.Copied);

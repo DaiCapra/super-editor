@@ -3,7 +3,7 @@ using Super.Ui;
 namespace SuperEditor.Settings;
 
 /// <summary>Settings that belong together, as rows on a panel with a line between them, under a title.</summary>
-internal sealed record SettingsWindowGroup(SettingsStore Store, SettingsSection Section) : UiView
+internal sealed record SettingsWindowGroup(SettingsStore Store, SettingsWindowState State, SettingsSection Section) : UiView
 {
     protected override UiView Build()
     {
@@ -13,7 +13,7 @@ internal sealed record SettingsWindowGroup(SettingsStore Store, SettingsSection 
         {
             var setting = Section.Items[i];
             rows.Add(i > 0 ? new Divider() : null);
-            rows.Add(new SettingsWindowRow(Store, setting).Id(SettingsWindow.RowId(setting.Id)));
+            rows.Add(new SettingsWindowRow(Store, State, setting).Id(SettingsWindow.RowId(setting.Id)));
         }
 
         return new VStack(HorizontalAlignment.Leading, 6f)
@@ -32,7 +32,7 @@ internal sealed record SettingsWindowGroup(SettingsStore Store, SettingsSection 
 /// control shows the stored value and every change goes straight to the store, so the editor follows a slider as it
 /// moves. A right click anywhere on the row, the control included, puts the setting back as it was to begin with.
 /// </summary>
-internal sealed record SettingsWindowRow(SettingsStore Store, Setting Setting) : UiView
+internal sealed record SettingsWindowRow(SettingsStore Store, SettingsWindowState State, Setting Setting) : UiView
 {
     private const float SliderWidth = 180f;
     private const float ShortestSlider = 90f;
@@ -47,6 +47,7 @@ internal sealed record SettingsWindowRow(SettingsStore Store, Setting Setting) :
         {
             Line().Frame(maxWidth: UiExtensions.Infinity, minHeight: Environment.Metrics.Height),
             EditorLook.Note(Setting.Description),
+            Setting is ShortcutSetting shortcut ? new ShortcutNote(Store, State, shortcut.Shortcut) : null,
         }
         .Padding(6f, 14f, 9f, 14f)
         .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
@@ -59,6 +60,8 @@ internal sealed record SettingsWindowRow(SettingsStore Store, Setting Setting) :
         ToggleSetting toggle => new Toggle(toggle.Label, toggle.Get(Store.Values), on => Store.Change(values => toggle.Set(values, on))),
         NumberSetting number => Labelled(Number(number)),
         ChoiceSetting choice => Labelled(Choice(choice)),
+        ProfileSetting profile => Labelled(Profile(profile)),
+        ShortcutSetting shortcut => Labelled(new ShortcutControl(Store, State, shortcut.Shortcut)),
         _ => throw new InvalidOperationException($"The settings window has no control for a {Setting.GetType().Name}."),
     };
 
@@ -93,6 +96,26 @@ internal sealed record SettingsWindowRow(SettingsStore Store, Setting Setting) :
     {
         var options = choice.Choices.Select(value => new PickerOption<float>(ChoiceSetting.Format(value), value)).ToArray();
         return new Picker<float>(choice.Label, choice.Get(Store.Values), options, next => Store.Change(values => choice.Set(values, next)))
+        {
+            Style = PickerStyle.Menu,
+        };
+    }
+
+    /// <summary>The profiles to pick from. Custom is only there while it's what the settings are, and picking it changes nothing.</summary>
+    private UiView Profile(ProfileSetting setting)
+    {
+        string now = PictureProfile.Of(Store.Values)?.Name ?? PictureProfile.Custom;
+        var options = PictureProfile.All.Select(profile => profile.Name)
+            .Concat(now == PictureProfile.Custom ? [now] : [])
+            .Select(name => new PickerOption<string>(name, name))
+            .ToArray();
+        return new Picker<string>(setting.Label, now, options, next =>
+        {
+            if (PictureProfile.All.FirstOrDefault(profile => profile.Name == next) is { } picked)
+            {
+                Store.Change(picked.Apply);
+            }
+        })
         {
             Style = PickerStyle.Menu,
         };

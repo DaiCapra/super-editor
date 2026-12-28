@@ -255,15 +255,15 @@ public class SceneViewSettingsTests
         Assert.Equal([true, true, true, true], EffectsOf(viewport));
         Assert.True(game.Graphics.Lighting.OcclusionHistory);
 
-        // A new picture waits for the GPU, which would hold the whole window up at each change.
-        host.Run.Ticks(SceneViewport.SettleTicks * 2);
+        // Another size waits for the GPU, which would hold the whole window up at each change.
+        host.Run.Ticks(SceneViewport.ResizeEvery * 2);
         Assert.Equal(1, viewport.Pictures);
         Assert.Same(image, viewport.Image);
         Assert.Same(game, viewport.Game);
     }
 
     [Fact]
-    public void Starts_with_the_settings_it_is_given_and_has_the_effects_right_from_the_first_frame_of_another_picture()
+    public void Starts_with_the_settings_it_is_given_and_keeps_the_effects_at_another_size()
     {
         var settings = new EditorSettings { FieldOfView = 70f, SunShadows = false, AmbientOcclusion = false, ShowGrid = false };
         using var host = StartBare(settings: settings);
@@ -274,10 +274,8 @@ public class SceneViewSettingsTests
         Assert.Equal(Radians(70f), host.Camera.FieldOfView, 5);
         Assert.True(host.Run.Debug.Lines.Length < GridLines);
 
-        // The new picture is drawn on the tick it's started, before it has played one of its own.
-        host.ScaleToNewPicture();
+        host.ScaleToNewSize();
         Assert.Equal(2, host.Viewport.Pictures);
-        Assert.Equal(0, host.Picture.Time.Tick);
         Assert.Equal([false, true, false, true], EffectsOf(host.Viewport));
     }
 
@@ -366,7 +364,7 @@ public class SceneViewSettingsTests
 
         run.Game.Steers = false;
         run.UiScale = 2f;
-        run.Ticks(SceneViewport.SettleTicks * 2);
+        run.Ticks(SceneViewport.ResizeEvery * 2);
 
         // There's too little room for the panels at the sides to keep their width.
         Assert.InRange(viewport.Pane.Width, DockPlaces.SmallestPart, EditorLayout.HierarchyWidth);

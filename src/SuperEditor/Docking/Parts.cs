@@ -49,14 +49,12 @@ public sealed record PanelPair(EditorPanels Panels, EditorPanel Panel, UiView Li
 public sealed record PanelsMenu(EditorPanels Panels) : UiView
 {
     public const string MenuId = "panels";
-    public const string Reset = "Reset the layout";
+    public const string Reset = "Reset layout";
 
     protected override UiView Build()
     {
         Use(() => Panels.Revision);
-        bool live = Use(() => Panels.HasLive);
         var items = Enum.GetValues<EditorPanel>()
-            .Where(panel => live || panel != EditorPanel.Live)
             .Select(panel => new MenuItem(panel.ToString(), () => Toggle(panel)) { Checked = Panels.IsVisible(panel) });
         return new Menu("Panels", [.. items, MenuItem.Divider, new MenuItem(Reset, Panels.Reset)])
             .SmallControls(Environment.Theme, height: 20f, fontSize: 12f)

@@ -43,14 +43,9 @@ public sealed class GamePlay : IDisposable
 
     private IRunningProgram? _running;
     private Task? _kill;
+    private readonly GameMute _mute = new();
     private long _videoWaitFrom;
     private bool _playAgain;
-
-    /// <summary>The scene that was last asked for, or null when the usual start was.</summary>
-    private string? _scene;
-
-    /// <summary>The scene of the game that plays while another is built to take its place.</summary>
-    private string? _sceneBefore;
 
     /// <summary>When Play was pressed, and when the game was started and how much of that was building, until its window shows.</summary>
     private long _pressedAt;
@@ -144,8 +139,8 @@ public sealed class GamePlay : IDisposable
 
     public bool CanStop => State is PlayState.Building or PlayState.Playing;
 
-    /// <summary>The scene the game was started in, or null when it was started as usual or doesn't play.</summary>
-    public string? Scene => State is PlayState.Building or PlayState.Playing ? _scene : null;
+    /// <summary>Whether the game plays without sound, the one that runs now and those after it.</summary>
+    public bool Muted { get; set; }
 
     /// <summary>Whether the game is recording a video of itself.</summary>
     public bool Recording => _recording?.Video is not null;
@@ -156,19 +151,6 @@ public sealed class GamePlay : IDisposable
         null => Unavailable,
         { RecordFolder: null } game => $"{game.Name} records no videos: its {GameProfile.FileName} has no \"gameRecordFolder\".",
         _ when State != PlayState.Playing => "Play the game to record it.",
-        _ => null,
-    };
-
-    /// <summary>
-    /// Why the game can't be started in a scene, or null when <see cref="PlayScene"/> does it whenever
-    /// <see cref="CanPlay"/> says there's something to play.
-    /// </summary>
-    /// <param name="scene">The scene's name, or null when none is open.</param>
-    public string? CantPlayScene(string? scene) => Profile switch
-    {
-        null => Unavailable,
-        { SceneArguments: null } game => $"{game.Name} doesn't say how it's started in one scene. Add {GameProfile.SceneExample} to its {GameProfile.FileName}, have the game open the scene it's given there, and start the editor again.",
-        _ when scene is null => "Open a scene to run it.",
         _ => null,
     };
 
@@ -186,18 +168,19 @@ public sealed class GamePlay : IDisposable
     /// Builds what changed and starts the game. One that's playing goes on until that's done, and for good when it
     /// can't be built.
     /// </summary>
-    public void Play() => PlayIn(null);
-
-    /// <summary>
-    /// Does what <see cref="Play"/> does and has the game open a scene, such as <c>props/torch</c>. The next Play starts
-    /// it as usual again.
-    /// </summary>
-    public void PlayScene(string scene)
+    public void Play()
     {
-        if (CantPlayScene(scene) is null)
+        if (Profile is not { } profile || !CanPlay)
         {
-            PlayIn(scene);
+            return;
         }
+
+        _pressedAt = Stopwatch.GetTimestamp();
+        _output.ClearProblems();
+        Problems = [];
+        Replacing = State == PlayState.Playing;
+        Set(Replacing ? PlayState.Playing : PlayState.Building, $"Looking for what changed in {profile.Name}…");
+        _builder.Begin(Say);
     }
 
     /// <summary>Ends the build or the game. A game that's recording gets to finish its video first.</summary>
@@ -269,6 +252,11 @@ public sealed class GamePlay : IDisposable
         Live.Update();
         var built = _builder.Update();
         LookForWindow(profile);
+        if (State == PlayState.Playing && _running is { HasExited: false } playing)
+        {
+            _mute.Update(playing, Muted);
+        }
+
         switch (State)
         {
             case PlayState.Building when built is { } outcome:
@@ -333,24 +321,6 @@ public sealed class GamePlay : IDisposable
             : (null, $"There's no game to play: no {GameProfile.FileName} in {folder} or above it says how one is built.");
     }
 
-    /// <param name="scene">The scene to open, or null to start the game as usual.</param>
-    private void PlayIn(string? scene)
-    {
-        if (Profile is not { } profile || !CanPlay)
-        {
-            return;
-        }
-
-        _sceneBefore = _scene;
-        _scene = scene;
-        _pressedAt = Stopwatch.GetTimestamp();
-        _output.ClearProblems();
-        Problems = [];
-        Replacing = State == PlayState.Playing;
-        Set(Replacing ? PlayState.Playing : PlayState.Building, $"Looking for what changed in {profile.Name}…");
-        _builder.Begin(Say);
-    }
-
     private void Built(GameProfile profile, BuildOutcome outcome)
     {
         switch (outcome)
@@ -381,7 +351,6 @@ public sealed class GamePlay : IDisposable
             return;
         }
 
-        _scene = _sceneBefore;
         bool failed = outcome == BuildOutcome.Failed;
         Problems = !failed ? [] : _builder.NotStarted is { } why ? [why] : _output.Problems;
         _output.ClearProblems();
@@ -438,8 +407,8 @@ public sealed class GamePlay : IDisposable
         }
 
         string[] inside = Window() is var window and not 0 ? ["--parent-window", window.ToString(CultureInfo.InvariantCulture)] : [];
-        Run(new ProgramCommand(exe, [.. profile.Arguments(_scene), .. Live.Open(exe), .. inside], profile.Root, environment), LogKind.Game, PlayState.Playing,
-            _scene is { } scene ? $"Playing {profile.Name} in {scene}" : $"Playing {profile.Name}");
+        Run(new ProgramCommand(exe, [.. profile.StartArguments, .. Live.Open(exe), .. inside], profile.Root, environment), LogKind.Game, PlayState.Playing,
+            $"Playing {profile.Name}");
         _started = State == PlayState.Playing ? (Stopwatch.GetTimestamp(), _builder.Took) : null;
     }
 

@@ -33,10 +33,10 @@ public class CatalogColumnTests
     {
         using var host = RecordHost.Start("items/axe");
         host.Click("sort:weight");
-        Assert.Equal(["bread", "torch", "crypt-key", "axe", "steel-axe"], host.Ids("catalog"));
+        Assert.Equal(["bread", "torch", "crypt-key", "new", "axe", "steel-axe"], host.Ids("catalog"));
 
         Toggle(host, "Weight");
-        Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], host.Ids("catalog"));
+        Assert.Equal(["axe", "bread", "crypt-key", "new", "steel-axe", "torch"], host.Ids("catalog"));
 
         host.Click("catalog-filter");
         host.Type("weight<1");
@@ -45,7 +45,7 @@ public class CatalogColumnTests
         Toggle(host, "Weight");
         host.Click("catalog-filter");
         host.Retype("tool");
-        Assert.Equal(["torch", "axe"], host.Ids("catalog"));
+        Assert.Equal(["torch", "new", "axe"], host.Ids("catalog"));
     }
 
     [Fact]

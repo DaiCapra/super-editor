@@ -38,7 +38,11 @@ public static class RunCopy
             if (!same)
             {
                 Directory.CreateDirectory(to.DirectoryName!);
-                file.CopyTo(to.FullName, overwrite: true);
+
+                // The cook gives one file several names: in its cache, in the build and in the copy. Windows can't copy such a file
+                // over itself, and writing in it would change it under the other names too, so only this name goes first.
+                to.Delete();
+                file.CopyTo(to.FullName);
             }
         }
 

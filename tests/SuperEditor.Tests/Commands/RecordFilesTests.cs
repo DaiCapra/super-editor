@@ -96,7 +96,7 @@ public class RecordFilesTests() : ProjectTests(CommandProject.Sample())
     [InlineData("rename items/axe a1", "content/items/a1.json is there already, with something else in it.")]
     [InlineData("add tools/axe", "There's no catalog tools. The project has items.")]
     [InlineData("remove items/steel-axe", "items/steel-axe is named by items/axe, in upgradesTo. Change that first.")]
-    [InlineData("remove [\"items/bread\", \"items/none\"]", "items has no none. It has axe, bread, crypt-key, saw, steel-axe and torch.")]
+    [InlineData("remove [\"items/bread\", \"items/none\"]", "items has no none. It has axe, bread, crypt-key, new, saw, steel-axe and torch.")]
     [InlineData("set [] weight 1", "That isn't a list of names. Several are written like [\"items/axe\", \"items/torch\"].")]
     [InlineData("set [\"items/axe\" weight 1", "That isn't a list of names. Several are written like [\"items/axe\", \"items/torch\"].")]
     [InlineData("unset [\"items/bread\", \"items/crypt-key\"] heldAt", "heldAt isn't set in any of them, so there's nothing to remove.")]

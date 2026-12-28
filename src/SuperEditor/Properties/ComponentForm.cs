@@ -88,7 +88,7 @@ internal sealed record ComponentForm(FieldEdits Edits, FormField Field, string? 
     private static string SetHere(FieldSchema fields, JsonElement values, string source)
     {
         string[] here = [.. values.EnumerateObject().Select(value => value.Name).Distinct().Select(name => fields.Field(name) is { } field ? FieldForm.LabelOf(name, field) : name)];
-        return here.Length == 0 ? $"Nothing is set here. All of it is from {source}." : $"Set here: {string.Join(", ", here)}. The rest is from {source}.";
+        return here.Length == 0 ? $"All from {source}." : $"Set here: {string.Join(", ", here)}. Rest from {source}.";
     }
 }
 
@@ -114,7 +114,7 @@ internal sealed record ApplyComponent(FieldEdits Edits, ApplyToSource Apply, str
     {
         var colors = Environment.Theme.Colors;
         return EditorLook.IconButton(IconName.ArrowUp, 10f, Size, Size, $"Apply {Component} to {Source}", colors, Run)
-            .Tooltip(EditorLook.Tip($"Apply to {Source}. This changes that scene itself, and so everywhere it's placed.", colors, TipWidth))
+            .Tooltip(EditorLook.Tip($"Apply to {Source}, everywhere it's placed", colors, TipWidth))
             .Id(IdOf(Component));
     }
 

@@ -66,9 +66,9 @@ public class ApplyToSourceTests
     {
         using var host = PropertiesHost.WithComponents(Lamp, "lamp", new NotingRunner());
 
-        Assert.True(host.Shows("Set here: Range. The rest is from props/lamp."));
-        Assert.True(host.Shows("Set here: Opacity. The rest is from props/lamp."));
-        Assert.True(host.Shows("Set here: Position. The rest is from props/lamp."));
+        Assert.True(host.Shows("Set here: Range. Rest from props/lamp."));
+        Assert.True(host.Shows("Set here: Opacity. Rest from props/lamp."));
+        Assert.True(host.Shows("Set here: Position. Rest from props/lamp."));
         Assert.False(host.Has("source:static"));
     }
 

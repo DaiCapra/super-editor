@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Fonts;
 
 namespace SuperEditor.Logging;
 
@@ -12,7 +13,7 @@ internal sealed record LogText(LogSelection Selection, IReadOnlyList<string> Mea
     public static UiView Of(LogSelection selection, UiView rows, IEnumerable<string> lines)
     {
         var missing = selection.Letters.Missing(lines);
-        return new LogText(selection, missing) { rows, missing.Select(text => new Text(text).FontSize(LogRow.TextSize).Opacity(0f)) };
+        return new LogText(selection, missing) { rows, missing.Select(text => new Text(text).Font(EditorFonts.Mono).FontSize(LogRow.TextSize).Opacity(0f)) };
     }
 
     protected override UiSize Measure(LayoutChildren children, Proposal proposal) => children.Measure(0, proposal);

@@ -28,6 +28,9 @@ public sealed record PictureProfile(
         new("Best", "Every pixel, with all the shadows and shading", 1f, true, true, true, true),
     ];
 
+    /// <summary>The one the editor has before anyone changes it.</summary>
+    public static PictureProfile Default => All[^1];
+
     /// <summary>The profile the settings match, or null when they match none.</summary>
     public static PictureProfile? Of(EditorSettings settings) => All.FirstOrDefault(profile => profile.Matches(settings));
 

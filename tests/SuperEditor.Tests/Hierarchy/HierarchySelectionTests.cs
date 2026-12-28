@@ -18,6 +18,29 @@ public class HierarchySelectionTests
     private static bool Marked(HierarchyHost host, string path) => host.Run.Element(HierarchyPanel.RowId(path)).Checked == true;
 
     [Fact]
+    public void A_row_keeps_its_size_and_place_while_the_mouse_is_down_on_it_and_after()
+    {
+        using var host = HierarchyHost.Start(yard: """{ "entities": { "near": { "transform": {} } } }""");
+        var before = Name();
+
+        host.Run.HoldAt(host.Run.FrameOf(HierarchyPanel.RowId("near")).Middle);
+        host.Run.Ticks(10);
+        Assert.Equal(before, Name());
+
+        host.Run.LetGo();
+        Assert.Equal("near", host.Session.Selected);
+        Assert.Equal(before, Name());
+
+        // The name in the hierarchy, which is the only one there is until it's selected and the properties have it too.
+        (UiRect, float) Name()
+        {
+            var panel = host.Run.FrameOf("hierarchy");
+            var name = host.Run.ShownText.Single(shown => shown.Text == "near" && shown.Frame.X < panel.Right);
+            return (name.Frame, name.Size);
+        }
+    }
+
+    [Fact]
     public void A_double_click_points_the_camera_at_an_entity_and_two_slow_clicks_do_not()
     {
         using var host = HierarchyHost.Start(yard: """

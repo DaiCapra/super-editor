@@ -17,7 +17,7 @@ public sealed class OpenPanels
 /// <summary>What the properties are of: whatever was selected last.</summary>
 public enum PropertiesOf
 {
-    /// <summary>The selected entities of the open scene, or of the running game while that has the scene view.</summary>
+    /// <summary>The selected entities of the open scene, or the selected one of those that only the running game has.</summary>
     Entity,
     Record,
     File,
@@ -33,8 +33,6 @@ public sealed class EditorPanels
     private DockLayout _layout;
     private DockPlaces? _places;
     private UiRect _room;
-    private bool _hasLive;
-    private bool _liveLeads;
 
     /// <param name="kept">How they were before. Without it they're where they usually are, and nothing is kept.</param>
     public EditorPanels(Remembered<OpenPanels>? kept = null)
@@ -64,39 +62,9 @@ public sealed class EditorPanels
     /// <summary>Where everything is now. It's another one whenever something in it is.</summary>
     public DockPlaces Places => _places ??= DockPlaces.Of(_layout, _room, IsOpen);
 
-    /// <summary>Whether there's a running game that can be looked into. The Live panel is only there while there is.</summary>
-    public bool HasLive
-    {
-        get => _hasLive;
-        set
-        {
-            if (value == _hasLive)
-            {
-                return;
-            }
-
-            _hasLive = value;
-            _liveLeads = false;
-            var group = _layout.GroupOf(EditorPanel.Live);
-            if (group.Front == EditorPanel.Live && group.Tabs.Where(tab => tab != EditorPanel.Live && IsOpen(tab)).ToList() is [var first, ..] others)
-            {
-                // The next game's entities come in behind what shows, as the first one's did.
-                _layout.Bring(group.Before is { } before && others.Contains(before) ? before : first);
-            }
-
-            Moved();
-        }
-    }
-
-    /// <summary>
-    /// Whether the scene view is of the running game: while the Live panel shows and was worked in after the hierarchy, or
-    /// the hierarchy isn't in sight.
-    /// </summary>
-    public bool LiveLeads => IsVisible(EditorPanel.Live) && (_liveLeads || !IsVisible(EditorPanel.Hierarchy));
-
     /// <summary>
     /// The panel that was worked in last, of the ones that have keys of their own: the scene, which the hierarchy counts as
-    /// too, the running game's entities, the records or the files. One that's out of sight has none.
+    /// too, the records or the files. One that's out of sight has none.
     /// </summary>
     public EditorPanel Worked
     {
@@ -117,7 +85,7 @@ public sealed class EditorPanels
     public bool TasksOpen => _kept.Value.Tasks;
 
     /// <summary>Whether a panel has a place in the window, in front of the others there or behind them.</summary>
-    public bool IsOpen(EditorPanel panel) => !_layout.Closed.Contains(panel) && (panel != EditorPanel.Live || _hasLive);
+    public bool IsOpen(EditorPanel panel) => !_layout.Closed.Contains(panel);
 
     /// <summary>Whether a panel is in sight, in front of the others in its place.</summary>
     public bool IsVisible(EditorPanel panel) => PlaceOf(panel)?.Front == panel;
@@ -198,15 +166,7 @@ public sealed class EditorPanels
     {
         switch (panel)
         {
-            case EditorPanel.Hierarchy:
-                _liveLeads = false;
-                Worked = panel;
-                break;
-            case EditorPanel.Live:
-                _liveLeads = true;
-                Worked = panel;
-                break;
-            case EditorPanel.Scene or EditorPanel.Records or EditorPanel.Files:
+            case EditorPanel.Hierarchy or EditorPanel.Scene or EditorPanel.Records or EditorPanel.Files:
                 Worked = panel;
                 break;
         }

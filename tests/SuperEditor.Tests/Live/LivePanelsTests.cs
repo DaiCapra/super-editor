@@ -4,6 +4,7 @@ using SuperEditor.Live;
 using SuperEditor.Play;
 using SuperEditor.Tests.Play;
 using SuperEditor.Docking;
+using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Tests.Live;
 
@@ -26,11 +27,8 @@ public class LivePanelsTests
     private static HeadlessRun<EditorGame> Show(FakeLinkedGame game, SceneSession? session = null)
     {
         var run = Editor.Start(session, game.Play);
-        Assert.False(Has(run, DockHeader.TabId(EditorPanel.Live)), "There's no game to show yet.");
         game.Start(() => run.Ticks(1));
         run.Ticks(2);
-        Assert.Empty(game.TakeAsked());
-        run.Click(DockHeader.TabId(EditorPanel.Live));
         game.Tell(1, () => run.Ticks(1), Yard);
         run.Ticks(2);
         return run;
@@ -42,24 +40,21 @@ public class LivePanelsTests
         using var game = new FakeLinkedGame();
         using var run = Show(game);
 
-        var door = run.FrameOf(LiveTreePanel.RowId("#1.0"));
-        var handle = run.FrameOf(LiveTreePanel.RowId("#2.0"));
+        var door = run.FrameOf(HierarchyPanel.RowId("#1.0"));
+        var handle = run.FrameOf(HierarchyPanel.RowId("#2.0"));
         Assert.True(handle.Y > door.Y);
-        Assert.Contains(run.ShownText, shown => shown.Text == "#3.0");
-        Assert.Contains(run.ShownText, shown => shown.Text == "Nothing is selected.");
 
-        run.Click(LiveTreePanel.RowId("#2.0"));
-        Assert.Contains(run.ShownText, shown => shown.Text == "#2.0, from the scene yard");
-        Assert.Contains(run.ShownText, shown => shown.Text == "door/handle");
+        run.Click(HierarchyPanel.RowId("#2.0"));
+        Assert.Contains(run.ShownText, shown => shown.Text == "From yard.");
         Assert.Contains(run.ShownText, shown => shown.Text == "door #1.0");
 
-        run.Click(LiveTreePanel.RowId("#1.0"));
+        run.Click(HierarchyPanel.RowId("#1.0"));
         Assert.Equal("90", run.Element("edit:transform.rotation.y").Value);
 
-        run.Click(LiveTreePanel.RowId("#3.0"));
+        run.Click(HierarchyPanel.RowId("#3.0"));
         Assert.Contains(run.ShownText, shown => shown.Text == "<Mood can't be shown: not today>");
-        Assert.True(run.Element(LiveTreePanel.RowId("#3.0")).Checked);
-        Assert.Contains(run.ShownText, shown => shown.Text == "#3.0, made by the game");
+        Assert.True(run.Element(HierarchyPanel.RowId("#3.0")).Checked);
+        Assert.Contains(run.ShownText, shown => shown.Text == "Made by the game.");
         Assert.True(Has(run, LivePropertiesPanel.ComponentId("health")));
         Assert.Equal("4", run.Element("edit:health.amount").Value);
 
@@ -71,8 +66,8 @@ public class LivePanelsTests
         game.Say("destroy #3.0", "tick 12");
         game.Until(() => game.Play.Live.World.Tick == 12, "the end of it", () => run.Ticks(1));
         run.Ticks(1);
-        Assert.False(Has(run, LiveTreePanel.RowId("#3.0")));
-        Assert.Contains(run.ShownText, shown => shown.Text == "#3.0 is gone from the game.");
+        Assert.False(Has(run, HierarchyPanel.RowId("#3.0")));
+        Assert.Contains(run.ShownText, shown => shown.Text == "Gone from the game.");
     }
 
     [Theory]
@@ -120,9 +115,9 @@ public class LivePanelsTests
         Assert.Contains(run.ShownText, shown => shown.Text == "health.amount must be at least 0");
         Assert.Equal("4", run.Element("edit:health.amount").Value);
 
-        run.Click(LiveTreePanel.RowId("#2.0"));
+        run.Click(HierarchyPanel.RowId("#2.0"));
         Assert.False(Has(run, "refused:health.amount"), "It's another entity's.");
-        run.Click(LiveTreePanel.RowId("#1.0"));
+        run.Click(HierarchyPanel.RowId("#1.0"));
         Assert.True(Has(run, "refused:health.amount"));
 
         Enter(run, "health.amount", "1");
@@ -139,7 +134,7 @@ public class LivePanelsTests
 
         run.Click("edit:health.amount");
         run.Type("6");
-        run.Click(LiveTreePanel.RowId("#2.0"));
+        run.Click(HierarchyPanel.RowId("#2.0"));
 
         Assert.Equal(["""set #1.0 health {"amount":6}"""], Asked(game, run));
         Assert.Equal("9", run.Element("edit:health.amount").Value);
@@ -177,21 +172,23 @@ public class LivePanelsTests
         Assert.False(Has(run, "reset:health.amount"), "The game has a value for every field.");
     }
 
-    /// <summary>What Ctrl+Z would take back there is in a file that doesn't show.</summary>
+    /// <summary>What's changed on one of the game's own entities is in no file, so Ctrl+Z would take back something else.</summary>
     [Fact]
-    public void Leaves_the_files_alone_at_an_undo_while_the_game_shows()
+    public void Leaves_the_files_alone_at_an_undo_while_an_entity_of_the_game_is_selected()
     {
         using var project = TempProject.Yard("""{ "entities": { "lamp": { "transform": {} } } }""");
         var session = SceneSession.Start(project.Root);
         using var game = new FakeLinkedGame();
         using var run = Show(game, session);
         Assert.True(run.Game.Commands.Run("scene remove yard lamp").Ok);
+        run.Ticks(1);
 
+        run.Click(HierarchyPanel.RowId("#3.0"));
         run.PressWith(Key.LeftControl, Key.Z);
         run.Ticks(2);
         Assert.Null(session.Scene!.Find("lamp"));
 
-        run.Click(DockHeader.TabId(EditorPanel.Hierarchy));
+        run.Press(Key.Escape);
         run.PressWith(Key.LeftControl, Key.Z);
         run.Ticks(2);
         Assert.NotNull(session.Scene!.Find("lamp"));
@@ -222,7 +219,7 @@ public class LivePanelsTests
             "tick 10");
         game.Until(() => game.Play.Live.World.Entities["#2.0"].Components.ContainsKey("health"), "its components", () => run.Ticks(1));
         run.Ticks(1);
-        run.Click(LiveTreePanel.RowId("#1.0"));
+        run.Click(HierarchyPanel.RowId("#1.0"));
         game.TakeAsked();
         return run;
     }
@@ -250,39 +247,50 @@ public class LivePanelsTests
         using var game = new FakeLinkedGame();
         using var run = Show(game);
 
-        run.Click(LiveTreePanel.ArrowId("#1.0"));
-        Assert.False(Has(run, LiveTreePanel.RowId("#2.0")));
+        run.Click(HierarchyPanel.ArrowId("#1.0"));
+        Assert.False(Has(run, HierarchyPanel.RowId("#2.0")));
 
-        run.Click(LiveTreePanel.ArrowId("#1.0"));
-        Assert.True(Has(run, LiveTreePanel.RowId("#2.0")));
+        run.Click(HierarchyPanel.ArrowId("#1.0"));
+        Assert.True(Has(run, HierarchyPanel.RowId("#2.0")));
     }
 
     [Fact]
-    public void Goes_back_to_the_scene_when_the_game_ends_or_the_hierarchy_is_picked()
+    public void Goes_back_to_the_scene_when_the_game_ends()
     {
         using var game = new FakeLinkedGame();
         using var run = Show(game);
-
-        run.Click(DockHeader.TabId(EditorPanel.Hierarchy));
-        Assert.True(Has(run, "hierarchy"));
-        Assert.False(run.Game.Live.Showing);
-        game.Until(() => game.TakeAsked().Contains("unwatch entities"), "the editor to stop asking", () => run.Ticks(1));
-
-        run.Click(DockHeader.TabId(EditorPanel.Live));
-        run.Click(DockHeader.TabId(EditorPanel.Records));
-        Assert.True(Has(run, "records"));
-        Assert.True(Has(run, "live-tree"));
+        run.Click(HierarchyPanel.RowId("#3.0"));
+        Assert.True(run.Game.Live.Showing);
 
         game.Project.Programs.Last.Exit(0);
         game.Until(() => game.Play.State == PlayState.Stopped, "the game to end", () => run.Ticks(1));
         run.Ticks(2);
-        Assert.True(Has(run, "hierarchy"));
-        Assert.False(Has(run, DockHeader.TabId(EditorPanel.Live)));
+
+        Assert.False(run.Game.Live.Showing);
+        Assert.Null(run.Game.Live.Selected);
+        Assert.False(Has(run, HierarchyPanel.RowId("#3.0")));
+        Assert.False(Has(run, "live-name"));
     }
 
-    /// <summary>The scene's own entity is still selected behind it, and Delete would take it out of the file unseen.</summary>
     [Fact]
-    public void Leaves_the_scene_alone_when_a_key_is_pressed_and_gives_way_to_an_entity_picked_in_the_scene_view()
+    public void Asks_for_the_entities_only_while_something_shows_them()
+    {
+        using var game = new FakeLinkedGame();
+        using var run = Show(game);
+
+        // The properties still show them after the first, so what's asked then comes before the end of it.
+        run.Game.Panels.Close(EditorPanel.Hierarchy);
+        run.Ticks(3);
+        game.Play.Live.Pause();
+        run.Game.Panels.Close(EditorPanel.Properties);
+        var asked = new List<string>();
+        game.Until(() => { asked.AddRange(game.TakeAsked()); return asked.Count == 2; }, "the editor to stop asking", () => run.Ticks(1));
+        Assert.Equal(["pause", "unwatch entities"], asked);
+    }
+
+    /// <summary>The scene's own entity was selected before it, and Delete would take that out of the file unseen.</summary>
+    [Fact]
+    public void Leaves_the_scene_alone_when_a_key_is_pressed_on_an_entity_of_the_game()
     {
         using var project = TempProject.Yard("""{ "entities": { "lamp": { "transform": {} }, "post": { "transform": {} } } }""");
         var session = SceneSession.Start(project.Root);
@@ -290,6 +298,7 @@ public class LivePanelsTests
         using var game = new FakeLinkedGame();
         using var run = Show(game, session);
 
+        run.Click(HierarchyPanel.RowId("#3.0"));
         run.Input.Press(Key.Delete);
         run.Ticks(3);
         Assert.NotNull(session.Scene!.Find("lamp"));
@@ -323,7 +332,7 @@ public class LivePanelsTests
         run.Click(PlayControls.StepId);
         run.Click(PlayControls.PauseId);
         var asked = new List<string>();
-        game.Until(() => { asked.AddRange(game.TakeAsked()); return asked.Count == 3; }, "the editor to ask", () => run.Ticks(1));
+        game.Until(() => { asked.AddRange(game.TakeAsked().Except(["watch entities"])); return asked.Count == 3; }, "the editor to ask", () => run.Ticks(1));
         Assert.Equal(["pause", "step", "resume"], asked);
     }
 }

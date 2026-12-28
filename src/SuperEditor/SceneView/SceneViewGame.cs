@@ -111,6 +111,13 @@ public sealed class SceneViewGame(
 
     public void Update(GameTime time) => TakeOver();
 
+    /// <summary>Has the picture drawn again and settle, as it starts from nothing at another size.</summary>
+    public void Resized()
+    {
+        _screen = move.Screen;
+        _redraw.Restart();
+    }
+
     /// <summary>Takes over what the picture is drawn from as the session, the drag and the settings have it now.</summary>
     private void TakeOver()
     {
@@ -204,7 +211,7 @@ public sealed class SceneViewGame(
                 view.Debug.Axes(placed.World, PlacedEntity.MarkerSize);
             }
 
-            if (placed is { Look: not PlacedLook.Icon, Box: { } box } && _source.IsWithinSelection(placed.Owner))
+            if (placed.Look is not (PlacedLook.Icon or PlacedLook.None) && _source.IsWithinSelection(placed.Owner) && placed.Box is { } box)
             {
                 view.Debug.Box(box, _source.IsSelected(placed.Owner) ? Selection : SelectionInside, Outline);
             }

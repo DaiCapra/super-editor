@@ -10,7 +10,7 @@ internal static class UsualLayout
     /// <summary>How much of a group its tabs take, with the line under them.</summary>
     public const float Tabs = DockPlace.HeaderHeight + EditorLayout.Line;
 
-    /// <summary>The scene view in a window of this size: between the hierarchy and the properties, and over the log or the problems when they show.</summary>
+    /// <summary>The scene view in a window of this size: between the hierarchy and the properties, and over the log or the problems when they show. The tabs of the open scenes are over it.</summary>
     public static UiRect SceneView(float width, float height, bool bottomOpen = false)
     {
         const float left = EditorLayout.HierarchyWidth + EditorLayout.Line;

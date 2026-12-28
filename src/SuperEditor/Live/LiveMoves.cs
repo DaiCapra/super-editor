@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Scenes;
@@ -22,6 +23,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
 {
     private readonly LivePlaces _places = new(live, session);
     private readonly AwaitedMoves _awaited = new(live);
+    private readonly LiveDrags _drags = new(live, session, new LivePlaces(live, session));
 
     /// <summary>What was changed in the file from here and still stands, the last one last, for as long as nothing else was changed after it.</summary>
     private readonly List<Made> _done = [];
@@ -95,6 +97,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         }
 
         live.Scene.Try(id, change);
+        _drags.End(id, change);
         Tell(id, change, () =>
         {
             // Something else may be held by now.
@@ -126,6 +129,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
 
         _awaited.Remove(id);
         live.Scene.StopTrying();
+        _drags.End(id);
         Tell(id, was);
         return answer;
     }
@@ -149,6 +153,20 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     /// <summary>Does what was taken back last again.</summary>
     public bool Redo() => CanRedo && Go("redo", _undone, _done);
 
+    /// <summary>
+    /// Takes back or does again what wasn't moved here, by the editor's own command. With nothing left to do for it, what was moved
+    /// here can still be done again.
+    /// </summary>
+    /// <param name="command">Either <c>undo</c> or <c>redo</c>.</param>
+    public void Other(string command)
+    {
+        bool newest = IsNewest;
+        if (!commands.Run(command).Ok && newest)
+        {
+            _ran = commands.Revision;
+        }
+    }
+
     private bool Go(string command, List<Made> from, List<Made> to)
     {
         var made = from[^1];
@@ -168,6 +186,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         foreach (string id in live.Origins.IdsOf(made.Key))
         {
             _awaited.Add(id, change, before, file);
+            _drags.End(id);
             Tell(id, change);
         }
 
@@ -217,11 +236,19 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         });
     }
 
+    /// <summary>A value of an entity's transform as the game had it before the drag that's going on, or null when none changes that.</summary>
+    internal JsonElement? BeforeDrag(string id, string name) => _drags.Before(id, name);
+
     /// <summary>
     /// Keeps up with the game, once a tick and after <see cref="LiveScene.Update"/>. An entity that the game has just put
-    /// where its file has it gets back what nobody changed, such as where it had walked to.
+    /// where its file has it gets back what nobody changed, such as where it had walked to. What's dragged, in the open
+    /// scene too, goes along in the game.
     /// </summary>
-    public void Update() => _awaited.Update();
+    public void Update()
+    {
+        _awaited.Update();
+        _drags.Update();
+    }
 
     /// <summary>The transform the open scene's files give the entity with this key.</summary>
     private TransformValues? InFile(string key) => session.Whole?.Scene.Find(key) is { } entity ? SceneTransform.Values(entity) : null;

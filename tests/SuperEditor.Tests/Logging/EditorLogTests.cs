@@ -17,11 +17,11 @@ public class EditorLogTests
         }
 
         Assert.DoesNotContain(log.Lines, line => line.Kind == LogKind.Editor);
-        Assert.Equal(new LogLine(LogKind.Editor, "Playing Demo"), log.Said);
+        Assert.Equal(new LogLine(LogKind.Editor, "Playing Demo"), log.Said?.Untimed());
 
         log.Add(LogKind.Command, "crypt has no entity door/handel.", problem: true);
         log.Add(LogKind.Build, "Program.cs(14,9): error CS1002: ; expected", problem: true);
-        Assert.Equal(new LogLine(LogKind.Command, "crypt has no entity door/handel.", Problem: true), log.Said);
+        Assert.Equal(new LogLine(LogKind.Command, "crypt has no entity door/handel.", Problem: true), log.Said?.Untimed());
 
         log.Clear();
         Assert.Null(log.Said);

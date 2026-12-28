@@ -5,7 +5,7 @@ namespace SuperEditor.SceneView;
 
 /// <summary>
 /// The bar over the top left corner of the scene view: a badge that says whether the view shows the file or the running
-/// game, and the tools of <see cref="SceneTools"/>, with a line between two groups of them. The scene's name is in the
+/// game, and the tools of <see cref="SceneTools"/>, with a line between two groups of them. While a game runs, a click on the badge goes from one to the other. The scene's name is in the
 /// title bar. Unlike the rest of what's over the view, it takes the mouse.
 /// </summary>
 internal sealed record SceneToolbar(SceneToolContext Context) : UiView
@@ -26,12 +26,14 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
     {
         bool live = Use(() => Context.Sources.Live is not null);
         var colors = Environment.Theme.Colors;
+        bool canSwitch = Use(() => Context.Sources.HasGame);
         var bar = new HStack(VerticalAlignment.Center, 2f)
         {
-            new Text(live ? "Live" : "Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
-                .Padding(2f, 7f)
-                .Background(live ? Live : EditorLook.Accent)
-                .CornerRadius(4f)
+            (canSwitch
+                ? EditorLook.Clickable(_ => Badge(live, colors), Context.Sources.Switch)
+                    .Semantics(UiRole.Button, live ? "Live" : "Scene")
+                    .Tooltip(EditorLook.Tip(live ? "Show the scene" : "Show the running game", colors))
+                : Badge(live, colors))
                 .Id("scene-badge")
                 .Padding(0f, 6f, 0f, 2f),
         };
@@ -53,4 +55,9 @@ internal sealed record SceneToolbar(SceneToolContext Context) : UiView
             .Id("scene-toolbar")
             .Padding(10f);
     }
+
+    private static UiView Badge(bool live, ThemeColors colors) => new Text(live ? "Live" : "Scene").FontSize(11f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground)
+        .Padding(2f, 7f)
+        .Background(live ? Live : EditorLook.Accent)
+        .CornerRadius(4f);
 }

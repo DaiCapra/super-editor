@@ -34,7 +34,7 @@ public sealed class LiveScene(LiveWorld world)
     /// </summary>
     public int Shape { get; private set; }
 
-    /// <summary>What's being tried on an entity, such as while it's dragged, which the game doesn't know of. Null when nothing is.</summary>
+    /// <summary>What's being tried on an entity, such as while it's dragged, which the game may not have yet. Null when nothing is.</summary>
     public (string Id, TransformChange Change)? Tried { get; private set; }
 
     /// <summary>How many times a transform or a model was read, for a test to look at.</summary>
@@ -179,9 +179,9 @@ public sealed class LiveScene(LiveWorld world)
     /// <summary>What shows for an entity now, which is what did when nothing about it changed. Its parent's turn has been.</summary>
     private PlacedEntity Place(LiveNode node)
     {
-        var local = Tries(node) is { } values ? SceneTransform.Of(values) : Super.Transform.Identity;
         string? parent = node.Above?.Id;
         var was = node.Placed;
+        var local = Tries(node) is { } values ? node.LocalOf(values) : Super.Transform.Identity;
         node.Moved = was is null || was.Parent != parent || was.Local != local || node.Above is { Moved: true };
         if (node.Moved)
         {

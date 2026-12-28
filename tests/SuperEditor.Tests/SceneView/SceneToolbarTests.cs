@@ -56,11 +56,6 @@ public sealed class SceneToolbarTests : IDisposable
         }
     }
 
-    /// <summary>Checks all of the settings that a picture profile sets.</summary>
-    private void AssertPicture(float scale, bool sun, bool contact, bool occlusion, bool smooth) => Assert.Equal(
-        (scale, sun, contact, occlusion, smooth),
-        (Settings.RenderScale, Settings.SunShadows, Settings.ContactShadows, Settings.AmbientOcclusion, Settings.AntiAliasing));
-
     [Fact]
     public void Shows_the_badge_and_every_tool_in_the_corner_of_the_view_and_the_scenes_name_in_the_title_bar()
     {
@@ -173,26 +168,6 @@ public sealed class SceneToolbarTests : IDisposable
         var view = _host.Run.FrameOf("scene-view");
         Assert.InRange(view.Width, 0f, 700f);
         Assert.InRange(bar.Right - view.X, 0f, 600f);
-    }
-
-    [Fact]
-    public void Picks_a_profile_that_sets_what_a_frame_costs_and_says_Custom_when_the_settings_are_none_of_them()
-    {
-        Assert.Equal("Best", Tool("picture-profile").Label);
-        Assert.Same(PictureProfile.All[^1], PictureProfile.Of(new EditorSettings()));
-
-        Pick("picture-profile", "Fast");
-        AssertPicture(0.75f, sun: false, contact: false, occlusion: false, smooth: false);
-        _host.Run.Ticks(3);
-        Assert.Equal(0.75f, _host.Viewport.Game!.Graphics.Screen.RenderScale);
-        Assert.False(_host.Viewport.Game.Graphics.Shadowing.SunShadows);
-
-        _host.Game.Settings.Change(settings => settings.SunShadows = true);
-        _host.Run.Ticks(2);
-        Assert.Equal("Custom", Tool("picture-profile").Label);
-
-        Pick("picture-profile", "Balanced");
-        AssertPicture(1f, sun: true, contact: false, occlusion: false, smooth: true);
     }
 
     [Fact]

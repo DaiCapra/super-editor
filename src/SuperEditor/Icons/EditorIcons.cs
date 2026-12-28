@@ -1,5 +1,6 @@
 using Super;
 using Super.Ui;
+using SuperEditor.Fonts;
 
 namespace SuperEditor.Icons;
 
@@ -43,9 +44,8 @@ public enum EditorIcon
 
     /// <summary>A box with an arrow out of its corner.</summary>
     Scale,
-
-    /// <summary>An arrow down to a line.</summary>
-    ToFloor,
+    Sound,
+    SoundOff,
 }
 
 /// <summary>
@@ -83,13 +83,6 @@ internal static class EditorIcons
 
         public IReadOnlyList<string>? List(string folder) => null;
 
-        public byte[] Read(string name)
-        {
-            using var stream = typeof(EditorIcons).Assembly.GetManifestResourceStream(name)
-                ?? throw new FileNotFoundException($"{name} isn't built into the editor.");
-            byte[] bytes = new byte[stream.Length];
-            stream.ReadExactly(bytes);
-            return bytes;
-        }
+        public byte[] Read(string name) => EditorFonts.ReadBuiltIn(name);
     }
 }

@@ -26,7 +26,11 @@ public enum EntityKind
 /// in that scene's own file, so the row can't be selected, renamed or moved.
 /// </param>
 /// <param name="TakenOut">Whether the open scene takes the entity out of the one it places, so only this row is left of it.</param>
-public sealed record HierarchyRow(string Path, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open, bool Placed = false, bool TakenOut = false);
+public sealed record HierarchyRow(string Path, string Name, int Depth, EntityKind Kind, string? Note, bool HasChildren, bool Open, bool Placed = false, bool TakenOut = false)
+{
+    /// <summary>Whether only the running game has the entity, whose id is then its <see cref="Path"/>.</summary>
+    public bool InGame { get; init; }
+}
 
 /// <summary>Lays a scene's tree out as the rows the hierarchy shows.</summary>
 public static class HierarchyRows

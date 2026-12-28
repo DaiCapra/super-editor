@@ -22,16 +22,6 @@ internal sealed class TempGame : TempFolder
         }
         """;
 
-    /// <summary>One whose game can be started in one scene, and says nothing of its usual start.</summary>
-    public const string LauncherWithScene = """
-        {
-          "name": "Demo",
-          "gameProject": "src/Demo/Demo.csproj",
-          "engineFolder": "",
-          "starts": { "scene": ["--fast", "--scene", "{scene}"] },
-        }
-        """;
-
     public TempGame(string launcher = Launcher)
     {
         WriteFile(GameProfile.FileName, launcher);

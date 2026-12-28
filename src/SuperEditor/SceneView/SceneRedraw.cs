@@ -29,6 +29,13 @@ public sealed class SceneRedraw
         _shown = look;
     }
 
+    /// <summary>Forgets what was shown, for a picture that is made again, so it wants every frame a new one does.</summary>
+    public void Restart()
+    {
+        _shown = null;
+        _same = 0;
+    }
+
     /// <summary>Whether another frame is needed to show this look, or for it to settle.</summary>
     public bool Wants(in SceneLook look) => look != _shown || _same < SettleFrames;
 }

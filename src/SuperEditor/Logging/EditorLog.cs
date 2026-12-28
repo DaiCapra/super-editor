@@ -20,6 +20,9 @@ public enum LogKind
 /// <param name="Problem">Whether the line says something went wrong.</param>
 public readonly record struct LogLine(LogKind Kind, string Text, bool Problem = false)
 {
+    /// <summary>When it was added to the log, on the computer's clock.</summary>
+    public DateTime At { get; init; }
+
     /// <summary>Whether it's the editor's own or a command's, and not something the build or the game printed.</summary>
     public bool Own => Kind is LogKind.Editor or LogKind.Command;
 
@@ -31,11 +34,13 @@ public readonly record struct LogLine(LogKind Kind, string Text, bool Problem = 
 /// What the editor, its commands, the game's build and the running game have said, oldest first. It's the one place all
 /// of them write to, and the log panel shows it. Only the newest lines are kept.
 /// </summary>
-public sealed class EditorLog
+/// <param name="clock">Says when each line was added, or null for the computer's own clock.</param>
+public sealed class EditorLog(TimeProvider? clock = null)
 {
     /// <summary>How many lines are kept. A game can print without end.</summary>
     public const int Capacity = 5000;
 
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly List<LogLine> _lines = [];
 
     /// <summary>The lines, oldest first.</summary>
@@ -73,7 +78,7 @@ public sealed class EditorLog
             Gone += Capacity / 10;
         }
 
-        var line = new LogLine(kind, text, problem);
+        var line = new LogLine(kind, text, problem) { At = _clock.GetLocalNow().DateTime };
         _lines.Add(line);
         if (line.Own)
         {

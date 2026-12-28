@@ -70,8 +70,16 @@ public sealed class EditorCommands(
 
     public CommandResult Run(string command)
     {
+        int? last = _number;
         _number = null;
-        return Noted(command, null);
+        var result = Noted(command, null);
+        if (!result.Ok && command is ("undo" or "redo"))
+        {
+            // With nothing to take back, what was changed last is still that.
+            _number = last;
+        }
+
+        return result;
     }
 
     public CommandResult Instead(string? command)

@@ -3,6 +3,7 @@ using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Play;
 using SuperEditor.Docking;
 using SuperEditor.Records;
 using SuperEditor.Tests.Commands;
@@ -16,11 +17,11 @@ internal sealed class RecordHost(TempProject project, HeadlessRun<EditorGame> ru
 
     /// <summary>Starts the editor with a record's form showing, or with the open scene for null. Without a runner, the commands are the real ones.</summary>
     /// <param name="before">What to do to the project's files first.</param>
-    public static RecordHost Start(string? record = null, ICommandRunner? commands = null, Action<TempProject>? before = null)
+    public static RecordHost Start(string? record = null, ICommandRunner? commands = null, Action<TempProject>? before = null, GamePlay? play = null)
     {
         var project = CommandProject.Sample();
         before?.Invoke(project);
-        var host = new RecordHost(project, Editor.Start(project.Open(), commands: commands));
+        var host = new RecordHost(project, Editor.Start(project.Open(), play, commands));
         if (record is not null)
         {
             host.Widen();

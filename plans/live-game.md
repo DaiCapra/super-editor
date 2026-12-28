@@ -2,7 +2,7 @@
 
 Part of the [Super Editor plan](editor.md). Running the game beside the editor and looking inside it.
 
-Running the game is done. Play builds it when its sources have changed and starts it as a child process in the Game tab, as the project's `launcher.json` says. Stop ends it, and Record has it save a video of itself. What the build and the game print goes to the log panel. Inspecting the running game is done too: the Live tab lists its entities, with the components of the selected one in the properties, where they can be changed, the scene view shows them from its own camera, and the title bar has Pause and Step. "Run this scene" starts the game in the open scene. It needs a game built with a Super that has the link, which `main` has and the released 4.4.0 hasn't; see [game-link.md](game-link.md).
+Running the game is done. Play builds it when its sources have changed and starts it as a child process in the Game tab, as the project's `launcher.json` says. Stop ends it, and Record has it save a video of itself. What the build and the game print goes to the log panel. Inspecting the running game is done too: the hierarchy also lists the entities that only the game has, quieter than the scene's own, with their components in the properties, where they can be changed in the game. A field of the scene's own entity says what the game has now, when that differs, such as "now 4". The scene view shows the game from its own camera at a click on its badge, and the title bar has Pause and Step. It needs a game built with a Super that has the link, which `main` has and the released 4.4.0 hasn't; see [game-link.md](game-link.md).
 
 ## Building for Play
 
@@ -19,8 +19,8 @@ Measured on the crypt on 2026-12-27, from Play to the game being started: about 
 The game has a panel of its own, Game, which starts as a tab beside Scene. Ctrl+1 and Ctrl+2 show the two. It can be moved like any other, as [docking.md](docking.md) says.
 
 - Game shows the running game as its player sees it. It's the game's own window, which the game puts inside the editor's as `--parent-window` asks (`Play/GameHost.cs`), so nothing of the picture is drawn again or sent over.
-- Play and "Run this scene" bring the tab up and give the game the keyboard. What was there before comes back when the game ends, unless someone chose a tab meanwhile. A click in the editor takes the keyboard, and a click in the game gives it back.
-- The panels beside it stay, so the hierarchy, a record's form or the Live tab can be used with the game in view. Choosing Records or Files, or opening another scene, shows that in the middle.
+- Play brings the tab up and gives the game the keyboard. What was there before comes back when the game ends, unless someone chose a tab meanwhile. A click in the editor takes the keyboard, and a click in the game gives it back.
+- The panels beside it stay, so the hierarchy, or a record's form can be used with the game in view. Choosing Records or Files, or opening another scene, shows that in the middle.
 - Windows shows a window inside another over everything the other draws. So the game hides for as long as a menu, a picker, the palette or the settings are open, and plays on. Super doesn't say when a menu is open; `PopupWatch.cs` tells it from where the mouse is. A tooltip is cut off where it reaches over the game.
 - The editor and the game both have GLFW, and a game inside another GLFW window crashes when it looks for events, as it follows a pointer of the other program. `Play/GlfwMark.cs` says how that's kept from happening. It would be better solved in Super.
 - "Play in the Game tab" in the settings turns it off, and then the game opens a window of its own. It always does on Linux and macOS, where Super can't put it inside another.

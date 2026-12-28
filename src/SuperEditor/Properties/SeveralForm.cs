@@ -41,7 +41,7 @@ internal sealed record SeveralForm(SceneSession Session, SelectionSubject Subjec
                     "Add component",
                     "add-component",
                     () => Subject.Addable(Several),
-                    "They all have every component there is.",
+                    "No more components.",
                     name => Edits.Set(Subject.Field(Several, name)!, Subject.Components.Start(name))),
             ]);
     }

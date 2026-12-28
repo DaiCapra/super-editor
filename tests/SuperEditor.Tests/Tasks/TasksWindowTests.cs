@@ -14,7 +14,7 @@ public class TasksWindowTests
         Assert.False(run.Has(TasksWindow.WindowId));
 
         run.Click(TasksToggle.ToggleId);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Nothing has run in the background yet.");
+        Assert.Contains(run.ShownText, shown => shown.Text == "No tasks yet.");
         var window = run.FrameOf(TasksWindow.WindowId);
         Assert.True(window.X >= pane.Right, "A game in the middle would hide it.");
         Assert.True(window.Bottom <= run.FrameOf("status-bar").Y);

@@ -24,28 +24,19 @@ public class StatusBarTests
     }
 
     [Fact]
-    public void Counts_the_scenes_entities_until_one_is_selected_and_then_names_it()
+    public void Names_the_selected_entity_and_says_nothing_while_none_is()
     {
         using var project = TempProject.With(("yard", Yard));
         var session = project.Open();
         using var run = Editor.Start(session);
 
-        Assert.Contains(run.ShownText, shown => shown.Text == "3 entities");
+        Assert.False(run.Has("status-selection"));
 
         session.Select("door/handle");
         run.Ticks(2);
 
         // The hierarchy shows the entity's own name, so the whole path is only in the status bar.
         Assert.Contains(run.ShownText, shown => shown.Text == "door/handle");
-        Assert.DoesNotContain(run.ShownText, shown => shown.Text == "3 entities");
-    }
-
-    [Fact]
-    public void Says_nothing_about_entities_with_no_scene_open()
-    {
-        using var run = Editor.Start();
-
-        Assert.DoesNotContain(run.ShownText, shown => shown.Text.EndsWith("entities") || shown.Text.EndsWith("entity"));
     }
 
     [Fact]

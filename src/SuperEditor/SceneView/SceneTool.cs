@@ -2,6 +2,7 @@ using Super;
 using Super.Ui;
 using SuperEditor.Hierarchy;
 using SuperEditor.Icons;
+using SuperEditor.Keyboard;
 using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
@@ -29,7 +30,7 @@ public abstract record SceneTool(string Id)
 
 /// <summary>A tool that's an icon to click: it does something, or switches something on and off.</summary>
 /// <param name="Label">What it's called, for whoever can't see the icon.</param>
-/// <param name="Tip">What it does, with its key if it has one, which shows when it's pointed at.</param>
+/// <param name="Tip">What it does, which shows when it's pointed at.</param>
 public sealed record SceneToolButton(
     string Id,
     string Label,
@@ -46,6 +47,9 @@ public sealed record SceneToolButton(
     /// <summary>Whether it can't be clicked now. Without this it always can.</summary>
     public Func<SceneToolContext, bool> IsDisabled { get; init; } = _ => false;
 
+    /// <summary>The shortcut that does the same, whose keys show with the tip, or null for none.</summary>
+    public Shortcut? Shortcut { get; init; }
+
     public override UiView View(SceneToolContext context) => new SceneToolButtonView(this, context);
 }
 
@@ -60,7 +64,7 @@ public sealed record SceneToolMenu(
     Func<SceneToolContext, IReadOnlyList<MenuItem>> Items) : SceneTool(Id)
 {
     /// <summary>Something else that the items go by than what's picked, so that they're made again when it changes.</summary>
-    public Func<SceneToolContext, bool> Follows { get; init; } = _ => false;
+    public Func<SceneToolContext, object> Follows { get; init; } = _ => false;
 
     public override UiView View(SceneToolContext context) => new SceneToolMenuView(this, context);
 }
@@ -72,6 +76,7 @@ internal sealed record SceneToolButtonView(SceneToolButton Tool, SceneToolContex
     {
         bool on = Use(() => Tool.IsOn(Context));
         bool disabled = Use(() => Tool.IsDisabled(Context));
+        string? keys = Use(() => Tool.Shortcut?.In(Context.Settings.Values))?.ToString();
         var colors = Environment.Theme.Colors;
         return EditorLook.Clickable(look =>
         {
@@ -86,7 +91,7 @@ internal sealed record SceneToolButtonView(SceneToolButton Tool, SceneToolContex
         }, () => Tool.Click(Context))
         .Semantics(UiRole.Button, Tool.Label, isChecked: on)
         .Disabled(disabled)
-        .Tooltip(EditorLook.Tip(Tool.Tip, colors))
+        .Tooltip(EditorLook.Tip(Tool.Tip, colors, keys: keys))
         .Id(Tool.ViewId);
     }
 }

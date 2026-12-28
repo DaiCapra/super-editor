@@ -138,7 +138,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         string answer = DoesAndUndoes("rename models/torch.glb lamp.glb");
 
         Assert.Equal(
-            "models/torch.glb is now models/lamp.glb, also in 1 record (items/torch) and 2 scenes (props/torch and yard).\nThese lines have the old name too and weren't changed:\ncontent/scenes/yard.scene:4",
+            "models/torch.glb is now models/lamp.glb, also in 2 records (items/new and items/torch) and 2 scenes (props/torch and yard).\nThese lines have the old name too and weren't changed:\ncontent/scenes/yard.scene:4",
             answer);
         Assert.Equal(yard.Replace("models/torch.glb", "models/lamp.glb").Replace("\"opens\": \"models/lamp.glb\"", "\"opens\": \"models/torch.glb\""), Project.Read("yard"));
     }
@@ -332,7 +332,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
     [InlineData("move notes/old.scene scenes", "notes/old.scene would be a scene in scenes, as every .scene file there is one. Name another folder.")]
     [InlineData("move items/axe weapons", "items/axe is in the catalog items, and what names it looks for it there. It can only go in a folder of items that's no catalog of its own.")]
     [InlineData("move notes/a.json items", "notes/a.json would be a record of items, as every JSON file there is one. Name another folder.")]
-    [InlineData("move items/none tools", "items has no none. It has axe, bread, crypt-key, steel-axe and torch.")]
+    [InlineData("move items/none tools", "items has no none. It has axe, bread, crypt-key, new, steel-axe and torch.")]
     [InlineData("move props/fern.gltf plants", "props/fern.gltf reads props/fern 1.bin by its path from the folder they're in, so it can't go to another one alone. Move them together by hand.")]
     [InlineData("move props/pot.obj plants", "props/pot.obj reads props/pot.mtl by its path from the folder they're in, so it can't go to another one alone. Move them together by hand.")]
     public void Refuses_what_would_break_something(string command, string why, string? also = null, string? without = null)

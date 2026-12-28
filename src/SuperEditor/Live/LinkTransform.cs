@@ -14,6 +14,23 @@ internal static class LinkTransform
     /// <summary>The numbers of a transform. Whatever isn't written as the link does is read as a scene file is.</summary>
     public static TransformValues Read(string json) => Quick(json) ?? SceneTransform.Values(JsonFiles.Parse(json));
 
+    /// <summary>
+    /// The numbers of a transform, given those of the last one and its text. Most things that move don't turn or grow on
+    /// every tick, and then only the position is read.
+    /// </summary>
+    public static TransformValues Read(string json, string? lastJson, TransformValues? last)
+    {
+        const string start = "{\"position\":";
+        ReadOnlySpan<char> left = json;
+        if (last is { } known && Skip(ref left, start) && Vector(ref left, out var position)
+            && lastJson!.StartsWith(start, StringComparison.Ordinal) && lastJson.IndexOf(']') is > 0 and var end && left.SequenceEqual(lastJson.AsSpan(end + 1)))
+        {
+            return known with { Position = position };
+        }
+
+        return Read(json);
+    }
+
     /// <summary>One such as <c>{"position":[1,2,3],"rotation":[0,90,0],"scale":2}</c>, or null when it's written any other way.</summary>
     private static TransformValues? Quick(ReadOnlySpan<char> left)
     {

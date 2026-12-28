@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Fonts;
 
 namespace SuperEditor.Forms;
 
@@ -20,7 +21,7 @@ internal sealed record FieldGroup(FieldEdits Edits, string Name, string Part, IR
             new FoldButton(Name, folded, () => Edits.Fold(Part), look => new HStack(VerticalAlignment.Center, 4f)
             {
                 FoldButton.Arrow(folded, look, colors),
-                new Text(Name).FontSize(12f).Weight(FontWeight.SemiBold).Foreground(colors.Foreground).LineLimit(1),
+                new Text(Name).AsTitle(12f).Foreground(colors.Foreground).LineLimit(1),
                 folded ? FieldLook.Line($"{Fields.Count}") : null,
             }
             .Frame(height: FieldLook.Height, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)).Id("group:" + Part),

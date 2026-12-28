@@ -14,7 +14,7 @@ These are built, but for what their plans list as open:
 
 These are partly built:
 
-- [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the Live tab shows what's inside the running game and changes it, over the link in [game-link.md](game-link.md).
+- [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the hierarchy and the properties show what's inside the running game and change it, over the link in [game-link.md](game-link.md).
 - [content-browser.md](content-browser.md): viewing and finding project files. It's done, but for moving whole folders and dragging a file into the scene view.
 - [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them, also in the running game. It's done, but for a few small things and two that need the engine.
 

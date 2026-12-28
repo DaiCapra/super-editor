@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using SuperEditor.Keyboard;
 using static SuperEditor.WindowsApi;
 
 namespace SuperEditor.Play;
@@ -23,6 +24,14 @@ public interface IGameHost
 
     /// <summary>Gives the game the keyboard, unless another program is in front.</summary>
     void Focus();
+
+    /// <summary>
+    /// Whether these keys are down, or were for a moment since the last call, whichever window has the keyboard.
+    /// </summary>
+    bool Holds(KeyChord keys);
+
+    /// <summary>Whether the game has the keyboard, and the editor's window is told of no keys.</summary>
+    bool HasKeyboard { get; }
 }
 
 /// <summary>
@@ -153,6 +162,20 @@ public sealed class GameHost : IGameHost
         {
             AttachThreadInput(own, its, false);
         }
+    }
+
+    public bool HasKeyboard => Game is var game and not 0 && GetForegroundWindow() == _owner() && GetFocus() == game;
+
+    public bool Holds(KeyChord keys)
+    {
+        // Windows also tells of a press since it was last asked, for one that began and ended between two ticks.
+        bool down = WindowsKeys.Of(keys.Key) is var code and not 0 && GetAsyncKeyState(code) != 0;
+        return down
+            && Held(WindowsKeys.Ctrl) == keys.Ctrl
+            && Held(WindowsKeys.Shift) == keys.Shift
+            && Held(WindowsKeys.Alt) == keys.Alt;
+
+        static bool Held(int key) => GetAsyncKeyState(key) < 0;
     }
 
     /// <summary>

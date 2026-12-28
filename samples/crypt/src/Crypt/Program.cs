@@ -1,26 +1,15 @@
 using System.Numerics;
 using Crypt;
-using Microsoft.Extensions.DependencyInjection;
 using Super;
 
-// The scene the editor's "Run this scene" names, or the crypt.
-int option = Array.IndexOf(args, "--scene");
-string opened = option >= 0 && option + 1 < args.Length ? args[option + 1] : CryptGame.Crypt;
-Game.Run<CryptGame>(
-    new GameOptions { Title = "Crypt", Width = 1280, Height = 720 },
-    services => services.AddSingleton(new OpenedScene(opened)));
-
-/// <summary>The scene the game opens, such as <c>props/torch</c>.</summary>
-internal sealed record OpenedScene(string Name);
+Game.Run<CryptGame>(new GameOptions { Title = "Crypt", Width = 1280, Height = 720 });
 
 /// <summary>
-/// Opens the crypt, and lays out everything the player can carry in a row in it and turns it. Started with another scene,
-/// it shows only that one. It's what the editor's Play, "Run this scene" and check are tried with.
+/// Opens the crypt, and lays out everything the player can carry in a row in it and turns it.
+/// It's what the editor's Play and check are tried with.
 /// </summary>
-internal sealed class CryptGame(World world, Content content, Scenes scenes, OpenedScene opened) : IGame
+internal sealed class CryptGame(World world, Content content, Scenes scenes) : IGame
 {
-    public const string Crypt = "crypt";
-
     private readonly List<Entity> _shown = [];
     private bool _lit;
 
@@ -32,11 +21,8 @@ internal sealed class CryptGame(World world, Content content, Scenes scenes, Ope
 
         // The newest camera is the one that's seen, so one the scene has takes over from this.
         world.Spawn(new Camera(Position: new Vector3(0f, 2.6f, 4.2f), Target: new Vector3(0f, 0.6f, 0f)));
-        scenes.Go(opened.Name);
-        if (opened.Name == Crypt)
-        {
-            ShowItems(items);
-        }
+        scenes.Go("crypt");
+        ShowItems(items);
     }
 
     public void Update(GameTime time)

@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Records;
@@ -37,8 +38,8 @@ public sealed record RecordListPanel(RecordSession Records, RecordNames Names, R
     private UiView Note()
     {
         string text = Records.HasProject
-            ? "This project has no catalogs yet. Run the game from its source once, which writes a schema for each."
-            : "No project is open.";
+            ? "No catalogs. Run the game once to create them."
+            : "No project open.";
         return EditorLook.Note(text, 13f).Padding(12f).Id("records-note");
     }
 }
@@ -78,13 +79,13 @@ internal sealed record RecordRowView(RecordSession Records, RecordNames Names, R
             new HStack(VerticalAlignment.Center, 6f)
             {
                 new Icon(Row.Open ? IconName.ChevronDown : IconName.ChevronRight).FontSize(12f).Foreground(colors.MutedForeground).Frame(width: ArrowWidth),
-                new Text(Row.Catalog).FontSize(13f).Weight(FontWeight.SemiBold).Foreground(EditorLook.RowInk(false, colors)).LineLimit(1),
+                new Text(Row.Catalog).AsTitle(13f).Foreground(EditorLook.RowInk(false, colors)).LineLimit(1),
                 new Text(Row.Count.ToString()).FontSize(12f).Foreground(colors.MutedForeground),
             },
             6f,
             selected: false,
             look.Hovered), () => Records.Choose(Row.Catalog))
-        .ContextMenu([new MenuItem("Add a record", () => Names.Add(Row.Catalog))])
+        .ContextMenu([new MenuItem("Add record", () => Names.Add(Row.Catalog))])
         .Semantics(UiRole.Disclosure, Row.Catalog, isChecked: Row.Open)
         .Id(RecordListPanel.CatalogId(Row.Catalog));
     }
@@ -93,6 +94,7 @@ internal sealed record RecordRowView(RecordSession Records, RecordNames Names, R
     {
         var record = listed.Record;
         bool selected = Use(() => Records.Picked.Contains(record.File));
+        Use(() => Clicks.MenuKeys);
         var colors = Environment.Theme.Colors;
         var ink = listed.Readable ? EditorLook.RowInk(selected, colors) : colors.Warning;
         if (Use(() => Names.Renaming == record.File))

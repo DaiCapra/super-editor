@@ -34,7 +34,8 @@ ICONS = [
     ("move", False),
     ("rotate-3-d", False),
     ("scaling", False),
-    ("arrow-down-to-line", False),
+    ("volume-2", False),
+    ("volume-x", False),
 ]
 
 

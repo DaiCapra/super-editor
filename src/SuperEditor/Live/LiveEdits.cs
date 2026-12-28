@@ -52,8 +52,15 @@ public sealed class LiveEdits(LiveView live, LiveMoves? moves = null) : IFormSub
         }
 
         var value = JsonFiles.Parse(component);
-        foreach (string name in names.Skip(1))
+        foreach (var (at, name) in names.Index().Skip(1))
         {
+            // The game follows a drag, and an edit counts from what there was before it.
+            if (at == 1 && names[0] == LiveWorld.Transform && moves?.BeforeDrag(entity.Id, name) is { } before)
+            {
+                value = before;
+                continue;
+            }
+
             if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(name, out value))
             {
                 return null;
@@ -82,10 +89,10 @@ public sealed class LiveEdits(LiveView live, LiveMoves? moves = null) : IFormSub
     /// <summary>A game keeps nothing of what's tried, so it gets every step of a drag.</summary>
     public bool TakesEachStep => true;
 
-    /// <summary>A place that's saved is only written where the drag ends, as any other in a file.</summary>
+    /// <summary>A place that's saved is only written where the drag ends, as any other in a file. The game follows it by <see cref="LiveMoves"/>.</summary>
     public bool TakesEachStepOf(object shown, string path) => !IsSaved((string)shown, path);
 
-    /// <summary>Has the scene view show a place that's saved while it's dragged.</summary>
+    /// <summary>Has the scene view and the game show a place that's saved while it's dragged.</summary>
     public void Try(object shown, string path, string? json)
     {
         if (json is not null)

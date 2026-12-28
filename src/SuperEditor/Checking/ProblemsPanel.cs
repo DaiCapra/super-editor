@@ -40,9 +40,9 @@ public sealed record ProblemsPanel(ContentCheck Check, SceneSession Scenes, Reco
     private string Note(bool running, CommandResult? answer) =>
         Check.Unavailable is { } why ? why
         : running ? "Checking the content…"
-        : answer is null && Check.OnlyScenes ? "Nothing has been checked yet. There's no game here, so Check only looks for mistakes in the scenes."
-        : answer is null ? "Nothing has been checked yet. Check builds the game if it needs it and lists every mistake in its content."
-        : answer.Text.Contains('\n') ? "Everything the last check found has been changed since. Check again to see whether that fixed it."
+        : answer is null && Check.OnlyScenes ? "Not checked yet. With no game, only scenes are checked."
+        : answer is null ? "Not checked yet."
+        : answer.Text.Contains('\n') ? "Changed since the last check."
         : answer.Text;
 }
 
@@ -52,7 +52,7 @@ internal sealed record CheckButton(ContentCheck Check, ICommandRunner Commands) 
     protected override UiView Build()
     {
         bool running = Use(() => Check.Running);
-        return new LogButton(ProblemsPanel.CheckId, "Check", "Build the game if it needs it and look for mistakes in its content", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f));
+        return new LogButton(ProblemsPanel.CheckId, "Check", "Check the content for mistakes", () => Commands.Run("check"), new Text(running ? "Checking…" : "Check").FontSize(12f).Padding(8f, 0f));
     }
 }
 

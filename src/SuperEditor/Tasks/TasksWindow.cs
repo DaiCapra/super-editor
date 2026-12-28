@@ -46,7 +46,7 @@ public sealed record TasksWindow(BackgroundTasks Tasks, EditorPanels Panels) : U
             }
             .AsHeader(LogPanel.HeaderHeight),
             new Divider(),
-            tasks.Count > 0 ? rows.Padding(0f, 4f) : EditorLook.Note("Nothing has run in the background yet.").Padding(12f, 8f),
+            tasks.Count > 0 ? rows.Padding(0f, 4f) : EditorLook.Note("No tasks yet.").Padding(12f, 8f),
         }
         .Frame(width: EditorLayout.PropertiesWidth - 2f * Margin, alignment: Alignment.TopLeading)
         .Background(colors.Surface)

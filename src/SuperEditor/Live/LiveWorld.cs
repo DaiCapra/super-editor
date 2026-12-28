@@ -97,7 +97,10 @@ public sealed class LiveWorld
     public const string Model = "model";
     public const string Transform = "transform";
 
-    private readonly Dictionary<string, LiveEntity> _entities = [];
+    private readonly Dictionary<string, LiveEntity> _entities = new(StringComparer.Ordinal);
+
+    /// <summary>The components' names, so that each is one text however often the game says it.</summary>
+    private readonly HashSet<string> _names = new(StringComparer.Ordinal);
     private bool _reshaped;
 
     /// <summary>The entities by id.</summary>
@@ -113,6 +116,49 @@ public sealed class LiveWorld
     public int Revision { get; private set; }
 
     /// <summary>Takes in one line, which is of the entities, and skips what it doesn't know.</summary>
+    public void Read(string line)
+    {
+        if (!ReadSet(line))
+        {
+            Read(new LinkWords(line));
+        }
+    }
+
+    /// <summary>
+    /// Takes in a component's new value, which is nearly all a game says and can be thousands of lines a tick. So it only
+    /// makes a text of the value. It's false for any other line, and for one with quotes round its words.
+    /// </summary>
+    private bool ReadSet(string line)
+    {
+        const string set = "set ";
+        if (!line.StartsWith(set, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var left = line.AsSpan(set.Length);
+        int afterId = left.IndexOf(' ');
+        int afterName = afterId < 0 ? -1 : left[(afterId + 1)..].IndexOf(' ');
+        if (afterId <= 0 || afterName <= 0 || left[0] == '"' || left[afterId + 1] == '"')
+        {
+            return false;
+        }
+
+        if (_entities.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(left[..afterId], out var entity))
+        {
+            var said = left.Slice(afterId + 1, afterName);
+            var names = _names.GetAlternateLookup<ReadOnlySpan<char>>();
+            if (!names.TryGetValue(said, out string? name))
+            {
+                _names.Add(name = said.ToString());
+            }
+
+            _reshaped |= entity.Set(name, line[(set.Length + afterId + afterName + 2)..]);
+        }
+
+        return true;
+    }
+
     public void Read(LinkWords line)
     {
         switch (line.Take())

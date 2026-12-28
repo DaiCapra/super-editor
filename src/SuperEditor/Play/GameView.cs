@@ -1,5 +1,6 @@
 using Super.Ui;
 using SuperEditor.Docking;
+using SuperEditor.Keyboard;
 
 namespace SuperEditor.Play;
 
@@ -27,6 +28,9 @@ public sealed class GameView
     private PlayState _was;
     private bool _showed;
     private bool _under;
+
+    /// <summary>Whether the keys that <see cref="Pressed"/> looks for were down at the last look.</summary>
+    private bool _held;
     private UiRect _pane;
 
     public GameView(GamePlay play)
@@ -74,6 +78,25 @@ public sealed class GameView
             Panels?.PutBehind(EditorPanel.Game);
         }
     }
+
+    /// <summary>
+    /// Whether these keys went down since the last call while the game in the panel had the keyboard. It's to be called every
+    /// tick, as it says so once for each press. A press that began in the editor isn't the game's when that gets the keyboard.
+    /// </summary>
+    public bool Pressed(KeyChord? keys)
+    {
+        bool was = _held;
+        _held = keys is { } chord && Host is { IsSupported: true } && Host.Holds(chord);
+        bool pressed = _held && !was && Host!.HasKeyboard;
+        HeldFromGame = _held && (HeldFromGame || pressed);
+        return pressed;
+    }
+
+    /// <summary>
+    /// Whether the keys that <see cref="Pressed"/> last said were pressed are still down. The editor gets the keyboard back
+    /// when the game ends, and is then told of keys that are held as if they were pressed anew.
+    /// </summary>
+    public bool HeldFromGame { get; private set; }
 
     /// <summary>Follows the game and keeps its window in its place.</summary>
     /// <param name="embeds">Whether a game that's started now is to open in here.</param>

@@ -107,7 +107,7 @@ public class RecordCommandsTests() : ProjectTests(CommandProject.Sample())
     }
 
     [Theory]
-    [InlineData("set items/axxe chopPower 4", "items has no axxe. It has axe, bread, crypt-key, steel-axe and torch.")]
+    [InlineData("set items/axxe chopPower 4", "items has no axxe. It has axe, bread, crypt-key, new, steel-axe and torch.")]
     [InlineData("set items/axe chopPowr 4", "items/axe has no field chopPowr. Its fields are id, name, kind, model, chopPower, weight, stackable, heldAt, upgradesTo, healing and tags.")]
     [InlineData("unset items/axe chopPowr", "items/axe has no field chopPowr. Its fields are id, name, kind, model, chopPower, weight, stackable, heldAt, upgradesTo, healing and tags.")]
     [InlineData("set items/axe ChopPower 4", "items/axe has no field ChopPower. Its fields are id, name, kind, model, chopPower, weight, stackable, heldAt, upgradesTo, healing and tags.")]

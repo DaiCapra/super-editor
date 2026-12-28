@@ -1,4 +1,5 @@
 using System.Globalization;
+using SuperEditor.Keyboard;
 
 namespace SuperEditor.Settings;
 
@@ -76,6 +77,27 @@ public sealed record ChoiceSetting(
 {
     /// <summary>How a value reads in the list, such as <c>150%</c>.</summary>
     public static string Format(float value) => value.ToString("0%", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// The picture's profile, which is picked by name and writes several other settings. It has no value of its own, and is
+/// <see cref="PictureProfile.Custom"/> while those settings match no profile.
+/// </summary>
+public sealed record ProfileSetting(string Id, string Label, string Description, IReadOnlyList<string> Keywords)
+    : Setting(Id, Label, Description, Keywords)
+{
+    public override bool IsDefault(EditorSettings settings) => PictureProfile.Default.Matches(settings);
+
+    public override void Reset(EditorSettings settings) => PictureProfile.Default.Apply(settings);
+}
+
+/// <summary>A setting that's the keys of a shortcut, which are pressed to change it.</summary>
+public sealed record ShortcutSetting(Shortcut Shortcut)
+    : Setting(Shortcut.Id, Shortcut.Label, Shortcut.Description, [.. Shortcut.Keywords, Shortcut.Default.ToString(), "key", "hotkey", "binding"])
+{
+    public override bool IsDefault(EditorSettings settings) => !settings.Shortcuts.ContainsKey(Id);
+
+    public override void Reset(EditorSettings settings) => settings.Shortcuts.Remove(Id);
 }
 
 /// <summary>Settings that belong together, under a title of their own on their page.</summary>

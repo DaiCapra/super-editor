@@ -16,7 +16,7 @@ public class LiveSceneTests(ITestOutputHelper output)
     {
         foreach (string line in lines.Append($"tick {++_tick}"))
         {
-            _world.Read(new LinkWords(line));
+            _world.Read(line);
         }
 
         scene.Update();
@@ -287,8 +287,45 @@ public class LiveSceneTests(ITestOutputHelper output)
         {
             foreach (string line in Enumerable.Range(0, count).Select(i => At($"#{i}.0", $"[{i}.375,{round}.125,-12.0625]")).Append($"tick {++_tick}"))
             {
-                _world.Read(new LinkWords(line));
+                _world.Read(line);
             }
+        }
+    }
+
+    /// <summary>Only what's another number is read again, so each of the three has to be noticed whichever changed before it.</summary>
+    [Fact]
+    public void Reads_a_place_a_turn_and_a_size_that_change_one_after_another()
+    {
+        var scene = new LiveScene(_world);
+        Say("spawn #1.0", """set #1.0 transform {"position":[1,2,3],"rotation":[0,30,0],"scale":2}""");
+        AssertValues(new Vector3(1f, 2f, 3f), 30f, 2f);
+
+        Say("""set #1.0 transform {"position":[4,2,3],"rotation":[0,30,0],"scale":2}""");
+        AssertValues(new Vector3(4f, 2f, 3f), 30f, 2f);
+
+        Say("""set #1.0 transform {"position":[5,2,3],"rotation":[0,90,0],"scale":2}""");
+        AssertValues(new Vector3(5f, 2f, 3f), 90f, 2f);
+
+        Say("""set "#1.0" "transform" {"position":[5,2,3],"rotation":[0,90,0],"scale":3}""");
+        AssertValues(new Vector3(5f, 2f, 3f), 90f, 3f);
+
+        void AssertValues(Vector3 position, float turn, float size)
+        {
+            Assert.Equal(new TransformValues(position, new Vector3(0f, turn, 0f), new Vector3(size)), scene.ValuesOf("#1.0"));
+            var local = scene.Find("#1.0")!.Local;
+            Assert.Equal(position, local.Position);
+            Assert.Equal(new Vector3(size), local.Scale);
+            Assert.True(MathF.Abs(Quaternion.Dot(Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn * MathF.PI / 180f), local.Rotation)) > 0.99999f);
+        }
+
+        void Say(params string[] lines)
+        {
+            foreach (string line in lines.Append($"tick {++_tick}"))
+            {
+                _world.Read(line);
+            }
+
+            scene.Update();
         }
     }
 }

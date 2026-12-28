@@ -54,7 +54,7 @@ public class HierarchyTakeOutTests
         host.Press(Key.Left);
         Assert.Equal(["torch"], host.AllRows);
 
-        host.Pick("torch", "Add an entity under it");
+        host.Pick("torch", "Add child");
         Assert.Contains("torch/entity-2", host.AllRows);
     }
 

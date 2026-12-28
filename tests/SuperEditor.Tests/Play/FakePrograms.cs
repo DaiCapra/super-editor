@@ -11,6 +11,9 @@ internal sealed class FakePrograms : IPrograms
     /// <summary>A file name that can't be started, as a program that isn't installed.</summary>
     public string? Missing { get; set; }
 
+    /// <summary>Whether programs have opened their sound as they start.</summary>
+    public bool HaveSound { get; set; } = true;
+
     public FakeProgram Last => Started[^1];
 
     public IRunningProgram Start(ProgramCommand command, Action<string> onLine, Action<string>? onError = null)
@@ -20,7 +23,7 @@ internal sealed class FakePrograms : IPrograms
             throw new ProgramNotStarted("The system cannot find the file specified.", new FileNotFoundException());
         }
 
-        var program = new FakeProgram(command, onLine, onError ?? onLine);
+        var program = new FakeProgram(command, onLine, onError ?? onLine) { HasSound = HaveSound };
         Started.Add(program);
         return program;
     }
@@ -37,6 +40,26 @@ internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine,
     public bool HasWindow { get; set; }
 
     public bool Killed { get; private set; }
+
+    /// <summary>Whether it has opened its sound, which it can't be muted before.</summary>
+    public bool HasSound { get; set; } = true;
+
+    /// <summary>What its sound was last set to, or null when it never was.</summary>
+    public bool? Muted { get; private set; }
+
+    /// <summary>How many times it was told whether to be muted.</summary>
+    public int Asked { get; private set; }
+
+    public bool Mute(bool muted)
+    {
+        Asked++;
+        if (HasSound)
+        {
+            Muted = muted;
+        }
+
+        return HasSound;
+    }
 
     /// <summary>Writes a line, as the program would to its output.</summary>
     public void Say(string line) => onLine(line);

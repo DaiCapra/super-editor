@@ -108,7 +108,7 @@ if (args.Contains("--settings"))
 }
 
 // --palette starts with the command palette open, and --palette "scene set" with that in its box, such as for a
-// screenshot of it. That needs --ticks 30 or so too, as the palette fades in.
+// screenshot of it.
 var palette = new CommandPaletteState();
 if (args.Contains("--palette"))
 {
@@ -144,6 +144,11 @@ Game.Run<EditorGame>(
             .AddSingleton(palette)
             .AddSingleton(gameView)
             .AddSingleton(records);
+
+#if SUPER_SOURCE
+        // Super's line about changed source files would cover the title, and its key, F2, is the editor's own for renaming.
+        services.AddSingleton(new ReloadStatus { Shown = false, ToggleKey = null });
+#endif
 
         if (files is not null)
         {

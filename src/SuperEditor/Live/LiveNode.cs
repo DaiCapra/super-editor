@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using Super;
 using SuperEditor.Files;
 using SuperEditor.Scenes;
 
@@ -50,6 +51,19 @@ internal sealed class LiveNode(LiveEntity entity)
 
     public PlacedEntity? Placed { get; set; }
 
+    /// <summary>The numbers that <see cref="LocalOf"/> was last asked for, and what they came to.</summary>
+    private (TransformValues Values, Transform Local)? _local;
+
+    /// <summary>The place these numbers are. Working out a turn takes a while, so one that's the same is kept.</summary>
+    public Transform LocalOf(TransformValues values)
+    {
+        var local = _local is { } last && last.Values.Rotation == values.Rotation
+            ? last.Local with { Position = values.Position, Scale = values.Scale }
+            : SceneTransform.Of(values);
+        _local = (values, local);
+        return local;
+    }
+
     /// <summary>
     /// Takes in the components that the game sent anew, and returns how many of its transform and its model it read. One
     /// the game didn't send is the same text, and isn't read again.
@@ -66,8 +80,9 @@ internal sealed class LiveNode(LiveEntity entity)
         int reads = 0;
         if (Entity.TransformText != _transformText)
         {
+            string? last = _transformText;
             _transformText = Entity.TransformText;
-            Values = _transformText is null ? null : LinkTransform.Read(_transformText);
+            Values = _transformText is null ? null : LinkTransform.Read(_transformText, last, Values);
             reads++;
         }
 

@@ -114,7 +114,7 @@ public sealed class SceneTabsTests : IDisposable
         Assert.Empty(_session.Selection);
         Assert.False(run.Has(SceneTabs.StripId));
         Assert.False(run.Shows("crate"));
-        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "No scene is open."));
+        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "No scene open."));
 
         // One that's added to the folder doesn't open by itself, as it does in a project that had none.
         _project.Write("attic", TempProject.Lamp);

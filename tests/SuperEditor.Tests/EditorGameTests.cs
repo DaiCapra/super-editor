@@ -103,7 +103,7 @@ public sealed class EditorGameTests : IDisposable
     {
         using var run = Editor.Start();
 
-        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "No scene is open."));
+        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "No scene open."));
         Assert.DoesNotContain(run.Elements, element => element.Role == UiRole.Option);
     }
 
@@ -113,7 +113,7 @@ public sealed class EditorGameTests : IDisposable
         using var project = new TempProject();
         using var run = Editor.Start(project.Open());
 
-        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "This project has no scenes yet."));
+        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "No scenes."));
         Assert.Contains(run.ShownText, shown => shown.Text.Contains(project.Scenes));
 
         project.Write("yard", Yard);
@@ -121,7 +121,7 @@ public sealed class EditorGameTests : IDisposable
 
         Assert.True(run.Shows("yard"));
         Assert.True(run.Shows("near"));
-        Assert.False(run.Shows("This project has no scenes yet."));
+        Assert.False(run.Shows("No scenes."));
     }
 
     [Fact]
@@ -182,27 +182,6 @@ public sealed class EditorGameTests : IDisposable
 
         Run.Press(Key.Escape);
         Assert.Null(Session.Selected);
-    }
-
-    [Fact]
-    public void Opens_another_scene_from_the_menu_and_keeps_the_arrow_keys_for_the_menu_while_it_is_open()
-    {
-        Assert.Equal("yard", Session.Name);
-
-        Run.Click("scenes");
-        var items = Run.Elements.Where(element => element.Role == UiRole.MenuItem).ToList();
-        Assert.Equal(["props/torch", "yard"], items.Select(item => item.Label));
-        Assert.Equal([false, true], items.Select(item => item.Checked));
-
-        Run.Press(Key.Down);
-        Assert.Null(Session.Selected);
-
-        Run.ClickAt(items[0].Frame.Middle);
-
-        Assert.Equal("props/torch", Session.Name);
-        Assert.True(Run.Shows("flame"));
-        Assert.False(Run.Shows("near"));
-        Assert.DoesNotContain(Run.Elements, element => element.Role == UiRole.MenuItem);
     }
 
     [Fact]
@@ -449,25 +428,54 @@ public sealed class EditorGameTests : IDisposable
     }
 
     [Fact]
-    public void Makes_the_picture_again_at_the_new_size_once_the_scene_view_has_settled_on_one()
+    public void Gives_the_picture_the_scene_views_new_size_on_the_next_tick_and_keeps_the_game_in_it()
     {
         var viewport = Run.Game.Viewport;
-        var first = viewport.Image!;
+        var (first, game) = (viewport.Image!, viewport.Game!);
+        int builds = game.Builds;
         Assert.Equal(1, viewport.Pictures);
         Assert.Equal((int)Run.FrameOf("scene-view").Width, first.Width);
 
-        Run.Ticks(SceneViewport.SettleTicks * 2);
+        Run.Ticks(SceneViewport.ResizeEvery * 2);
         Assert.Equal(1, viewport.Pictures);
 
         // Twice the interface scale halves the window in interface units, so the view has other pixels to fill.
         Run.UiScale = 2f;
-        Run.Ticks(SceneViewport.SettleTicks - 2);
-        Assert.Same(first, viewport.Image);
-
-        Run.Ticks(6);
+        Run.Ticks(1);
         Assert.Equal(2, viewport.Pictures);
+        Assert.Same(game, viewport.Game);
+        Assert.Equal(builds, game.Builds);
         Assert.Equal((int)MathF.Round(viewport.Pane.Width * 2f), viewport.Image!.Width);
         Assert.Equal((int)MathF.Round(viewport.Pane.Height * 2f), viewport.Image.Height);
         Assert.Equal(viewport.Pane, Run.FrameOf("scene-view"));
+    }
+
+    [Fact]
+    public void Gives_the_picture_a_size_now_and_then_while_the_scene_view_keeps_changing_and_the_last_one_soon_after()
+    {
+        var viewport = Run.Game.Viewport;
+        Run.Ticks(10);
+
+        // Another size on each of fifteen ticks, as a drag of an edge gives it: the first and the thirteenth are taken.
+        var taken = new List<int>();
+        for (int i = 1; i <= 15; i++)
+        {
+            int before = viewport.Pictures;
+            Run.UiScale = 1f + i * 0.05f;
+            Run.Ticks(1);
+            if (viewport.Pictures > before)
+            {
+                taken.Add(i);
+            }
+        }
+
+        Assert.Equal([1, 13], taken);
+
+        Run.Ticks(3);
+        Assert.Equal(3, viewport.Pictures);
+        Run.Ticks(1);
+        Assert.Equal(4, viewport.Pictures);
+        Assert.Equal((int)MathF.Round(viewport.Pane.Width * 1.75f), viewport.Image!.Width);
+        Assert.Equal((int)MathF.Round(viewport.Pane.Height * 1.75f), viewport.Image.Height);
     }
 }

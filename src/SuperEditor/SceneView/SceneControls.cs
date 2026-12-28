@@ -2,6 +2,7 @@ using System.Numerics;
 using Super;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Keyboard;
 using SuperEditor.Records;
 using SuperEditor.Scenes;
 using SuperEditor.Settings;
@@ -239,13 +240,13 @@ internal sealed class SceneControls(
         }
 
         // The camera stays where it is while something is dragged past it.
-        if (keys && input.Pressed(Key.F) && !Handle.Holds)
+        if (keys && !Handle.Holds)
         {
-            if (input.Ctrl() && input.Shift())
+            if (Pressed(Shortcuts.AimCamera))
             {
                 AimCamera();
             }
-            else
+            else if (Pressed(Shortcuts.Frame))
             {
                 StopFlying();
                 sources.Now.FrameSelection();
@@ -264,7 +265,7 @@ internal sealed class SceneControls(
     }
 
     /// <summary>
-    /// Gives the selected entity's camera the view there is now, which Ctrl+Shift+F does in Unity too. In the running game
+    /// Gives the selected entity's camera the view there is now, with the keys that do it in Unity too. In the running game
     /// nothing happens, as a game moves its own camera.
     /// </summary>
     private void AimCamera()
@@ -276,49 +277,49 @@ internal sealed class SceneControls(
     }
 
     /// <summary>
-    /// Picks a handle with W, E and R, and puts what's selected on the floor with End. While a button is held the keys are
-    /// for what that does: with the right one they fly.
+    /// Picks a handle, and puts what's selected on the floor. While a button is held the keys are for what that does: with
+    /// the right one they fly.
     /// </summary>
     private void HandleKeys()
     {
-        if (_button is not null || input.Ctrl() || input.Alt())
+        if (_button is not null)
         {
             return;
         }
 
-        drawing.Tool = input.Pressed(Key.W) ? HandleTool.Move
-            : input.Pressed(Key.E) ? HandleTool.Rotate
-            : input.Pressed(Key.R) ? HandleTool.Scale
+        drawing.Tool = Pressed(Shortcuts.Move) ? HandleTool.Move
+            : Pressed(Shortcuts.Rotate) ? HandleTool.Rotate
+            : Pressed(Shortcuts.Scale) ? HandleTool.Scale
             : drawing.Tool;
-        if (input.Pressed(Key.End))
+        if (Pressed(Shortcuts.Floor))
         {
             sources.Now.DropToFloor();
         }
     }
 
     /// <summary>
-    /// Looks from another side with the number pad: 7 from the top, 1 from the front and 3 from the right, and with Ctrl
-    /// from the side across from that. 5 goes back to perspective. While a button is held the camera is that one's.
+    /// Looks from another side, with the number pad unless someone gave the sides other keys. While a button is held the
+    /// camera is that one's.
     /// </summary>
     private void ViewKeys()
     {
-        if (_button is not null || input.Alt())
+        if (_button is not null)
         {
             return;
         }
 
-        bool across = input.Ctrl();
-        CameraView? view = input.Pressed(Key.KeyPad7) ? across ? CameraView.Bottom : CameraView.Top
-            : input.Pressed(Key.KeyPad1) ? across ? CameraView.Back : CameraView.Front
-            : input.Pressed(Key.KeyPad3) ? across ? CameraView.Left : CameraView.Right
-            : input.Pressed(Key.KeyPad5) ? CameraView.Perspective
-            : null;
-        if (view is { } side)
+        foreach (var side in CameraViews.All)
         {
-            StopFlying();
-            session.Camera.LookFrom(side);
+            if (Pressed(Shortcuts.Of(side)))
+            {
+                StopFlying();
+                session.Camera.LookFrom(side);
+                return;
+            }
         }
     }
+
+    private bool Pressed(Shortcut shortcut) => input.Pressed(shortcut.In(settings));
 
     /// <summary>Whether a click or a box adds to what's selected, or takes out of it, and else it's only what it hits.</summary>
     private bool Adds => input.Shift() || input.Ctrl();
@@ -369,13 +370,16 @@ internal sealed class SceneControls(
     private void Hold() => input.Mouse.Locked = true;
 
     /// <summary>
-    /// Flies with W, A, S and D, and Q and E for down and up, while the camera looks round. It goes faster the longer it
+    /// Flies with the keys for that, W, A, S and D to begin with, and Q and E for down and up, while the camera looks round. It goes faster the longer it
     /// goes on, and starts and stops softly, so it glides on for a moment once the keys or the button are let go.
     /// </summary>
     private void Fly(GameTime time, bool looks)
     {
         var way = looks
-            ? new Vector3(Held(Key.D) - Held(Key.A), Held(Key.E) - Held(Key.Q), Held(Key.W) - Held(Key.S))
+            ? new Vector3(
+                Held(Shortcuts.FlyRight) - Held(Shortcuts.FlyLeft),
+                Held(Shortcuts.FlyUp) - Held(Shortcuts.FlyDown),
+                Held(Shortcuts.FlyForward) - Held(Shortcuts.FlyBack))
             : Vector3.Zero;
         var wanted = Vector3.Zero;
         if (way == Vector3.Zero)
@@ -421,7 +425,7 @@ internal sealed class SceneControls(
         _speedShows = SpeedShownFor;
     }
 
-    private float Held(Key key) => input.Down(key) ? 1f : 0f;
+    private float Held(Shortcut shortcut) => shortcut.In(settings) is { } keys && input.Down(keys.Key) ? 1f : 0f;
 
     /// <summary>How many times the usual speed something goes, which is the usual for one that isn't a positive number.</summary>
     private static float Times(float speed) => float.IsFinite(speed) && speed > 0f ? speed : 1f;

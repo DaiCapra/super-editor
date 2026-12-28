@@ -26,7 +26,7 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
             groups[null].Select(field => field.Row),
             groups.Where(group => group.Key is not null).Select(group => new FieldGroup(Edits, group.Key!, PathOf("/" + group.Key), [.. group])),
             Values.EnumerateObject().Select(member => member.Name).Distinct().Where(IsShown).Except(Schema.Names).Select(Unknown),
-            unused.Length == 0 ? null : EditorLook.Note("Set in the file, but these don't apply now.").Id((Holder?.Path ?? Of?.Prefix) is { } inside ? "unused:" + inside : "unused"),
+            unused.Length == 0 ? null : EditorLook.Note("Set, but not used now.").Id((Holder?.Path ?? Of?.Prefix) is { } inside ? "unused:" + inside : "unused"),
             unused,
         };
     }
@@ -115,6 +115,12 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
     /// <summary>How see-through a control is while it shows a default.</summary>
     internal const float Quiet = 0.55f;
 
+    /// <summary>The longest text that goes beside a control and not under it.</summary>
+    private const int LongestBeside = 10;
+
+    /// <summary>The id of what the running game has for a field.</summary>
+    public static string InGameId(string path) => "now:" + path;
+
     /// <summary>The id of the button that puts a field back to its default, or takes an item out of its list.</summary>
     public static string ResetId(string path) => "reset:" + path;
 
@@ -145,17 +151,24 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         var control = editor is null || (folded && !startsFolded)
             ? Field.Mixed ? FieldLook.Line(FieldLook.Differs) : FieldLook.Value(Field.Value)
             : editor.Beside(field).Opacity(opacity);
+
+        // Only a thing's own fields have one, so it's no part of a table.
+        string? inGame = Use(() => Edits.InGame?.Invoke(Field));
+        var now = inGame is null ? null : FieldLook.Line($"now {inGame}").Id(InGameId(Field.Path));
+        bool beside = inGame?.Length <= LongestBeside && !Field.Schema.IsVector;
         var line = new HStack(VerticalAlignment.Center, 6f)
         {
             // An item with nothing under it has the whole line, as its place in the list says which it is.
             Field.IsItem && under is null ? null : Label(canFold, folded, startsFolded),
             control.Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading),
+            beside ? now?.LayoutPriority(1f) : null,
             new ClearButton(Edits, Field, CanClear),
         }
         .Frame(minHeight: FieldLook.Height, maxWidth: UiExtensions.Infinity);
         return new VStack(HorizontalAlignment.Leading, 4f)
         {
             editor is null ? line : FileDrop.On(Edits, Field, line),
+            beside ? null : now?.Padding(0f, 0f, 0f, Look.LabelWidth + 6f),
             folded ? null : under?.Opacity(startsFolded ? 1f : opacity).Padding(0f, 0f, 0f, Indent),
             FieldLook.Fixable(
                 FieldLook.Refused(refused ?? (Field.IsMissing ? "This has no default, so it has to be set." : null), Field.Path, Environment.Theme.Colors),

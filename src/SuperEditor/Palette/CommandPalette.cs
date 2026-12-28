@@ -93,7 +93,7 @@ internal sealed record CommandPaletteContent(CommandPaletteState State, ICommand
         }
 
         return matches.Count == 0
-            ? EditorLook.Note(Use(() => State.FindsFiles) ? "No command, file or record matches." : "No command matches.", 13f).Padding(Inset, 4f).Id(CommandPalette.EmptyId)
+            ? EditorLook.Note("No matches.", 13f).Padding(Inset, 4f).Id(CommandPalette.EmptyId)
             : new CommandPaletteList(State, Commands, matches).Id("palette-list:" + query);
     }
 

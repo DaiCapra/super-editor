@@ -1,13 +1,13 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace SuperEditor.Docking;
 
 /// <summary>The parts of the window that can be moved, put on top of each other as tabs, floated and put away.</summary>
-[JsonConverter(typeof(JsonStringEnumConverter<EditorPanel>))]
+[JsonConverter(typeof(EditorPanelConverter))]
 public enum EditorPanel
 {
     Hierarchy,
-    Live,
     Scene,
     Game,
     Records,
@@ -15,6 +15,22 @@ public enum EditorPanel
     Properties,
     Log,
     Problems,
+}
+
+/// <summary>
+/// Writes a panel by its name. One that this editor doesn't have, from an older or a newer one, is read as none of them,
+/// which <see cref="DockLayout.Repair"/> takes out, so the rest of the layout is kept.
+/// </summary>
+internal sealed class EditorPanelConverter : JsonConverter<EditorPanel>
+{
+    private const EditorPanel Unknown = (EditorPanel)(-1);
+
+    public override EditorPanel Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options) =>
+        reader.TokenType == JsonTokenType.String && Enum.TryParse(reader.GetString(), ignoreCase: true, out EditorPanel panel) && Enum.IsDefined(panel) ? panel
+        : reader.TokenType is JsonTokenType.String or JsonTokenType.Number ? Unknown
+        : throw new JsonException("A panel is written by its name.");
+
+    public override void Write(Utf8JsonWriter writer, EditorPanel value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 }
 
 /// <summary>Where a panel goes against the group it's dropped on: in it as another tab, or beside it.</summary>
@@ -88,7 +104,7 @@ public sealed class DockLayout
     /// <summary>The panels that keep each other company: one that has no place gets one with these.</summary>
     private static readonly EditorPanel[][] Company =
     [
-        [EditorPanel.Hierarchy, EditorPanel.Live],
+        [EditorPanel.Hierarchy],
         [EditorPanel.Scene, EditorPanel.Game, EditorPanel.Records, EditorPanel.Files],
         [EditorPanel.Properties],
         [EditorPanel.Log, EditorPanel.Problems],

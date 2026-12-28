@@ -19,6 +19,6 @@ internal static class SettingsMouse
 
     extension(UiElement element)
     {
-        public bool IsControl => element.Role is UiRole.Switch or UiRole.Slider or UiRole.Picker;
+        public bool IsControl => element.Role is UiRole.Switch or UiRole.Slider or UiRole.Picker || element.Id is string id && id.StartsWith("keys:", StringComparison.Ordinal);
     }
 }

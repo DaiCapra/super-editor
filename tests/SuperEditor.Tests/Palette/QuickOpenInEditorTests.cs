@@ -121,7 +121,7 @@ public class QuickOpenInEditorTests(ITestOutputHelper output)
         host.Press(Key.F1);
         host.Type("xyzzy");
 
-        Assert.True(host.Shows("No command, file or record matches."));
+        Assert.True(host.Shows("No matches."));
     }
 
     /// <summary>From opening the palette, which starts the look for the files, to a frame with it.</summary>

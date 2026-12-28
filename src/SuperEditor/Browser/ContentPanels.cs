@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Hierarchy;
 
 namespace SuperEditor.Browser;
@@ -16,7 +17,7 @@ public sealed record FolderTreePanel(ContentBrowser Files) : UiView
     {
         var rows = Use(() => Files.Rows);
         var content = rows.Count == 0
-            ? EditorLook.Note(Files.HasProject ? "This project has no content folder yet." : "No project is open.", 13f).Padding(12f).Id("folders-note")
+            ? EditorLook.Note(Files.HasProject ? "No content folder." : "No project open.", 13f).Padding(12f).Id("folders-note")
             : EditorLook.Rows(rows, row => new FolderRowView(Files, row), _ => false, 0).Stretched();
         return EditorLook.Panel(content, Environment.Theme.Colors).Id("folders");
     }
@@ -108,7 +109,7 @@ public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnail
                 .Background(colors.Surface),
             new Divider(),
             items.Count == 0
-                ? EditorLook.Note(Files.Rows.Count == 0 ? "There's no content to show." : filter.Count > 0 ? "Nothing here fits the filter." : "This folder is empty.", 13f).Padding(Inset).Id("files-note")
+                ? EditorLook.Note(Files.Rows.Count == 0 ? "No content." : filter.Count > 0 ? "No matches." : "Empty folder.", 13f).Padding(Inset).Id("files-note")
                 : Lines(items, columns, width, reveals).Padding(8f, 0f, 0f, Inset).Id((folder, filter)),
         }
         .Stretched()
@@ -133,7 +134,7 @@ public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnail
     {
         string name = new FolderRow(folder, 0, false, false).Name;
         return EditorLook.Clickable(
-            look => new Text(name).FontSize(13f).Weight(FontWeight.SemiBold).LineLimit(1).Foreground(look.Hovered || folder == Files.Folder ? colors.Foreground : colors.MutedForeground),
+            look => new Text(name).AsTitle(13f).LineLimit(1).Foreground(look.Hovered || folder == Files.Folder ? colors.Foreground : colors.MutedForeground),
             () => Files.Enter(folder))
         .Semantics(UiRole.Button, name)
         .Id(PathId(folder));

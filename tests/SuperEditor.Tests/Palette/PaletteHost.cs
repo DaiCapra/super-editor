@@ -3,6 +3,7 @@ using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Commands;
+using SuperEditor.Fonts;
 using SuperEditor.Palette;
 using SuperEditor.Tests.Commands;
 
@@ -23,7 +24,7 @@ internal sealed class PaletteHost(CommandPaletteState state, NotingRunner runner
     /// <summary>More ticks than a popup takes to ease in, after which it stays where it is.</summary>
     private const int Settled = 10;
 
-    private readonly CommandPaletteKeys _keys = new(input, state);
+    private readonly CommandPaletteKeys _keys = new(input, state, new SuperEditor.Settings.EditorSettings());
 
     private UiView? _ui;
 
@@ -74,5 +75,6 @@ internal sealed class PaletteHost(CommandPaletteState state, NotingRunner runner
     .Padding(40f)
     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity)
     .Overlay(new CommandPalette(State, runner), Alignment.Top)
-    .Theme(Theme.Dark);
+    .Theme(Theme.Dark)
+    .Font(EditorFonts.Body);
 }

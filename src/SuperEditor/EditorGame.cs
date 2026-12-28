@@ -5,8 +5,10 @@ using SuperEditor.Browser;
 using SuperEditor.Checking;
 using SuperEditor.Commands;
 using SuperEditor.Docking;
+using SuperEditor.Fonts;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
+using SuperEditor.Keyboard;
 using SuperEditor.Live;
 using SuperEditor.Logging;
 using SuperEditor.Palette;
@@ -52,6 +54,7 @@ public sealed class EditorGame : IGame
     private readonly SettingsWindowRunner _settingsRunner;
     private readonly CommandPaletteKeys _paletteKeys;
     private readonly HierarchyEdits _hierarchyEdits;
+    private readonly HierarchyTree _hierarchyRows;
     private readonly HierarchyKeys _hierarchyKeys;
     private readonly HierarchyClicks _hierarchyClicks;
     private readonly ComponentSubject _components;
@@ -136,15 +139,16 @@ public sealed class EditorGame : IGame
         Moves = new LiveMoves(Live, session, Commands);
         Settings = new SettingsStore(Memory.Of<EditorSettings>("The settings"));
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
-        _settingsRunner = new SettingsWindowRunner(input, SettingsWindow);
+        _settingsRunner = new SettingsWindowRunner(input, SettingsWindow, Settings);
         Palette = palette ?? new CommandPaletteState();
         Palette.Things = new QuickOpen(Files);
         Thumbnails = new Thumbnails(session, Records, play, content);
         Preview = new FilePreview(Files, play, inner, content, audio);
         LogText = new LogSelection(play.Log, CopyText);
-        _paletteKeys = new CommandPaletteKeys(input, Palette);
+        _paletteKeys = new CommandPaletteKeys(input, Palette, Settings.Values);
         _hierarchyEdits = new HierarchyEdits(session, Commands, Settings.Values);
-        _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyEdits);
+        _hierarchyRows = new HierarchyTree(session, Live);
+        _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyRows, _hierarchyEdits, Settings.Values);
         _hierarchyClicks = new HierarchyClicks(input, session);
         // Field editors that were never built are loaded once they are, or in the first tick when nothing builds them.
         _pluginBuild = new FieldPluginBuild(play);
@@ -159,14 +163,14 @@ public sealed class EditorGame : IGame
         _fileEdits = new FieldEdits(_fileRecords, Commands, folds) { Editors = editors, Preview = models };
         _components = new ComponentSubject(session, _hierarchyEdits, Records.Folder, Check);
         _selected = new SelectionSubject(session, _components);
-        _componentEdits = new FieldEdits(_selected, Commands, folds) { Editors = editors, Preview = models };
+        _componentEdits = new FieldEdits(_selected, Commands, folds) { Editors = editors, Preview = models, InGame = new LiveValues(Live, session).Now };
         _liveComponents = new LiveEdits(Live, Moves);
         _liveEdits = new FieldEdits(_liveComponents, _liveComponents);
         _table = new CatalogTable(Records, _recordEdits);
         _recordNames = new RecordNames(Records, Commands);
-        _recordClicks = new RecordClicks(input, Records, _recordNames);
-        _recordKeys = new RecordKeys(input, Records, _recordNames, _table);
-        _browserKeys = new BrowserKeys(input, Files, Preview);
+        _recordClicks = new RecordClicks(input, Records, _recordNames, Settings.Values);
+        _recordKeys = new RecordKeys(input, Records, _recordNames, _table, Settings.Values);
+        _browserKeys = new BrowserKeys(input, Files, Preview, Settings.Values);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
         GameView = gameView ?? new GameView(play);
         GameView.Host ??= new GameHost(() => _window.Handle);
@@ -265,8 +269,7 @@ public sealed class EditorGame : IGame
     private void FollowPicks()
     {
         _session.Chosen = some => Pick(EditorPanel.Scene, some);
-        Live.Chosen = () => Panels.Select(EditorPanel.Live);
-        Live.SceneAsked = () => Panels.Show(EditorPanel.Hierarchy);
+        Live.Chosen = () => Panels.Select(EditorPanel.Scene);
         Records.Asked = () => Panels.Show(EditorPanel.Records);
         Records.Chosen = some => Pick(EditorPanel.Records, some);
         Files.Asked = () => Panels.Show(EditorPanel.Files);
@@ -289,7 +292,6 @@ public sealed class EditorGame : IGame
     /// <summary>Has the records, the files and the running game know whether they're in sight, as the panels have it.</summary>
     private void FollowPanels()
     {
-        Panels.HasLive = Live.Game.Linked;
         bool records = Panels.IsVisible(EditorPanel.Records) || Panels.Subject == PropertiesOf.Record;
         if (records != Records.Showing)
         {
@@ -302,7 +304,7 @@ public sealed class EditorGame : IGame
             Files.Show(files);
         }
 
-        Live.Show(Panels.LiveLeads, listed: Panels.IsVisible(EditorPanel.Live));
+        Live.List(Panels.IsVisible(EditorPanel.Hierarchy) || Panels.IsVisible(EditorPanel.Properties));
     }
 
     public void Update(GameTime time)
@@ -332,6 +334,7 @@ public sealed class EditorGame : IGame
             Files.Refresh();
         }
 
+        _play.Muted = Settings.Values.MuteGame;
         _play.Update();
         BuildFieldEditors();
         bool awake = _display.Size is not null && _input.Window.HasFocus;
@@ -347,19 +350,29 @@ public sealed class EditorGame : IGame
         FollowPacing();
 
         // The palette opens over the settings window too, so what's left of the keys after it is that window's.
-        bool taken = _paletteKeys.Update(time);
+        // A shortcut that waits for new keys has them all first.
+        bool taken = (!Palette.Open && _settingsRunner.Listen()) || _paletteKeys.Update(time);
         taken |= _settingsRunner.Update(hasKeys: !taken);
         taken |= _dock.Held is not null;
         _dock.Update();
         bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_componentEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
-        if (!taken && _input.Ctrl())
+        // The game has the keyboard while it's played in its tab, and none of its keys come here by themselves.
+        if (GameView.Pressed(Keys(Shortcuts.Stop)) && _play.CanStop)
         {
+            _play.Stop();
+        }
+
+        if (!taken)
+        {
+            // Stop comes before Play, so that with the same keys for both they stop a game that plays and start one that doesn't.
             _input.DoPressed(
-                (Key.D1, true, () => Panels.Show(EditorPanel.Scene)),
-                (Key.D2, true, () => Panels.Show(EditorPanel.Game)),
-                (Key.PageDown, true, () => _session.StepTab(1)),
-                (Key.PageUp, true, () => _session.StepTab(-1)),
-                (Key.W, _session.Name is not null && Panels.IsVisible(EditorPanel.Scene), () => _session.Close(_session.Name!)));
+                (Keys(Shortcuts.SceneTab), true, () => Panels.Show(EditorPanel.Scene)),
+                (Keys(Shortcuts.GameTab), true, () => Panels.Show(EditorPanel.Game)),
+                (Keys(Shortcuts.NextScene), true, () => _session.StepTab(1)),
+                (Keys(Shortcuts.PreviousScene), true, () => _session.StepTab(-1)),
+                (Keys(Shortcuts.CloseScene), _session.Name is not null && Panels.IsVisible(EditorPanel.Scene), () => _session.Close(_session.Name!)),
+                (Keys(Shortcuts.Stop), _play.CanStop, _play.Stop),
+                (Keys(Shortcuts.Play), _play.CanPlay && !(GameView.HeldFromGame && Keys(Shortcuts.Play) == Keys(Shortcuts.Stop)), StartGame));
         }
 
         bool sceneShows = Panels.IsVisible(EditorPanel.Scene);
@@ -392,13 +405,13 @@ public sealed class EditorGame : IGame
             {
                 _recordKeys.Update();
             }
-            else if (!Live.Showing)
+            else if (Viewport.Sources.Live is { } game && _input.Pressed(Keys(Shortcuts.Snap)))
+            {
+                game.Snap(SnapGrid.StepOf(Settings.Values));
+            }
+            else
             {
                 _hierarchyKeys.Update();
-            }
-            else if (_input.Ctrl() && _input.Pressed(Key.G))
-            {
-                Viewport.Sources.Live?.Snap(SnapGrid.StepOf(Settings.Values));
             }
         }
 
@@ -406,21 +419,40 @@ public sealed class EditorGame : IGame
         PlaceGame(time);
     }
 
-    /// <summary>Copies what's selected in the log for Ctrl+C, and selects all of it for Ctrl+A with the mouse over it. Returns whether either was pressed for it.</summary>
+    /// <summary>The keys a shortcut has now.</summary>
+    private KeyChord? Keys(Shortcut shortcut) => shortcut.In(Settings.Values);
+
+    /// <summary>Plays the game with what's being typed in a form in its files, as a click on Play does.</summary>
+    private void StartGame()
+    {
+        SettleEdits();
+        _play.Play();
+    }
+
+    /// <summary>Finishes what's being typed or slid in the forms.</summary>
+    private void SettleEdits()
+    {
+        foreach (var edits in new[] { _recordEdits, _fileEdits, _componentEdits, _liveEdits })
+        {
+            edits.Settle();
+        }
+    }
+
+    /// <summary>Copies what's selected in the log, and selects all of it with the mouse over it, for the keys of each. Returns whether either was pressed for it.</summary>
     private bool LogKeys()
     {
-        if (!Panels.LogOpen || !_input.Ctrl())
+        if (!Panels.LogOpen)
         {
             return false;
         }
 
-        if (_input.Pressed(Key.C) && LogText.Any)
+        if (_input.Pressed(Keys(Shortcuts.Copy)) && LogText.Any)
         {
             LogText.Copy();
             return true;
         }
 
-        if (_input.Pressed(Key.A) && LogText.Hovered)
+        if (_input.Pressed(Keys(Shortcuts.SelectAll)) && LogText.Hovered)
         {
             LogText.SelectAll();
             return true;
@@ -475,15 +507,15 @@ public sealed class EditorGame : IGame
     /// <summary>
     /// The same views every frame: each part reads what it shows from the session or the settings, so a frame where
     /// nothing changed builds nothing. Nothing fills the window behind them, as that would take the mouse from the
-    /// scene view.
+    /// scene view. Nothing in it is animated: popups, switches and buttons show how they end up at once.
     /// </summary>
     public UiView? Ui => _ui ??= Window();
 
     private WheelSpeed Window() => new(Settings, new VStack(HorizontalAlignment.Leading, 0f)
     {
-        _popups.Part("title bar", new TitleBar("Super Editor", _session, _window, _play, _display.Quit, SettingsWindow.Toggle)).EndsDrags(_dock),
+        _popups.Part("title bar", new TitleBar("Super Editor", _session, _window, _play, Panels, _display.Quit, SettingsWindow.Toggle, () => Settings.Change(settings => settings.MuteGame = !settings.MuteGame), Settings.Values)).EndsDrags(_dock),
         new Divider(),
-        new DockView(Panels, _dock, Content, Actions, _popups)
+        new DockView(Panels, _dock, Content, Actions, _popups, Settings.Values)
             .Stretched()
             .Overlay(_popups.Part("tasks", new TasksWindow(_play.Tasks, Panels)).EndsDrags(_dock), Alignment.BottomTrailing)
             .Overlay(new LargePreview(Preview))
@@ -493,15 +525,16 @@ public sealed class EditorGame : IGame
         _popups.Part("status bar", new StatusBar(_session, Records, Files, _window, _play.Log, Panels, Check, _play.Tasks)).EndsDrags(_dock),
     }
     .Stretched()
-    .Theme(Theme.Dark));
+    .Theme(Theme.Dark with { Motion = ThemeMotion.None })
+    .Font(EditorFonts.Body)
+    .Animations(false));
 
     /// <summary>What a panel has under its tab.</summary>
     private UiView Content(EditorPanel panel) => panel switch
     {
-        EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyEdits, _hierarchyClicks),
-        EditorPanel.Live => new LiveTreePanel(Live),
+        EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyRows, _hierarchyEdits, _hierarchyClicks),
         EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources), ShowScene),
-        EditorPanel.Game => new GameViewPane(GameView),
+        EditorPanel.Game => new GameViewPane(GameView, Settings.Values),
         EditorPanel.Records => new PanelPair(Panels, panel, new RecordListPanel(Records, _recordNames, _recordClicks), new CatalogPanel(Records, _table, _recordNames, _recordClicks)) { KeepsList = true },
         EditorPanel.Files => new PanelPair(Panels, panel, new FolderTreePanel(Files), new ContentGridPanel(Files, Thumbnails)),
         EditorPanel.Properties => new EitherPart(() => Panels.Subject == PropertiesOf.Record, new RecordPanel(Records, _recordEdits, _recordNames, Check), new EitherPart(
@@ -510,15 +543,14 @@ public sealed class EditorGame : IGame
                 () => _fileForm.Shows,
                 new RecordPanel(_fileRecords, _fileEdits, _recordNames, Check) { OnOpen = record => Records.RevealFile(record.File) },
                 new FilePanel(Files, Preview)),
-            new EitherPart(() => Live.Showing, new LivePropertiesPanel(Live, _liveEdits, _liveComponents) { Moves = Moves }, new PropertiesPanel(_session, _selected, _componentEdits, _hierarchyEdits, Commands)))),
-        EditorPanel.Log => new LogPanel(_play.Log, Panels, LogText),
+            new EitherPart(() => Live.OnlyInGame, new LivePropertiesPanel(Live, _liveEdits, _liveComponents) { Moves = Moves }, new PropertiesPanel(_session, _selected, _componentEdits, _hierarchyEdits, Commands)))),
+        EditorPanel.Log => new LogPanel(_play.Log, Panels, LogText, Settings.Values),
         _ => new ProblemsPanel(Check, _session, Records, Commands, Panels),
     };
 
     /// <summary>What a panel has at the end of the line with its tab, or null for nothing.</summary>
     private UiView? Actions(EditorPanel panel) => panel switch
     {
-        EditorPanel.Live => new LiveCount(Live),
         EditorPanel.Records => new AddRecord(Records, _recordNames),
         EditorPanel.Log => new ClearLog(_play.Log),
         EditorPanel.Problems => new CheckButton(Check, Commands),
@@ -586,7 +618,7 @@ public sealed class EditorGame : IGame
         _hierarchyClicks.Follow(time);
         Files.Follow(time);
         _fileForm.Follow();
-        if (Live.Showing || !Panels.IsVisible(EditorPanel.Hierarchy) || Panels.Worked is EditorPanel.Records or EditorPanel.Files)
+        if (!Panels.IsVisible(EditorPanel.Hierarchy) || Panels.Worked is EditorPanel.Records or EditorPanel.Files)
         {
             _hierarchyEdits.Leave();
         }
@@ -622,41 +654,33 @@ public sealed class EditorGame : IGame
     }
 
     /// <summary>
-    /// Ctrl+Z takes back the last command and Ctrl+Y, or Ctrl+Shift+Z, does it again. Both are commands themselves, so
-    /// a key does nothing an agent can't. While the running game is worked in, they're only for the last things that were moved there
-    /// and are saved, as long as nothing else was changed after that. Anything else they'd take back is in a file that doesn't show.
+    /// Takes back the last command, or does it again, for the keys of each. Both are commands themselves, so
+    /// a key does nothing an agent can't. What was moved in the running game last goes back there too. While one of the game's own
+    /// entities is selected they do nothing else, as what's changed on that is in no file.
     /// </summary>
     private void UndoAndRedo(bool ofGame)
     {
-        if (!_input.Ctrl())
+        if (_input.Pressed(Keys(Shortcuts.Redo)) || _input.Pressed(Keys(Shortcuts.RedoToo)))
         {
-            return;
-        }
-
-        if (_input.Pressed(Key.Y) || (_input.Shift() && _input.Pressed(Key.Z)))
-        {
-            if (ofGame)
+            if (ofGame && Moves.CanRedo)
             {
                 Moves.Redo();
             }
-            else
+            else if (!ofGame || !Live.OnlyInGame)
             {
-                Commands.Run("redo");
+                Moves.Other("redo");
             }
         }
-        else if (_input.Pressed(Key.Z))
+        else if (_input.Pressed(Keys(Shortcuts.Undo)))
         {
-            _recordEdits.Settle();
-            _fileEdits.Settle();
-            _componentEdits.Settle();
-            _liveEdits.Settle();
-            if (ofGame)
+            SettleEdits();
+            if (ofGame && Moves.CanUndo)
             {
                 Moves.Undo();
             }
-            else
+            else if (!ofGame || !Live.OnlyInGame)
             {
-                Commands.Run("undo");
+                Moves.Other("undo");
             }
         }
     }

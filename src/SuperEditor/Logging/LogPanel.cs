@@ -1,10 +1,11 @@
 using Super.Ui;
 using SuperEditor.Docking;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Logging;
 
 /// <summary>The log: its lines, as many as the panel has room for.</summary>
-public sealed record LogPanel(EditorLog Log, EditorPanels Panels, LogSelection Selection) : UiView
+public sealed record LogPanel(EditorLog Log, EditorPanels Panels, LogSelection Selection, EditorSettings Settings) : UiView
 {
     public const string PanelId = "log";
     public const string ClearId = "log-clear";
@@ -15,7 +16,7 @@ public sealed record LogPanel(EditorLog Log, EditorPanels Panels, LogSelection S
     protected override UiView Build()
     {
         float height = Use(() => Panels.InsideOf(EditorPanel.Log)?.Height ?? 0f);
-        return EditorLook.Panel(new LogList(Log, Selection, height), Environment.Theme.Colors).Id(PanelId);
+        return EditorLook.Panel(new LogList(Log, Selection, height, Settings), Environment.Theme.Colors).Id(PanelId);
     }
 }
 
@@ -23,5 +24,5 @@ public sealed record LogPanel(EditorLog Log, EditorPanels Panels, LogSelection S
 internal sealed record ClearLog(EditorLog Log) : UiView
 {
     protected override UiView Build() =>
-        new LogButton(LogPanel.ClearId, "Clear", "Empty the log", Log.Clear, new Text("Clear").FontSize(12f).Padding(8f, 0f));
+        new LogButton(LogPanel.ClearId, "Clear", "Clear the log", Log.Clear, new Text("Clear").FontSize(12f).Padding(8f, 0f));
 }

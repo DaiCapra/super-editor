@@ -155,6 +155,10 @@ public sealed class SceneViewRestTests : IDisposable
             {
                 choice.Set(values, choice.Choices.First(option => option != choice.Get(values)));
             }
+            else if (setting is ProfileSetting)
+            {
+                PictureProfile.All.First(profile => !profile.Matches(values)).Apply(values);
+            }
             else
             {
                 var toggle = Assert.IsType<ToggleSetting>(setting);
@@ -164,6 +168,18 @@ public sealed class SceneViewRestTests : IDisposable
 
         AssertWakes(Toggle);
         AssertWakes(Toggle);
+    }
+
+    [Fact]
+    public void Draws_with_the_quality_that_is_picked()
+    {
+        var graphics = _host.Viewport.Game!.Graphics;
+        Assert.Equal((1f, true), (graphics.Screen.RenderScale, graphics.Shadowing.SunShadows));
+
+        _host.Run.Game.Settings.Change(PictureProfile.All.Single(profile => profile.Name == "Fast").Apply);
+        _host.Run.Ticks(3);
+
+        Assert.Equal((0.75f, false), (graphics.Screen.RenderScale, graphics.Shadowing.SunShadows));
     }
 
     [Fact]
@@ -177,22 +193,21 @@ public sealed class SceneViewRestTests : IDisposable
     }
 
     [Fact]
-    public void Draws_a_new_picture_from_its_first_tick_however_long_the_one_before_it_rested()
+    public void Draws_a_picture_of_another_size_at_once_and_until_it_settles_however_long_it_rested()
     {
         var view = _host.Viewport;
-        var old = view.Game!;
-        int drawn = old.Frames;
+        var game = view.Game!;
+        int drawn = game.Frames;
 
-        _host.ScaleToNewPicture();
+        _host.ScaleToNewSize();
 
         Assert.Equal(2, view.Pictures);
-        Assert.NotSame(old, view.Game);
-        Assert.Equal(drawn, old.Frames);
-        Assert.Equal(1, view.Game!.Frames);
+        Assert.Same(game, view.Game);
+        Assert.Equal(drawn + 1, game.Frames);
         Assert.False(_host.Picture.Hidden);
 
         _host.Run.Ticks(LongEnough);
-        Assert.Equal(SceneRedraw.SettleFrames, view.Game.Frames);
+        Assert.InRange(game.Frames - drawn, SceneRedraw.SettleFrames, SceneRedraw.SettleFrames + 1);
         _host.AssertRests();
     }
 

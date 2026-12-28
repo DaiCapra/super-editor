@@ -1,5 +1,6 @@
 using SuperEditor.Commands;
 using SuperEditor.Logging;
+using SuperEditor.Tests.Logging;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Commands;
@@ -83,7 +84,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
                 new LogLine(LogKind.Command, "scene set crypt attic transform {}"),
                 new LogLine(LogKind.Command, commands.Last!.Text, Problem: true),
             ],
-            log.Lines);
+            log.Lines.Untimed());
     }
 
     [Fact]

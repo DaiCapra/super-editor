@@ -169,7 +169,7 @@ public sealed class SettingsWindowTests : IDisposable
                 Assert.NotEmpty(CheckShownRows(run, left));
 
                 // On the small screen the rest is further down, a few rows at a time so none is passed over.
-                for (int i = 0; i < 20 && left.Count > 0; i++)
+                for (int i = 0; i < 60 && left.Count > 0; i++)
                 {
                     run.Wheel(run.FrameOf("settings-content").Middle, -2f);
                     CheckShownRows(run, left);
@@ -249,7 +249,7 @@ public sealed class SettingsWindowTests : IDisposable
     [Fact]
     public void Finds_settings_on_every_page_and_shows_them_under_their_pages_titles()
     {
-        const string query = "per";
+        const string query = "rotat";
         Search(_run, query);
 
         var found = SettingsSearch.Find(SettingsCatalog.Pages, query);
@@ -366,6 +366,48 @@ public sealed class SettingsWindowTests : IDisposable
     }
 
     [Fact]
+    public void Picks_a_quality_that_sets_what_a_frame_costs_and_says_Custom_when_the_settings_are_none_of_them()
+    {
+        using var run = SettingsHost.StartOpen(page: "scene-view");
+        var store = run.Game.Store;
+        run.Wheel(run.FrameOf("settings-content").Middle, -5f);
+        Assert.True(Inside(run.FrameOf("settings-content"), run.Control("Quality").Frame));
+
+        Assert.Equal("Best", run.Control("Quality").Value);
+        Pick("Fast", ["Fast", "Balanced", "Best"]);
+        AssertPicture(0.75f, sun: false, contact: false, occlusion: false, smooth: false);
+
+        store.Change(settings => settings.SunShadows = true);
+        run.Ticks(2);
+        Assert.Equal("Custom", run.Control("Quality").Value);
+
+        // Custom is what the settings are now, so picking it leaves them.
+        Pick("Custom", ["Fast", "Balanced", "Best", "Custom"]);
+        AssertPicture(0.75f, sun: true, contact: false, occlusion: false, smooth: false);
+
+        Pick("Balanced", ["Fast", "Balanced", "Best", "Custom"]);
+        AssertPicture(1f, sun: true, contact: false, occlusion: false, smooth: true);
+
+        store.Reset(SettingsCatalog.All.Single(setting => setting.Id == "scene-view.quality"));
+        run.Ticks(2);
+        AssertPicture(1f, sun: true, contact: true, occlusion: true, smooth: true);
+        Assert.Equal("Best", run.Control("Quality").Value);
+
+        void Pick(string name, string[] offered)
+        {
+            run.ClickControl("Quality");
+            var items = run.Elements.Where(element => element.Role == UiRole.MenuItem).ToList();
+            Assert.Equal(offered, items.Select(item => item.Label));
+            run.ClickAt(items.Single(item => item.Label == name).Frame.Middle);
+            run.Ticks(2);
+        }
+
+        void AssertPicture(float scale, bool sun, bool contact, bool occlusion, bool smooth) => Assert.Equal(
+            (scale, sun, contact, occlusion, smooth),
+            (store.Values.RenderScale, store.Values.SunShadows, store.Values.ContactShadows, store.Values.AmbientOcclusion, store.Values.AntiAliasing));
+    }
+
+    [Fact]
     public void Changes_a_setting_with_a_choice()
     {
         var store = _run.Game.Store;
@@ -432,7 +474,7 @@ public sealed class SettingsWindowTests : IDisposable
         var store = new SettingsStore();
         using var run = SettingsHost.StartOpen(store: store, page: "scene-view");
         var row = Row(run, "scene-view.grid");
-        var does = Content(run).Single(text => text.Text.StartsWith("Draws lines")).Frame;
+        var does = Content(run).Single(text => text.Text.StartsWith("Shows a grid")).Frame;
 
         // On what the setting does, and in the row's empty corner.
         foreach (var place in new[] { does.Middle, new Vector2(row.X + 3f, row.Y + 3f) })

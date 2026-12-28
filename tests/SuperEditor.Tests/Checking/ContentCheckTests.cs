@@ -376,7 +376,7 @@ public sealed class ContentCheckTests : IDisposable
 
         run.Game.Panels.ShowProblems(true);
         run.Ticks(3);
-        Assert.True(run.Shows("Nothing has been checked yet. There's no game here, so Check only looks for mistakes in the scenes."));
+        Assert.True(run.Shows("Not checked yet. With no game, only scenes are checked."));
         Assert.True(Answer().Ok);
         Assert.EndsWith("Only the scenes were checked. They have no mistakes.", check.Answer!.Text);
 
@@ -645,7 +645,7 @@ public sealed class ContentCheckTests : IDisposable
         using var run = Editor.Start(session, _game.Play);
         var check = run.Game.Check;
         run.Click("toggle-problems");
-        Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("Nothing has been checked yet."));
+        Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("Not checked yet."));
 
         run.Click(ProblemsPanel.CheckId);
         void RunUntil(Func<bool> done, string what) => TempGame.Until(_game.Play, done, what, () => run.Ticks(1));

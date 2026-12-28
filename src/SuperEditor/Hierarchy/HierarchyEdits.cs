@@ -13,6 +13,9 @@ namespace SuperEditor.Hierarchy;
 /// <param name="settings">What says how far apart the places are that an entity is snapped to. Without any, it's the usual.</param>
 public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands, EditorSettings? settings = null) : NameEdits
 {
+    /// <summary>The settings, which have the keys that the hierarchy's menus show.</summary>
+    public EditorSettings Settings { get; } = settings ?? new EditorSettings();
+
     /// <summary>What a new entity is called until it's given a name.</summary>
     public const string NewName = "entity";
 
@@ -120,7 +123,7 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
         }
 
         var position = SceneTransform.Values(session.Whole!.Scene.Find(path)!)!.Value.Position;
-        var snapped = SnapGrid.Nearest(position, SnapGrid.StepOf(settings ?? new EditorSettings()));
+        var snapped = SnapGrid.Nearest(position, SnapGrid.StepOf(Settings));
         if (snapped != position)
         {
             string value = $"{SceneTransform.Component}.{SceneTransform.Position}";

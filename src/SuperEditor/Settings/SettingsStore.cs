@@ -1,3 +1,4 @@
+using SuperEditor.Keyboard;
 using SuperEditor.Remembering;
 
 namespace SuperEditor.Settings;
@@ -35,7 +36,7 @@ public sealed class SettingsStore(Remembered<EditorSettings>? kept = null)
         }
     }
 
-    /// <summary>Puts every number where its setting allows it, and leaves the ones that already are.</summary>
+    /// <summary>Puts every number where its setting allows it, and leaves the ones that already are. Shortcuts with no such keys go back to theirs.</summary>
     private static Remembered<EditorSettings> Tidied(Remembered<EditorSettings> kept)
     {
         var values = kept.Value;
@@ -48,6 +49,16 @@ public sealed class SettingsStore(Remembered<EditorSettings>? kept = null)
                 ChoiceSetting choice => choice.Choices.MinBy(option => MathF.Abs(option - value)),
                 _ => value,
             });
+        }
+
+        // A shortcut whose keys can't be read has its usual ones. One that isn't known may be another version's, so it stays.
+        values.Shortcuts ??= [];
+        foreach (var shortcut in Shortcuts.All)
+        {
+            if (values.Shortcuts.TryGetValue(shortcut.Id, out string? keys) && keys != "" && KeyChord.Read(keys) is null)
+            {
+                values.Shortcuts.Remove(shortcut.Id);
+            }
         }
 
         return kept;

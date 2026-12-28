@@ -2,5 +2,6 @@
   "$schema": "../.schemas/items.schema.json",
   "id": "new",
   "name": "",
-  "kind": "tool"
+  "kind": "tool",
+  "model": "models/torch.glb"
 }

@@ -48,7 +48,6 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Cont
             new Spacer(),
             about is null ? null : EditorLook.Note(about).LineLimit(1).Id("status-selection"),
             new TasksToggle(Tasks, Panels),
-            new PanelsMenu(Panels),
 
             // A maximized window can't be resized, and elsewhere the system's own frame has its own grips.
             WindowFrame.IsSupported && !maximized
@@ -64,12 +63,12 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Cont
         .Id("status-bar");
     }
 
-    /// <summary>What's selected, the folder that's open while no file in it is, or how many entities the open scene has while none of them is.</summary>
+    /// <summary>What's selected, or the folder that's open while no file in it is.</summary>
     private string? About() => Panels.Subject == PropertiesOf.File
         ? ContentFolder.InProject(Files.Selected ?? Files.Folder)
         : Panels.Subject == PropertiesOf.Record ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
         : Session.Selection.Count > 1 ? $"{Session.Selection.Count} entities selected"
-        : Session.Selected ?? Session.Scene?.All.Count switch { null => null, 1 => "1 entity", int count => $"{count} entities" };
+        : Session.Selected;
 
     /// <summary>Three slanted lines that grow towards the corner, as a window's grip has always looked.</summary>
     private static void DrawGrip(CanvasDrawing draw, Color ink)

@@ -615,16 +615,20 @@ public sealed class SceneSession
         if (Revealed is { } revealed)
         {
             Reveals++;
-            int opened = _collapsed.RemoveWhere(folded => ScenePath.IsUnder(revealed, folded));
-            foreach (string above in Ancestors(revealed))
-            {
-                opened += Places(above) && _openedPlaced.Add(above) ? 1 : 0;
-            }
+            Open(_collapsed.RemoveWhere(folded => ScenePath.IsUnder(revealed, folded)), Ancestors(revealed));
+        }
+    }
 
-            if (opened > 0)
-            {
-                Folded();
-            }
+    /// <summary>Has the hierarchy show what's under the entity with this key, which may be inside a placed scene.</summary>
+    public void Unfold(string key) => Open(_collapsed.RemoveWhere(folded => ScenePath.IsWithin(key, folded)), Ancestors(key).Prepend(key));
+
+    /// <summary>Opens the placed scenes among these, and has the rows made again when that or what was opened before changed any.</summary>
+    private void Open(int opened, IEnumerable<string> above)
+    {
+        opened += above.Count(path => Places(path) && _openedPlaced.Add(path));
+        if (opened > 0)
+        {
+            Folded();
         }
     }
 
@@ -654,78 +658,11 @@ public sealed class SceneSession
     /// <summary>Whether the entity at a path places a scene.</summary>
     private bool Places(string path) => (Scene?.Find(path) ?? Shown?.Find(path)) is { PlacedScene: not null };
 
-    /// <summary>Whether the hierarchy has anything to show under an entity: its children, or what's taken out from under it.</summary>
-    private bool HasRowsUnder(string path) => Shown?.Find(path) is { Children.Count: > 0 } || Whole?.TakenOut(path).Count > 0;
-
     /// <summary>Shows an entity's children in the hierarchy, or hides them when they show.</summary>
     public void Toggle(string path)
     {
         (Places(path) ? _openedPlaced : _collapsed).SymmetricExceptWith([path]);
         Folded();
-    }
-
-    /// <summary>
-    /// Selects the row this many below the selected one in the hierarchy, or above it for a negative number, stopping
-    /// at the ends. With nothing selected it's the first row going down and the last going up. With
-    /// <paramref name="extend"/> everything from where a click with Shift goes from to that row is selected.
-    /// </summary>
-    public void SelectRow(int step, bool extend = false)
-    {
-        if (HierarchyRows.Step(OwnRows(), Selected, step) is not { } path)
-        {
-            return;
-        }
-
-        if (extend)
-        {
-            SelectTo(path, reveal: true);
-        }
-        else
-        {
-            Select(path, reveal: true);
-        }
-    }
-
-    /// <summary>
-    /// Opens the selected entity in the hierarchy, as the right arrow does in a tree: its children show, and when they
-    /// already do, the first of them is selected.
-    /// </summary>
-    public void OpenSelected()
-    {
-        if (Selected is not { } path || !HasRowsUnder(path))
-        {
-            return;
-        }
-
-        if (IsCollapsed(path))
-        {
-            Toggle(path);
-        }
-        else if (Rows.FirstOrDefault(row => !row.Placed && ScenePath.IsUnder(row.Path, path)) is { } child)
-        {
-            Select(child.Path, reveal: true);
-        }
-    }
-
-    /// <summary>
-    /// Closes the selected entity in the hierarchy, as the left arrow does in a tree: its children hide, and when it
-    /// shows none, its parent is selected.
-    /// </summary>
-    public void CloseSelected()
-    {
-        if (Selected is not { } path)
-        {
-            return;
-        }
-
-        if (HasRowsUnder(path) && !IsCollapsed(path))
-        {
-            Toggle(path);
-        }
-        else if (ScenePath.ParentOf(path) is { } parent)
-        {
-            Select(parent, reveal: true);
-        }
     }
 
     /// <summary>

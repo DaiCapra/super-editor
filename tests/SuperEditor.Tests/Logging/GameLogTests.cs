@@ -39,7 +39,7 @@ public class GameLogTests
                 new LogLine(LogKind.Game, "   at Demo.Program.Main()"),
                 Said("Demo was closed."),
             ],
-            game.Play.Log.Lines);
+            game.Play.Log.Lines.Untimed());
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class GameLogTests
         var marked = new LogLine(LogKind.Build, Path.Combine("src", "Demo", "Program.cs") + "(14,9): error CS1002: ; expected", Problem: true);
         Assert.Equal(
             [marked, marked, new LogLine(LogKind.Build, "1 Error(s)"), Said("The build failed.", problem: true)],
-            game.Play.Log.Lines.Skip(2));
+            game.Play.Log.Lines.Skip(2).Untimed());
     }
 
     [Fact]
@@ -67,13 +67,13 @@ public class GameLogTests
         using var game = new TempGame();
         game.PlayThroughBuild().Exit(3);
         UntilStopped(game);
-        Assert.Equal(Said("Demo stopped with exit code 3.", problem: true), game.Play.Log.Lines[^1]);
+        Assert.Equal(Said("Demo stopped with exit code 3.", problem: true), game.Play.Log.Lines[^1].Untimed());
 
         game.Play.Play();
         TempGame.Until(game.Play, () => game.Play.State == PlayState.Playing, "the game to start again");
         game.Play.Stop();
         UntilStopped(game);
-        Assert.Equal([Said("Stopping…"), Said("Stopped.")], game.Play.Log.Lines.TakeLast(2));
+        Assert.Equal([Said("Stopping…"), Said("Stopped.")], game.Play.Log.Lines.TakeLast(2).Untimed());
     }
 
     [Fact]
@@ -82,17 +82,17 @@ public class GameLogTests
         using var game = new TempGame();
         game.StartBuild().Exit(0);
         UntilStopped(game);
-        Assert.Equal(Said("The build made no game.", problem: true), game.Play.Log.Lines[^1]);
+        Assert.Equal(Said("The build made no game.", problem: true), game.Play.Log.Lines[^1].Untimed());
 
         // Why is in the log too, over the line that sums it up.
-        Assert.Equal(Said(Assert.Single(game.Play.Problems), problem: true), game.Play.Log.Lines[^2]);
+        Assert.Equal(Said(Assert.Single(game.Play.Problems), problem: true), game.Play.Log.Lines[^2].Untimed());
         Assert.StartsWith("There's no ", game.Play.Log.Lines[^2].Text);
 
         game.Programs.Missing = "dotnet";
         game.Play.Play();
         UntilStopped(game);
-        Assert.Equal(Said("Couldn't start dotnet.", problem: true), game.Play.Log.Lines[^1]);
-        Assert.Equal(Said(Assert.Single(game.Play.Problems), problem: true), game.Play.Log.Lines[^2]);
+        Assert.Equal(Said("Couldn't start dotnet.", problem: true), game.Play.Log.Lines[^1].Untimed());
+        Assert.Equal(Said(Assert.Single(game.Play.Problems), problem: true), game.Play.Log.Lines[^2].Untimed());
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class GameLogTests
         game.Play.ToggleRecording();
         Assert.Equal(
             [Said("Recording out/recordings/2026-12-22_14-03-10.mp4"), Said("Recorded out/recordings/2026-12-22_14-03-10.mp4")],
-            game.Play.Log.Lines.TakeLast(2));
+            game.Play.Log.Lines.TakeLast(2).Untimed());
 
         var without = game.Open(ffmpeg: false);
         without.Play();

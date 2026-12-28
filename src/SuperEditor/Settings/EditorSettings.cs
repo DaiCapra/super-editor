@@ -29,6 +29,9 @@ public sealed class EditorSettings
     /// <summary>Whether the game plays in the editor's Game tab, and not in a window of its own.</summary>
     public bool PlayInside { get; set; } = true;
 
+    /// <summary>Whether the game plays without sound.</summary>
+    public bool MuteGame { get; set; }
+
     /// <summary>Whether Windows opens a scene file with the editor on a double click.</summary>
     public bool OpenSceneFiles { get; set; } = true;
 
@@ -86,4 +89,10 @@ public sealed class EditorSettings
 
     /// <summary>Whether the scene view smooths jagged edges.</summary>
     public bool AntiAliasing { get; set; } = true;
+
+    /// <summary>
+    /// The shortcuts that someone gave other keys, by their ids: the keys, such as <c>Ctrl+Shift+F</c>, or nothing for one
+    /// that has none any more. The rest have the keys that <see cref="Keyboard.Shortcuts"/> gives them.
+    /// </summary>
+    public Dictionary<string, string> Shortcuts { get; set; } = [];
 }

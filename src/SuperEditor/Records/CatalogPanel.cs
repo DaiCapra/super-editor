@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 
@@ -23,12 +24,12 @@ internal sealed record CatalogPanel(RecordSession Records, CatalogTable Table, R
         bool naming = Use(() => Names.Renaming is not null);
         string? refused = Use(() => Table.Refused);
         var theme = Environment.Theme;
-        UiView content = catalog is null ? EditorLook.Note("There's no catalog to show.", 13f).Padding(CatalogRows.Inset) : new VStack(HorizontalAlignment.Leading, 0f)
+        UiView content = catalog is null ? EditorLook.Note("No catalog.", 13f).Padding(CatalogRows.Inset) : new VStack(HorizontalAlignment.Leading, 0f)
         {
             // The filter gives the keyboard to an id that's to be typed in the list, as another one.
             new HStack(VerticalAlignment.Center, 10f)
             {
-                new Text(catalog).FontSize(13f).Weight(FontWeight.SemiBold).LineLimit(1),
+                new Text(catalog).AsTitle(13f).LineLimit(1),
                 EditorLook.Note(rows.Count == all ? $"{all}" : $"{rows.Count} of {all}").Id("catalog-count"),
                 new Spacer(),
                 new Menu("Columns", [.. Table.Choices.Select(column => new MenuItem(column.Title, () => Table.Toggle(column)) { Checked = columns.Contains(column) })])
@@ -79,7 +80,7 @@ internal sealed record CatalogRows(RecordSession Records, CatalogTable Table, Re
             titles.Padding(Inset, 0f).Frame(height: HierarchyPanel.RowHeight + 4f, minWidth: width, alignment: Alignment.Leading),
             new Rectangle().Fill(colors.Border).Frame(width: width, height: 1f),
             Rows.Count == 0
-                ? EditorLook.Note(Records.InCatalog.Count == 0 ? "This catalog has no records yet." : "Nothing fits the filter.").Padding(Inset).Id("catalog-empty")
+                ? EditorLook.Note(Records.InCatalog.Count == 0 ? "No records." : "No matches.").Padding(Inset).Id("catalog-empty")
 
                 // A row goes by its file, so it stays the same one after an edit and the keyboard stays in its cells.
                 : new ScrollView { new LazyVStack<string>(Table.Files, file => new CatalogRow(Records, Table, Clicks, Columns, byFile[file]), HierarchyPanel.RowHeight) }
@@ -119,6 +120,7 @@ internal sealed record CatalogRow(RecordSession Records, CatalogTable Table, Rec
         bool picked = Use(() => Records.Picked.Contains(file));
         bool alone = Use(() => Records.Picked.Count == 1) && picked;
         Use(() => Table.Edits.EditorsStamp);
+        Use(() => Clicks.MenuKeys);
         var colors = Environment.Theme.Colors;
         var cells = new HStack(VerticalAlignment.Center, CatalogRows.Gap) { Columns.Select(column => Cell(column, picked, alone, colors)) }.Padding(CatalogRows.Inset, 0f);
         return EditorLook.Clickable(

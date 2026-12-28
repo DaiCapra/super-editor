@@ -14,7 +14,7 @@ public class RecordReferenceTests
         Assert.False(host.Has("edit:" + Steel + "weight"));
 
         host.Click("fold:upgradesTo");
-        Assert.True(host.Shows("This edits content/items/steel-axe.json. 1 record uses it."));
+        Assert.True(host.Shows("content/items/steel-axe.json, used by 1 record"));
         Assert.Equal("3.2", host.Value(Steel + "weight"));
         host.Enter(Steel + "weight", "4");
 
@@ -96,7 +96,7 @@ public class RecordReferenceTests
 
         host.Click("fold:sells[1]");
         Assert.False(host.Has("edit:sells[0]>axe>weight"));
-        Assert.True(host.Shows("This edits content/items/steel-axe.json. 2 records use it."));
+        Assert.True(host.Shows("content/items/steel-axe.json, used by 2 records"));
         host.Enter("sells[1]>steel-axe>weight", "heavy");
         host.Click("fold:sells[1]");
         Assert.True(host.Shows("heavy isn't a number."));

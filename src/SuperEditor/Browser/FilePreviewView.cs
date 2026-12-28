@@ -1,5 +1,6 @@
 using Super;
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Icons;
 using SuperEditor.Properties;
 using SuperEditor.SceneView;
@@ -83,7 +84,7 @@ public sealed record LargePreview(FilePreview Preview) : UiView
         {
             new HStack(VerticalAlignment.Center, 10f)
             {
-                new Text(item.Name).FontSize(13f).Weight(FontWeight.SemiBold).LineLimit(1).Id(TitleId),
+                new Text(item.Name).AsTitle(13f).LineLimit(1).Id(TitleId),
                 looks.Fact is { } fact ? EditorLook.Note(fact).LineLimit(1) : null,
                 new Spacer(),
                 new Button("", Preview.Close) { Style = ButtonStyle.Ghost, Icon = IconName.Close }.Id(CloseId),

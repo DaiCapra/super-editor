@@ -11,9 +11,9 @@ using SuperEditor.Settings;
 namespace SuperEditor.SceneView;
 
 /// <summary>
-/// The scene view's picture, kept at the size of its place in the window. The picture is an inner game's, which can't be
-/// given a new size, so a new one is started once the window has stopped changing size, and the old one is stretched
-/// until then. An inner game gets no input of its own either, so <see cref="SceneControls"/> reads the mouse and keys
+/// The scene view's picture, kept at the size of its place in the window. The picture is an inner game's, which is given
+/// a new size at once, but only a few times a second while someone drags an edge, and is stretched in between.
+/// An inner game gets no input of its own, so <see cref="SceneControls"/> reads the mouse and keys
 /// out here and moves the camera the inner game draws from.
 /// </summary>
 /// <param name="commands">What changes the scene's files when something in the view is moved.</param>
@@ -37,8 +37,14 @@ public sealed class SceneViewport(
     RecordFolder? records = null,
     SceneSources? sources = null)
 {
-    /// <summary>How many ticks the view keeps a new size before the picture is made again at it.</summary>
-    public const int SettleTicks = 12;
+    /// <summary>
+    /// How many ticks there are from one new size of the picture to the next while the view keeps changing. Each takes a
+    /// few hundredths of a second, most of it waiting for the GPU, which would hold up a drag of an edge if it came with every tick.
+    /// </summary>
+    public const int ResizeEvery = 12;
+
+    /// <summary>How many ticks the view keeps a size before the picture is given it sooner than that, as a drag has stopped.</summary>
+    public const int StillTicks = 4;
 
     /// <summary>The narrowest and widest angles a camera still shows a scene with, in degrees.</summary>
     private const float NarrowestView = 10f;
@@ -52,8 +58,13 @@ public sealed class SceneViewport(
         records ?? (session.Folder is { } folder ? new RecordFolder(ProjectFolder.Of(folder)) : null));
     private bool _readSchema;
     private InnerGame<SceneViewGame>? _game;
+
+    /// <summary>How many ticks ago the picture was given another size. The first one it's given never waits.</summary>
+    private int _sinceSized = int.MaxValue / 2;
+
+    /// <summary>The size the view had on the last tick, and for how many ticks it has kept it.</summary>
     private (int Width, int Height) _wanted;
-    private int _settled;
+    private int _still;
 
     /// <summary>What the view does and shows as someone set it, which may change at any time.</summary>
     public EditorSettings Settings => settings;
@@ -76,7 +87,7 @@ public sealed class SceneViewport(
     /// <summary>The picture to show, or null until the view has a size.</summary>
     public GameImage? Image => _game?.Image;
 
-    /// <summary>How many pictures have been started. It rises when <see cref="Image"/> becomes another one.</summary>
+    /// <summary>How many sizes the picture has been given. It rises when <see cref="Image"/> becomes another one.</summary>
     public int Pictures { get; private set; }
 
     /// <summary>
@@ -131,7 +142,7 @@ public sealed class SceneViewport(
 
         // Only a window someone sees has a size. In a screenshot everything is there from the first frame.
         Models.Update(wait: display.Size is null);
-        Fit(scale, time.Scaled(SettleTicks));
+        Fit(scale, time.Scaled(ResizeEvery), time.Scaled(StillTicks));
 
         Dragging = _controls.Dragging;
         if (steer)
@@ -152,27 +163,36 @@ public sealed class SceneViewport(
         }
     }
 
-    /// <summary>Starts the picture at the view's size in pixels, and again once the view has kept another size for a while.</summary>
-    private void Fit(float scale, int settleTicks)
+    /// <summary>Starts the picture at the view's size in pixels, and gives it the view's other sizes, not too often while they keep changing.</summary>
+    private void Fit(float scale, int resizeEvery, int stillTicks)
     {
+        _sinceSized++;
         (int Width, int Height) size = ((int)MathF.Round(Pane.Width * scale), (int)MathF.Round(Pane.Height * scale));
+
+        _still = size == _wanted ? _still + 1 : 0;
+        _wanted = size;
 
         // A minimized window has no room for the view. The picture it had is right again when it comes back.
         if (size.Width < 1 || size.Height < 1 || (_game is { } game && (game.Image.Width, game.Image.Height) == size))
         {
-            _settled = 0;
             return;
         }
 
-        _settled = size == _wanted ? _settled + 1 : 0;
-        _wanted = size;
-        if (_game is not null && _settled < settleTicks)
+        if (_game is not null && _sinceSized < resizeEvery && _still < stillTicks)
         {
             return;
         }
 
-        var old = _game;
+        Pictures++;
         _controls.Handle.Screen = new Vector2(Pane.Width, Pane.Height);
+        if (_game is { } started)
+        {
+            _sinceSized = 0;
+            started.Resize(size.Width, size.Height);
+            started.Game.Resized();
+            return;
+        }
+
         _game = inner.Start<SceneViewGame>(
             new InnerGameOptions(size.Width, size.Height) { Graphics = ViewGraphics() },
             services =>
@@ -181,9 +201,6 @@ public sealed class SceneViewport(
                 services.AddSingleton(session).AddSingleton(Sources).AddSingleton(Settings).AddSingleton(Drawing).AddSingleton(_controls.Handle)
                     .AddSingleton(Models).AddSingleton(files).AddContentFiles(files);
             });
-        Pictures++;
-        _settled = 0;
-        old?.Dispose();
     }
 
     /// <summary>

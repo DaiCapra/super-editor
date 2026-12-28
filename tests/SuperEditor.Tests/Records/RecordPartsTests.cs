@@ -211,7 +211,7 @@ public class RecordPartsTests
         using var host = Lamp("""{ "id": "oil" }""", new NotingRunner());
         host.Click("add:fuels");
         host.Type("nothing like it");
-        Assert.True(host.Shows("Nothing matches."));
+        Assert.True(host.Shows("No matches."));
         host.Press(Key.Escape);
         host.Press(Key.Escape);
 
@@ -227,6 +227,6 @@ public class RecordPartsTests
         Directory.Delete(Path.Combine(host.Project.Root, "content", "models"), recursive: true);
         host.Reveal("items/axe");
         host.Click("pick:model");
-        Assert.True(host.Shows("The project has no models in its content folder."));
+        Assert.True(host.Shows("No models."));
     }
 }

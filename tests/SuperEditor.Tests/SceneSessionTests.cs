@@ -254,31 +254,32 @@ public sealed class SceneSessionTests : IDisposable
     [Fact]
     public void Steps_through_the_rows_as_the_arrow_keys_do_in_a_tree()
     {
-        _session.SelectRow(1);
+        var rows = new HierarchyTree(_session);
+        rows.Step(1);
         Assert.Equal("door", _session.Selected);
-        _session.SelectRow(1);
+        rows.Step(1);
         Assert.Equal("door/handle", _session.Selected);
-        _session.SelectRow(-5);
+        rows.Step(-5);
         Assert.Equal("door", _session.Selected);
 
         // Left closes an open entity, and from a closed one goes to its parent. Right does the opposite.
-        _session.CloseSelected();
+        rows.Close();
         Assert.Equal("door", _session.Selected);
         Assert.True(_session.IsCollapsed("door"));
-        _session.SelectRow(1);
+        rows.Step(1);
         Assert.Equal("floor", _session.Selected);
 
         _session.Select("door");
-        _session.OpenSelected();
+        rows.Open();
         Assert.False(_session.IsCollapsed("door"));
         Assert.Equal("door", _session.Selected);
-        _session.OpenSelected();
+        rows.Open();
         Assert.Equal("door/handle", _session.Selected);
-        _session.CloseSelected();
+        rows.Close();
         Assert.Equal("door", _session.Selected);
 
         _session.Select(null);
-        _session.SelectRow(-1);
+        rows.Step(-1);
         Assert.Equal("torch-left", _session.Selected);
     }
 
@@ -427,19 +428,20 @@ public sealed class SceneSessionTests : IDisposable
         Assert.True(session.IsCollapsed("near"));
 
         // The arrow keys go past what's inside a placed scene, as it can't be selected.
+        var rows = new HierarchyTree(session);
         session.Select("far");
-        session.SelectRow(1);
+        rows.Step(1);
         Assert.Equal("far/shade", session.Selected);
         session.Select("far//flame");
         Assert.Null(session.Selected);
 
         // The right arrow opens a placed scene, and then goes to the first row under it that's the file's own.
         session.Select("near");
-        session.OpenSelected();
+        rows.Open();
         Assert.False(session.IsCollapsed("near"));
         Assert.Equal("near", session.Selected);
         session.Select("far");
-        session.OpenSelected();
+        rows.Open();
         Assert.Equal("far/shade", session.Selected);
 
         session.Toggle("far");

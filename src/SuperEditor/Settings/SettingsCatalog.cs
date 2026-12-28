@@ -1,3 +1,5 @@
+using SuperEditor.Keyboard;
+
 namespace SuperEditor.Settings;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace SuperEditor.Settings;
 public static class SettingsCatalog
 {
     /// <summary>The window's pages, in the order of their tabs. It's the same list every time.</summary>
-    public static IReadOnlyList<SettingsPage> Pages { get; } = [Interface(), Camera(), SceneView()];
+    public static IReadOnlyList<SettingsPage> Pages { get; } = [Interface(), Camera(), SceneView(), ShortcutKeys()];
 
     /// <summary>Every setting on every page, in the pages' order.</summary>
     public static IEnumerable<Setting> All => Pages.SelectMany(page => page.Items);
@@ -27,7 +29,7 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "interface.vsync",
                 "Wait for the display",
-                "Shows each frame in step with the display, which is steadier and follows the mouse a little later.",
+                "Steadier frames, but the mouse lags slightly.",
                 ["vsync", "latency", "lag", "sluggish", "responsive", "tearing", "frame rate", "fps"],
                 settings => settings.Vsync,
                 (settings, value) => settings.Vsync = value),
@@ -37,7 +39,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "interface.scroll-speed",
                 "Scroll speed",
-                "How far a list moves for each notch of the mouse wheel.",
+                "How far lists move per wheel notch.",
                 ["sensitivity", "distance", "lines"],
                 settings => settings.ScrollSpeed,
                 (settings, value) => settings.ScrollSpeed = value,
@@ -48,14 +50,21 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "interface.play-inside",
                 "Play in the Game tab",
-                "Opens the game inside the editor from the next Play on, and not in a window of its own.",
+                "Plays the game in the editor, not in its own window.",
                 ["game view", "embed", "window", "run", "popup", "separate"],
                 settings => settings.PlayInside,
                 (settings, value) => settings.PlayInside = value),
             new ToggleSetting(
+                "interface.mute-game",
+                "Mute the game",
+                "Plays the game without sound.",
+                ["audio", "volume", "silent", "quiet", "music"],
+                settings => settings.MuteGame,
+                (settings, value) => settings.MuteGame = value),
+            new ToggleSetting(
                 "interface.build-ahead",
                 "Build ahead of Play",
-                "Builds the game a moment after something in it changed, so Play starts it at once.",
+                "Builds after each change, so Play starts at once.",
                 ["background", "compile", "automatic", "faster", "cook", "wait"],
                 settings => settings.BuildAhead,
                 (settings, value) => settings.BuildAhead = value),
@@ -75,12 +84,16 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "interface.refresh-schemas",
                 "Follow the game's code",
-                "Builds the game when its code has changed, so forms show its new fields.",
+                "Builds when code changes, so forms show new fields.",
                 ["schema", "refresh", "build", "fields", "automatic"],
                 settings => settings.RefreshSchemas,
                 (settings, value) => settings.RefreshSchemas = value),
         ]),
     ]);
+
+    /// <summary>Every shortcut there is, so a new one needs no entry here.</summary>
+    private static SettingsPage ShortcutKeys() => new("shortcuts", "Shortcuts",
+        [.. Shortcuts.Groups.Select(group => new SettingsSection(group.Title, [.. group.Items.Select(shortcut => new ShortcutSetting(shortcut))]))]);
 
     private static SettingsPage Camera() => new("camera", "Camera",
     [
@@ -89,7 +102,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "camera.field-of-view",
                 "Field of view",
-                "How wide an angle the scene view shows, from top to bottom.",
+                "The scene view's vertical angle.",
                 ["fov", "lens", "perspective", "degrees"],
                 settings => settings.FieldOfView,
                 (settings, value) => settings.FieldOfView = value,
@@ -108,14 +121,14 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "camera.invert-look",
                 "Invert vertical look",
-                "Looks up when the mouse moves down while looking round.",
+                "Moving the mouse down looks up.",
                 ["flip", "reverse", "y axis", "pitch"],
                 settings => settings.InvertLook,
                 (settings, value) => settings.InvertLook = value),
             new NumberSetting(
                 "camera.zoom-speed",
                 "Zoom speed",
-                "How far the camera moves in or out for each notch of the wheel.",
+                "How far the camera moves per wheel notch.",
                 ["scroll", "sensitivity", "dolly", "closer"],
                 settings => settings.ZoomSpeed,
                 (settings, value) => settings.ZoomSpeed = value,
@@ -126,7 +139,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "camera.fly-speed",
                 "Fly speed",
-                "How fast the camera flies, which the wheel also changes while the right button is held.",
+                "How fast the camera flies, also set by the wheel in flight.",
                 ["wasd", "move", "keyboard"],
                 settings => settings.FlySpeed,
                 (settings, value) => settings.FlySpeed = value,
@@ -134,7 +147,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "camera.fast-flight",
                 "Faster with Shift",
-                "How many times faster the camera flies while Shift is held.",
+                "How much faster the camera flies with Shift.",
                 ["sprint", "boost", "speed", "wasd"],
                 settings => settings.FastFlight,
                 (settings, value) => settings.FastFlight = value,
@@ -149,7 +162,7 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "scene-view.grid",
                 "Grid",
-                "Draws lines on the ground to judge size and distance by.",
+                "Shows a grid on the ground.",
                 ["floor", "axes", "units"],
                 settings => settings.ShowGrid,
                 (settings, value) => settings.ShowGrid = value),
@@ -159,14 +172,14 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "scene-view.snap-while-moving",
                 "Snap while moving",
-                "Moves, turns and scales an entity in steps when its handle is dragged, and freely while Ctrl is held.",
+                "Drags handles in steps, or freely while Ctrl is held.",
                 ["grid", "snapping", "drag", "handle", "ctrl", "magnet"],
                 settings => settings.SnapWhileMoving,
                 (settings, value) => settings.SnapWhileMoving = value),
             new NumberSetting(
                 "scene-view.snap-step",
                 "Snap step",
-                "How far apart the places are that Snap to grid and a drag that snaps put an entity at.",
+                "Distance between snap positions.",
                 ["grid", "snapping", "increment", "ctrl", "units"],
                 settings => settings.SnapStep,
                 (settings, value) => settings.SnapStep = value,
@@ -174,7 +187,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "scene-view.snap-angle",
                 "Snap angle",
-                "How many degrees at a time a drag that snaps turns an entity by.",
+                "Degrees per snap.",
                 ["rotate", "rotation", "turn", "snapping", "increment", "ctrl"],
                 settings => settings.SnapAngle,
                 (settings, value) => settings.SnapAngle = value,
@@ -182,7 +195,7 @@ public static class SettingsCatalog
             new NumberSetting(
                 "scene-view.snap-scale",
                 "Snap scale",
-                "How much at a time a drag that snaps changes an entity's scale by.",
+                "Scale change per snap.",
                 ["size", "resize", "snapping", "increment", "ctrl"],
                 settings => settings.SnapScale,
                 (settings, value) => settings.SnapScale = value,
@@ -190,10 +203,15 @@ public static class SettingsCatalog
         ]),
         new SettingsSection("Picture",
         [
+            new ProfileSetting(
+                "scene-view.quality",
+                "Quality",
+                "Sets resolution, shadows, shading and smoothing, where lower is faster.",
+                ["picture", "profile", "fast", "balanced", "best", "lag", "slow", "fps", "graphics", "performance"]),
             new ChoiceSetting(
                 "scene-view.render-scale",
                 "Resolution",
-                "Draws the scene with fewer pixels and stretches it, which is faster and softer.",
+                "Lower is faster and softer.",
                 ["render scale", "pixels", "quality", "profile", "lag", "slow", "fps", "graphics", "performance"],
                 settings => settings.RenderScale,
                 (settings, value) => settings.RenderScale = value,
@@ -201,28 +219,28 @@ public static class SettingsCatalog
             new ToggleSetting(
                 "scene-view.sun-shadows",
                 "Sun shadows",
-                "Lets things block the sun and shade what's behind them.",
+                "Shadows cast by the sun.",
                 ["light", "graphics", "performance"],
                 settings => settings.SunShadows,
                 (settings, value) => settings.SunShadows = value),
             new ToggleSetting(
                 "scene-view.contact-shadows",
                 "Contact shadows",
-                "Adds the small shadows right where things touch.",
+                "Small shadows where things touch.",
                 ["light", "graphics", "performance"],
                 settings => settings.ContactShadows,
                 (settings, value) => settings.ContactShadows = value),
             new ToggleSetting(
                 "scene-view.ambient-occlusion",
                 "Ambient occlusion",
-                "Darkens corners and creases, where less light gets in.",
+                "Darkens corners and creases.",
                 ["ao", "ssao", "shading", "graphics", "performance"],
                 settings => settings.AmbientOcclusion,
                 (settings, value) => settings.AmbientOcclusion = value),
             new ToggleSetting(
                 "scene-view.anti-aliasing",
                 "Anti-aliasing",
-                "Softens the jagged steps along edges.",
+                "Smooths jagged edges.",
                 ["aa", "taa", "antialiasing", "smooth", "graphics", "performance"],
                 settings => settings.AntiAliasing,
                 (settings, value) => settings.AntiAliasing = value),

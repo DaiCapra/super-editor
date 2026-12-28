@@ -189,7 +189,7 @@ public class HierarchyEditingTests
         host.Project.Write("props/torch", """{ "entities": { "entity": {}, "entity-2": {}, "flame": {} } }""");
         host.Run.Ticks(40);
 
-        host.Pick("torch", "Add an entity under it");
+        host.Pick("torch", "Add child");
         host.Press(Key.Escape);
         Assert.Equal(["flame", "torch", "torch/entity-3"], host.Rows);
 
@@ -268,7 +268,7 @@ public class HierarchyEditingTests
         host.Pick("crate-4", "Duplicate");
         Assert.Equal("crate-5", host.Session.Selected);
 
-        host.Pick("door/handle", "Move to the top");
+        host.Pick("door/handle", "Move to top level");
         Assert.Equal("handle", host.Session.Selected);
 
         host.Pick("door", "Delete");
@@ -369,7 +369,7 @@ public class HierarchyEditingTests
         host.Session.Toggle("door");
         host.Run.Ticks(2);
 
-        host.Pick("door", "Add an entity under it");
+        host.Pick("door", "Add child");
         Assert.Equal("door/entity", host.Session.Selected);
         Assert.True(host.Naming);
         Assert.Equal("", host.Run.Element(HierarchyPanel.NameId).Value);
@@ -380,43 +380,26 @@ public class HierarchyEditingTests
     }
 
     [Fact]
-    public void The_Add_menu_adds_an_entity_or_places_a_scene()
+    public void A_right_click_on_the_empty_part_adds_an_entity_or_places_a_scene()
     {
         using var host = HierarchyHost.Start();
 
-        host.Click(HierarchyPanel.AddId);
-        Assert.Equal(["Entity", "Place props/torch"], host.Run.Elements.Where(element => element.Role == UiRole.MenuItem).Select(item => item.Label));
-        host.Run.PickItem("Entity");
+        host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
+        Assert.Equal(["Add entity", "Place props/torch"], host.Run.Elements.Where(element => element.Role == UiRole.MenuItem).Select(item => item.Label));
+        host.Run.PickItem("Add entity");
         Assert.True(host.Naming);
 
         // Left without a name, it keeps the one it was added with.
         host.Press(Key.Escape);
         Assert.Equal("entity", host.Session.Selected);
 
-        host.Click(HierarchyPanel.AddId);
+        host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
         host.Run.PickItem("Place props/torch");
         Assert.Equal("torch", host.Session.Selected);
         Assert.Equal("props/torch", host.Session.Scene!.Find("torch")!.PlacedScene);
-        host.Click(HierarchyPanel.AddId);
+        host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
         host.Run.PickItem("Place props/torch");
         Assert.Equal("torch-2", host.Session.Selected);
-    }
-
-    [Fact]
-    public void The_Add_menu_works_with_the_keys_alone()
-    {
-        using var host = HierarchyHost.Start();
-        for (int i = 0; i < 30 && !host.Run.Element(HierarchyPanel.AddId).Focused; i++)
-        {
-            host.Press(Key.Tab);
-        }
-
-        host.Press(Key.Enter);
-        host.Press(Key.Enter);
-
-        Assert.True(host.Naming);
-        host.Enter("lamp");
-        Assert.Equal("lamp", host.Session.Selected);
     }
 
     [Fact]
@@ -424,8 +407,8 @@ public class HierarchyEditingTests
     {
         using var host = HierarchyHost.Start(yard: "{}");
 
-        host.Click(HierarchyPanel.AddId);
-        host.Run.PickItem("Entity");
+        host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
+        host.Run.PickItem("Add entity");
         host.Enter("floor");
 
         Assert.Equal(["floor"], host.Rows);
@@ -459,8 +442,8 @@ public class HierarchyEditingTests
 
         host.PressWithControl(Key.D);
         host.Drag("crate-4", "zone");
-        host.Click(HierarchyPanel.AddId);
-        host.Run.PickItem("Entity");
+        host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
+        host.Run.PickItem("Add entity");
 
         Assert.Equal("crate-4", host.Session.Selected);
         Assert.False(host.Naming);

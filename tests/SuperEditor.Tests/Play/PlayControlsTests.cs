@@ -9,22 +9,22 @@ public class PlayControlsTests
         TempGame.Until(game.Play, done, what, () => run.Ticks(1));
 
     [Fact]
-    public void Shows_run_this_scene_play_stop_and_record_in_the_middle_of_the_title_bar()
+    public void Shows_play_stop_record_and_sound_in_the_middle_of_the_title_bar()
     {
         using var run = Editor.Start();
 
         var bar = run.FrameOf("title-bar");
         var controls = run.FrameOf("play-controls");
-        var scene = run.FrameOf(PlayControls.SceneId);
         var play = run.FrameOf(PlayControls.PlayId);
         var stop = run.FrameOf(PlayControls.StopId);
         var record = run.FrameOf(PlayControls.RecordId);
+        var sound = run.FrameOf(PlayControls.SoundId);
 
         Assert.Equal(PlayControls.Width, controls.Width);
         Assert.Equal(bar.X + bar.Width / 2f, controls.X + controls.Width / 2f, 1);
         Assert.Equal(bar.Y + bar.Height / 2f, controls.Y + controls.Height / 2f, 1);
-        Assert.True(controls.X <= scene.X && scene.Right <= play.X && play.Right <= stop.X && stop.Right <= record.X && record.Right <= controls.Right,
-            $"Run this scene {scene}, Play {play}, Stop {stop} and Record {record} should be side by side inside {controls}.");
+        Assert.True(controls.X <= play.X && play.Right <= stop.X && stop.Right <= record.X && record.Right <= sound.X && sound.Right <= controls.Right,
+            $"Play {play}, Stop {stop}, Record {record} and Sound {sound} should be side by side inside {controls}.");
     }
 
     /// <summary>Windows is told where the controls are from fixed sizes, so that a press on one doesn't move the window.</summary>
@@ -49,10 +49,10 @@ public class PlayControlsTests
     {
         using var run = Editor.Start();
 
-        Assert.True(run.Element(PlayControls.SceneId).Disabled);
         Assert.True(run.Element(PlayControls.PlayId).Disabled);
         Assert.True(run.Element(PlayControls.StopId).Disabled);
         Assert.True(run.Element(PlayControls.RecordId).Disabled);
+        Assert.True(run.Element(PlayControls.SoundId).Disabled);
 
         run.MoveTo(run.FrameOf(PlayControls.PlayId).Middle, ticks: 90);
 
@@ -93,62 +93,6 @@ public class PlayControlsTests
     }
 
     [Fact]
-    public void Runs_the_scene_that_is_open_from_its_button_and_the_game_as_usual_from_play()
-    {
-        using var project = new TempProject();
-        project.Write("crypt", "{}");
-        project.Write("props/torch", "{}");
-        using var game = new TempGame(TempGame.LauncherWithScene);
-        var session = SceneSession.Start(project.Root);
-        using var run = Editor.Start(session, game.Play);
-        Assert.False(run.Element(PlayControls.SceneId).Disabled);
-
-        run.MoveTo(run.FrameOf(PlayControls.SceneId).Middle, ticks: 90);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Run this scene: build what changed and start Demo in crypt");
-
-        // Another scene is opened, and that's the one it runs.
-        session.Open("props/torch");
-        run.Ticks(2);
-        run.Input.Click(PlayControls.SceneId);
-        Until(run, game, () => game.Programs.Started.Count == 1, "the build to start");
-        Assert.True(run.Element(PlayControls.SceneId).Checked);
-        Assert.True(run.Element(PlayControls.SceneId).Disabled, "A build that runs isn't started over.");
-        game.MakeExe();
-        game.Programs.Last.Exit(0);
-        Until(run, game, () => game.Play.State == PlayState.Playing, "the game to start");
-        run.Ticks(2);
-
-        Assert.Equal(["--fast", "--scene", "props/torch"], game.Programs.Last.Command.Arguments);
-        Assert.True(run.Element(PlayControls.SceneId).Checked);
-        Assert.True(run.Element(PlayControls.PlayId).Checked);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Playing Demo in props/torch");
-
-        run.Input.Click(PlayControls.PlayId);
-        Until(run, game, () => game.Programs.Started.Count == 3 && game.Play.State == PlayState.Playing, "the game to start again");
-        run.Ticks(2);
-
-        Assert.Empty(game.Programs.Last.Command.Arguments);
-        Assert.False(run.Element(PlayControls.SceneId).Checked);
-        Assert.True(run.Element(PlayControls.PlayId).Checked);
-    }
-
-    [Fact]
-    public void Turns_run_this_scene_off_for_a_game_that_doesnt_say_how_and_says_what_to_add()
-    {
-        using var project = new TempProject();
-        project.Write("crypt", "{}");
-        using var game = new TempGame();
-        using var run = Editor.Start(SceneSession.Start(project.Root), game.Play);
-
-        Assert.True(run.Element(PlayControls.SceneId).Disabled);
-        Assert.False(run.Element(PlayControls.PlayId).Disabled);
-
-        run.MoveTo(run.FrameOf(PlayControls.SceneId).Middle, ticks: 90);
-
-        Assert.Contains(run.ShownText, shown => shown.Text.Contains("\"{scene}\"") && shown.Text.Contains(GameProfile.FileName));
-    }
-
-    [Fact]
     public void Records_from_the_record_button_while_the_game_plays()
     {
         using var game = new TempGame();
@@ -164,6 +108,35 @@ public class PlayControlsTests
         run.Click(PlayControls.RecordId);
         Assert.False(game.Play.Recording);
         Assert.False(run.Element(PlayControls.RecordId).Checked);
+    }
+
+    [WindowsFact]
+    public void Mutes_the_game_from_the_sound_button_and_the_next_one_once_it_has_sound()
+    {
+        using var game = new TempGame();
+        using var run = Editor.Start(play: game.Play);
+        game.PlayThroughBuild();
+        Until(run, game, () => game.Programs.Last.Muted == false, "the game to be told that it's heard");
+        Assert.True(run.Element(PlayControls.SoundId).Checked);
+
+        run.Click(PlayControls.SoundId);
+        Assert.False(run.Element(PlayControls.SoundId).Checked);
+        Until(run, game, () => game.Programs.Last.Muted == true, "the game to be muted");
+
+        run.Click(PlayControls.StopId);
+        Until(run, game, () => game.Play.State == PlayState.Stopped, "the game to stop");
+        game.Programs.HaveSound = false;
+        run.Click(PlayControls.PlayId);
+        Until(run, game, () => game.Programs.Started.Count == 3 && game.Play.State == PlayState.Playing, "the next game to start");
+        var next = game.Programs.Last;
+        Until(run, game, () => next.Asked > 1, "the next game to be tried more than once");
+        Assert.Null(next.Muted);
+        next.HasSound = true;
+        Until(run, game, () => next.Muted == true, "the next game to be muted once it has sound");
+
+        run.Click(PlayControls.SoundId);
+        Assert.True(run.Element(PlayControls.SoundId).Checked);
+        Until(run, game, () => next.Muted == false, "the game to be heard again");
     }
 
     [Fact]

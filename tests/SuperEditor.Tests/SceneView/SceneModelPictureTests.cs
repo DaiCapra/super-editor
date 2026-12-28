@@ -104,15 +104,19 @@ public class SceneModelPictureTests
     }
 
     [Fact]
-    public void Starts_another_picture_with_the_models_in_it()
+    public void Keeps_the_models_in_a_picture_of_another_size()
     {
         using var host = StartBuilt(Mixed, ("log.glb", Log));
 
-        host.ScaleToNewPicture();
+        var model = Shown(host)[1].Model.Value;
+        int builds = host.Viewport.Game!.Builds;
+
+        host.ScaleToNewSize();
 
         Assert.Equal(2, host.Viewport.Pictures);
-        Assert.Equal(0, host.Picture.Time.Tick);
-        Assert.False(Shown(host)[1].Model.Value.IsBuiltIn);
+        Assert.Equal(builds, host.Viewport.Game.Builds);
+        Assert.False(model.IsBuiltIn);
+        Assert.Equal(model, Shown(host)[1].Model.Value);
     }
 
     [Fact]

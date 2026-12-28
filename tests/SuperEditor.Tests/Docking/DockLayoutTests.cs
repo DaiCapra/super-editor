@@ -21,7 +21,7 @@ public class DockLayoutTests
     [Fact]
     public void Starts_with_the_hierarchy_the_scene_and_the_properties_beside_each_other()
     {
-        Assert.Equal("HIERARCHY live | SCENE game records files | PROPERTIES", Shape(DockLayout.Usual()));
+        Assert.Equal("HIERARCHY | SCENE game records files | PROPERTIES", Shape(DockLayout.Usual()));
     }
 
     [Fact]
@@ -67,10 +67,10 @@ public class DockLayoutTests
     }
 
     [Theory]
-    [InlineData(DockSide.Left, "HIERARCHY live | FILES | SCENE game records | PROPERTIES")]
-    [InlineData(DockSide.Right, "HIERARCHY live | SCENE game records | FILES | PROPERTIES")]
-    [InlineData(DockSide.Top, "HIERARCHY live | FILES | SCENE game records | PROPERTIES")]
-    [InlineData(DockSide.Bottom, "HIERARCHY live | SCENE game records | FILES | PROPERTIES")]
+    [InlineData(DockSide.Left, "HIERARCHY | FILES | SCENE game records | PROPERTIES")]
+    [InlineData(DockSide.Right, "HIERARCHY | SCENE game records | FILES | PROPERTIES")]
+    [InlineData(DockSide.Top, "HIERARCHY | FILES | SCENE game records | PROPERTIES")]
+    [InlineData(DockSide.Bottom, "HIERARCHY | SCENE game records | FILES | PROPERTIES")]
     public void A_panel_goes_beside_the_group_it_was_in(DockSide side, string shape)
     {
         var layout = DockLayout.Usual();
@@ -98,7 +98,7 @@ public class DockLayoutTests
         var layout = DockLayout.Usual();
         layout.PutIn(EditorPanel.Properties, layout.GroupOf(EditorPanel.Hierarchy));
 
-        Assert.Equal("hierarchy live PROPERTIES | SCENE game records files", Shape(layout));
+        Assert.Equal("hierarchy PROPERTIES | SCENE game records files", Shape(layout));
         Assert.Equal(Room.Right, Of(layout, EditorPanel.Scene).Bounds.Right);
     }
 
@@ -110,7 +110,7 @@ public class DockLayoutTests
         layout.Bring(EditorPanel.Files);
         layout.PutOver(EditorPanel.Files, 100f, 100f, 400f, 300f);
 
-        Assert.Equal("HIERARCHY live | scene game RECORDS | PROPERTIES | ~FILES", Shape(layout));
+        Assert.Equal("HIERARCHY | scene game RECORDS | PROPERTIES | ~FILES", Shape(layout));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class DockLayoutTests
         layout.PutHome(EditorPanel.Files, Room.Width, Room.Height);
         layout.PutHome(EditorPanel.Properties, Room.Width, Room.Height);
 
-        Assert.Equal("HIERARCHY live | scene game records FILES | PROPERTIES", Shape(layout));
+        Assert.Equal("HIERARCHY | scene game records FILES | PROPERTIES", Shape(layout));
     }
 
     [Fact]
@@ -202,5 +202,28 @@ public class DockLayoutTests
         Assert.Equal(Enum.GetValues<EditorPanel>(), layout.Docked.Panels.Concat(layout.Floating.SelectMany(floating => floating.Group.Tabs)).Order());
         Assert.Null(layout.FloatOf(EditorPanel.Scene));
         Assert.NotEmpty(Places(layout).Places);
+    }
+
+    /// <summary>An editor from before had a Live panel, and whoever moved the others then still wants them there.</summary>
+    [Fact]
+    public void Keeps_the_rest_of_a_layout_that_has_a_panel_this_editor_does_not_know()
+    {
+        const string json = """
+            {
+              "Docked": { "Parts": [
+                { "Tabs": ["Scene", "Game", "Records", "Properties", "Log", "Problems"], "Front": "Scene", "Size": 700 },
+                { "Tabs": ["Live", "Files", "Hierarchy"], "Front": "Live", "Size": 300 }
+              ] },
+              "Closed": ["Live", "Log"]
+            }
+            """;
+
+        var layout = JsonSerializer.Deserialize<DockLayout>(json)!;
+        layout.Repair();
+
+        Assert.Equal([EditorPanel.Files, EditorPanel.Hierarchy], layout.GroupOf(EditorPanel.Hierarchy).Tabs);
+        Assert.Equal([EditorPanel.Log], layout.Closed);
+        Assert.Contains(EditorPanel.Properties, layout.GroupOf(EditorPanel.Scene).Tabs);
+        Assert.Contains(Of(layout, EditorPanel.Hierarchy).Front, layout.GroupOf(EditorPanel.Hierarchy).Tabs);
     }
 }

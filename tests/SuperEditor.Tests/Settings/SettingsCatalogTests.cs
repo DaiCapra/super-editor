@@ -8,6 +8,11 @@ public class SettingsCatalogTests
 {
     private static readonly PropertyInfo[] Values = typeof(EditorSettings).GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
+    /// <summary>The settings that have a value of their own. The shortcuts share one and the quality writes those of others, and both have tests of their own.</summary>
+    private static readonly Setting[] Alone = [.. SettingsCatalog.All.Where(setting => setting is not (ShortcutSetting or ProfileSetting))];
+
+    private static readonly string[] AloneNames = [.. Values.Select(value => value.Name).Where(name => name != nameof(EditorSettings.Shortcuts)).Order()];
+
     /// <summary>Gives a setting a value it can have and doesn't have now, and says whether it reads back.</summary>
     private static bool Alter(Setting setting, EditorSettings settings) => setting switch
     {
@@ -30,14 +35,14 @@ public class SettingsCatalogTests
         var before = new EditorSettings();
         var after = new EditorSettings();
         Alter(setting, after);
-        return Values.Where(value => !Equals(value.GetValue(before), value.GetValue(after))).Select(value => value.Name);
+        return Values.Where(value => value.Name != nameof(EditorSettings.Shortcuts) && !Equals(value.GetValue(before), value.GetValue(after))).Select(value => value.Name);
     }
 
     [Fact]
     public void Has_the_pages_in_the_order_of_their_tabs()
     {
-        Assert.Equal(["interface", "camera", "scene-view"], SettingsCatalog.Pages.Select(page => page.Id));
-        Assert.Equal(["Interface", "Camera", "Scene view"], SettingsCatalog.Pages.Select(page => page.Title));
+        Assert.Equal(["interface", "camera", "scene-view", "shortcuts"], SettingsCatalog.Pages.Select(page => page.Id));
+        Assert.Equal(["Interface", "Camera", "Scene view", "Shortcuts"], SettingsCatalog.Pages.Select(page => page.Title));
         Assert.Same(SettingsCatalog.Pages, SettingsCatalog.Pages);
         Assert.Equal(SettingsCatalog.Pages.SelectMany(page => page.Sections).SelectMany(section => section.Items), SettingsCatalog.All);
     }
@@ -92,10 +97,10 @@ public class SettingsCatalogTests
     [Fact]
     public void Has_exactly_one_setting_for_every_value_the_editor_keeps()
     {
-        var written = SettingsCatalog.All.SelectMany(WrittenBy).Order();
+        var written = Alone.SelectMany(WrittenBy).Order();
 
-        Assert.Equal(Values.Select(value => value.Name).Order(), written);
-        Assert.All(SettingsCatalog.All, setting => Assert.Single(WrittenBy(setting)));
+        Assert.Equal(AloneNames, written);
+        Assert.All(Alone, setting => Assert.Single(WrittenBy(setting)));
     }
 
     [Fact]
@@ -103,11 +108,11 @@ public class SettingsCatalogTests
     {
         var defaults = new EditorSettings();
 
-        Assert.All(SettingsCatalog.All, setting =>
+        Assert.All(Alone, setting =>
         {
             Assert.True(setting.IsDefault(defaults), $"{setting.Id} should start as it is to begin with.");
             var settings = new EditorSettings();
-            Assert.All(SettingsCatalog.All, each => Assert.True(Alter(each, settings), $"{each.Id} doesn't read what it writes."));
+            Assert.All(Alone, each => Assert.True(Alter(each, settings), $"{each.Id} doesn't read what it writes."));
             Assert.False(setting.IsDefault(settings), $"{setting.Id} was changed.");
 
             var before = Values.ToDictionary(value => value.Name, value => value.GetValue(settings));

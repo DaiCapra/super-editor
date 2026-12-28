@@ -250,6 +250,12 @@ internal static class WindowsApi
     public static extern nint GetFocus();
 
     [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int key);
+
+    [DllImport("user32.dll")]
+    public static extern uint MapVirtualKeyW(uint code, uint kind);
+
+    [DllImport("user32.dll")]
     public static extern nint SetFocus(nint window);
 
     [DllImport("user32.dll")]

@@ -50,13 +50,13 @@ public class CatalogTableTests
     {
         using var host = RecordHost.Start("items/axe");
 
-        // The key and the torch have the default, which is 1.
+        // The key, the new one and the torch have the default, which is 1.
         host.Click("sort:chopPower");
-        Assert.Equal(["bread", "crypt-key", "torch", "axe", "steel-axe"], Rows(host));
+        Assert.Equal(["bread", "crypt-key", "new", "torch", "axe", "steel-axe"], Rows(host));
         host.Click("sort:chopPower");
-        Assert.Equal(["steel-axe", "axe", "crypt-key", "torch", "bread"], Rows(host));
+        Assert.Equal(["steel-axe", "axe", "crypt-key", "new", "torch", "bread"], Rows(host));
         host.Click("sort:chopPower");
-        Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Rows(host));
+        Assert.Equal(["axe", "bread", "crypt-key", "new", "steel-axe", "torch"], Rows(host));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class CatalogTableTests
         using var host = RecordHost.Start("items/axe");
         host.Click("sort:id");
         host.Click("sort:id");
-        Assert.Equal(["torch", "steel-axe", "crypt-key", "bread", "axe"], Rows(host));
+        Assert.Equal(["torch", "steel-axe", "new", "crypt-key", "bread", "axe"], Rows(host));
 
         host.Press(Key.Up);
 
@@ -85,7 +85,7 @@ public class CatalogTableTests
         // A word is looked for in every field, so the axe that names another is found by that too.
         Assert.Equal(left, Rows(host));
         Assert.Equal(left.Length == 0, host.Has("catalog-empty"));
-        Assert.Equal(5, host.Records.InCatalog.Count);
+        Assert.Equal(6, host.Records.InCatalog.Count);
     }
 
     [Fact]
@@ -151,19 +151,21 @@ public class CatalogTableTests
     public void Add_makes_a_record_and_types_its_id()
     {
         using var host = RecordHost.Start("items/axe");
+        var before = host.Project.Files();
 
+        // The sample has a record called new already, so the one that's made gets a number.
         host.Click(RecordListPanel.AddId);
-        Assert.True(File.Exists(host.FileOf("new")));
+        Assert.True(File.Exists(host.FileOf("new-2")));
         host.Type("pickaxe");
         host.Press(Key.Enter);
 
-        Assert.False(File.Exists(host.FileOf("new")));
+        Assert.False(File.Exists(host.FileOf("new-2")));
         Assert.Contains("\"id\": \"pickaxe\"", host.Text("pickaxe"));
         Assert.Equal(["pickaxe"], Picked(host));
         Assert.False(host.Has(RecordListPanel.NameId));
 
         host.Undo(2);
-        Assert.False(File.Exists(host.FileOf("new")));
+        Assert.Equal(before, host.Project.Files());
         Assert.Null(host.Records.Selected);
     }
 
@@ -233,6 +235,6 @@ public class CatalogTableTests
         ClickHolding(host, Key.LeftControl, "row:content/shops/inn.json");
         ClickHolding(host, Key.LeftControl, Listed("axe"));
         Assert.Equal(["axe"], Picked(host));
-        Assert.Equal(5, Rows(host).Length);
+        Assert.Equal(6, Rows(host).Length);
     }
 }

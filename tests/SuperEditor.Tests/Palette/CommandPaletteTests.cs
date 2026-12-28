@@ -126,7 +126,7 @@ public sealed class CommandPaletteTests : IDisposable
 
         Assert.Empty(Rows(_run));
         Assert.True(_run.Has(CommandPalette.EmptyId));
-        Assert.Contains("No command matches.", Shown(_run));
+        Assert.Contains("No matches.", Shown(_run));
 
         _run.Press(Key.Enter);
         Assert.Empty(_run.Game.Runner.Lines);

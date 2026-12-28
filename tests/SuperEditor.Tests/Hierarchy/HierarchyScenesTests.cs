@@ -10,7 +10,7 @@ public class HierarchyScenesTests
     {
         using var host = HierarchyHost.Start("zone");
 
-        host.Pick("door", "Make this a scene");
+        host.Pick("door", "Make scene");
 
         Assert.Equal("door", host.Session.Selected);
         Assert.Equal("yard", host.Session.Name);

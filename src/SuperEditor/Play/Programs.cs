@@ -26,6 +26,9 @@ public interface IRunningProgram
     /// <summary>Whether it has opened a window of its own. One inside another program's window doesn't count.</summary>
     bool HasWindow { get; }
 
+    /// <summary>Turns its sound off or on. Returns whether it has any yet.</summary>
+    bool Mute(bool muted);
+
     /// <summary>Ends it and everything it started, and waits a moment for them to be gone.</summary>
     void Kill();
 }
@@ -159,6 +162,8 @@ public sealed class SystemPrograms : IPrograms
                 }
             }
         }
+
+        public bool Mute(bool muted) => OperatingSystem.IsWindows() && ProgramSound.Mute(process.Id, muted);
 
         public void Kill()
         {

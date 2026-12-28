@@ -44,7 +44,7 @@ public class RecordListTests
         var (list, table) = (host.Run.FrameOf("records"), host.Run.FrameOf("catalog"));
         Assert.Equal((middle.X, top, middle.Bottom), (list.X, list.Y, list.Bottom));
         Assert.Equal((list.Right + EditorLayout.Line, middle.Right), (table.X, table.Right));
-        Assert.Equal(["axe", "bread", "crypt-key", "steel-axe", "torch"], Listed(host));
+        Assert.Equal(["axe", "bread", "crypt-key", "new", "steel-axe", "torch"], Listed(host));
         Assert.Equal(Listed(host), host.Ids("catalog"));
         Assert.True(host.Has("sort:weight"));
         Assert.True(host.Has("sort:healing.amount"));
@@ -78,7 +78,7 @@ public class RecordListTests
         Assert.Empty(Listed(host));
 
         host.Click(RecordListPanel.CatalogId("items"));
-        Assert.Equal(5, Listed(host).Length);
+        Assert.Equal(6, Listed(host).Length);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class RecordListTests
         File.Delete(host.FileOf("axe"));
         host.Run.Ticks(130);
 
-        Assert.Equal(["bread", "crypt-key", "pie-9", "pie-10", "steel-axe", "torch"], Listed(host));
+        Assert.Equal(["bread", "crypt-key", "new", "pie-9", "pie-10", "steel-axe", "torch"], Listed(host));
         Assert.Null(host.Records.Selected);
     }
 
@@ -164,7 +164,7 @@ public class RecordListTests
         run.Click(DockHeader.TabId(EditorPanel.Records));
 
         Assert.True(run.Has("records-note"));
-        Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("This project has no catalogs yet."));
+        Assert.Contains(run.ShownText, shown => shown.Text.StartsWith("No catalogs."));
     }
 
     [Fact]
@@ -174,6 +174,6 @@ public class RecordListTests
 
         run.Click(DockHeader.TabId(EditorPanel.Records));
 
-        Assert.Contains(run.ShownText, shown => shown.Text == "No project is open.");
+        Assert.Contains(run.ShownText, shown => shown.Text == "No project open.");
     }
 }

@@ -2,6 +2,7 @@ using Super;
 using Super.Testing;
 using Super.Ui;
 using SuperEditor.Hierarchy;
+using SuperEditor.Keyboard;
 using SuperEditor.Play;
 using SuperEditor.Records;
 using SuperEditor.SceneView;
@@ -104,6 +105,107 @@ public sealed class GameViewTests : IDisposable
         _run.Ticks(1);
         Assert.False(_run.Has(GameViewPane.StartId));
     }
+
+    [Fact]
+    public void Starts_and_stops_the_game_with_F5_and_F6()
+    {
+        _run.Press(Key.F6);
+        Assert.Equal(PlayState.Stopped, _game.Play.State);
+
+        _run.Press(Key.F5);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+
+        _run.Press(Key.F6);
+        TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Stopped, "the build to stop", () => _run.Ticks(1));
+    }
+
+    [Fact]
+    public void Stops_the_game_once_for_a_press_of_F6_that_only_the_game_gets_and_never_for_F5()
+    {
+        var game = PlayInside();
+        _host.HasKeyboard = true;
+
+        _host.Held = new KeyChord(Key.F5);
+        _run.Ticks(5);
+        Assert.Equal(PlayState.Playing, _game.Play.State);
+        Assert.Equal(2, _game.Programs.Started.Count);
+
+        _host.Held = new KeyChord(Key.F6);
+        TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Stopped, "the game to stop", () => _run.Ticks(1));
+        Assert.True(game.Killed);
+
+        // Still held, it doesn't stop the next one too.
+        _run.Press(Key.F5);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+        _run.Ticks(5);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+    }
+
+    [Fact]
+    public void Starts_and_stops_in_turn_with_the_same_keys_for_both()
+    {
+        ShareKeys();
+        _run.Press(Key.F5);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+
+        _run.Press(Key.F5);
+        UntilStopped();
+
+        var game = PlayInside();
+        int started = _game.Programs.Started.Count;
+        _run.Press(Key.F5);
+        UntilStopped();
+        Assert.True(game.Killed);
+        _run.Ticks(20);
+        Assert.Equal(PlayState.Stopped, _game.Play.State);
+        Assert.Equal(started, _game.Programs.Started.Count);
+
+        _run.Press(Key.F5);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+    }
+
+    [Fact]
+    public void Keys_held_as_the_game_ends_do_not_start_it_again()
+    {
+        ShareKeys();
+        PlayInside();
+        _host.HasKeyboard = true;
+        _host.Held = new KeyChord(Key.F5);
+        UntilStopped();
+
+        // The editor has the keyboard again, and hears of the key that's still down as of one pressed now.
+        _host.HasKeyboard = false;
+        _run.Press(Key.F5);
+        Assert.Equal(PlayState.Stopped, _game.Play.State);
+
+        _host.Held = null;
+        _run.Ticks(2);
+        _run.Press(Key.F5);
+        Assert.Equal(PlayState.Building, _game.Play.State);
+    }
+
+    [Fact]
+    public void Keys_held_since_before_the_game_had_the_keyboard_do_not_stop_it()
+    {
+        ShareKeys();
+        _host.Held = new KeyChord(Key.F5);
+        _run.Ticks(2);
+        PlayInside();
+
+        _host.HasKeyboard = true;
+        _run.Ticks(5);
+        Assert.Equal(PlayState.Playing, _game.Play.State);
+
+        _host.Held = null;
+        _run.Ticks(2);
+        _host.Held = new KeyChord(Key.F5);
+        UntilStopped();
+    }
+
+    private void ShareKeys() => _run.Game.Settings.Change(settings => Shortcuts.Stop.Set(settings, new KeyChord(Key.F5)));
+
+    private void UntilStopped() =>
+        TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Stopped, "the game to stop", () => _run.Ticks(1));
 
     [Fact]
     public void Plays_in_a_window_of_its_own_when_the_settings_say_so()
@@ -216,17 +318,19 @@ public sealed class GameViewTests : IDisposable
 
     private FakeProgram StartBuild()
     {
+        int before = _game.Programs.Started.Count;
         _game.Play.Play();
-        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == 1, "the build to start", () => _run.Ticks(1));
+        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == before + 1, "the build to start", () => _run.Ticks(1));
         _run.Ticks(1);
         return _game.Programs.Last;
     }
 
     private FakeProgram Finish(FakeProgram build)
     {
+        int before = _game.Programs.Started.Count;
         _game.MakeExe();
         build.Exit(0);
-        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == 2, "the game to start", () => _run.Ticks(1));
+        TempGame.Until(_game.Play, () => _game.Programs.Started.Count == before + 1, "the game to start", () => _run.Ticks(1));
         _run.Ticks(1);
         return _game.Programs.Last;
     }
@@ -253,5 +357,12 @@ public sealed class GameViewTests : IDisposable
         public void Place(WindowBounds bounds, bool shown) => (Bounds, Shown) = (bounds, shown);
 
         public void Focus() => Focused++;
+
+        public bool HasKeyboard { get; set; }
+
+        /// <summary>The keys that are down, in whichever window.</summary>
+        public KeyChord? Held { get; set; }
+
+        public bool Holds(KeyChord keys) => Held == keys;
     }
 }

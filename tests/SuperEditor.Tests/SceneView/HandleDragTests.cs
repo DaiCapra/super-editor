@@ -309,10 +309,8 @@ public sealed class HandleDragTests : IDisposable
         Assert.Equal(HandleTool.Rotate, second.Viewport.Drawing.Tool);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Drops_what_is_selected_to_the_floor_with_one_command(bool key)
+    [Fact]
+    public void Drops_what_is_selected_to_the_floor_with_one_command()
     {
         using var host = SceneViewHost.StartEditor(yard: """
             {
@@ -326,14 +324,7 @@ public sealed class HandleDragTests : IDisposable
         host.Session.SelectSeveral(["one", "two"]);
         host.Run.Ticks(2);
 
-        if (key)
-        {
-            host.Press(Key.End);
-        }
-        else
-        {
-            host.Click("scene-tool:floor");
-        }
+        host.Press(Key.End);
 
         AssertNear(new Vector3(0f, 0.5f, 0f), host.PlaceOf("one"));
         AssertNear(new Vector3(3f, 0.5f, 0f), host.PlaceOf("two"));
@@ -367,22 +358,23 @@ public sealed class HandleDragTests : IDisposable
         Assert.Equal(Yard, host.Project.Read("yard"));
     }
 
-    /// <summary>For a moment after the log opens, the picture has the shape the view had, and is squeezed into what's left.</summary>
     [Fact]
-    public void Is_where_it_shows_while_the_picture_is_stretched()
+    public void Is_where_it_shows_as_soon_as_the_log_has_opened()
     {
         Tool = HandleTool.Rotate;
+        float height = _host.Viewport.Pane.Height;
         _host.Game.Panels.ShowLog(true);
         _host.Run.Ticks(1);
         var pane = _host.Viewport.Pane;
         var picture = _host.Viewport.Handle.Screen;
-        Assert.True(picture.Y > pane.Height + 100f, "The picture should still have the shape it had.");
+        Assert.True(height > pane.Height + 100f, "The log should take some of the view's height.");
+        Assert.Equal(new Vector2(pane.Width, pane.Height), picture);
         Vector2 At(float degrees)
         {
             var place = Place(_host);
             float size = RotateHandle.Radius * HandleSize.UnitAt(_host.Camera.Current, picture.Y, place.Origin)!.Value;
             var point = place.Origin + RotateHandle.Ring(place, 1).At(float.DegreesToRadians(degrees)) * size;
-            return new Vector2(pane.X, pane.Y) + _host.Camera.Current.Pixel(point, picture)!.Value * new Vector2(pane.Width, pane.Height) / picture;
+            return new Vector2(pane.X, pane.Y) + _host.Camera.Current.Pixel(point, picture)!.Value;
         }
 
         Drag(At(30f), At(71f), snap: true);

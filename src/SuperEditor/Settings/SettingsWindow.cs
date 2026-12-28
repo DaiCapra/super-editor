@@ -1,4 +1,5 @@
 using Super.Ui;
+using SuperEditor.Fonts;
 
 namespace SuperEditor.Settings;
 
@@ -28,6 +29,15 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
     /// <summary>The id of the row for a setting, on its page and among what a search finds.</summary>
     public static string RowId(string setting) => "setting:" + setting;
 
+    /// <summary>The id of what shows a shortcut's keys and is clicked to change them.</summary>
+    public static string KeysId(string shortcut) => "keys:" + shortcut;
+
+    /// <summary>The id of the button that takes a shortcut's keys away, which shows while new ones are waited for.</summary>
+    public static string NoKeysId(string shortcut) => "no-keys:" + shortcut;
+
+    /// <summary>The id of the line that says what else a shortcut's keys do, or why the ones pressed can't be used.</summary>
+    public static string KeysNoteId(string shortcut) => "keys-note:" + shortcut;
+
     protected override UiView Build()
     {
         string query = Use(() => State.Query);
@@ -50,7 +60,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
                 new Divider(),
                 page is null
                     ? Scrolled("search:" + search, Said(search, found), found.Select(on => new SettingsSection(on.Key.Title, [.. on])))
-                    : Scrolled("page:" + page.Id, new Text(page.Title).TextStyle(TextStyle.Title3), page.Sections),
+                    : Scrolled("page:" + page.Id, new Text(page.Title).AsTitle(17f), page.Sections),
             }
             .Stretched(),
         }
@@ -67,7 +77,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
 
     private UiView Header() => new HStack(VerticalAlignment.Center, 8f)
     {
-        new Text("Settings").FontSize(13f).Weight(FontWeight.SemiBold),
+        new Text("Settings").AsTitle(13f),
         new Spacer(),
         new Button("", State.Close) { Style = ButtonStyle.Ghost, Icon = IconName.Close }.Id("settings-close"),
     }
@@ -114,7 +124,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
     /// </summary>
     private UiView Scrolled(string shows, UiView heading, IEnumerable<SettingsSection> groups) => new ScrollView
     {
-        new VStack(HorizontalAlignment.Leading, 18f) { heading, groups.Select(group => new SettingsWindowGroup(Store, group)) }
+        new VStack(HorizontalAlignment.Leading, 18f) { heading, groups.Select(group => new SettingsWindowGroup(Store, State, group)) }
             .Padding(16f, 20f, 20f, 20f)
             .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.TopLeading),
     }

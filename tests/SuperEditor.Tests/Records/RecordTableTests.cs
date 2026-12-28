@@ -75,7 +75,7 @@ public class RecordTableTests
     public void A_right_click_puts_a_cell_back_to_its_default()
     {
         using var host = Chest("""[{ "item": "axe", "count": 2 }]""");
-        host.PickFromMenu("field:loot[0].count", "Reset to the default");
+        host.PickFromMenu("field:loot[0].count", "Reset");
 
         Assert.Contains("""[{ "item": "axe" }]""", host.Text("chests/old"));
         Assert.Equal("1", host.Value("loot[0].count"));
@@ -111,7 +111,7 @@ public class RecordTableTests
         const string weight = "loot[1].item>steel-axe>weight";
 
         host.Click("fold:loot[1].item");
-        Assert.True(host.Shows("This edits content/items/steel-axe.json. 2 records use it."));
+        Assert.True(host.Shows("content/items/steel-axe.json, used by 2 records"));
         Assert.False(host.Has("referred:loot[0].item"));
         var row = host.Run.FrameOf("field:loot[1].count");
         var form = host.Run.FrameOf("content/items/steel-axe.json");

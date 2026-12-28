@@ -11,13 +11,13 @@ internal sealed record ReferredForm(FieldEdits Edits, FormField Field, ReferredR
     protected override UiView Build()
     {
         int users = Edits.Subject.Users(Referred);
-        string used = users == 1 ? "1 record uses it." : $"{users} records use it.";
+        string used = users == 1 ? "1 record" : $"{users} records";
 
         // The id is in the paths of the record's fields, so what's typed for one record is never another's.
         var target = new FieldTarget(Referred.Record, $"{Field.Path}>{Referred.Record.Id}>");
         return new VStack(HorizontalAlignment.Leading, 6f)
         {
-            EditorLook.Note($"This edits {Referred.Record.File}. {used}").LineLimit(3).Id("referred:" + Field.Path),
+            EditorLook.Note($"{Referred.Record.File}, used by {used}").LineLimit(3).Id("referred:" + Field.Path),
             new FieldForm(Edits, Referred.Schema, Referred.Values, Look, Of: target),
         }
         .Frame(maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)

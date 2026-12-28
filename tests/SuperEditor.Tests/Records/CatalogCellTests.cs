@@ -1,5 +1,7 @@
 using Super;
+using SuperEditor.Play;
 using SuperEditor.Tests.Commands;
+using SuperEditor.Tests.Play;
 
 namespace SuperEditor.Tests.Records;
 
@@ -41,6 +43,20 @@ public class CatalogCellTests
 
         host.Enter(Cell("bread", "weight"), "0.4");
         Assert.Single(host.Commands.Lines);
+    }
+
+    [Fact]
+    public void F5_plays_with_what_is_still_being_typed()
+    {
+        using var game = new TempGame();
+        using var host = RecordHost.Start("items/axe", play: game.Play);
+
+        host.Type(Cell("axe", "weight"), "4");
+        Assert.Contains("\"weight\": 2.5,", host.Text("axe"));
+        host.Press(Key.F5);
+
+        Assert.Equal(PlayState.Building, game.Play.State);
+        Assert.Contains("\"weight\": 4,", host.Text("axe"));
     }
 
     [Fact]

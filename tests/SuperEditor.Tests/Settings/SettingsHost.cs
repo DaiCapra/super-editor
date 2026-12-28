@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Super;
 using Super.Testing;
 using Super.Ui;
+using SuperEditor.Fonts;
 using SuperEditor.Settings;
 
 namespace SuperEditor.Tests.Settings;
@@ -62,5 +63,6 @@ internal sealed class SettingsHost(SettingsStore store, SettingsWindowState stat
         new SettingsOverlay(store, state, pages),
     }
     .Frame(maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity)
-    .Theme(Theme.Dark);
+    .Theme(Theme.Dark)
+    .Font(EditorFonts.Body);
 }

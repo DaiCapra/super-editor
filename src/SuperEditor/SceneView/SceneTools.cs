@@ -1,6 +1,7 @@
 using System.Globalization;
 using Super.Ui;
 using SuperEditor.Icons;
+using SuperEditor.Keyboard;
 using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
@@ -22,75 +23,53 @@ public static class SceneTools
     public static IReadOnlyList<IReadOnlyList<SceneTool>> Groups { get; } =
     [
         [
-            new SceneToolButton("frame", "Frame selection", "Look at what's selected, or at the whole scene (F)", EditorIcon.Focus,
-                tools => tools.Sources.Now.FrameSelection()),
-            new SceneToolMenu("view", "Which side the scene is seen from. Turning the camera goes back to perspective",
+            new SceneToolButton("frame", "Frame selection", "Frame the selection, or the whole scene", EditorIcon.Focus,
+                tools => tools.Sources.Now.FrameSelection()) { Shortcut = Shortcuts.Frame },
+            new SceneToolMenu("view", "View from",
                 tools => tools.Session.Camera.View == CameraView.Perspective ? "3D" : tools.Session.Camera.View.ToString(),
                 tools =>
                 [
                     .. CameraViews.All.Select(view => new MenuItem(view.ToString(), () => tools.Session.Camera.LookFrom(view))
                     {
                         Checked = view == tools.Session.Camera.View,
-                        Shortcut = KeyOf(view),
+                        Shortcut = Shortcuts.Of(view).Shown(tools.Settings.Values),
                     }),
                     MenuItem.Divider,
                     new MenuItem("Align camera with view", tools.Edits.AimCamera)
                     {
-                        Shortcut = "Ctrl+Shift+F",
+                        Shortcut = Shortcuts.AimCamera.Shown(tools.Settings.Values),
                         Disabled = !CanAim(tools),
                     },
-                ]) { Follows = CanAim },
+                ]) { Follows = tools => (CanAim(tools), tools.Settings.Revision) },
         ],
         [
-            Handle(HandleTool.Move, "Move", "Move what's selected along an arrow (W)", EditorIcon.Move),
-            Handle(HandleTool.Rotate, "Rotate", "Turn what's selected round the one picked last with a ring (E)", EditorIcon.Rotate),
-            Handle(HandleTool.Scale, "Scale", "Make what's selected bigger or smaller with a box, the middle one for all axes (R)", EditorIcon.Scale),
+            Handle(HandleTool.Move, "Move", "Move", EditorIcon.Move, Shortcuts.Move),
+            Handle(HandleTool.Rotate, "Rotate", "Rotate", EditorIcon.Rotate, Shortcuts.Rotate),
+            Handle(HandleTool.Scale, "Scale", "Scale", EditorIcon.Scale, Shortcuts.Scale),
         ],
         [
-            Mode(DrawMode.Wireframe, "Wireframe", "Draw only the edges of things", EditorIcon.Globe),
-            Mode(DrawMode.ShadedWireframe, "Shaded wireframe", "Draw things lit, with the box round each over them", EditorIcon.Globe, EditorIcon.Disc),
-            Mode(DrawMode.Unlit, "Unlit", "Draw things in their own colours, with no light or shadow", EditorIcon.Disc),
-            Mode(DrawMode.Shaded, "Shaded", "Draw things lit by the sun and the sky", EditorIcon.HalfLit),
+            Mode(DrawMode.Wireframe, "Wireframe", "Wireframe", EditorIcon.Globe),
+            Mode(DrawMode.ShadedWireframe, "Shaded wireframe", "Shaded wireframe", EditorIcon.Globe, EditorIcon.Disc),
+            Mode(DrawMode.Unlit, "Unlit", "Unlit", EditorIcon.Disc),
+            Mode(DrawMode.Shaded, "Shaded", "Shaded", EditorIcon.HalfLit),
         ],
         [
-            Toggle("grid", "Grid", "Show the grid on the ground", EditorIcon.Grid,
+            Toggle("grid", "Grid", "Grid", EditorIcon.Grid,
                 settings => settings.ShowGrid, (settings, on) => settings.ShowGrid = on),
-            new SceneToolButton("snap", "Snap to grid", "Put what's selected at the nearest place of the snap grid (Ctrl+G)", EditorIcon.GridCheck,
+            new SceneToolButton("snap", "Snap to grid", "Snap to grid", EditorIcon.GridCheck,
                 Snap)
             {
                 IsDisabled = tools => !CanPut(tools, tools.Session.Selection),
+                Shortcut = Shortcuts.Snap,
             },
             Toggle("snap-moves", "Snap while moving",
-                "Move, turn and scale things in steps when you drag their handle. Ctrl while dragging does the other", EditorIcon.Magnet,
+                "Snap while moving (Ctrl for the opposite)", EditorIcon.Magnet,
                 settings => settings.SnapWhileMoving, (settings, on) => settings.SnapWhileMoving = on),
-            new SceneToolMenu("snap-step", "How far things go at a time when they snap: moving, turning and scaling",
+            new SceneToolMenu("snap-step", "Snap step",
                 tools => Written(tools.Drawing.Tool, SnapGrid.StepOf(tools.Settings.Values, tools.Drawing.Tool)),
                 SnapSteps),
-            new SceneToolButton("floor", "Drop to the floor", "Put what's selected on what's below it, or on the ground (End)", EditorIcon.ToFloor,
-                tools => tools.Sources.Now.DropToFloor())
-            {
-                IsDisabled = tools => !CanPut(tools, tools.Session.SelectedTops),
-            },
-        ],
-        [
-            new SceneToolMenu("picture-profile", "How finely the scene is drawn: a cheaper profile for a view that lags",
-                tools => PictureProfile.Of(tools.Settings.Values)?.Name ?? PictureProfile.Custom,
-                tools => [.. PictureProfile.All.Select(profile =>
-                    Choice(tools, profile.Name, profile.Matches(tools.Settings.Values), profile.Apply))]),
         ],
     ];
-
-    /// <summary>The key that <see cref="SceneControls"/> has for a view.</summary>
-    private static string KeyOf(CameraView view) => view switch
-    {
-        CameraView.Perspective => "Num 5",
-        CameraView.Top => "Num 7",
-        CameraView.Bottom => "Ctrl+Num 7",
-        CameraView.Front => "Num 1",
-        CameraView.Back => "Ctrl+Num 1",
-        CameraView.Right => "Num 3",
-        _ => "Ctrl+Num 3",
-    };
 
     /// <summary>Whether a camera is selected that can be given the view. A running game moves its own.</summary>
     private static bool CanAim(SceneToolContext tools) => tools.Sources.Live is null && CameraAim.CanAim(tools.Session);
@@ -112,10 +91,11 @@ public static class SceneTools
     }
 
     /// <summary>A button that picks the handle of what's selected, and is on while that's the one.</summary>
-    private static SceneToolButton Handle(HandleTool tool, string label, string tip, EditorIcon icon) =>
+    private static SceneToolButton Handle(HandleTool tool, string label, string tip, EditorIcon icon, Shortcut shortcut) =>
         new("handle-" + SceneDrawing.NameOf(tool), label, tip, icon, tools => tools.Drawing.Tool = tool)
         {
             IsOn = tools => tools.Drawing.Tool == tool,
+            Shortcut = shortcut,
         };
 
     /// <summary>A button that picks one way of drawing the scene, and is on while that's the one. Its id is the mode's own name.</summary>

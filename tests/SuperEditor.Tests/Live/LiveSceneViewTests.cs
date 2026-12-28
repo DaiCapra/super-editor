@@ -70,7 +70,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
 
         public void Show(string[] told)
         {
-            Host.Click(DockHeader.TabId(EditorPanel.Live));
+            Host.Click("scene-badge");
             Game.Tell(1, Step, told);
             Step(3);
         }
@@ -144,7 +144,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Shows_the_game_while_its_tab_does_and_the_file_again_after_that_from_where_the_camera_was_left()
+    public void Goes_to_the_game_and_back_at_a_click_on_the_badge_with_the_camera_where_it_was_left()
     {
         using var editing = new Editing(shows: false);
         var host = editing.Host;
@@ -156,7 +156,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         Assert.Equal("Live", Badge(host));
 
         host.Camera.LookAt(new Vector3(1f, 2f, 0f), 7f);
-        host.Click(DockHeader.TabId(EditorPanel.Hierarchy));
+        host.Click("scene-badge");
         editing.Step(3);
         Assert.Equal([new Vector3(-3f, 0f, 0f), new Vector3(5f, 0f, 0f)], editing.Solids());
         Assert.Equal("Scene", Badge(host));
@@ -199,15 +199,17 @@ public class LiveSceneViewTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Selects_what_is_clicked_in_the_game_and_leaves_its_tab_open()
+    public void Selects_what_is_clicked_in_the_game_and_keeps_it_in_view()
     {
         using var editing = new Editing();
         var host = editing.Host;
 
         host.ClickAt(new Vector3(0f, 0.5f, 0f));
         Assert.Equal("#1.0", editing.Live.Selected);
+        Assert.Equal("enemy", host.Session.Selected);
         host.ClickAt(new Vector3(3f, 0.5f, 0f));
         Assert.Equal("#3.0", editing.Live.Selected);
+        Assert.Null(host.Session.Selected);
         host.ClickAt(new Vector3(0f, 3f, 0f));
         Assert.Equal("#4.0", editing.Live.Selected);
         Assert.Equal(PlacedLook.Icon, editing.Live.Scene.Find("#4.0")!.Look);
@@ -221,7 +223,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         Assert.Equal("#2.0", editing.Live.Selected);
 
         Assert.True(editing.Live.Showing);
-        Assert.Null(host.Session.Selected);
+        Assert.Equal("post", host.Session.Selected);
     }
 
     [Fact]
@@ -249,7 +251,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         editing.Pull("#1.0", 2f);
         AssertNear(new Vector3(2f, 0f, 0f), editing.PlaceOf("#1.0"), within: 2e-2f);
         Assert.Equal(before, editing.File);
-        editing.AsksNothing();
+        Assert.StartsWith("""set #1.0 transform { "position": [""", editing.Asked());
         host.LetGo();
 
         // Only the position is said. The game may have turned it since.
@@ -272,43 +274,153 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         AssertNear(new Vector3(2f, 0f, 0f), editing.InFile("enemy"), within: 2e-2f);
     }
 
+    /// <summary>The game goes on telling where it has the entity, which is where the drag took it.</summary>
     [Fact]
-    public void Takes_back_nothing_that_was_changed_in_the_scene_before_or_by_a_command_since()
+    public void Moves_an_entity_in_the_game_while_it_is_dragged_there_and_puts_it_back_for_escape()
+    {
+        using var editing = new Editing();
+        var host = editing.Host;
+        host.ClickAt(new Vector3(0f, 0.5f, 0f));
+        string before = editing.File;
+
+        editing.Pull("#1.0", 1f);
+        AssertNear(new Vector3(1f, 0f, 0f), Position(editing.Asked(), "#1.0"), within: 2e-2f);
+        editing.Say("ok 2", At("#1.0", "[1,0,0]", "[0,30,0]"));
+        host.MoveTo(new Vector3(2f + Grip, 0f, 0f));
+        AssertNear(new Vector3(2f, 0f, 0f), Position(editing.Asked(), "#1.0"), within: 2e-2f);
+        editing.Say("ok 3", At("#1.0", "[2,0,0]", "[0,30,0]"));
+
+        host.Press(Key.Escape);
+        Assert.Equal(Vector3.Zero, Position(editing.Asked(), "#1.0"));
+        editing.Say("ok 4", At("#1.0", "[0,0,0]", "[0,30,0]"));
+        host.LetGo();
+        editing.AsksNothing();
+        Assert.Equal(Vector3.Zero, editing.PlaceOf("#1.0"));
+        Assert.Equal(before, editing.File);
+    }
+
+    /// <summary>The enemy starts at 5 and has walked to 0. The file only gets where the drag ends.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Moves_an_entity_in_the_game_while_it_is_dragged_in_the_open_scene(bool drops)
     {
         using var editing = new Editing(shows: false);
         var host = editing.Host;
-        host.Game.Commands.Run("scene set yard post transform.position [-3, 1, 0]");
-        editing.Show(Told);
+        host.Camera.LookAt(new Vector3(5f, 0.5f, 0f), 10f);
+        host.Session.Select("enemy");
+        editing.Step(2);
+        string before = editing.File;
 
-        host.PressWithControl(Key.Z);
-        Assert.Equal(new Vector3(-3f, 1f, 0f), editing.InFile("post"));
+        host.HoldAt(new Vector3(5f + Grip, 0f, 0f));
+        host.MoveTo(new Vector3(6f + Grip, 0f, 0f));
+        editing.Game.Tell(1, editing.Step, Told);
+        AssertNear(new Vector3(6f, 0f, 0f), Position(editing.Asked(), "#1.0"), within: 2e-2f);
+        editing.Say("ok 2", At("#1.0", "[6,0,0]"));
+        host.MoveTo(new Vector3(7f + Grip, 0f, 0f));
+        AssertNear(new Vector3(7f, 0f, 0f), Position(editing.Asked(), "#1.0"), within: 2e-2f);
+        editing.Say("ok 3", At("#1.0", "[7,0,0]"));
+        Assert.Equal(before, editing.File);
+        Assert.False(editing.Live.Showing);
 
-        host.ClickAt(new Vector3(0f, 0.5f, 0f));
-        editing.Pull("#1.0", 2f);
-        host.LetGo();
-        editing.Asked();
-        host.Game.Commands.Run("scene set yard post transform.position [-3, 2, 0]");
-        string file = editing.File;
-        host.PressWithControl(Key.Z);
-        Assert.Equal(file, editing.File);
+        if (drops)
+        {
+            // The game has it there already, and takes in the file as well.
+            host.LetGo();
+            AssertNear(new Vector3(7f, 0f, 0f), editing.InFile("enemy"), within: 2e-2f);
+        }
+        else
+        {
+            host.Press(Key.Escape);
+            Assert.Equal(Vector3.Zero, Position(editing.Asked(), "#1.0"));
+            editing.Say("ok 4", At("#1.0", "[0,0,0]"));
+            host.LetGo();
+            Assert.Equal(before, editing.File);
+        }
+
+        // The hierarchy still shows the game's entities, so it's watched on.
+        editing.AsksNothing();
     }
 
-    /// <summary>An agent with no window writes to the same history, which this editor's own commands don't hear of.</summary>
+    /// <summary>The game says back what it's told, so the number that was there before must not be taken from there.</summary>
     [Fact]
-    public void Takes_back_nothing_that_another_run_changed()
+    public void Moves_an_entity_in_the_game_while_its_number_is_dragged_and_saves_where_that_ends()
+    {
+        using var editing = new Editing();
+        var host = editing.Host;
+        host.ClickAt(new Vector3(0f, 0.5f, 0f));
+        string before = editing.File;
+        var start = host.Run.FrameOf("drag:transform.position.y").Middle;
+
+        host.Run.HoldAt(start);
+        host.Run.Ticks(2);
+        host.Run.MoveTo(start + new Vector2(100f, 0f));
+        var there = Position(editing.Asked(), "#1.0");
+        Assert.True(there.Y > 0f);
+        string y = there.Y.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        editing.Say("ok 2", At("#1.0", $"[0,{y},0]", "[0,30,0]"));
+        Assert.Equal(before, editing.File);
+
+        // The number is of the file, where the enemy starts at 5. The game has it there already.
+        Assert.Equal((5f, 0f), (there.X, there.Z));
+        host.LetGo();
+        editing.AsksNothing();
+        Assert.Equal(there, editing.InFile("enemy"));
+    }
+
+    /// <summary>A game that's stuck would otherwise be sent more and more, until the editor waits for it.</summary>
+    [Fact]
+    public void Sends_a_game_that_does_not_answer_no_more_than_three_steps_and_then_the_last()
+    {
+        using var editing = new Editing();
+        editing.Host.ClickAt(new Vector3(0f, 0.5f, 0f));
+        editing.Pull("#1.0", 0.5f);
+        editing.Asked();
+        foreach (float by in new[] { 1f, 1.5f })
+        {
+            editing.Host.MoveTo(new Vector3(by + Grip, 0f, 0f));
+            editing.Asked();
+        }
+
+        editing.Host.MoveTo(new Vector3(2f + Grip, 0f, 0f));
+        editing.AsksNothing();
+        editing.Host.MoveTo(new Vector3(2.5f + Grip, 0f, 0f));
+        editing.AsksNothing();
+
+        editing.Say("ok 2");
+        AssertNear(new Vector3(2.5f, 0f, 0f), Position(editing.Asked(), "#1.0"), within: 2e-2f);
+    }
+
+    /// <summary>The position that a request sets.</summary>
+    private static Vector3 Position(string asked, string id)
+    {
+        string start = $"set {id} transform ";
+        Assert.StartsWith(start, asked);
+        var position = System.Text.Json.JsonDocument.Parse(asked[start.Length..]).RootElement.GetProperty("position");
+        return new Vector3(position[0].GetSingle(), position[1].GetSingle(), position[2].GetSingle());
+    }
+
+    /// <summary>The last change goes first, whoever made it. An agent with no window writes to the same history too.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Takes_back_what_was_changed_after_a_move_first_and_leaves_the_game_alone_for_that(bool byAnotherRun)
     {
         using var editing = new Editing();
         var host = editing.Host;
         host.ClickAt(new Vector3(0f, 0.5f, 0f));
         editing.Pull("#1.0", 2f);
+        editing.Asked();
         host.LetGo();
         editing.Asked();
+        string moved = editing.File;
+        var commands = byAnotherRun ? new SuperEditor.Commands.EditorCommands(host.Project.Open()) : host.Game.Commands;
+        Assert.True(commands.Run("scene set yard post transform.position [-3, 2, 0]").Ok);
 
-        Assert.True(new SuperEditor.Commands.EditorCommands(host.Project.Open()).Run("scene set yard post transform.position [-3, 2, 0]").Ok);
-        string file = editing.File;
         host.PressWithControl(Key.Z);
 
-        Assert.Equal(file, editing.File);
+        Assert.Equal(moved, editing.File);
+        editing.AsksNothing();
     }
 
     [Fact]
@@ -322,6 +434,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         Assert.True(host.Has(SceneViewPane.PlaceId));
 
         editing.Pull("#3.0", 1f);
+        editing.Asked();
         host.LetGo();
 
         Assert.StartsWith("""set #3.0 transform { "position": [""", editing.Asked());
@@ -384,7 +497,7 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         var host = editing.Host;
         host.ClickAt(new Vector3(0.3f, 2.5f, 0f));
 
-        host.Click("scene-tool:floor");
+        host.Press(Key.End);
         Assert.Equal("""set #1.0 transform { "position": [0.3, 0.5, 0] }""", editing.Asked());
         Assert.Equal(new Vector3(0.3f, 0.5f, 0f), editing.InFile("enemy"));
 
@@ -393,19 +506,17 @@ public class LiveSceneViewTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Saves_a_place_that_is_typed_as_one_that_is_dragged()
+    public void Saves_a_place_that_is_typed_with_the_game_in_view()
     {
         using var editing = new Editing();
         var host = editing.Host;
         host.ClickAt(new Vector3(0f, 0.5f, 0f));
-        Assert.True(host.Shows("Everything else you change here is only in the running game, and isn't saved."));
 
         host.Enter("transform.position.y", "2");
+        Assert.Equal(new Vector3(5f, 2f, 0f), editing.InFile("enemy"));
+        Assert.True(editing.Live.Showing);
 
-        Assert.Equal("""set #1.0 transform { "position": [0, 2, 0] }""", editing.Asked());
-        Assert.Equal(new Vector3(0f, 2f, 0f), editing.InFile("enemy"));
         host.PressWithControl(Key.Z);
-        Assert.Equal("""set #1.0 transform { "position": [5, 0, 0] }""", editing.Asked());
         Assert.Equal(new Vector3(5f, 0f, 0f), editing.InFile("enemy"));
     }
 

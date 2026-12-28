@@ -1,6 +1,6 @@
 # Panels that dock and float
 
-Part of the [Super Editor plan](editor.md). Every part of the window between the title bar and the status bar is a panel of its own: Hierarchy, Live, Scene, Game, Records, Files, Properties, Log and Problems. A panel can be dragged beside, over, under or among the others, or left to float over them.
+Part of the [Super Editor plan](editor.md). Every part of the window between the title bar and the status bar is a panel of its own: Hierarchy, Scene, Game, Records, Files, Properties, Log and Problems. A panel can be dragged beside, over, under or among the others, or left to float over them.
 
 This is done, inside the editor's window. Panels in windows of their own are the next step, below.
 
@@ -9,7 +9,7 @@ This is done, inside the editor's window. Panels in windows of their own are the
 - A tab drags its panel. The line behind the tabs drags the panel that shows, or the whole window when it floats.
 - While a panel is dragged, guides show at the four sides of the window and round the middle of the group under the mouse. Letting go on one docks the panel there, and what it would get is lit up. Letting go on other tabs joins them, and anywhere else the panel floats. Escape leaves it where it was.
 - The lines between panels drag, and so do the right and bottom edges and the corner of a window that floats. Escape puts them back.
-- A right click on a tab has Float or Dock, and Close. The Panels menu in the status bar has every panel, and Reset the layout.
+- A right click on a tab has Float or Dock, and Close. The Panels menu at the right of the title bar has every panel, and Reset layout.
 - The layout is kept between runs in the person's own folder, as the open log was before. A panel that's put away comes back where it was.
 - The piece with the scene view takes the room that's left when the window changes size. The others keep theirs.
 

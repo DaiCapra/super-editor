@@ -41,6 +41,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
     private string? _broken;
     private long _sent;
     private bool _watching;
+    private bool _told;
 
     /// <summary>Whether the game answered and is still there.</summary>
     public bool Linked { get; private set; }
@@ -50,6 +51,9 @@ public sealed class LiveGame : IRunningGame, IDisposable
 
     /// <summary>Its entities, while <see cref="Watch"/> asked for them.</summary>
     public LiveWorld World { get; } = new();
+
+    /// <summary>Whether <see cref="World"/> is the game as it is now, and not what was left from when it was last asked for.</summary>
+    internal bool Knows => Linked && _watching && _told && World.Tick is not null;
 
     /// <summary>Rises whenever anything above but the world changes, so a view knows to look again.</summary>
     public int Revision { get; private set; }
@@ -209,6 +213,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
 
     private void AskForEntities()
     {
+        _told = false;
         if (!_watching)
         {
             Ask("unwatch entities");
@@ -221,12 +226,20 @@ public sealed class LiveGame : IRunningGame, IDisposable
             if (refused is null)
             {
                 World.Clear();
+                _told = true;
             }
         });
     }
 
     private void Read(string line)
     {
+        // Nearly every line of a busy game is one of these.
+        if (line.StartsWith("set ", StringComparison.Ordinal))
+        {
+            World.Read(line);
+            return;
+        }
+
         var words = new LinkWords(line);
         switch (words.Take())
         {
@@ -251,8 +264,8 @@ public sealed class LiveGame : IRunningGame, IDisposable
             case "scene":
                 _scene = words.Rest;
                 break;
-            case "spawn" or "destroy" or "set" or "unset" or "tick":
-                World.Read(new LinkWords(line));
+            case "spawn" or "destroy" or "unset" or "tick":
+                World.Read(line);
                 break;
         }
     }

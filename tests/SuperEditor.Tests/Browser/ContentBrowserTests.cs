@@ -195,7 +195,7 @@ public class ContentBrowserTests
         Assert.Equal(["floor.TGA", "wall.png"], Names(host));
 
         host.Click(FolderTreePanel.RowId("sounds"));
-        Assert.True(host.Shows("Nothing here fits the filter."));
+        Assert.True(host.Shows("No matches."));
 
         host.Click(ContentGridPanel.FilterId(FileKind.Texture));
         host.Click(ContentGridPanel.FilterId(FileKind.Font));
@@ -422,13 +422,13 @@ public class ContentBrowserTests
         using (var run = Editor.Start(empty.Open()))
         {
             run.Click(DockHeader.TabId(EditorPanel.Files));
-            Assert.True(run.Shows("This project has no content folder yet."));
+            Assert.True(run.Shows("No content folder."));
         }
 
         using (var run = Editor.Start())
         {
             run.Click(DockHeader.TabId(EditorPanel.Files));
-            Assert.True(run.Shows("No project is open."));
+            Assert.True(run.Shows("No project open."));
         }
     }
 
@@ -439,6 +439,6 @@ public class ContentBrowserTests
 
         host.Click(FolderTreePanel.RowId("empty"));
 
-        Assert.True(host.Shows("This folder is empty."));
+        Assert.True(host.Shows("Empty folder."));
     }
 }

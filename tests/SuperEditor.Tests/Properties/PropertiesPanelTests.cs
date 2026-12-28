@@ -29,7 +29,7 @@ public class PropertiesPanelTests
     {
         using var host = PropertiesHost.Noting(null);
 
-        Assert.Equal(["Nothing is selected."], Texts(host.Run));
+        Assert.Equal(["Nothing selected."], Texts(host.Run));
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class PropertiesPanelTests
     {
         using var host = PropertiesHost.Noting("torch");
 
-        Assert.Equal(["torch", "Places the scene props/torch.", "Change inside", "Take out", "Transform"], Texts(host.Run).Take(5));
+        Assert.Equal(["torch", "Scene: props/torch", "Change inside", "Take out", "Transform"], Texts(host.Run).Take(5));
         Assert.Equal(["-2", "1", "0"], host.Row("position"));
     }
 

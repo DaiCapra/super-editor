@@ -73,6 +73,22 @@ public sealed class PaletteInEditorTests : IDisposable
     }
 
     [Fact]
+    public void Is_in_its_place_from_the_first_frame_it_shows()
+    {
+        Palette.Show();
+        for (int ticks = 0; !Run.Has(CommandPalette.PanelId); ticks++)
+        {
+            Assert.True(ticks < 10, "The palette should show.");
+            Run.Ticks(1);
+        }
+
+        var first = Run.FrameOf(CommandPalette.PanelId);
+        Run.Ticks(30);
+
+        Assert.Equal(Run.FrameOf(CommandPalette.PanelId), first);
+    }
+
+    [Fact]
     public void Opens_and_closes_with_f1_and_has_an_empty_box_each_time()
     {
         Run.Press(Key.F1);

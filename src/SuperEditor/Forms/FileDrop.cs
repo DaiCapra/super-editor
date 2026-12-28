@@ -48,7 +48,7 @@ public sealed record FileDrop(FieldEdits Edits, FormField Field, UiView Line) : 
 
     private UiView Light(ThemeColors colors) => new VStack()
         .Stretched()
-        .Background(EditorLook.Accent with { A = 0.4f })
+        .Background(EditorLook.Accent with { A = 0.7f })
         .Border(1f, colors.MutedForeground)
         .CornerRadius(Radius)
         .IgnoresPointer()

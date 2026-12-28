@@ -1,6 +1,10 @@
+using System.Globalization;
 using System.Numerics;
 using Super;
 using Super.Ui;
+using SuperEditor.Fonts;
+using SuperEditor.Keyboard;
+using SuperEditor.Settings;
 
 namespace SuperEditor.Logging;
 
@@ -14,7 +18,7 @@ namespace SuperEditor.Logging;
 /// the lines they read in place when the log drops its oldest. It keeps its own place and makes only the rows that show.
 /// </remarks>
 /// <param name="Height">How tall the list is, which says how many lines show at once.</param>
-internal sealed record LogList(EditorLog Log, LogSelection Selection, float Height) : UiView
+internal sealed record LogList(EditorLog Log, LogSelection Selection, float Height, EditorSettings Settings) : UiView
 {
     public const float RowHeight = 18f;
 
@@ -29,14 +33,12 @@ internal sealed record LogList(EditorLog Log, LogSelection Selection, float Heig
         var place = UseState(LogPlace.Newest);
         Use(() => Log.Revision);
         Use(() => Selection.Revision);
+        Use(() => (Shortcuts.Copy.In(Settings), Shortcuts.SelectAll.In(Settings)));
         Selection.Place = place;
         if (Log.Lines.Count == 0)
         {
             Selection.Hovered = false;
-            return EditorLook.Note("The log is empty. What the game's build, the game and your commands say shows here.")
-                .LineLimit(1)
-                .Padding(12f, 8f)
-                .Id("log-empty");
+            return new Spacer();
         }
 
         int rows = RowsIn(Height);
@@ -80,8 +82,8 @@ internal sealed record LogList(EditorLog Log, LogSelection Selection, float Heig
         selection => new Canvas(_ => selection.Dragged()) { Redraws = true })
     .ContextMenu(
     [
-        new MenuItem("Copy", Selection.Copy) { Shortcut = "Ctrl+C", Disabled = !Selection.Any },
-        new MenuItem("Select all", Selection.SelectAll) { Shortcut = "Ctrl+A" },
+        new MenuItem("Copy", Selection.Copy) { Shortcut = Shortcuts.Copy.Shown(Settings), Disabled = !Selection.Any },
+        new MenuItem("Select all", Selection.SelectAll) { Shortcut = Shortcuts.SelectAll.Shown(Settings) },
     ]);
 }
 
@@ -104,18 +106,19 @@ internal sealed record LogWheel(EditorLog Log, State<LogPlace> Place, int Rows, 
     }
 }
 
-/// <summary>One line of the log: where it's from, quietly, and what it says, cut off where the panel ends.</summary>
+/// <summary>One line of the log: when it came and where it's from, quietly, and what it says, cut off where the panel ends.</summary>
 /// <param name="Selected">The part of the text that's selected, or null for none of it.</param>
 /// <param name="GoesOn">Whether the selection goes on in the next line, which shows as a bit more of it after the text.</param>
 internal sealed record LogRow(LogLine Line, (int From, int To)? Selected, bool GoesOn, LogLetters Letters) : UiView
 {
     /// <summary>How far into the row the text begins, and how far from the row's end it stops.</summary>
-    public const float TextStart = Before + KindWidth;
+    public const float TextStart = Before + TimeWidth + KindWidth;
     public const float TextEnd = 8f;
 
     public const float TextSize = 12f;
 
     private const float Before = 12f;
+    private const float TimeWidth = 66f;
     private const float KindWidth = 58f;
 
     /// <summary>How much more is marked where the selection goes on in the next line.</summary>
@@ -129,17 +132,22 @@ internal sealed record LogRow(LogLine Line, (int From, int To)? Selected, bool G
             : colors.MutedForeground;
         return new HStack(VerticalAlignment.Center, 0f)
         {
-            new Text(Line.Kind.ToString())
-                .FontSize(11f)
-                .Foreground(colors.MutedForeground with { A = 0.6f })
-                .LineLimit(1)
-                .Frame(width: KindWidth, alignment: Alignment.Leading),
-            new Text(Line.OneLine).FontSize(TextSize).Foreground(ink).LineLimit(1),
+            Quiet(Line.At.ToString("HH:mm:ss", CultureInfo.InvariantCulture), TimeWidth, colors),
+            Quiet(Line.Kind.ToString(), KindWidth, colors),
+            new Text(Line.OneLine).Font(EditorFonts.Mono).FontSize(TextSize).Foreground(ink).LineLimit(1),
         }
         .Padding(0f, TextEnd, 0f, Before)
         .Frame(height: LogList.RowHeight, maxWidth: UiExtensions.Infinity, alignment: Alignment.Leading)
         .Background(Selected is var (from, to) ? new Canvas(draw => Mark(draw, from, to)) : new Spacer());
     }
+
+    /// <summary>What's before the text, in a column this wide.</summary>
+    private static UiView Quiet(string text, float width, ThemeColors colors) => new Text(text)
+        .Font(EditorFonts.Mono)
+        .FontSize(11f)
+        .Foreground(colors.MutedForeground with { A = 0.6f })
+        .LineLimit(1)
+        .Frame(width: width, alignment: Alignment.Leading);
 
     /// <summary>Marks the selected part, behind the text. It's worked out as it's drawn, when the letters have been measured.</summary>
     private void Mark(CanvasDrawing draw, int from, int to)

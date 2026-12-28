@@ -227,21 +227,25 @@ public sealed class SceneSession
 
     /// <summary>
     /// Closes the tab of an open scene. When it's the one that shows, the next one does then, or the one before the last.
-    /// The only one stays, and then it's false.
+    /// After the only one, no scene is open. It's false when the scene had no tab.
     /// </summary>
     public bool Close(string name)
     {
         int at = Tabs.ToList().IndexOf(name);
-        if (at < 0 || Tabs.Count == 1)
+        if (at < 0)
         {
             return false;
         }
 
         Tabs = [.. Tabs.Where(tab => tab != name)];
         _left.Remove(name);
-        if (name == Name)
+        if (name == Name && Tabs.Count > 0)
         {
             Show(Tabs[Math.Min(at, Tabs.Count - 1)]);
+        }
+        else if (name == Name)
+        {
+            ShowNothing();
         }
 
         return true;
@@ -314,6 +318,23 @@ public sealed class SceneSession
         }
 
         Chosen?.Invoke(Selected is not null);
+    }
+
+    /// <summary>Has no scene open, and so nothing selected or shown.</summary>
+    private void ShowNothing()
+    {
+        SetSelection([], null, null);
+        Name = null;
+        _files = null;
+        _opened = null;
+        _collapsed.Clear();
+        _openedPlaced.Clear();
+        Folded();
+        StopTrying();
+        LayOut();
+        Revision++;
+        _tops = null;
+        Chosen?.Invoke(false);
     }
 
     /// <summary>
@@ -444,7 +465,7 @@ public sealed class SceneSession
 
     /// <summary>
     /// Looks for scenes added to the folder or taken from it. The first scene of a project that had none is opened,
-    /// as it would have been had it been there from the start.
+    /// as it would have been had it been there from the start. When the project had scenes and all were closed, none is.
     /// </summary>
     public void RefreshNames()
     {
@@ -453,6 +474,7 @@ public sealed class SceneSession
             return;
         }
 
+        bool hadNone = Names.Count == 0;
         Names = names;
         if (Tabs.Any(IsGone))
         {
@@ -464,7 +486,7 @@ public sealed class SceneSession
             Tabs = [.. Tabs.Where(tab => !IsGone(tab))];
         }
 
-        if (Name is null && First(names) is { } first)
+        if (Name is null && hadNone && First(names) is { } first)
         {
             Open(first);
         }

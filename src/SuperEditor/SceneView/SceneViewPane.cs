@@ -76,6 +76,7 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
         {
             _ when live => view,
             ({ } open, _) => view,
+            (_, not null) when Session.Names.Count > 0 => view.Overlay(Empty("No scene is open.", "Double-click one in Files to open it.", colors)),
             (_, { } folder) => view.Overlay(Empty("This project has no scenes yet.", $"A scene is a {SceneFolder.Extension} file in {folder.Root}.", colors)),
             _ => view.Overlay(Empty("No scene is open.", "Start the editor with a project's folder or a scene file.", colors)),
         };

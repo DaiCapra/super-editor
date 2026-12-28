@@ -93,8 +93,43 @@ public sealed class SceneTabsTests : IDisposable
         Assert.True(_session.Close("props/lamp"));
         Assert.Equal("yard", _session.Name);
 
-        Assert.False(_session.Close("yard"));
+        Assert.False(_session.Close("props/lamp"));
         Assert.Equal(["yard"], _session.Tabs);
+    }
+
+    [Fact]
+    public void Closing_the_only_scene_leaves_none_open_until_one_is_opened()
+    {
+        using var run = Editor.Start(_session);
+        _session.Select("crate");
+        run.Ticks(2);
+        Assert.True(run.Shows("crate"));
+
+        run.Click(SceneTabs.CloseId("yard"));
+        run.Ticks(2);
+
+        Assert.Null(_session.Name);
+        Assert.Empty(_session.Tabs);
+        Assert.Empty(_session.Placed);
+        Assert.Empty(_session.Selection);
+        Assert.False(run.Has(SceneTabs.StripId));
+        Assert.False(run.Shows("crate"));
+        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "No scene is open."));
+
+        // One that's added to the folder doesn't open by itself, as it does in a project that had none.
+        _project.Write("attic", TempProject.Lamp);
+        _session.RefreshNames();
+        Assert.Contains("attic", _session.Names);
+        Assert.Null(_session.Name);
+
+        _session.Open("yard");
+        run.Ticks(2);
+        Assert.True(run.Shows("crate"));
+        Assert.Equal(["yard"], _session.Tabs);
+        Assert.Null(_session.Selected);
+
+        run.PressWith(Key.LeftControl, Key.W);
+        Assert.Null(_session.Name);
     }
 
     [Fact]
@@ -131,7 +166,6 @@ public sealed class SceneTabsTests : IDisposable
     public void A_click_on_a_tab_shows_its_scene_and_one_on_its_cross_closes_it()
     {
         using var run = Editor.Start(_session);
-        Assert.False(run.Has(SceneTabs.CloseId("yard")));
         _session.Open("props/torch");
         run.Ticks(1);
         Assert.Equal([("yard", false), ("props/torch", true)], Tabs(run));
@@ -142,7 +176,6 @@ public sealed class SceneTabsTests : IDisposable
 
         run.Click(SceneTabs.CloseId("props/torch"));
         Assert.Equal([("yard", true)], Tabs(run));
-        Assert.False(run.Has(SceneTabs.CloseId("yard")));
     }
 
     [Fact]

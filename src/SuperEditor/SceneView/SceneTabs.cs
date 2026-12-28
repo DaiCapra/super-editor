@@ -5,7 +5,7 @@ namespace SuperEditor.SceneView;
 
 /// <summary>
 /// The scenes that are open, as a tab each over the scene view. A click shows one, and the cross beside its name closes it.
-/// The only one there is has no cross.
+/// After the last one, no scene is open.
 /// </summary>
 /// <param name="ShowScene">Has the window show the open scene, in place of the running game.</param>
 public sealed record SceneTabs(SceneSession Session, Action ShowScene) : UiView
@@ -53,12 +53,11 @@ public sealed record SceneTabs(SceneSession Session, Action ShowScene) : UiView
 
     private UiView Tab(string scene, bool shown, IReadOnlyList<string> tabs, ThemeColors colors)
     {
-        bool closes = tabs.Count > 1;
         var title = EditorLook.Clickable(
             look => new Text(TitleOf(scene, tabs)).FontSize(12f)
                 .Foreground(shown || look.Hovered ? colors.Foreground : colors.MutedForeground)
                 .LineLimit(1)
-                .Padding(0f, closes ? 4f : 12f, 0f, 12f)
+                .Padding(0f, 4f, 0f, 12f)
                 .Frame(height: Height - EditorLayout.Line),
             () =>
             {
@@ -69,14 +68,14 @@ public sealed record SceneTabs(SceneSession Session, Action ShowScene) : UiView
             .Tooltip(EditorLook.Tip(scene, colors))
             .ContextMenu(
             [
-                new MenuItem("Close", () => Session.Close(scene)) { Disabled = !closes },
-                new MenuItem("Close others", () => CloseOthers(scene)) { Disabled = !closes },
+                new MenuItem("Close", () => Session.Close(scene)),
+                new MenuItem("Close others", () => CloseOthers(scene)) { Disabled = tabs.Count == 1 },
             ])
             .Id(TabId(scene));
         return new HStack(VerticalAlignment.Center, 0f)
         {
             title,
-            closes ? EditorLook.IconButton(IconName.Close, 10f, 22f, 22f, $"Close {scene}", colors, () => Session.Close(scene)).Id(CloseId(scene)) : null,
+            EditorLook.IconButton(IconName.Close, 10f, 22f, 22f, $"Close {scene}", colors, () => Session.Close(scene)).Id(CloseId(scene)),
         }
         .Background(shown ? colors.Muted : default)
         .Overlay(new Rectangle().Fill(shown ? colors.Primary : default).Frame(height: 2f), Alignment.Top)

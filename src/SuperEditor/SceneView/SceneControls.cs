@@ -187,7 +187,7 @@ internal sealed class SceneControls(
                 End();
                 break;
             case Job.Select when Handle.Holds && !input.Pressed(Key.Escape):
-                Move(point);
+                Move(point, time.TickSeconds);
                 break;
             case Job.Select when !Handle.Holds && down && !input.Pressed(Key.Escape):
                 // Past what a click allows it's a box, which stays one when the mouse comes back. It ends at the view's edge.
@@ -434,10 +434,14 @@ internal sealed class SceneControls(
     /// <summary>
     /// Has the handle that's held follow the mouse, in steps of the settings' while Ctrl is held, and lets go of it there
     /// once the button is up. One that was only clicked is a click on its entity: that stays selected, and the
-    /// hierarchy shows where it is as it does for any other click on it.
+    /// hierarchy shows where it is as it does for any other click on it. With Shift held as it's let go, something that
+    /// physics moves in the running game is flung.
     /// </summary>
-    private void Move(Vector2 point)
+    private void Move(Vector2 point, float seconds)
     {
+        Handle.Follow(point, seconds);
+        Handle.Flings = input.Shift();
+
         // Ctrl does the other of what the toolbar's toggle says.
         bool snaps = settings.SnapWhileMoving != input.Ctrl();
         bool moves = Handle.To(point, snaps ? SnapGrid.StepOf(settings, Handle.Steps) : null);

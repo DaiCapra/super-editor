@@ -89,24 +89,43 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
                 return answer;
             }
 
-            _awaited.Add(id, change, before, InFile(key));
+            _awaited.Add(id, change, before, InFile(key), live.Falls(id));
         }
         else
         {
             Forget();
         }
 
+        Put(id, change);
+        return answer;
+    }
+
+    /// <summary>Whether an entity can be flung: physics moves it, and the game can hold it still until then.</summary>
+    public bool CanFling(string id) => live.Falls(id);
+
+    /// <summary>
+    /// Puts an entity that <see cref="CanFling"/> somewhere and has it fly off from there, in metres and radians per second
+    /// along the world's axes. That's only in the game: no file is changed, so there's nothing to take back.
+    /// </summary>
+    public void Fling(string id, TransformChange change, Vector3 velocity, Vector3 spin)
+    {
+        Forget();
+        Put(id, change, velocity, spin);
+    }
+
+    /// <summary>Has the game put an entity somewhere, and shows it there until it has.</summary>
+    private void Put(string id, TransformChange change, Vector3 velocity = default, Vector3 spin = default)
+    {
         live.Scene.Try(id, change);
-        _drags.End(id, change);
-        Tell(id, change, () =>
+        bool held = _drags.End(id, change);
+        Tell(id, change, held, () =>
         {
             // Something else may be held by now.
             if (live.Scene.Tried == (id, change))
             {
                 live.Scene.StopTryingWhenTold();
             }
-        });
-        return answer;
+        }, velocity, spin);
     }
 
     /// <summary>
@@ -129,8 +148,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
 
         _awaited.Remove(id);
         live.Scene.StopTrying();
-        _drags.End(id);
-        Tell(id, was);
+        Tell(id, was, _drags.End(id));
         return answer;
     }
 
@@ -185,9 +203,8 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         var change = made.Change.Of(file);
         foreach (string id in live.Origins.IdsOf(made.Key))
         {
-            _awaited.Add(id, change, before, file);
-            _drags.End(id);
-            Tell(id, change);
+            _awaited.Add(id, change, before, file, live.Falls(id));
+            Tell(id, change, _drags.End(id));
         }
 
         return true;
@@ -226,14 +243,30 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         return answer;
     }
 
-    private void Tell(string id, TransformChange change, Action? answered = null)
+    /// <summary>
+    /// Has the game give an entity these values. What physics moves is held for that, as it would keep the speed it had, and
+    /// then goes on with this one.
+    /// </summary>
+    /// <param name="held">Whether the game holds it already.</param>
+    private void Tell(string id, TransformChange change, bool held, Action? answered = null, Vector3 velocity = default, Vector3 spin = default)
     {
         Refused = null;
+        if (!held && live.Falls(id))
+        {
+            live.Game.Hold(id);
+            held = true;
+        }
+
         live.Game.Set(id, LiveWorld.Transform, change.Json, why =>
         {
             Refused = why;
+            _awaited.Told(id);
             answered?.Invoke();
         });
+        if (held)
+        {
+            live.Game.Release(id, velocity, spin);
+        }
     }
 
     /// <summary>A value of an entity's transform as the game had it before the drag that's going on, or null when none changes that.</summary>

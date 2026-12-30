@@ -19,6 +19,9 @@ public sealed class LiveSceneSource(LiveMoves moves, SceneCamera camera) : IScen
     /// <summary>Whether the selected entity can be moved.</summary>
     public bool CanMove => Selected is { } id && Shown.CountedFrom(id) is not null;
 
+    /// <summary>Whether the selected entity can be flung: physics moves it, and the game can hold it still until then.</summary>
+    public bool CanFling => Selected is { } id && moves.CanFling(id);
+
     public IReadOnlyList<PlacedEntity> Placed => Shown.Placed;
 
     public int Revision => Shown.Shape;
@@ -90,6 +93,19 @@ public sealed class LiveSceneSource(LiveMoves moves, SceneCamera camera) : IScen
 
         moves.Set(id, change);
         return true;
+    }
+
+    /// <summary>
+    /// Lets go of the selected entity where it's tried and has it fly off, in the game alone: the file says where it
+    /// starts, and that's still so.
+    /// </summary>
+    public void Fling(Fling fling)
+    {
+        if (Selected is { } id && Shown.ValuesOf(id) is { } values)
+        {
+            var change = Shown.Tried is var (tried, by) && tried == id ? by : new TransformChange(Position: values.Position);
+            moves.Fling(id, change, fling.Velocity, fling.Spin);
+        }
     }
 
     public void Click(string? key, bool more, string? inside = null)

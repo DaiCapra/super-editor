@@ -68,6 +68,9 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     /// <summary>The selected entity as a list of one, or of none. It's another list whenever that changes.</summary>
     public IReadOnlyList<string> Selection { get; private set; } = [];
 
+    /// <summary>Whether physics moves an entity and the game can hold that still, so it doesn't fall while it's dragged.</summary>
+    internal bool Falls(string id) => game.CanHold && game.World.Entities.GetValueOrDefault(id) is { IsDynamic: true };
+
     /// <summary>
     /// Whether the selected entity is the game's own: one its code made, one from another scene or from inside a placed one, or
     /// one that's gone. The open scene's file has nothing to edit for it, so what it has now is what shows.

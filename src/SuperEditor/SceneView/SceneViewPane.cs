@@ -64,10 +64,13 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
         }
 
         bool live = Use(() => Tools.Sources.Live is not null);
+        bool flings = Use(() => Tools.Sources.Live is { CanFling: true });
         if (Use(() => Tools.Sources.Live?.Goes) is { } place)
         {
+            string note = flings ? $"{place.Note} Hold Shift as you let go to fling it." : place.Note;
+
             // Under the toolbar, where the eye is before a drag begins.
-            view = view.Overlay(new Text(place.Note).FontSize(12f).Foreground(place.Saved ? colors.Foreground : colors.Warning).LineLimit(2)
+            view = view.Overlay(new Text(note).FontSize(12f).Foreground(place.Saved ? colors.Foreground : colors.Warning).LineLimit(2)
                 .Padding(4f, 8f).Background(colors.Surface with { A = 0.85f }).CornerRadius(6f).Id(PlaceId)
                 .Padding(SceneToolbar.Height + 4f, 10f, 0f, 10f), Alignment.TopLeading);
         }

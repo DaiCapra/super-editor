@@ -7,6 +7,7 @@ namespace SuperEditor.Live;
 /// <summary>
 /// Has the running game show an entity where it's dragged to while that goes on, whether the drag is of the open scene or of
 /// the game itself. The files get nothing before the drag ends. One that's given up puts the entity back where the game had it.
+/// What physics moves is held meanwhile, or it would fall between two steps and keep its speed, and starts from rest after it.
 /// </summary>
 /// <remarks>
 /// It looks at what's tried once a tick, so it's the same for a handle in the scene view and a number in the properties. The
@@ -27,12 +28,12 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
         _held.GetValueOrDefault(id) is { } held && held.Changed.Values.Any(value => value.Name == name)
             && JsonFiles.Parse(held.Text).TryGetProperty(name, out var before) ? before : null;
 
-    /// <summary>Ends the drag of an entity whose new place is sent by someone else.</summary>
+    /// <summary>Ends the drag of an entity whose new place is sent by someone else, and says whether the game still holds it.</summary>
     /// <param name="made">What goes on showing as tried until the game has it, or null when nothing does.</param>
-    public void End(string id, TransformChange? made = null)
+    public bool End(string id, TransformChange? made = null)
     {
-        _held.Remove(id);
         _made = made is { } change ? (id, change) : null;
+        return _held.Remove(id, out var held) && held.Still;
     }
 
     /// <summary>Sends the game what changed since the last tick.</summary>
@@ -66,6 +67,12 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
                 }
 
                 _held.Add(id, held = begun);
+            }
+
+            if (!held.Still && live.Falls(id))
+            {
+                live.Game.Hold(id);
+                held.Still = true;
             }
 
             held.Changed = change.Over(held.Changed);
@@ -132,6 +139,12 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
 
         var last = held.Changed.Of(held.Was);
         Send(id, held, last);
+        if (held.Still && held.Sent == last)
+        {
+            live.Game.Release(id);
+            held.Still = false;
+        }
+
         if (held.Sent == last && held.Waiting == 0 && (held.Refused || live.Game.World.Revision != held.Answered))
         {
             _held.Remove(id);
@@ -173,6 +186,9 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
         public TransformChange Changed { get; set; }
 
         public TransformChange? Sent { get; set; }
+
+        /// <summary>Whether the game was asked to hold it still.</summary>
+        public bool Still { get; set; }
 
         /// <summary>How many steps the game hasn't answered.</summary>
         public int Waiting { get; set; }

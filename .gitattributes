@@ -1,0 +1,2 @@
+# Tests compare whole files, so they need the same line ends on every machine.
+* text=auto eol=lf

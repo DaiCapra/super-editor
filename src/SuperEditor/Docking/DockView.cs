@@ -164,7 +164,7 @@ public sealed record DockHeader(EditorPanels Panels, DockDrag Drag, DockPlace Pl
             }
             .AsHeader()
             .Background(colors.Surface)
-            .Draggable(start => start.Button != MouseButton.Left ? null : Drag.Grab(Place.Floating is { } floating ? Raised(floating) : new PanelHold(front)), _ => new DockCarried(Drag))
+            .Draggable(start => Pressed(start.Button, front, () => Place.Floating is { } floating ? Raised(floating) : new PanelHold(front)), _ => new DockCarried(Drag))
             .Id(HeaderId(Place.Tabs[0])),
             new Divider(),
         };
@@ -176,8 +176,22 @@ public sealed record DockHeader(EditorPanels Panels, DockDrag Drag, DockPlace Pl
         string? keys = Use(() => shows?.In(Settings))?.ToString();
         var tab = EditorLook.Tab(panel.ToString(), panel == Place.Front, () => Panels.Show(panel), colors)
             .ContextMenu(Menu(panel))
-            .Draggable(start => start.Button != MouseButton.Left ? null : Drag.Grab(new PanelHold(panel)), _ => new DockCarried(Drag));
+            .Draggable(start => Pressed(start.Button, panel, () => new PanelHold(panel)), _ => new DockCarried(Drag));
         return (keys is null ? tab : tab.Tooltip(EditorLook.Tip(shows!.Label, colors, keys: keys))).Id(TabId(panel));
+    }
+
+    /// <summary>
+    /// What a press on a tab or on the line with the tabs takes hold of. The middle button holds nothing and puts the
+    /// panel away, as the interface says nothing of its clicks but that it went down.
+    /// </summary>
+    private DockHold? Pressed(MouseButton button, EditorPanel panel, Func<DockHold> hold)
+    {
+        if (button == MouseButton.Middle)
+        {
+            PutAway(panel);
+        }
+
+        return button == MouseButton.Left ? Drag.Grab(hold()) : null;
     }
 
     private MenuItem[] Menu(EditorPanel panel) =>

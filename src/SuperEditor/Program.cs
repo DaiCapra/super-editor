@@ -8,6 +8,7 @@ using SuperEditor.Commands;
 using SuperEditor.Docking;
 using SuperEditor.Palette;
 using SuperEditor.Play;
+using SuperEditor.Projects;
 using SuperEditor.Records;
 using SuperEditor.SceneView;
 using SuperEditor.Settings;
@@ -42,6 +43,29 @@ graphics.Screen.DrawOnDemand = true;
 // What to open comes first on the command line: a project's folder, a folder of scenes or one scene file. Super's own
 // options all start with dashes, and it leaves the rest for the game to read.
 string? open = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : null;
+if (open is null)
+{
+    // With nothing to open, it's the window that lists the projects, which starts an editor on the one that's picked.
+    Game.Run<ProjectsGame>(new GameOptions
+    {
+        Title = "Super Editor",
+        Id = "super-editor",
+        Width = 900,
+        Height = 600,
+        Borderless = WindowFrame.IsSupported,
+        Graphics = graphics,
+    }, HideReloads);
+    return;
+}
+
+// Super's line about changed source files would cover the title, and its key, F2, is the editor's own for renaming.
+static void HideReloads(IServiceCollection services)
+{
+#if SUPER_SOURCE
+    services.AddSingleton(new ReloadStatus { Shown = false, ToggleKey = null });
+#endif
+}
+
 var session = SceneSession.Start(open);
 
 // What comes after an option on the command line, or null when the option isn't there or is the last thing on it.
@@ -145,10 +169,7 @@ Game.Run<EditorGame>(
             .AddSingleton(gameView)
             .AddSingleton(records);
 
-#if SUPER_SOURCE
-        // Super's line about changed source files would cover the title, and its key, F2, is the editor's own for renaming.
-        services.AddSingleton(new ReloadStatus { Shown = false, ToggleKey = null });
-#endif
+        HideReloads(services);
 
         if (files is not null)
         {

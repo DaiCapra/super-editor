@@ -120,6 +120,9 @@ internal sealed class PropertiesHost(TempProject project, HeadlessRun<EditorGame
         Run.LetGo();
     }
 
+    /// <summary>Scrolls the panel to its end, where the last components are.</summary>
+    public void ToEnd() => Run.Wheel(Run.FrameOf("entity-name").Middle, -40f);
+
     /// <summary>Clicks an empty part of the panel, which leaves a field and does nothing else.</summary>
     public void ClickBeside()
     {

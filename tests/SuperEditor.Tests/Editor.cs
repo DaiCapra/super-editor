@@ -5,6 +5,7 @@ using SuperEditor.Commands;
 using SuperEditor.Logging;
 using SuperEditor.Palette;
 using SuperEditor.Play;
+using SuperEditor.Projects;
 using SuperEditor.Settings;
 
 namespace SuperEditor.Tests;
@@ -26,7 +27,8 @@ internal static class Editor
         CommandPaletteState? palette = null,
         SettingsWindowState? settingsWindow = null,
         UserData? userData = null,
-        GameView? gameView = null)
+        GameView? gameView = null,
+        EditorProgram? program = null)
     {
         var open = session ?? SceneSession.Start(null);
         var game = play ?? new GamePlay(null, null, log: log);
@@ -39,6 +41,7 @@ internal static class Editor
             Add(settingsWindow);
             Add(userData);
             Add(gameView);
+            Add(program);
 
             void Add<T>(T? given)
                 where T : class

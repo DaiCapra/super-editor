@@ -22,11 +22,11 @@ public static class CameraAim
 
     /// <summary>
     /// The command that has the selected entity's camera see what the scene view does, as Unity's Align With View, or null
-    /// when nothing is selected. It keeps the angle it covers. One with no camera has that said by the command.
+    /// when nothing is selected, or something inside a placed scene is. It keeps the angle it covers. One with no camera has that said by the command.
     /// </summary>
     public static string? Command(SceneSession session)
     {
-        if (session is not { Name: { } scene, Selected: { } selected })
+        if (session is not { Name: { } scene, Selected: { } selected } || WholeScene.OwnerOf(selected) != selected)
         {
             return null;
         }
@@ -43,7 +43,7 @@ public static class CameraAim
 
     /// <summary>Whether the selected entity has a camera to aim.</summary>
     public static bool CanAim(SceneSession session) =>
-        session.Selected is { } selected && session.Whole?.Scene.Find(selected) is { } entity && Has(entity.Components);
+        session.Selected is { } selected && WholeScene.OwnerOf(selected) == selected && session.Whole?.Scene.Find(selected) is { } entity && Has(entity.Components);
 
     /// <summary>Draws the pyramid of every camera but the selected ones, which show their whole shape.</summary>
     public static void Draw(DebugCanvas debug, IReadOnlyList<PlacedEntity> placed, Func<PlacedEntity, bool> isSelected)

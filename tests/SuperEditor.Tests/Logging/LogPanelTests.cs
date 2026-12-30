@@ -104,8 +104,7 @@ public class LogPanelTests
         Assert.True(kind.Frame.Right <= line.Frame.X);
         Assert.Contains(run.ShownText, shown => shown.Text == "Editor");
 
-        // The status bar has it too.
-        Assert.Equal(2, run.ShownText.Count(shown => shown.Text == "Playing Demo"));
+        Assert.Single(run.ShownText, shown => shown.Text == "Playing Demo");
     }
 
     /// <summary>A clock that always says the same, in a place two hours ahead of UTC.</summary>

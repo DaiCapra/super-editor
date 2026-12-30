@@ -25,7 +25,7 @@ public static class SceneArrangement
             [] => null,
             [(var path, [(SceneTransform.Position, var position)])] =>
                 SceneValue.Command(scene, path, $"{SceneTransform.Component}.{SceneTransform.Position}", position),
-            _ => $"scene arrange {CommandArguments.Written(scene)} {Object(changes.Select(one => (one.Path, Object(one.Changes))))}",
+            _ => $"scene arrange {CommandArguments.Written(scene)} {Object(changes.Select(one => (WholeScene.PathOf(one.Path), Object(one.Changes))))}",
         };
     }
 

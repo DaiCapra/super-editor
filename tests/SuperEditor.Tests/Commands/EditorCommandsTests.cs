@@ -14,9 +14,9 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         var commands = Project.Commands();
 
-        Assert.Equal("There's no command paint. The commands are scene set, scene unset, scene arrange, scene aim, scene apply, scene extract, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe, set, unset, add, copy, rename, move, remove, select, camera frame, camera view, camera place, check, schemas refresh, defender exclude, defender include, undo, redo.", commands.Refuses("paint door red"));
-        Assert.Equal("There's no command scene sett. The ones that start with scene are scene set, scene unset, scene arrange, scene aim, scene apply, scene extract, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene sett crypt"));
-        Assert.Equal("There's no command scene. The ones that start with scene are scene set, scene unset, scene arrange, scene aim, scene apply, scene extract, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene"));
+        Assert.Equal("There's no command paint. The commands are scene set, scene unset, scene arrange, scene aim, scene apply, scene revert, scene replace, scene unpack, scene extract, scene new, prefab new, prefab variant, prefab convert, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe, set, unset, add, copy, rename, move, remove, select, camera frame, camera view, camera place, check, schemas refresh, defender exclude, defender include, undo, redo.", commands.Refuses("paint door red"));
+        Assert.Equal("There's no command scene sett. The ones that start with scene are scene set, scene unset, scene arrange, scene aim, scene apply, scene revert, scene replace, scene unpack, scene extract, scene new, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene sett crypt"));
+        Assert.Equal("There's no command scene. The ones that start with scene are scene set, scene unset, scene arrange, scene aim, scene apply, scene revert, scene replace, scene unpack, scene extract, scene new, scene add, scene place, scene copy, scene move, scene rename, scene remove, scene take-out, scene capture, scene describe.", commands.Refuses("scene"));
         Assert.StartsWith("There's no command here.", commands.Refuses("  "));
     }
 
@@ -195,7 +195,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         {
             call.Values.Set("content/scenes/crypt.scene", ["entities", "door", "opensWith"], "\"key\"");
             call.Values.Set("content/scenes/crypt.scene", ["entities", "door", "opensWith"], "\"spell\"");
-            call.Values.Remove("content/scenes/props/torch.scene", ["entities", "flame"]);
+            call.Values.Remove("content/prefabs/props/torch.prefab", ["entities", "torch", "children", "flame"]);
             return new CommandResult(true, "Done.");
         });
 
@@ -204,7 +204,7 @@ public class EditorCommandsTests() : ProjectTests(CommandProject.Sample())
         commands.Does("undo");
 
         Assert.Equal(before["content/scenes/crypt.scene"], Project.Files()["content/scenes/crypt.scene"]);
-        Assert.NotNull(SceneSession.Start(Project.FileOf("props/torch")).Scene!.Find("flame"));
+        Assert.NotNull(SceneSession.Start(Project.FileOf("props/torch.prefab")).Scene!.Find("torch/flame"));
     }
 
     [Fact]

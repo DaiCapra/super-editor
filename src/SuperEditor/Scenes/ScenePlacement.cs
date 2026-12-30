@@ -172,7 +172,11 @@ public static class ScenePlacement
     /// <paramref name="screen"/> of the picture, in interface units.
     /// </summary>
     public static string? Pick(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point) =>
-        IconAt(placed, camera, screen, point)?.Owner ?? Pick(placed, camera.Ray(point, screen));
+        Hit(placed, camera, screen, point)?.Owner;
+
+    /// <summary>The same as the thing itself, which can be inside a placed scene.</summary>
+    public static PlacedEntity? Hit(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point) =>
+        IconAt(placed, camera, screen, point) ?? Nearest(placed, camera.Ray(point, screen));
 
     /// <summary>The nearest entity whose icon is at a point of the picture, or null when none is.</summary>
     private static PlacedEntity? IconAt(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point)
@@ -196,11 +200,13 @@ public static class ScenePlacement
     /// The owner of the nearest box a ray goes through, or null when it goes through none. The ray's direction needn't
     /// be one unit long. An icon has no box to go through.
     /// </summary>
-    public static string? Pick(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
-        .Select(entity => (entity.Owner, Distance: Hit(entity, ray)))
+    public static string? Pick(IReadOnlyList<PlacedEntity> placed, Ray ray) => Nearest(placed, ray)?.Owner;
+
+    private static PlacedEntity? Nearest(IReadOnlyList<PlacedEntity> placed, Ray ray) => placed
+        .Select(entity => (Entity: entity, Distance: Hit(entity, ray)))
         .Where(hit => hit.Distance < float.PositiveInfinity)
         .OrderBy(hit => hit.Distance)
-        .FirstOrDefault().Owner;
+        .FirstOrDefault().Entity;
 
     /// <summary>What's at a point of the picture, as <see cref="Pick(IReadOnlyList{PlacedEntity}, in Camera, Vector2, Vector2)"/> finds it: where an icon stands, or where a box starts.</summary>
     public static Vector3? Touched(IReadOnlyList<PlacedEntity> placed, in Camera camera, Vector2 screen, Vector2 point) =>

@@ -73,13 +73,13 @@ public class PlayControlsTests
         Until(run, game, () => game.Programs.Started.Count == 1, "the build to start");
         Assert.True(run.Element(PlayControls.PlayId).Checked);
         Assert.False(run.Element(PlayControls.StopId).Disabled);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Building Demo…");
+        Assert.Equal("Building Demo…", game.Play.Log.Said?.Text);
 
         game.MakeExe();
         game.Programs.Last.Exit(0);
         Until(run, game, () => game.Play.State == PlayState.Playing, "the game to start");
         run.Ticks(2);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Playing Demo");
+        Assert.Equal("Playing Demo", game.Play.Log.Said?.Text);
         Assert.False(run.Element(PlayControls.RecordId).Disabled);
 
         run.Input.Click(PlayControls.StopId);
@@ -89,7 +89,24 @@ public class PlayControlsTests
         Assert.True(game.Programs.Last.Killed);
         Assert.False(run.Element(PlayControls.PlayId).Checked);
         Assert.True(run.Element(PlayControls.StopId).Checked);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Stopped.");
+        Assert.Equal("Stopped.", game.Play.Log.Said?.Text);
+    }
+
+    [Fact]
+    public void Stops_the_game_from_the_play_button_while_it_plays()
+    {
+        using var game = new TempGame();
+        using var run = Editor.Start(play: game.Play);
+        game.PlayThroughBuild();
+        run.Ticks(2);
+        var playing = game.Programs.Last;
+        int started = game.Programs.Started.Count;
+
+        run.Click(PlayControls.PlayId);
+        Until(run, game, () => game.Play.State == PlayState.Stopped, "the game to stop");
+
+        Assert.True(playing.Killed);
+        Assert.Equal(started, game.Programs.Started.Count);
     }
 
     [Fact]
@@ -103,7 +120,7 @@ public class PlayControlsTests
         run.Click(PlayControls.RecordId);
         Assert.True(game.Play.Recording);
         Assert.True(run.Element(PlayControls.RecordId).Checked);
-        Assert.Contains(run.ShownText, shown => shown.Text == "Recording out/recordings/2026-12-22_14-03-10.mp4");
+        Assert.Equal("Recording out/recordings/2026-12-22_14-03-10.mp4", game.Play.Log.Said?.Text);
 
         run.Click(PlayControls.RecordId);
         Assert.False(game.Play.Recording);
@@ -152,7 +169,7 @@ public class PlayControlsTests
         Until(run, game, () => game.Play.State == PlayState.Stopped, "the build to fail");
         run.Ticks(2);
 
-        Assert.Contains(run.ShownText, shown => shown.Text == "The build failed.");
+        Assert.Equal("The build failed.", game.Play.Log.Said?.Text);
         Assert.Contains(run.ShownText, shown => shown.Text == "Program.cs(14,9): error CS1002: ; expected");
     }
 }

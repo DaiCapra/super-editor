@@ -6,13 +6,13 @@ using SuperEditor.Checking;
 using SuperEditor.Docking;
 using SuperEditor.Logging;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 using SuperEditor.Tasks;
 
 namespace SuperEditor;
 
 /// <summary>
-/// The thin bar along the window's bottom edge: on the left the toggles that show the log and the problems, and the last
-/// thing the editor or a command said, on the right what's selected and what the editor does in the background, and in the corner a grip that resizes the window.
+/// The thin bar along the window's bottom edge: on the left the toggles that show the log and the problems, on the right what's selected and what the editor does in the background, and in the corner a grip that resizes the window.
 /// <see cref="WindowFrame"/> makes the grip work, as it makes the title bar move the window.
 /// </summary>
 public sealed record StatusBar(SceneSession Session, RecordSession Records, ContentBrowser Files, WindowFrame Window, EditorLog Log, EditorPanels Panels, ContentCheck Check, BackgroundTasks Tasks) : UiView
@@ -33,18 +33,12 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Cont
 
     protected override UiView Build()
     {
-        var said = Use(() => Log.Said);
         string? about = Use(About);
         bool maximized = Use(() => Window.Maximized);
         var colors = Environment.Theme.Colors;
         return new HStack(VerticalAlignment.Center, 12f)
         {
             new HStack(VerticalAlignment.Center, 0f) { new LogToggle(Log, Panels), new ProblemsToggle(Check, Panels) },
-            new Text(said?.OneLine ?? "")
-                .FontSize(12f)
-                .Foreground(said is { Problem: true } ? colors.Warning : colors.MutedForeground)
-                .LineLimit(1)
-                .Id("status"),
             new Spacer(),
             about is null ? null : EditorLook.Note(about).LineLimit(1).Id("status-selection"),
             new TasksToggle(Tasks, Panels),
@@ -68,7 +62,7 @@ public sealed record StatusBar(SceneSession Session, RecordSession Records, Cont
         ? ContentFolder.InProject(Files.Selected ?? Files.Folder)
         : Panels.Subject == PropertiesOf.Record ? Records.Group.Count > 1 ? $"{Records.Group.Count} records in {Records.Catalog}" : Records.Open?.Record.Name
         : Session.Selection.Count > 1 ? $"{Session.Selection.Count} entities selected"
-        : Session.Selected;
+        : Session.Selected is { } selected ? WholeScene.PathOf(selected) : null;
 
     /// <summary>Three slanted lines that grow towards the corner, as a window's grip has always looked.</summary>
     private static void DrawGrip(CanvasDrawing draw, Color ink)

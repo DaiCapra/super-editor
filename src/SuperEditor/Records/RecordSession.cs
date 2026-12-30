@@ -328,7 +328,7 @@ public sealed class RecordSession(SceneSession scene, ContentCheck? check = null
 
     /// <summary>Every name a field that names something can have: the ids in the catalogs it can name, the scenes, or the project's files of a kind.</summary>
     public IReadOnlyList<string> Names(FieldSchema schema) =>
-        schema.Kind == FieldSchema.SceneKind ? scene.Names : Look(folder => folder.Names(schema)) ?? [];
+        schema.AmongScenes(scene.Names) ?? Look(folder => folder.Names(schema)) ?? [];
 
     /// <summary>A model, a texture or a sound is called by its path in the content folder, and a record by the id in its file.</summary>
     public string? NameOf(FieldSchema schema, CarriedFile file)

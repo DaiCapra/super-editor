@@ -110,7 +110,7 @@ internal sealed record NamePicker(Func<IReadOnlyList<string>> Find, string Nothi
         FileKind.Texture => "No textures.",
         FileKind.Sound => "No sounds.",
         FileKind.Record => schema.To.Count == 0 ? "No records." : $"No records in {Wording.Listed(schema.To)}.",
-        _ => schema.Kind == FieldSchema.SceneKind ? "No scenes." : "No entities.",
+        _ => schema.Kind == FieldSchema.SceneKind ? "No scenes." : schema.Kind == FieldSchema.PrefabKind ? "No prefabs." : "No entities.",
     };
 
     private void Pick(string name)

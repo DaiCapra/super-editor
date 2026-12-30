@@ -43,7 +43,7 @@ All committed and pushed, in both repos.
 - An `animated` in a scene file plays one clip round and round. For states and actions the controller is built in code, so a game gives the entity a component of its own and adds `Animated` when that's added.
 - A `Guarded` view that failed stays failed until it gets another `Id`. Don't go back to trying again each frame: the fallback's buttons couldn't be clicked then.
 - A body's `kind` must be written in a scene file. `"body": { "mass": 20 }` is a mistake on purpose.
-- Rows of entities inside a placed scene can't be selected in the hierarchy. For every placing they're changed in that scene's own file, and for one placing from the properties of the entity that places it.
+- Rows of entities inside a placed scene or prefab can be selected, since prefabs were built, and changing one changes that copy only. For every copy it's changed in the scene's or the prefab's own file. [prefabs.md](prefabs.md) says how.
 - Nothing in the `super` repo may mention the editor: code, comments, docs, tests or PRs. `docs/roadmap.md` there keeps "An editor is not planned".
 
 ## Next steps
@@ -68,6 +68,7 @@ All committed and pushed, in both repos.
 
 - [editor.md](editor.md): the build order and the decisions that apply to every part.
 - [scenes.md](scenes.md): what's open in the scene view and in scene editing.
+- [prefabs.md](prefabs.md): prefabs, what's built and what isn't.
 - `C:\Data\Super\super\docs\ecs.md`, "Scenes in files": the format the editor must match.
 - `C:\Data\Super\super\CLAUDE.md`: the engine's rules for docs, tests, commits and PRs.
 - `tests/SuperEditor.Tests/Speed/SpeedBudget.cs`: how the speed tests time things.

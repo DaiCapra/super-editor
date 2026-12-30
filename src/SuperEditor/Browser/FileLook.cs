@@ -16,6 +16,7 @@ internal static class FileLook
         FileKind.Texture => ("Texture", "Textures"),
         FileKind.Sound => ("Sound", "Sounds"),
         FileKind.Scene => ("Scene", "Scenes"),
+        FileKind.Prefab => ("Prefab", "Prefabs"),
         FileKind.Record => ("Record", "Records"),
         FileKind.Font => ("Font", "Fonts"),
         _ => ("File", "Files"),
@@ -33,13 +34,15 @@ internal static class FileLook
     /// <summary>A drawing of a kind of file in a square this big, in the kind's own colour.</summary>
     public static UiView Glyph(FileKind kind, float size) => new Canvas(draw => Draw(draw, kind, size, Ink(kind))).Frame(size, size);
 
-    private static Color Ink(FileKind kind) => Color.Hex(kind switch
+    /// <summary>The colour of a kind of file.</summary>
+    public static Color Ink(FileKind kind) => Color.Hex(kind switch
     {
         FileKind.Folder => "#C9A25B",
         FileKind.Model => "#6FA8DC",
         FileKind.Texture => "#7DBB7A",
         FileKind.Sound => "#D98C5F",
         FileKind.Scene => "#A78BDB",
+        FileKind.Prefab => "#4FA3FF",
         FileKind.Record => "#5FB8B0",
         FileKind.Font => "#C77FA5",
         _ => "#8C9099",
@@ -83,6 +86,14 @@ internal static class FileLook
                 draw.Line(At(0.5f, 0.56f), At(0.08f, 0.78f), ink, line);
                 draw.Line(At(0.5f, 0.56f), At(0.92f, 0.78f), ink, line);
                 draw.Polyline([At(0.08f, 0.78f), At(0.5f, 0.96f), At(0.92f, 0.78f)], ink, line);
+                break;
+            case FileKind.Prefab:
+                // Four diamonds that make one, as one thing of several parts.
+                foreach (var (x, y) in (ReadOnlySpan<(float, float)>)[(0.5f, 0.22f), (0.78f, 0.5f), (0.5f, 0.78f), (0.22f, 0.5f)])
+                {
+                    Outline(draw, [At(x, y - 0.17f), At(x + 0.17f, y), At(x, y + 0.17f), At(x - 0.17f, y)], ink, line);
+                }
+
                 break;
             case FileKind.Record:
                 Outline(draw, [At(0.18f, 0.08f), At(0.82f, 0.08f), At(0.82f, 0.92f), At(0.18f, 0.92f)], ink, line);

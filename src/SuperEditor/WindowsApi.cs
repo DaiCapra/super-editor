@@ -67,6 +67,9 @@ internal static class WindowsApi
     public const int SwShowInactive = 8;
     public const int SwRestore = 9;
 
+    public const uint MonitorDefaultToNull = 0;
+    public const uint MonitorDefaultToNearest = 2;
+
     /// <summary>The first window inside another.</summary>
     public const uint GwChild = 5;
 
@@ -107,6 +110,15 @@ internal static class WindowsApi
     public delegate void MessageAnswer(nint window, uint message, nint state, nint result);
 
     public delegate bool WindowVisitor(nint window, nint state);
+
+    /// <summary>A screen, as Windows tells of it. Its fields are those of MONITORINFO.</summary>
+    public struct MonitorDetails
+    {
+        public int Size;
+        public WindowBounds Monitor;
+        public WindowBounds Work;
+        public uint Flags;
+    }
 
     /// <summary>A kind of window, as Windows is told of it. Its fields are those of WNDCLASSEXW.</summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -209,6 +221,19 @@ internal static class WindowsApi
 
     [DllImport("user32.dll")]
     public static extern bool IsZoomed(nint window);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(nint window);
+
+    /// <summary>The screen a rectangle is on, or zero when it's on none and the flags ask for that.</summary>
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromRect(ref WindowBounds bounds, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern bool GetMonitorInfoW(nint monitor, ref MonitorDetails details);
 
     [DllImport("user32.dll")]
     public static extern bool ShowWindow(nint window, int command);

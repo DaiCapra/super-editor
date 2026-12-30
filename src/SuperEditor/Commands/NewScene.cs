@@ -16,13 +16,14 @@ internal static class NewScene
     /// <summary>Refuses a name that no scene can have, or that one has, and gives the file it goes in.</summary>
     public static string FileOf(CommandCall call, string scene)
     {
-        if (!scene.Split(ScenePath.Separator).All(NewRecord.CanBeFile))
+        string word = SceneNames.WordFor(scene);
+        if (!SceneNames.Plain(scene).Split(ScenePath.Separator).All(NewRecord.CanBeFile))
         {
-            throw new CommandRefused($"{CommandArguments.Written(scene)} can't be a scene's name, as its file is called that too. Use letters, numbers and dashes, such as before-the-crash.");
+            throw new CommandRefused($"{CommandArguments.Written(scene)} can't be a {word}'s name, as its file is called that too. Use letters, numbers and dashes, such as before-the-crash.");
         }
 
         string file = SceneTree.FileOf(call, scene);
-        return call.Values.Text(file) is null ? file : throw new CommandRefused($"There's a scene {scene} already, in {file}. Pick another name.");
+        return call.Values.Text(file) is null ? file : throw new CommandRefused($"There's a {word} {scene} already, in {file}. Pick another name.");
     }
 
     /// <summary>The whole file of a scene. In a project it says which schema a text editor uses for it.</summary>
@@ -31,7 +32,7 @@ internal static class NewScene
     {
         string schema = call.Scenes.Project is null
             ? ""
-            : $"{Step}\"$schema\": {JsonValues.Text(RelativePaths.From(ContentFolder.Above($"{ContentFiles.Scenes}/{scene}"), SchemaFile))},\n";
+            : $"{Step}\"$schema\": {JsonValues.Text(RelativePaths.From(ContentFolder.Above(ContentFiles.PathOf(scene)), SchemaFile))},\n";
         return $"{{\n{schema}{Step}\"{SceneReader.EntitiesKey}\": {entities}\n}}\n";
     }
 }

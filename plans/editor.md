@@ -17,6 +17,7 @@ These are partly built:
 - [live-game.md](live-game.md): running the game beside the editor. Play, Stop, Pause, Step and Record work, and the hierarchy and the properties show what's inside the running game and change it, over the link in [game-link.md](game-link.md).
 - [content-browser.md](content-browser.md): viewing and finding project files. It's done, but for moving whole folders and dragging a file into the scene view.
 - [scenes.md](scenes.md): scenes as data files, modelled on Godot's, the scene view, and editing them, also in the running game. It's done, but for a few small things and two that need the engine.
+- [prefabs.md](prefabs.md): things to place, such as a torch, apart from the scenes a game goes to. It's done in the editor, and needs the engine's side in `super`'s `main`.
 
 What is left is built in this order:
 
@@ -80,7 +81,7 @@ The editor starts as the last run left it. This is partly done.
 - `EditorMemory` holds everything that's remembered, each thing a plain class with its defaults, kept as a JSON file of its own in the person's own folder. None of it is part of a project.
 - A new thing to remember is a class, `memory.Of<T>()` and changes made through `Remembered<T>.Change`. Reading it at the start and saving it need nothing more.
 - Every change is saved as it's made, so nothing is lost when the editor is closed or stopped. A save that fails is said once, and the next change tries again.
-- Remembered now: the settings, what's folded in the forms and which columns a table shows, how the scene view draws, and where the panels are and which show.
+- Remembered now: the settings, what's folded in the forms and which columns a table shows, the projects that were opened, how the scene view draws, and where the panels are and which show.
 - A start-up option that says what shows, such as `--draw` or `--log`, and every `--screenshot`, starts from what's asked for and leaves the memory alone.
 
 Still open: the camera and what's selected in each scene, the scene and the record that were open, the window's size and place, and anything remembered for one project alone, which could be kept in the project's `.super-editor` folder.

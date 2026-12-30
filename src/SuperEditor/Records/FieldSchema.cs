@@ -4,6 +4,7 @@ using System.Text.Json;
 using SuperEditor.Browser;
 using SuperEditor.Fields;
 using SuperEditor.Files;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Records;
 
@@ -83,13 +84,20 @@ public sealed class FieldSchema : IFieldSchema
     public IReadOnlyList<string> To => TextsIn(Hint("to"));
 
     /// <summary>Whether it's the name of something there's a list of: a file, a record, a scene or an entity of the open scene.</summary>
-    public bool NamesSomething => FileKind is not null || (IsOnly("string") && Kind is SceneKind or EntityKind);
+    public bool NamesSomething => FileKind is not null || (IsOnly("string") && Kind is SceneKind or PrefabKind or EntityKind);
 
     /// <summary>Whether it's the name of a model, by itself or for its skeleton.</summary>
     public bool IsModel => Kind is "modelRef" or "rig";
 
     /// <summary>What <see cref="Kind"/> is for the name of a scene.</summary>
     internal const string SceneKind = "scene";
+
+    /// <summary>What <see cref="Kind"/> is for the name of a prefab.</summary>
+    internal const string PrefabKind = "prefab";
+
+    /// <summary>The names this can have among those of scenes and prefabs, as a file writes them, or null when it's for neither.</summary>
+    internal IReadOnlyList<string>? AmongScenes(IReadOnlyList<string> names) =>
+        Kind is SceneKind or PrefabKind ? [.. names.Where(name => SceneNames.IsPrefab(name) == (Kind == PrefabKind)).Select(SceneNames.Plain)] : null;
 
     /// <summary>What <see cref="Kind"/> is for the path of an entity in the same scene.</summary>
     internal const string EntityKind = "entity";

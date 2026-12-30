@@ -87,5 +87,5 @@ public sealed class LiveOrigins(LiveWorld world, SceneSession session)
 
     /// <summary>The path that a running game has for the entity with this key.</summary>
     private static string PathInGame(string key) =>
-        WholeScene.PathInside(key) is { } inside ? ScenePath.Join(WholeScene.OwnerOf(key), inside) : key;
+        WholeScene.PathOf(key);
 }

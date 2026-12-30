@@ -16,7 +16,7 @@ public sealed record SceneReading(Scene? Scene, IReadOnlyList<SceneProblem> Prob
 
 /// <summary>
 /// Reads a scene file: JSON, with comments and trailing commas, whose <c>entities</c> are keyed by name. In an entity,
-/// <c>children</c> holds more entities, <c>scene</c> names a scene placed there, and every other key is a component. A
+/// <c>children</c> holds more entities, <c>scene</c> names a scene placed there and <c>prefab</c> a prefab, and every other key is a component. A
 /// game reads none of a file that has a mistake in it, and this reads what it can and says what's wrong.
 /// </summary>
 /// <remarks>
@@ -28,12 +28,16 @@ public static class SceneReader
     internal const string EntitiesKey = "entities";
     internal const string ChildrenKey = "children";
     internal const string SceneKey = "scene";
+    internal const string PrefabKey = "prefab";
 
     private const string SchemaKey = "$schema";
     private const string HalfLetter = "A name or a text here has a \\u escape for half a letter, with the other half missing.";
 
     /// <summary>Whether a key in an entity is one of the format's own and not a component.</summary>
-    internal static bool IsOwnKey(string key) => key is ChildrenKey or SceneKey;
+    internal static bool IsOwnKey(string key) => key is ChildrenKey || IsPlacing(key);
+
+    /// <summary>Whether a key in an entity names what's placed there.</summary>
+    internal static bool IsPlacing(string key) => key is SceneKey or PrefabKey;
 
     public static SceneReading Read(string text) => Read(Encoding.UTF8.GetBytes(text));
 
@@ -164,9 +168,9 @@ public static class SceneReader
             {
                 children = ReadEntities(ref reader, path, found);
             }
-            else if (key == SceneKey && placed is null && reader.TokenType == JsonTokenType.String)
+            else if (IsPlacing(key) && placed is null && reader.TokenType == JsonTokenType.String && !SceneNames.IsPrefab(reader.GetString()!))
             {
-                placed = reader.GetString();
+                placed = key == PrefabKey ? reader.GetString() + SceneNames.PrefabExtension : reader.GetString();
             }
             else if (!IsOwnKey(key) && !components.ContainsKey(key))
             {
@@ -176,8 +180,12 @@ public static class SceneReader
             }
             else
             {
-                string wrong = key == SceneKey && placed is null
-                    ? $"\"{SceneKey}\" names the scene placed here, such as \"props/torch\"."
+                string example = key == PrefabKey ? "props/torch" : "rooms/hall";
+                string extended = key == PrefabKey ? " with no extension" : $", and that's a prefab. Place it with \"{PrefabKey}\" and no extension";
+                string wrong = IsPlacing(key) && placed is null
+                    ? $"\"{key}\" names the {key} placed here{(reader.TokenType == JsonTokenType.String ? $"{extended}." : $", such as \"{example}\".")}"
+                    : IsPlacing(key) && key != SceneNames.WordFor(placed!)
+                    ? $"The entity \"{name}\" has both \"{SceneKey}\" and \"{PrefabKey}\", and can only place one. Only the first is read."
                     : $"The entity \"{name}\" has \"{key}\" twice. Only the first is read.";
                 found.Problems.Add(new SceneProblem(keyLine, wrong, path));
                 reader.Skip();

@@ -85,7 +85,9 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
     /// The command that sets a value, for the parts of the window that change one, such as a field or a drag. The value
     /// is named as it is here, and <paramref name="json"/> is what it becomes, or null to take it out.
     /// </summary>
-    public static string Command(string scene, string entity, string value, string? json) => Command(scene, [entity], value, json);
+    /// <param name="entity">The entity's path, or the key that the <see cref="WholeScene"/> has for one inside a placed scene.</param>
+    public static string Command(string scene, string entity, string value, string? json) =>
+        Command(scene, [WholeScene.OwnerOf(entity)], WholeScene.PathInside(entity) is { } inside ? ScenePath.Join(inside, value) : value, json);
 
     /// <summary>The same for a value of several entities, which one command and one undo changes in them all.</summary>
     public static string Command(string scene, IReadOnlyList<string> entities, string value, string? json)
@@ -174,7 +176,7 @@ public sealed class SceneValue(RecordedValues values, SceneTree tree, string ent
         return ScenePath.NameOf(at[0]) switch
         {
             SceneReader.ChildrenKey => throw new CommandRefused($"{at[0]} isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle."),
-            SceneReader.SceneKey => throw new CommandRefused($"{at[0]} isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform."),
+            SceneReader.SceneKey or SceneReader.PrefabKey => throw new CommandRefused($"{at[0]} isn't a component: it's how a scene file says which {ScenePath.NameOf(at[0])} is placed there. Name a component, such as transform."),
             _ => at,
         };
     }

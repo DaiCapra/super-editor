@@ -251,6 +251,35 @@ public sealed class DockingTests : IDisposable
     }
 
     [Fact]
+    public void The_middle_button_on_a_tab_puts_that_panel_away()
+    {
+        using var run = Start();
+        run.Game.Panels.Drop(EditorPanel.Properties, new DockSpot(DockSide.Tabs, run.Game.Panels.PlaceOf(EditorPanel.Hierarchy), default));
+        run.Game.Panels.Show(EditorPanel.Hierarchy);
+        run.Ticks(3);
+
+        // The tab behind, so the one in front is told apart from the one that was clicked.
+        run.Click(Tab(EditorPanel.Properties), MouseButton.Middle);
+        run.Ticks(2);
+
+        Assert.False(run.Has(Tab(EditorPanel.Properties)));
+        Assert.True(run.Has("hierarchy"));
+    }
+
+    [Fact]
+    public void The_middle_button_beside_the_tabs_puts_the_panel_in_front_away()
+    {
+        using var run = Start();
+        var header = run.FrameOf(DockHeader.HeaderId(EditorPanel.Hierarchy));
+
+        run.ClickAt(new Vector2(header.Right - 8f, header.Middle.Y), MouseButton.Middle);
+        run.Ticks(2);
+
+        Assert.False(run.Has("hierarchy"));
+        Assert.Equal(0f, run.FrameOf("scene-view").X);
+    }
+
+    [Fact]
     public void Every_panel_can_be_put_away()
     {
         using var run = Start();

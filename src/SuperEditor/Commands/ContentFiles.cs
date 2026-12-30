@@ -23,6 +23,9 @@ internal static partial class ContentFiles
     /// <summary>The folder that scenes are in, which is also what their schema is called.</summary>
     public const string Scenes = "scenes";
 
+    /// <summary>The folder that prefabs are in.</summary>
+    public const string Prefabs = "prefabs";
+
     /// <summary>The endings of two parts that say what a file is, which the engine tells from the last part alone.</summary>
     private static readonly string[] LongEndings = [".material.cs", ".material.json", ".ambience.json", ".lut.png"];
 
@@ -31,7 +34,12 @@ internal static partial class ContentFiles
 
     /// <summary>The name of the scene in a file, or null when it's no scene's.</summary>
     public static string? SceneIn(string path) =>
-        ContentFolder.IsIn(path, Scenes) && SceneFolder.IsScene(NameOf(path)) ? path[(Scenes.Length + 1)..^SceneFolder.Extension.Length] : null;
+        ContentFolder.IsIn(path, Scenes) && SceneFolder.IsScene(NameOf(path)) ? path[(Scenes.Length + 1)..^SceneFolder.Extension.Length]
+        : ContentFolder.IsIn(path, Prefabs) && SceneNames.IsPrefab(path) && !NameOf(path).StartsWith('.') ? path[(Prefabs.Length + 1)..]
+        : null;
+
+    /// <summary>The path of the file that a scene of this name has.</summary>
+    public static string PathOf(string scene) => $"{(SceneNames.IsPrefab(scene) ? Prefabs : Scenes)}/{SceneFolder.FileNameOf(scene)}";
 
     /// <summary>
     /// The path of the file a name is of, or null when it's a record's name to look up. A name is a record's when there's

@@ -43,8 +43,10 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
 
     /// <summary>Whether a row is of something that's selected.</summary>
     public bool IsSelected(HierarchyRow row) => row.InGame ? live!.Selected == row.Path
-        : row.Placed ? live is { OnlyInGame: true, Selected: { } id } && live.Origins.KeyOf(id) == row.Path
-        : session.IsSelected(row.Path);
+        : session.IsSelected(row.Path) || IsShown(row);
+
+    /// <summary>Whether a row is of something inside a placed scene that's selected in the running game.</summary>
+    private bool IsShown(HierarchyRow row) => row.Placed && live is { OnlyInGame: true, Selected: { } id } && live.Origins.KeyOf(id) == row.Path;
 
     public void Select(HierarchyRow row, bool reveal = false)
     {
@@ -73,6 +75,11 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
     /// <summary>Shows what's under a row, or hides it when it shows.</summary>
     public void Toggle(HierarchyRow row)
     {
+        if (session.Filter.Length > 0)
+        {
+            return;
+        }
+
         if (row.InGame)
         {
             live!.Toggle(row.Path);
@@ -91,7 +98,7 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
     {
         if (extend && live is not { OnlyInGame: true })
         {
-            if (HierarchyRows.Step([.. session.Rows.Where(row => !row.Placed).Select(row => row.Path)], session.Selected, step) is { } path)
+            if (HierarchyRows.Step([.. session.Rows.Where(row => !row.Placed && !row.Context).Select(row => row.Path)], session.Selected, step) is { } path)
             {
                 session.SelectTo(path, reveal: true);
             }
@@ -99,11 +106,10 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
             return;
         }
 
-        // What's selected inside a placed scene has a row that no key goes to, and is where the way starts all the same.
-        var rows = Rows.Where(row => !row.Placed || IsSelected(row)).ToList();
+        var rows = Rows.Where(row => !row.TakenOut).ToList();
         int at = rows.FindIndex(IsCurrent);
         int to = at < 0 ? (step > 0 ? 0 : rows.Count - 1) : Math.Clamp(at + step, 0, rows.Count - 1);
-        if (rows.ElementAtOrDefault(to) is { Placed: false } row)
+        if (rows.ElementAtOrDefault(to) is { } row)
         {
             Select(row, reveal: true);
         }
@@ -121,7 +127,7 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
         {
             Toggle(row);
         }
-        else if (Under(row).FirstOrDefault(under => !under.Placed) is { } child)
+        else if (Under(row).FirstOrDefault(under => !under.TakenOut) is { } child)
         {
             Select(child, reveal: true);
         }
@@ -141,11 +147,12 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
             return;
         }
 
-        if (row is { HasChildren: true, Open: true })
+        // A search has everything open, so there's nothing to close.
+        if (row is { HasChildren: true, Open: true } && session.Filter.Length == 0)
         {
             Toggle(row);
         }
-        else if (Rows.TakeWhile(other => other != row).LastOrDefault(other => other.Depth < row.Depth && !other.Placed) is { } parent)
+        else if (Rows.TakeWhile(other => other != row).LastOrDefault(other => other.Depth < row.Depth) is { } parent)
         {
             Select(parent, reveal: true);
         }
@@ -155,17 +162,19 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
     private HierarchyRow? Current => Rows.FirstOrDefault(IsCurrent);
 
     /// <summary>Of several that are selected, it's the one that was picked last.</summary>
-    private bool IsCurrent(HierarchyRow row) => row.InGame || row.Placed ? IsSelected(row) : row.Path == session.Selected;
+    private bool IsCurrent(HierarchyRow row) => row.InGame ? IsSelected(row) : row.Path == session.Selected || IsShown(row);
 
     private IEnumerable<HierarchyRow> Under(HierarchyRow row) => Rows.SkipWhile(other => other != row).Skip(1).TakeWhile(under => under.Depth > row.Depth);
 
     private List<HierarchyRow> List(LiveView live)
     {
-        var rows = new List<HierarchyRow>(session.Rows.Count);
+        bool searches = session.Filter.Length > 0;
+        var scene = searches ? session.UnfoldedRows : session.Rows;
+        var rows = new List<HierarchyRow>(scene.Count);
 
         // The scene's rows that have some of the game's to come after everything else under them, the deepest on top.
         var open = new Stack<HierarchyRow>();
-        foreach (var row in session.Rows)
+        foreach (var row in scene)
         {
             Finish(row.Depth);
             if (row.TakenOut || live.RowsUnder(row.Path).Count == 0)
@@ -174,7 +183,7 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
                 continue;
             }
 
-            var holder = row with { HasChildren = true, Open = !session.IsCollapsed(row.Path) };
+            var holder = row with { HasChildren = true, Open = searches || !session.IsCollapsed(row.Path) };
             rows.Add(holder);
             if (holder.Open)
             {
@@ -184,7 +193,7 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
 
         Finish(0);
         Add("", 0);
-        return rows;
+        return searches ? [.. HierarchyRows.Matching(rows, session.Filter)] : rows;
 
         void Finish(int depth)
         {

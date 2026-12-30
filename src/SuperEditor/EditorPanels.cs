@@ -33,6 +33,10 @@ public sealed class EditorPanels
     private DockLayout _layout;
     private DockPlaces? _places;
     private UiRect _room;
+    private EditorPanel? _maximize;
+
+    /// <summary>Whether someone has asked for something else since <see cref="_maximize"/> was asked for.</summary>
+    private bool _released;
 
     /// <param name="kept">How they were before. Without it they're where they usually are, and nothing is kept.</param>
     public EditorPanels(Remembered<OpenPanels>? kept = null)
@@ -60,7 +64,10 @@ public sealed class EditorPanels
     }
 
     /// <summary>Where everything is now. It's another one whenever something in it is.</summary>
-    public DockPlaces Places => _places ??= DockPlaces.Of(_layout, _room, IsOpen);
+    public DockPlaces Places => _places ??= Arranged();
+
+    /// <summary>The panel whose group has all the room now, or null while every panel is in its place.</summary>
+    public EditorPanel? Maximized => _released ? null : _maximize;
 
     /// <summary>
     /// The panel that was worked in last, of the ones that have keys of their own: the scene, which the hierarchy counts as
@@ -113,6 +120,11 @@ public sealed class EditorPanels
     public void Show(EditorPanel panel)
     {
         Work(panel);
+        if (Maximized is { } maximized && !_layout.GroupOf(maximized).Tabs.Contains(panel))
+        {
+            Release();
+        }
+
         bool behind = !IsVisible(panel);
         bool under = _layout.FloatOf(panel) is { } floating && _layout.Floating[^1] != floating;
         if (!behind && !under)
@@ -124,6 +136,20 @@ public sealed class EditorPanels
         _layout.Bring(panel);
         Raise(panel);
         Changed();
+    }
+
+    /// <summary>
+    /// Gives a panel's group all the room, or with null puts every panel back in its place. The layout stays as it is.
+    /// Asking for a panel of another group, or moving one, ends it until another panel or null has been asked for.
+    /// </summary>
+    public void Maximize(EditorPanel? panel)
+    {
+        if (panel != _maximize)
+        {
+            _maximize = panel;
+            _released = false;
+            Moved();
+        }
     }
 
     /// <summary>Puts a panel away. The others in its place stay.</summary>
@@ -226,6 +252,7 @@ public sealed class EditorPanels
     public void Reset()
     {
         _layout = DockLayout.Usual();
+        Release();
         Work(EditorPanel.Scene);
         Changed();
     }
@@ -315,8 +342,26 @@ public sealed class EditorPanels
     private void Settled(EditorPanel panel)
     {
         _layout.Closed.Remove(panel);
+        Release();
         Work(panel);
         Changed();
+    }
+
+    private void Release()
+    {
+        if (Maximized is not null)
+        {
+            _released = true;
+            Moved();
+        }
+    }
+
+    private DockPlaces Arranged()
+    {
+        var places = DockPlaces.Of(_layout, _room, IsOpen);
+        return Maximized is { } panel && places.Places.FirstOrDefault(place => place.Front == panel) is { } group
+            ? new DockPlaces(_room, [group with { Bounds = _room, Floating = null }], [])
+            : places;
     }
 
     private void Changed()

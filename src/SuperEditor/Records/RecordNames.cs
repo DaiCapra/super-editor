@@ -4,7 +4,7 @@ namespace SuperEditor.Records;
 
 /// <summary>
 /// What the list and the table do with whole records: add, copy, rename and delete them. Each is one command, and one
-/// that's refused changes nothing and the status bar says why. It also keeps the id that's being typed for a record.
+/// that's refused changes nothing and the log says why. It also keeps the id that's being typed for a record.
 /// </summary>
 public sealed class RecordNames(RecordSession records, ICommandRunner commands) : NameEdits
 {

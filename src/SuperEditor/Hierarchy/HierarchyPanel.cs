@@ -1,12 +1,17 @@
 using Super.Ui;
+using SuperEditor.Browser;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Hierarchy;
 
 /// <summary>
 /// The hierarchy: the open scene's entities as a tree, each under its parent, with the one that's selected marked.
 /// A click selects an entity, with Ctrl or Shift along with others, and the arrow beside one with children shows or
-/// hides them. A double click points the scene view's camera at an entity. An entity dragged onto another goes under it, and one dragged onto the empty part goes to the top of the
-/// scene, with the other selected ones when it's one of them. A right click on the empty part adds an entity or places a scene.
+/// hides them. A double click points the scene view's camera at an entity. An entity dragged onto another goes under
+/// it, and one dragged onto the empty part goes to the top of the scene, with the other selected ones when it's one of
+/// them. A right click on the empty part adds an entity or places a prefab or a scene, and one of those can be dragged
+/// here from the files.
+/// The field over the rows searches the names, and shows what matches with what it's under.
 /// While a game runs, the entities that only the game has are among them, and quieter.
 /// </summary>
 public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, HierarchyEdits Edits, HierarchyClicks Clicks) : UiView
@@ -17,6 +22,10 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
     /// <summary>The id of the field an entity's name is typed in.</summary>
     public const string NameId = "hierarchy-name";
 
+    /// <summary>The ids of the search field over the rows and of the button that empties it.</summary>
+    public const string SearchId = "hierarchy-search";
+    public const string ClearId = "hierarchy-search-clear";
+
     /// <summary>The id of the empty part under the rows.</summary>
     public const string EmptyId = "hierarchy-empty";
 
@@ -26,6 +35,9 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
     /// <summary>The id of the arrow that shows and hides the children of the entity at a path.</summary>
     public static string ArrowId(string path) => "fold:" + path;
 
+    /// <summary>The id of the dot on the row of an entity that's changed here from what a placed scene or a prefab has.</summary>
+    public static string ChangedId(string path) => "changed:" + path;
+
     protected override UiView Build()
     {
         // The rows are other rows after the files are read again and after something is folded.
@@ -33,16 +45,28 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
         var rows = Use(() => Rows.Rows);
         int reveals = Use(() => Rows.Reveals);
         var names = Use(() => Session.Names);
-        var content = Tree(rows, names, reveals).Stretched();
+        string filter = Use(() => Session.Filter);
+        bool searches = Use(() => Session.Scene is not null) || filter.Length > 0;
+        var content = new VStack(HorizontalAlignment.Leading, 0f)
+        {
+            searches ? new SearchBox("Search", filter, Session.Search, SearchId, ClearId).Padding(8f, 6f) : null,
+            Tree(rows, names, reveals).Stretched(),
+        }
+        .Stretched();
         return EditorLook.Panel(content, Environment.Theme.Colors).Id("hierarchy");
     }
 
-    /// <summary>What can be added at the top of the scene: an entity, or one that places another scene.</summary>
+    /// <summary>What can be added at the top of the scene: an entity, or one that places a prefab or another scene.</summary>
     private MenuItem[] Additions(IReadOnlyList<string> names)
     {
-        var scenes = names.Where(name => name != Session.Name).Select(name => new MenuItem($"Place {name}", () => Edits.Place(name))).ToArray();
-        var entity = new MenuItem("Add entity", () => Edits.Add(null));
-        return scenes.Length == 0 ? [entity] : [entity, MenuItem.Divider, .. scenes];
+        var prefabs = names.Where(name => SceneNames.IsPrefab(name) && Edits.CanPlace(name)).Select(name => new MenuItem($"Place {SceneNames.Plain(name)}", () => Edits.Place(name))).ToArray();
+        var scenes = names.Where(name => !SceneNames.IsPrefab(name) && Edits.CanPlace(name)).Select(name => new MenuItem($"Place scene {name}", () => Edits.Place(name))).ToArray();
+        return
+        [
+            new MenuItem("Add entity", () => Edits.Add(null)),
+            .. prefabs.Length == 0 ? prefabs : [MenuItem.Divider, .. prefabs],
+            .. scenes.Length == 0 ? scenes : [MenuItem.Divider, .. scenes],
+        ];
     }
 
     private UiView Tree(IReadOnlyList<HierarchyRow> rows, IReadOnlyList<string> names, int reveals)
@@ -53,6 +77,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
             { Name: null, Names.Count: > 0 } => "No scene open.",
             { Name: null } => "No scenes.",
             { Scene: null } => "Couldn't read the scene.",
+            _ when rows.Count == 0 && Session.Filter.Length > 0 => "No matches.",
             _ => null,
         };
         if (note is not null && rows.Count == 0)
@@ -77,7 +102,8 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
     private UiView Empty(IReadOnlyList<string> names) => new VStack()
         .Frame(minHeight: RowHeight, maxWidth: UiExtensions.Infinity, maxHeight: UiExtensions.Infinity)
         .Background(Environment.Theme.Colors.Surface)
-        .DropTarget<CarriedEntity>(carried => Edits.Move(Edits.With(carried.Path), null), carried => HierarchyEdits.CanMove(Edits.With(carried.Path), null))
+        .DropTarget<CarriedFile>(carried => Edits.Place(carried), carried => Edits.CanPlace(carried))
+        .DropTarget<CarriedEntity>(carried => Edits.Move(Edits.With(carried.Path), null), carried => Edits.CanMoveToTop(Edits.With(carried.Path)))
         .ContextMenu(Additions(names))
         .Id(EmptyId);
 }

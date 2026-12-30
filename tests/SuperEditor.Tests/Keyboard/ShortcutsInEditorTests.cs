@@ -206,8 +206,6 @@ public sealed class ShortcutsInEditorTests : IDisposable
         // One with no shortcut has only its text.
         Assert.Single(TipOf("scene-tool:grid"));
 
-        _run.Click(DockHeader.TabId(EditorPanel.Game));
-        Assert.Contains("F5", TipOf(GameViewPane.StartId));
         _run.Press(Key.F5);
         Assert.Contains("F6", TipOf(PlayControls.StopId));
     }

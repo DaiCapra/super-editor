@@ -75,7 +75,7 @@ public sealed class TransformFieldsTests : IDisposable
 
     [Theory]
     [InlineData("title-bar")]
-    [InlineData("status")]
+    [InlineData("status-bar")]
     [InlineData("scene-view")]
     [InlineData("edit:" + Y)]
     public void Sends_what_was_typed_when_something_else_in_the_window_is_clicked(string clicked)

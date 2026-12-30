@@ -29,8 +29,8 @@ public sealed record HandledEntity(string Path, TransformValues Values, Matrix4x
     public Vector3 Place => Vector3.Transform(Values.Position, Parent);
 
     /// <summary>
-    /// The entities at these paths that can be changed: the scene's own that have a transform, which can be the one of the
-    /// entity whose place they took, and whose parent isn't squashed flat.
+    /// The entities at these paths that can be changed: those that have a transform, which can be the one of the
+    /// entity whose place they took, and whose parent isn't squashed flat. One inside a placed scene is changed in that place only.
     /// </summary>
     public static IReadOnlyList<HandledEntity> Of(WholeScene? whole, IReadOnlyList<PlacedEntity> placed, IReadOnlyList<string> paths)
     {
@@ -45,7 +45,7 @@ public sealed record HandledEntity(string Path, TransformValues Values, Matrix4x
         foreach (string path in paths)
         {
             if (whole.Scene.Find(path) is { } entity && SceneTransform.Values(entity) is { } values
-                && places.TryGetValue(path, out var place) && place.Owner == path)
+                && places.TryGetValue(path, out var place))
             {
                 var parent = place.Parent is { } above ? places[above].World : Matrix4x4.Identity;
                 if (Matrix4x4.Invert(parent, out _))

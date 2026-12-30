@@ -71,8 +71,8 @@ public class SampleSceneTests
     {
         using var schema = JsonDocument.Parse(File.ReadAllText(Path.Combine(Repository.Sample, "content", ".schemas", "scenes.schema.json")));
         var known = schema.RootElement.GetProperty("$defs").GetProperty("entity").GetProperty("properties");
-        string[] scenes = ["crypt", "props/torch"];
-        foreach (var entity in scenes.SelectMany(scene => Entities(TextFiles.Read(Path.Combine(Repository.Sample, "content", "scenes", scene + ".scene")))))
+        string[] files = ["scenes/crypt.scene", "prefabs/props/torch.prefab"];
+        foreach (var entity in files.SelectMany(file => Entities(TextFiles.Read(Path.Combine(Repository.Sample, "content", file)))))
         {
             Assert.All(entity.Components.Keys, component => Assert.True(known.TryGetProperty(component, out _), $"{entity.Path} {component}"));
         }

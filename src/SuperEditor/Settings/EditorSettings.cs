@@ -32,6 +32,12 @@ public sealed class EditorSettings
     /// <summary>Whether the game plays in the editor's Game tab, and not in a window of its own.</summary>
     public bool PlayInside { get; set; } = true;
 
+    /// <summary>Whether the Game panel takes the room of all the panels while a game plays in it.</summary>
+    public bool MaximizeGame { get; set; }
+
+    /// <summary>Whether a game that plays in the Game tab covers the whole screen, with nothing of the editor round it.</summary>
+    public bool BorderlessGame { get; set; }
+
     /// <summary>Whether the game plays without sound.</summary>
     public bool MuteGame { get; set; }
 

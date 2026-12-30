@@ -197,6 +197,13 @@ public static class JsonText
             : throw new JsonTextException($"There's nothing at {string.Join('/', path)}.");
     }
 
+    /// <summary>The spaces and tabs that the line a path's value starts on starts with.</summary>
+    public static string IndentOf(string text, IReadOnlyList<string> path)
+    {
+        CheckPath(path);
+        return JsonSpace.Indent(text, Way(text, path)[^1].Start);
+    }
+
     /// <summary>The value that has the last key of a path in it, or would have it, or null when the text has none there.</summary>
     private static JsonPlace? Holder(string text, IReadOnlyList<string> path) => Way(text, path).ElementAtOrDefault(path.Count - 1);
 

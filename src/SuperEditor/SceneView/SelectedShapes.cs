@@ -49,7 +49,7 @@ public sealed class SelectedShapes(ShapeHints hints)
         }
 
         var selected = selection.ToHashSet(StringComparer.Ordinal);
-        PlacedShape[] shown = [.. placed.Where(one => selected.Contains(one.Owner)).SelectMany(Of).Take(Most)];
+        PlacedShape[] shown = [.. placed.Where(one => selected.Contains(one.Owner) || selected.Contains(one.Key)).SelectMany(Of).Take(Most)];
         Shown = shown.Length == 0 && Shown.Count == 0 ? Shown : shown;
     }
 

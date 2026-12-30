@@ -55,6 +55,20 @@ public static class SettingsCatalog
                 settings => settings.PlayInside,
                 (settings, value) => settings.PlayInside = value),
             new ToggleSetting(
+                "interface.maximize-game",
+                "Maximize on play",
+                "Gives the Game tab the whole window while you play.",
+                ["game view", "fullscreen", "full screen", "big", "large", "maximise"],
+                settings => settings.MaximizeGame,
+                (settings, value) => settings.MaximizeGame = value),
+            new ToggleSetting(
+                "interface.borderless-game",
+                "Borderless on play",
+                "Covers the whole screen with the game while you play.",
+                ["fullscreen", "full screen", "immersive", "monitor"],
+                settings => settings.BorderlessGame,
+                (settings, value) => settings.BorderlessGame = value),
+            new ToggleSetting(
                 "interface.mute-game",
                 "Mute the game",
                 "Plays the game without sound.",

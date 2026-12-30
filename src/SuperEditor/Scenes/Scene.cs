@@ -49,8 +49,14 @@ public sealed class SceneEntity
     /// <summary>The line of each key in it, such as a component's name or <c>scene</c>, from 1.</summary>
     internal IReadOnlyDictionary<string, int> Lines { private get; init; } = new Dictionary<string, int>();
 
-    /// <summary>The scene placed here, such as <c>props/torch</c>, or null for an entity that places none.</summary>
+    /// <summary>
+    /// The scene or the prefab placed here, by its name in the editor, such as <c>rooms/hall</c> or
+    /// <c>props/torch.prefab</c>, or null for an entity that places none.
+    /// </summary>
     public string? PlacedScene { get; init; }
+
+    /// <summary>The line of the file that says what's placed here.</summary>
+    internal int PlacedLine => LineOf(SceneNames.WordFor(PlacedScene ?? ""));
 
     /// <summary>Its own children, in the file's order.</summary>
     public IReadOnlyList<SceneEntity> Children { get; init; } = [];

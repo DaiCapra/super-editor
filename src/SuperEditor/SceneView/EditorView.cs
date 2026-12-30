@@ -24,7 +24,7 @@ public sealed class EditorView(SceneSession session, Action? show = null, Action
     public bool Frame(string scene, IReadOnlyList<string> entities)
     {
         Open(scene);
-        if (ScenePlacement.Bounds(session.Placed, placed => entities.Any(entity => ScenePath.IsWithin(placed.Owner, entity))) is not { } bounds)
+        if (ScenePlacement.Bounds(session.Placed, placed => entities.Any(entity => ScenePath.IsWithin(WholeScene.PathOf(placed.Key), entity))) is not { } bounds)
         {
             return false;
         }

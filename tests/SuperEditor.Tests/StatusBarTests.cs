@@ -40,39 +40,28 @@ public class StatusBarTests
     }
 
     [Fact]
-    public void Shows_the_last_the_editor_or_a_command_said_and_marks_it_when_something_went_wrong()
+    public void Says_nothing_of_what_goes_into_the_log()
     {
         var log = new EditorLog();
         using var run = Editor.Start(log: log);
 
-        log.Add(LogKind.Command, "scene set crypt door/handel transform.position [1, 0, 2]");
+        log.Add(LogKind.Editor, "Playing Demo");
         log.Add(LogKind.Command, "crypt has no entity door/handel.", problem: true);
-        log.Add(LogKind.Game, "Loaded 3 catalogs.");
         run.Ticks(2);
-        var refused = run.ShownText.Single(shown => shown.Text == "crypt has no entity door/handel.");
-        Assert.Equal(Theme.Dark.Colors.Warning, refused.Color);
-        Assert.Equal(run.FrameOf("status").X, refused.Frame.X);
-        Assert.DoesNotContain(run.ShownText, shown => shown.Text == "Loaded 3 catalogs.");
 
-        log.Add(LogKind.Command, "Moved door/handle.");
-        run.Ticks(2);
-        var done = run.ShownText.Single(shown => shown.Text == "Moved door/handle.");
-        Assert.Equal(Theme.Dark.Colors.MutedForeground, done.Color);
-        Assert.DoesNotContain(run.ShownText, shown => shown.Text == "crypt has no entity door/handel.");
+        Assert.DoesNotContain(run.ShownText, shown => shown.Text is "Playing Demo" or "crypt has no entity door/handel.");
+        Assert.True(run.Has("toggle-log-problem"));
     }
 
     [Fact]
-    public void Has_the_logs_toggle_at_its_left_end_and_the_text_beside_it()
+    public void Has_the_logs_toggle_at_its_left_end()
     {
-        var log = new EditorLog();
-        log.Add(LogKind.Editor, "Playing Demo");
-        using var run = Editor.Start(log: log);
+        using var run = Editor.Start();
 
         var bar = run.FrameOf("status-bar");
         var toggle = run.FrameOf("toggle-log");
         Assert.Equal(bar.X, toggle.X, 0.01f);
         Assert.Equal((bar.Y, bar.Height), (toggle.Y, toggle.Height));
-        Assert.True(toggle.Right < run.FrameOf("status").X);
     }
 }
 

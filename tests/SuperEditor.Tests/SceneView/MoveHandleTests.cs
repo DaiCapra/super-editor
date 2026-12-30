@@ -70,7 +70,7 @@ public class MoveHandleTests
     [InlineData("nobody")]
     [InlineData("rules")]
     [InlineData("cart/note")]
-    [InlineData("torch//flame")]
+    [InlineData("torch//bracket")]
     [InlineData("flat/on")]
     public void Stands_nowhere_for_what_has_no_position_of_its_own_in_the_open_scene(string? path)
     {
@@ -93,7 +93,7 @@ public class MoveHandleTests
         var lamp = PlaceOf(session, "cart/lamp")!.Value;
         AssertNear(new Vector3(0f, 4f, 0f), lamp.Origin);
         AssertNear(2f * Vector3.UnitX, lamp.Unit(0));
-        Assert.Null(PlaceOf(session, "cart/lamp//flame"));
+        Assert.NotNull(PlaceOf(session, "cart/lamp//flame"));
         Assert.Null(PlaceOf(session, "cart/torch")); // Its scene has two entities at its top, and it holds them with no place of its own.
     }
 

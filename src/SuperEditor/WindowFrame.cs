@@ -53,6 +53,10 @@ public sealed class WindowFrame
     private const float UnscaledDpi = 96f;
 
     private readonly Func<float> _scale;
+    private readonly Func<float, float, float, TitleBarPart> _partAt;
+    private readonly bool _hasGrip;
+    private readonly float _smallestWidth;
+    private readonly float _smallestHeight;
 
     // Windows only holds a pointer to it, so it's kept here for as long as the window is open.
     private readonly WindowProcedure _procedure;
@@ -60,15 +64,29 @@ public sealed class WindowFrame
     private nint _window;
     private bool _overMaximize;
 
+    // How the window was before it covered the screen, or null while it doesn't.
+    private (nint Style, WindowBounds Bounds, bool Maximized)? _uncovered;
+
     // The edges being dragged, where the mouse was when it took them, and where the window was then.
     private WindowEdges _dragged;
     private Point _draggedFrom;
     private WindowBounds _draggedBounds;
 
     /// <param name="scale">How many pixels one unit of the interface covers.</param>
-    public WindowFrame(Func<float> scale)
+    /// <param name="partAt">What the window's title bar has at a point, given the window's width last. Without it, that's <see cref="TitleBar.PartAt"/>.</param>
+    /// <param name="hasGrip">Whether the window has a status bar with a grip in its corner.</param>
+    public WindowFrame(
+        Func<float> scale,
+        Func<float, float, float, TitleBarPart>? partAt = null,
+        bool hasGrip = true,
+        float smallestWidth = SmallestWidth,
+        float smallestHeight = SmallestHeight)
     {
         _scale = scale;
+        _partAt = partAt ?? TitleBar.PartAt;
+        _hasGrip = hasGrip;
+        _smallestWidth = smallestWidth;
+        _smallestHeight = smallestHeight;
         _procedure = Procedure;
     }
 
@@ -79,6 +97,42 @@ public sealed class WindowFrame
     public nint Handle => _window;
 
     public bool Maximized => _window != 0 && IsZoomed(_window);
+
+    /// <summary>
+    /// Where the window is and whether it's maximized, or null while there's none, it's minimized or it covers the screen.
+    /// </summary>
+    public (WindowBounds Bounds, bool Maximized)? Placement =>
+        _window != 0 && _uncovered is null && !IsIconic(_window) && GetWindowRect(_window, out var bounds) ? (bounds, Maximized) : null;
+
+    /// <summary>
+    /// Puts the window at these bounds, maximized or not. Bounds whose top is on no screen, as when one has been
+    /// unplugged, are left alone, as the window couldn't be dragged back. So is a window nobody sees.
+    /// </summary>
+    public void Place(WindowBounds? bounds, bool maximized)
+    {
+        if (_window == 0 || !IsWindowVisible(_window))
+        {
+            return;
+        }
+
+        if (bounds is { } to)
+        {
+            var top = to with { Bottom = to.Top + TopCorner };
+            if (MonitorFromRect(ref top, MonitorDefaultToNull) != 0)
+            {
+                // Twice, as a window that gets to a screen with another scale is resized for it on the way.
+                for (int time = 0; time < 2; time++)
+                {
+                    SetWindowPos(_window, 0, to.Left, to.Top, to.Width, to.Height, SwpNoZOrder | SwpNoActivate);
+                }
+            }
+        }
+
+        if (maximized)
+        {
+            ShowWindow(_window, SwMaximize);
+        }
+    }
 
     /// <summary>The edges a drag moves when Windows says this is under the mouse, or none for a part that resizes nothing.</summary>
     public static WindowEdges EdgesOf(nint hit) => hit switch
@@ -150,6 +204,52 @@ public sealed class WindowFrame
         AdjustWindowRectExForDpi(ref outer, style, false, 0, GetDpiForWindow(window));
         SetWindowLongPtrW(window, GwlStyle, (nint)style);
         SetWindowPos(window, 0, outer.Left, bounds.Top, outer.Width, outer.Bottom - bounds.Top, SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+    }
+
+    /// <summary>
+    /// Has the window cover all of the screen it's on, the taskbar too and with no border, or puts it back as it was.
+    /// It's to be called every tick, as it does nothing while the window already is that way.
+    /// </summary>
+    public void Cover(bool on)
+    {
+        if (_window == 0 || on == _uncovered is not null || IsIconic(_window))
+        {
+            return;
+        }
+
+        if (on)
+        {
+            bool maximized = Maximized;
+            if (maximized)
+            {
+                ShowWindow(_window, SwRestore);
+            }
+
+            var screen = new MonitorDetails { Size = Marshal.SizeOf<MonitorDetails>() };
+            nint style = GetWindowLongPtrW(_window, GwlStyle);
+            GetWindowRect(_window, out var bounds);
+            if (!GetMonitorInfoW(MonitorFromRect(ref bounds, MonitorDefaultToNearest), ref screen))
+            {
+                return;
+            }
+
+            _uncovered = (style, bounds, maximized);
+            _dragged = WindowEdges.None;
+            SetWindowLongPtrW(_window, GwlStyle, style & ~(nint)WsOverlappedWindow);
+            var all = screen.Monitor;
+            SetWindowPos(_window, 0, all.Left, all.Top, all.Width, all.Height, SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+        }
+        else
+        {
+            var (style, to, maximized) = _uncovered!.Value;
+            _uncovered = null;
+            SetWindowLongPtrW(_window, GwlStyle, style);
+            SetWindowPos(_window, 0, to.Left, to.Top, to.Width, to.Height, SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+            if (maximized)
+            {
+                ShowWindow(_window, SwMaximize);
+            }
+        }
     }
 
     public void Minimize()
@@ -300,6 +400,12 @@ public sealed class WindowFrame
     /// <summary>What Windows should take a point inside the window for, given in screen coordinates.</summary>
     private nint HitAt(nint screenPoint)
     {
+        // The game has all of a window that covers the screen: there's no title bar to hold and no edge to drag.
+        if (_uncovered is not null)
+        {
+            return HitClient;
+        }
+
         var point = Unpack(ToClient(screenPoint));
         GetClientRect(_window, out var inside);
         bool resizes = !Maximized;
@@ -311,12 +417,12 @@ public sealed class WindowFrame
         }
 
         float scale = _scale();
-        if (resizes && StatusBar.IsGrip(point.X / scale, point.Y / scale, inside.Right / scale, inside.Bottom / scale))
+        if (resizes && _hasGrip && StatusBar.IsGrip(point.X / scale, point.Y / scale, inside.Right / scale, inside.Bottom / scale))
         {
             return HitBottomRight;
         }
 
-        return TitleBar.PartAt(point.X / scale, point.Y / scale, inside.Right / scale) switch
+        return _partAt(point.X / scale, point.Y / scale, inside.Right / scale) switch
         {
             TitleBarPart.Handle => HitCaption,
             TitleBarPart.Maximize => HitMaximize,
@@ -341,8 +447,8 @@ public sealed class WindowFrame
         GetWindowRect(_window, out var outside);
         GetClientRect(_window, out var inside);
         float scale = _scale();
-        int smallestWidth = (int)MathF.Ceiling(SmallestWidth * scale) + outside.Width - inside.Width;
-        int smallestHeight = (int)MathF.Ceiling(SmallestHeight * scale) + outside.Height - inside.Height;
+        int smallestWidth = (int)MathF.Ceiling(_smallestWidth * scale) + outside.Width - inside.Width;
+        int smallestHeight = (int)MathF.Ceiling(_smallestHeight * scale) + outside.Height - inside.Height;
 
         var next = Resized(_draggedBounds, _dragged, to.X - _draggedFrom.X, to.Y - _draggedFrom.Y, smallestWidth, smallestHeight);
         if (next != outside)

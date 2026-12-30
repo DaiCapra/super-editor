@@ -12,7 +12,7 @@ namespace SuperEditor.SceneView;
 /// <see cref="SceneControls"/> reads everywhere else for the camera and for picking. The tabs of the open scenes are over all of it.
 /// </summary>
 /// <param name="ShowScene">Has the window show the open scene, in place of the running game.</param>
-public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play, SceneToolContext Tools, Action ShowScene) : UiView
+public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session, GamePlay Play, SceneToolContext Tools, Action ShowScene, SceneDrop Drop) : UiView
 {
     /// <summary>What shows before there's a picture, near the colour the picture's own sky has.</summary>
     private static readonly Color Backdrop = Color.Hex("#1B1C1F");
@@ -93,6 +93,11 @@ public sealed record SceneViewPane(SceneViewport Viewport, SceneSession Session,
         if (name is not null || live)
         {
             view = view.Overlay(new SceneToolbar(Tools), Alignment.TopLeading);
+        }
+
+        if (Use(() => Drop.Waits))
+        {
+            view = view.Overlay(Drop.View(colors));
         }
 
         view = view.Id("scene-view");

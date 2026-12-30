@@ -1,5 +1,6 @@
 using SuperEditor.Commands;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Browser;
 
@@ -65,9 +66,9 @@ public sealed class ContentFolder(ProjectFolder project, RecordFolder records)
 
     private static FileKind KindOf(string path, IReadOnlyList<string> catalogs)
     {
-        if (ContentFiles.SceneIn(path) is not null)
+        if (ContentFiles.SceneIn(path) is { } scene)
         {
-            return FileKind.Scene;
+            return SceneNames.IsPrefab(scene) ? FileKind.Prefab : FileKind.Scene;
         }
 
         if (RecordFolder.IsRecord(ContentFiles.NameOf(path)))

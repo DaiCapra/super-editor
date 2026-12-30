@@ -6,13 +6,14 @@ using SuperEditor.Commands;
 using SuperEditor.Docking;
 using SuperEditor.Play;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 using SuperEditor.Settings;
 
 namespace SuperEditor.SceneView;
 
 /// <summary>
 /// The scene view's picture, kept at the size of its place in the window. The picture is an inner game's, which is given
-/// a new size at once, but only a few times a second while someone drags an edge, and is stretched in between.
+/// each new size on the tick it comes, also while someone drags an edge, so it's never stretched.
 /// An inner game gets no input of its own, so <see cref="SceneControls"/> reads the mouse and keys
 /// out here and moves the camera the inner game draws from.
 /// </summary>
@@ -37,18 +38,12 @@ public sealed class SceneViewport(
     RecordFolder? records = null,
     SceneSources? sources = null)
 {
-    /// <summary>
-    /// How many ticks there are from one new size of the picture to the next while the view keeps changing. Each takes a
-    /// few hundredths of a second, most of it waiting for the GPU, which would hold up a drag of an edge if it came with every tick.
-    /// </summary>
-    public const int ResizeEvery = 12;
-
-    /// <summary>How many ticks the view keeps a size before the picture is given it sooner than that, as a drag has stopped.</summary>
-    public const int StillTicks = 4;
-
     /// <summary>The narrowest and widest angles a camera still shows a scene with, in degrees.</summary>
     private const float NarrowestView = 10f;
     private const float WidestView = 120f;
+
+    /// <summary>How far away something goes that's put where the picture shows nothing, not even the ground.</summary>
+    private const float InTheAir = 8f;
 
     /// <summary>How many ticks pass between looks at the schema of the scenes for a change.</summary>
     private const int SchemaEvery = 60;
@@ -58,13 +53,6 @@ public sealed class SceneViewport(
         records ?? (session.Folder is { } folder ? new RecordFolder(ProjectFolder.Of(folder)) : null));
     private bool _readSchema;
     private InnerGame<SceneViewGame>? _game;
-
-    /// <summary>How many ticks ago the picture was given another size. The first one it's given never waits.</summary>
-    private int _sinceSized = int.MaxValue / 2;
-
-    /// <summary>The size the view had on the last tick, and for how many ticks it has kept it.</summary>
-    private (int Width, int Height) _wanted;
-    private int _still;
 
     /// <summary>What the view does and shows as someone set it, which may change at any time.</summary>
     public EditorSettings Settings => settings;
@@ -115,6 +103,30 @@ public sealed class SceneViewport(
     public bool WantsFrame => Game is { WantsFrame: true };
 
     /// <summary>
+    /// The point of the scene that the mouse is over: on the model that's there, or else on the ground at height zero. Null
+    /// while there's no picture.
+    /// </summary>
+    public Vector3? PointUnderMouse()
+    {
+        var screen = _controls.Handle.Screen;
+        if (screen == Vector2.Zero || Pane is not { Width: > 0f, Height: > 0f })
+        {
+            return null;
+        }
+
+        var at = input.Mouse.Position / (display.UiScale * display.PixelsPerPoint) - new Vector2(Pane.X, Pane.Y);
+        var ray = session.Camera.Current.Ray(at * screen / new Vector2(Pane.Width, Pane.Height), screen);
+        if (ScenePlacement.Touched([.. session.Placed.Where(placed => placed.Look != PlacedLook.Icon)], ray) is { } touched)
+        {
+            return touched;
+        }
+
+        // Near the horizon the ground is so far away that nobody means it.
+        float down = ray.Direction.Y < 0f ? -ray.Origin.Y / ray.Direction.Y : -1f;
+        return ray.Origin + ray.Direction * (down is > 0f and < 500f ? down : InTheAir);
+    }
+
+    /// <summary>
     /// Keeps the view's place, picture and camera as the window and the settings have them, and lets the picture rest
     /// while nothing in it changes. Without <paramref name="steer"/> it leaves the mouse and keys alone, for while they
     /// belong to something over the view, and lets go of what they were doing.
@@ -142,7 +154,7 @@ public sealed class SceneViewport(
 
         // Only a window someone sees has a size. In a screenshot everything is there from the first frame.
         Models.Update(wait: display.Size is null);
-        Fit(scale, time.Scaled(ResizeEvery), time.Scaled(StillTicks));
+        Fit(scale);
 
         Dragging = _controls.Dragging;
         if (steer)
@@ -163,22 +175,13 @@ public sealed class SceneViewport(
         }
     }
 
-    /// <summary>Starts the picture at the view's size in pixels, and gives it the view's other sizes, not too often while they keep changing.</summary>
-    private void Fit(float scale, int resizeEvery, int stillTicks)
+    /// <summary>Starts the picture at the view's size in pixels, and gives it each other size the view gets.</summary>
+    private void Fit(float scale)
     {
-        _sinceSized++;
         (int Width, int Height) size = ((int)MathF.Round(Pane.Width * scale), (int)MathF.Round(Pane.Height * scale));
-
-        _still = size == _wanted ? _still + 1 : 0;
-        _wanted = size;
 
         // A minimized window has no room for the view. The picture it had is right again when it comes back.
         if (size.Width < 1 || size.Height < 1 || (_game is { } game && (game.Image.Width, game.Image.Height) == size))
-        {
-            return;
-        }
-
-        if (_game is not null && _sinceSized < resizeEvery && _still < stillTicks)
         {
             return;
         }
@@ -187,7 +190,6 @@ public sealed class SceneViewport(
         _controls.Handle.Screen = new Vector2(Pane.Width, Pane.Height);
         if (_game is { } started)
         {
-            _sinceSized = 0;
             started.Resize(size.Width, size.Height);
             started.Game.Resized();
             return;

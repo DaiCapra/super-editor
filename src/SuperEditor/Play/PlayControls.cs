@@ -57,9 +57,9 @@ public sealed record PlayControls(GamePlay Play, EditorSettings Settings, Action
         bool going = Play.State is PlayState.Building or PlayState.Playing;
         string name = Play.Profile?.Name ?? "the game";
 
-        var play = Control(PlayId, "Play", going, Play.CanPlay, Play.Play,
+        var play = Control(PlayId, "Play", going, Play.CanPlayOrStop, Play.PlayOrStop,
             Play.Unavailable ?? (Play.State == PlayState.Playing
-                ? $"Restart {name}"
+                ? $"Stop {name}"
                 : $"Play {name}"),
             going ? Green : default, going ? Color.White : GreenInk, EditorIcon.Play, keys: playKeys);
         var stop = Control(StopId, "Stop", !going, Play.CanStop, Play.Stop,

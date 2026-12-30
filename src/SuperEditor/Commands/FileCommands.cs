@@ -1,4 +1,5 @@
 using SuperEditor.Browser;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Commands;
 
@@ -64,10 +65,10 @@ internal static class FileCommands
             call.Values.Move(ContentFolder.InProject(from + ContentFiles.CookSettings), ContentFolder.InProject(to + ContentFiles.CookSettings));
         }
 
-        string what = ContentFiles.SceneIn(from) is { } scene ? $"The scene {scene} is now {ContentFiles.SceneIn(to)}, in {ContentFolder.InProject(to)}"
+        string what = ContentFiles.SceneIn(from) is { } scene ? $"The {SceneNames.WordFor(scene)} {scene} is now {ContentFiles.SceneIn(to)}, in {ContentFolder.InProject(to)}"
             : record is not null ? $"{record} is now in {ContentFolder.InProject(to)}"
             : $"{from} is now {to}";
-        string[] also = [.. new[] { Counted(references.Records, "record"), Counted(references.SceneNames, "scene"), Counted(references.Files, "other file") }.OfType<string>()];
+        string[] also = [.. new[] { Counted(references.Records, "record"), Counted([.. references.SceneNames.Where(name => !SceneNames.IsPrefab(name))], "scene"), Counted([.. references.SceneNames.Where(SceneNames.IsPrefab)], "prefab"), Counted(references.Files, "other file") }.OfType<string>()];
         return new CommandResult(true, $"{what}{(also.Length == 0 ? "" : $", also in {Wording.Listed(also)}")}.{(references.HasSettings ? " Its cook settings went along." : "")}{lines}");
     }
 

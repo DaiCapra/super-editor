@@ -6,6 +6,7 @@ namespace SuperEditor;
 public abstract class NameEdits
 {
     private string _old = "";
+    private bool _entered;
 
     /// <summary>What the name is for, such as an entity's path, or null when none is being typed.</summary>
     public string? Renaming { get; private set; }
@@ -23,6 +24,7 @@ public abstract class NameEdits
     public virtual void Enter(string name)
     {
         Type(name);
+        _entered = true;
         if (Finish())
         {
             Cancel();
@@ -54,8 +56,10 @@ public abstract class NameEdits
             Follow();
         }
 
-        bool typing = Renaming is not null;
-        if (typing && input.Pressed(Key.Escape))
+        // The Enter that took the name is still pressed in this tick, and would open what's selected.
+        bool typing = Renaming is not null || _entered;
+        _entered = false;
+        if (Renaming is not null && input.Pressed(Key.Escape))
         {
             Cancel();
         }

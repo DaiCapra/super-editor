@@ -6,21 +6,21 @@ namespace SuperEditor.Tests.Hierarchy;
 public class HierarchyScenesTests
 {
     [Fact]
-    public void Makes_a_scene_of_an_entity_and_keeps_it_selected()
+    public void Makes_a_prefab_of_an_entity_and_keeps_it_selected()
     {
         using var host = HierarchyHost.Start("zone");
 
-        host.Pick("door", "Make scene");
+        host.Pick("door", "Make prefab");
 
         Assert.Equal("door", host.Session.Selected);
         Assert.Equal("yard", host.Session.Name);
-        Assert.Contains("door", host.Session.Names);
-        Assert.Contains("\"scene\": \"door\"", host.Text);
+        Assert.Contains("door.prefab", host.Session.Names);
+        Assert.Contains("\"prefab\": \"door\"", host.Text);
         Assert.NotNull(host.Session.Whole!.Scene.Find("door//handle"));
 
         host.PressWithControl(Super.Key.Z);
         Assert.Equal(HierarchyHost.Yard, host.Text);
-        Assert.DoesNotContain("door", host.Session.Names);
+        Assert.DoesNotContain("door.prefab", host.Session.Names);
     }
 
     [Theory]
@@ -29,17 +29,17 @@ public class HierarchyScenesTests
     [InlineData("crate-4", "crate-4")]
     [InlineData("What?!", "What-!")]
     [InlineData("big door", "big door")]
-    [InlineData("???", "scene")]
-    [InlineData("con", "scene")]
-    public void Picks_a_free_name_that_a_file_can_have(string entity, string scene)
+    [InlineData("???", "prefab")]
+    [InlineData("con", "prefab")]
+    public void Picks_a_free_name_that_a_file_can_have(string entity, string prefab)
     {
-        using var project = TempProject.With(("attic", $$"""{ "entities": { "{{entity}}": {} } }"""), ("door", """{ "entities": {} }"""));
+        using var project = TempProject.With(("attic", $$"""{ "entities": { "{{entity}}": {} } }"""), ("door.prefab", """{ "entities": { "door": {} } }"""), ("crate-4", """{ "entities": {} }"""));
         var session = project.Open();
         var runner = new NotingRunner();
 
-        new HierarchyEdits(session, runner).MakeScene(entity);
+        new HierarchyEdits(session, runner).MakePrefab(entity);
 
-        Assert.Equal([$"scene extract attic {SuperEditor.Commands.CommandArguments.Written(entity)} {SuperEditor.Commands.CommandArguments.Written(scene)}"], runner.Lines);
+        Assert.Equal([$"scene extract attic {SuperEditor.Commands.CommandArguments.Written(entity)} {SuperEditor.Commands.CommandArguments.Written(prefab + ".prefab")}"], runner.Lines);
     }
 
     [Fact]

@@ -61,7 +61,7 @@ internal static class ViewCommands
         call.Arguments.End();
         foreach (string entity in entities)
         {
-            tree.At(entity);
+            tree.Reach(entity);
         }
 
         return (tree.Name, entities);

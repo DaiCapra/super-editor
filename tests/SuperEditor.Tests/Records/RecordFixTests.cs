@@ -62,7 +62,7 @@ public class RecordFixTests
 
         host.Click("fix:chopPower");
 
-        Assert.Contains(host.Run.ShownText, shown => shown.Text.StartsWith("items/axe has no field sharpness."));
+        Assert.StartsWith("items/axe has no field sharpness.", host.Run.Service<GamePlay>().Log.Said?.Text);
         Assert.True(host.Shows("chopPower must be from 4 to 10"));
         Assert.True(host.Has("fix:chopPower"));
 

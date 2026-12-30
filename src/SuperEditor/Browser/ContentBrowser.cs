@@ -23,7 +23,7 @@ public sealed class KeptBrowser
 public sealed class ContentBrowser(SceneSession session, RecordSession records, Remembered<KeptBrowser>? kept = null)
 {
     /// <summary>The kinds of file that can be asked for.</summary>
-    public static readonly IReadOnlyList<FileKind> Kinds = [FileKind.Model, FileKind.Texture, FileKind.Sound, FileKind.Scene, FileKind.Record, FileKind.Font];
+    public static readonly IReadOnlyList<FileKind> Kinds = [FileKind.Model, FileKind.Texture, FileKind.Sound, FileKind.Scene, FileKind.Prefab, FileKind.Record, FileKind.Font];
 
     /// <summary>How long after a click another one opens what was clicked, in ticks at 60 a second.</summary>
     private const int DoubleClick = 24;
@@ -36,7 +36,11 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
 
     private readonly FolderTree _tree = new();
 
+    /// <summary>How many ticks a drag goes on without the interface showing it, as more than one goes by between two frames of a slow computer.</summary>
+    private const int Unseen = 10;
+
     private (string Path, long Tick)? _clicked;
+    private (CarriedFile File, long Tick)? _carried;
     private long _tick;
     private int _doubleClick = DoubleClick;
 
@@ -168,8 +172,17 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
         }
     }
 
+    /// <summary>The file that's being dragged now, or null. What only takes the mouse during a drag goes by it.</summary>
+    public CarriedFile? Carried => _carried is { } last && _tick - last.Tick <= Unseen ? last.File : null;
+
+    /// <summary>
+    /// Says that a file is being dragged, or with null that it was let go of. The interface only tells that by showing
+    /// what's dragged, so it's said for every frame.
+    /// </summary>
+    public void Carry(CarriedFile? file) => _carried = file is null ? null : (file, _tick);
+
     /// <summary>Whether there's somewhere to open this.</summary>
-    public static bool CanOpen(ContentItem item) => item.Kind is FileKind.Folder or FileKind.Scene or FileKind.Record || CanPreview(item);
+    public static bool CanOpen(ContentItem item) => item.Kind is FileKind.Folder or FileKind.Scene or FileKind.Prefab or FileKind.Record || CanPreview(item);
 
     /// <summary>Whether there's something to show of the file itself.</summary>
     public static bool CanPreview(ContentItem item) => item.Kind is FileKind.Model or FileKind.Texture or FileKind.Sound;
@@ -206,7 +219,7 @@ public sealed class ContentBrowser(SceneSession session, RecordSession records, 
             case FileKind.Record:
                 records.RevealFile(ContentFolder.InProject(item.Path));
                 break;
-            case FileKind.Scene:
+            case FileKind.Scene or FileKind.Prefab:
                 string scene = session.Folder!.NameOf(FileOf(item));
                 if (scene != session.Name)
                 {

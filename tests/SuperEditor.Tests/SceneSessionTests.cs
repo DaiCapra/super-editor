@@ -412,7 +412,7 @@ public sealed class SceneSessionTests : IDisposable
     }
 
     [Fact]
-    public void The_hierarchy_lists_what_is_inside_a_placed_scene_as_rows_that_cannot_be_selected()
+    public void The_hierarchy_lists_what_is_inside_a_placed_scene_as_rows_that_can_be_selected_too()
     {
         using var project = TempProject.YardWithLamp("""
             { "entities": { "far": { "scene": "props/lamp", "children": { "shade": {} } }, "near": { "scene": "props/lamp" }, "zone": {} } }
@@ -427,22 +427,28 @@ public sealed class SceneSessionTests : IDisposable
         Assert.False(session.IsCollapsed("far"));
         Assert.True(session.IsCollapsed("near"));
 
-        // The arrow keys go past what's inside a placed scene, as it can't be selected.
+        // The arrow keys go through what's inside a placed scene too.
         var rows = new HierarchyTree(session);
         session.Select("far");
         rows.Step(1);
+        Assert.Equal("far//flame", session.Selected);
+        rows.Step(1);
         Assert.Equal("far/shade", session.Selected);
-        session.Select("far//flame");
+
+        // It can also be named as its path is written.
+        session.Select("near/flame");
+        Assert.Equal("near//flame", session.Selected);
+        session.Select("near/smoke");
         Assert.Null(session.Selected);
 
-        // The right arrow opens a placed scene, and then goes to the first row under it that's the file's own.
+        // The right arrow opens a placed scene, and then goes to the first row under it.
         session.Select("near");
         rows.Open();
         Assert.False(session.IsCollapsed("near"));
         Assert.Equal("near", session.Selected);
         session.Select("far");
         rows.Open();
-        Assert.Equal("far/shade", session.Selected);
+        Assert.Equal("far//flame", session.Selected);
 
         session.Toggle("far");
         Assert.Equal(["far", "near", "near//flame", "zone"], session.Rows.Select(row => row.Path));

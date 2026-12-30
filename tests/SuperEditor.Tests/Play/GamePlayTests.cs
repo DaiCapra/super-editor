@@ -100,6 +100,7 @@ public sealed class GamePlayTests : IDisposable
         Assert.Equal(_game.Root, started.WorkingDirectory);
         Assert.Equal(_game.Path_("src/Demo/bin/Debug/net10.0/saves"), started.Environment["DEMO_SAVE_FOLDER"]);
         Assert.Equal(_game.Marker, started.Environment[GameRecording.EnvironmentVariable]);
+        Assert.Equal("off", started.Environment["SUPER_RELOAD_LINE"]);
         Assert.Equal("Playing Demo", _play.Status);
         Assert.True(_play.CanPlay);
         Assert.True(_play.CanStop);

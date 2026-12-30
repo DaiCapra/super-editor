@@ -83,7 +83,7 @@ public class HandledEntityTests
     }
 
     [Fact]
-    public void Leaves_out_what_has_no_transform_or_is_inside_a_placed_scene()
+    public void Leaves_out_what_has_no_transform_and_keeps_what_is_inside_a_placed_scene()
     {
         using var project = TempProject.Yard("""
             {
@@ -99,6 +99,6 @@ public class HandledEntityTests
 
         var found = HandledEntity.Of(session.Whole, session.Placed, ["crate", "note", "torch", "torch//flame", "flat/on", "nobody"]);
 
-        Assert.Equal(["crate", "torch"], found.Select(entity => entity.Path));
+        Assert.Equal(["crate", "torch", "torch//flame"], found.Select(entity => entity.Path));
     }
 }

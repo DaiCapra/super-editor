@@ -436,7 +436,7 @@ public sealed class EditorGameTests : IDisposable
         Assert.Equal(1, viewport.Pictures);
         Assert.Equal((int)Run.FrameOf("scene-view").Width, first.Width);
 
-        Run.Ticks(SceneViewport.ResizeEvery * 2);
+        Run.Ticks(10);
         Assert.Equal(1, viewport.Pictures);
 
         // Twice the interface scale halves the window in interface units, so the view has other pixels to fill.
@@ -451,31 +451,20 @@ public sealed class EditorGameTests : IDisposable
     }
 
     [Fact]
-    public void Gives_the_picture_a_size_now_and_then_while_the_scene_view_keeps_changing_and_the_last_one_soon_after()
+    public void Gives_the_picture_each_new_size_on_the_tick_it_comes_while_the_scene_view_keeps_changing()
     {
         var viewport = Run.Game.Viewport;
         Run.Ticks(10);
 
-        // Another size on each of fifteen ticks, as a drag of an edge gives it: the first and the thirteenth are taken.
-        var taken = new List<int>();
+        // Another size on each of fifteen ticks, as a drag of an edge gives it.
         for (int i = 1; i <= 15; i++)
         {
-            int before = viewport.Pictures;
-            Run.UiScale = 1f + i * 0.05f;
+            float scale = 1f + i * 0.05f;
+            Run.UiScale = scale;
             Run.Ticks(1);
-            if (viewport.Pictures > before)
-            {
-                taken.Add(i);
-            }
+            Assert.Equal(1 + i, viewport.Pictures);
+            Assert.Equal((int)MathF.Round(viewport.Pane.Width * scale), viewport.Image!.Width);
+            Assert.Equal((int)MathF.Round(viewport.Pane.Height * scale), viewport.Image.Height);
         }
-
-        Assert.Equal([1, 13], taken);
-
-        Run.Ticks(3);
-        Assert.Equal(3, viewport.Pictures);
-        Run.Ticks(1);
-        Assert.Equal(4, viewport.Pictures);
-        Assert.Equal((int)MathF.Round(viewport.Pane.Width * 1.75f), viewport.Image!.Width);
-        Assert.Equal((int)MathF.Round(viewport.Pane.Height * 1.75f), viewport.Image.Height);
     }
 }

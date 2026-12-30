@@ -109,7 +109,12 @@ internal static class RecordReferences
 
     private static IEnumerable<string> Scenes(ProjectFolder project)
     {
-        string scenes = Path.Combine(project.Root, "content", "scenes");
-        return Directory.Exists(scenes) ? Directory.EnumerateFiles(scenes, "*" + SceneFolder.Extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
+        return In(ContentFiles.Prefabs, SceneNames.PrefabExtension).Concat(In(ContentFiles.Scenes, SceneFolder.Extension));
+
+        IEnumerable<string> In(string name, string extension)
+        {
+            string folder = Path.Combine(project.Root, RecordFolder.ContentFolder, name);
+            return Directory.Exists(folder) ? Directory.EnumerateFiles(folder, "*" + extension, SearchOption.AllDirectories).Order(StringComparer.Ordinal) : [];
+        }
     }
 }

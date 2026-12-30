@@ -69,8 +69,10 @@ public interface ISceneSource
     bool Drop();
 
     /// <summary>Selects what was clicked, or nothing for a click on nothing.</summary>
+    /// <param name="key">What brought it here, for something inside a placed scene.</param>
     /// <param name="more">Whether it's added to what's selected, or taken out of it.</param>
-    void Click(string? key, bool more);
+    /// <param name="inside">What was clicked itself.</param>
+    void Click(string? key, bool more, string? inside = null);
 
     /// <summary>Selects what a box was dragged over.</summary>
     void SelectIn(IReadOnlyList<string> keys, bool more);

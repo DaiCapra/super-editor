@@ -46,6 +46,9 @@ public enum EditorIcon
     Scale,
     Sound,
     SoundOff,
+
+    /// <summary>Four diamonds that make one.</summary>
+    Prefab,
 }
 
 /// <summary>

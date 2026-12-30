@@ -11,6 +11,9 @@ public enum FileKind
     Sound,
     Scene,
 
+    /// <summary>A thing to place in scenes, in a file like a scene's.</summary>
+    Prefab,
+
     /// <summary>A record of one of the project's catalogs.</summary>
     Record,
     Font,

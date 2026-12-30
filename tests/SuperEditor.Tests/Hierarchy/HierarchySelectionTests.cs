@@ -93,7 +93,7 @@ public class HierarchySelectionTests
         host.Click(HierarchyPanel.RowId("torch//flame"));
 
         Assert.InRange(host.Session.Camera.Pivot.Y, 29f, 32f);
-        Assert.Equal("torch", host.Session.Selected);
+        Assert.Equal("torch//flame", host.Session.Selected);
     }
 
     [Fact]

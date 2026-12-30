@@ -29,8 +29,11 @@ public sealed class GameView
     private bool _showed;
     private bool _under;
 
-    /// <summary>Whether the keys that <see cref="Pressed"/> looks for were down at the last look.</summary>
-    private bool _held;
+    /// <summary>The keys that <see cref="Pressed"/> found down at its last look for them.</summary>
+    private readonly HashSet<KeyChord> _held = [];
+
+    /// <summary>Those of them that were pressed while the game had the keyboard.</summary>
+    private readonly HashSet<KeyChord> _fromGame = [];
     private UiRect _pane;
 
     public GameView(GamePlay play)
@@ -59,15 +62,19 @@ public sealed class GameView
     /// <summary>Whether the game's window shows in the panel now, over whatever the interface has there.</summary>
     public bool GameShows { get; private set; }
 
-    /// <summary>What the panel says while the game's window doesn't show in it.</summary>
+    /// <summary>Whether the game is to cover the whole screen now, with nothing of the editor round it.</summary>
+    public bool Borderless { get; private set; }
+
+    /// <summary>Whether the panel waits for the game: it's being built, started or stopped.</summary>
+    public bool Waits => _play.State is PlayState.Building or PlayState.Stopping || (_play.State == PlayState.Playing && _inside && !_opened);
+
+    /// <summary>Why the game doesn't show in the panel while it plays, or that there's none. Empty when there's nothing a person needs to know.</summary>
     public string Note => (_play.State, _play.Profile) switch
     {
         (_, null) => _play.Unavailable ?? "",
-        (PlayState.Stopped, { } game) => $"{game.Name} isn't playing.",
         (PlayState.Playing, { } game) when !_inside => $"{game.Name} plays in a window of its own.",
-        (PlayState.Playing, { } game) when !_opened => $"Starting {game.Name}…",
-        (PlayState.Playing, { } game) when _under => $"{game.Name} plays on under the panel that floats here. Move that away to see it.",
-        _ => _play.Status,
+        (PlayState.Playing, { } game) when _opened && _under => $"{game.Name} plays on under the panel that floats here. Move that away to see it.",
+        _ => "",
     };
 
     /// <summary>Shows the panel, or what was in front of it. The game gets the keyboard with it.</summary>
@@ -85,22 +92,36 @@ public sealed class GameView
 
     /// <summary>
     /// Whether these keys went down since the last call while the game in the panel had the keyboard. It's to be called every
-    /// tick, as it says so once for each press. A press that began in the editor isn't the game's when that gets the keyboard.
+    /// tick for each key it's asked about, as it says so once for each press. A press that began in the editor isn't the game's when that gets the keyboard.
     /// </summary>
     public bool Pressed(KeyChord? keys)
     {
-        bool was = _held;
-        _held = keys is { } chord && Host is { IsSupported: true } && Host.Holds(chord);
-        bool pressed = _held && !was && Host!.HasKeyboard;
-        HeldFromGame = _held && (HeldFromGame || pressed);
+        if (keys is not { } chord)
+        {
+            return false;
+        }
+
+        if (Host is not { IsSupported: true } || !Host.Holds(chord))
+        {
+            _held.Remove(chord);
+            _fromGame.Remove(chord);
+            return false;
+        }
+
+        bool pressed = _held.Add(chord) && Host.HasKeyboard;
+        if (pressed)
+        {
+            _fromGame.Add(chord);
+        }
+
         return pressed;
     }
 
     /// <summary>
-    /// Whether the keys that <see cref="Pressed"/> last said were pressed are still down. The editor gets the keyboard back
-    /// when the game ends, and is then told of keys that are held as if they were pressed anew.
+    /// Whether these keys are still down since <see cref="Pressed"/> said they were pressed. The editor gets the keyboard
+    /// back when the game ends, and is then told of keys that are held as if they were pressed anew.
     /// </summary>
-    public bool HeldFromGame { get; private set; }
+    public bool HeldFromGame(KeyChord? keys) => keys is { } chord && _fromGame.Contains(chord);
 
     /// <summary>Follows the game and keeps its window in its place.</summary>
     /// <param name="embeds">Whether a game that's started now is to open in here.</param>
@@ -108,15 +129,18 @@ public sealed class GameView
     /// <param name="scale">How many pixels one unit of the interface covers.</param>
     /// <param name="covered">Whether something of the interface is open that the game's window would hide.</param>
     /// <param name="under">Whether another panel floats over it, which the game's window would hide too.</param>
-    public void Update(bool embeds, UiRect? pane, float scale, bool covered, bool under = false)
+    /// <param name="maximizes">Whether the panel is to have the room of all the others while a game plays in it.</param>
+    /// <param name="screen">All of the window, in interface units, when the game is to cover the whole screen with it. Null otherwise.</param>
+    public void Update(bool embeds, UiRect? pane, float scale, bool covered, bool under = false, bool maximizes = false, UiRect? screen = null)
     {
         _embeds = embeds && Host is { IsSupported: true };
         _under = under;
         FollowPlay();
         FollowPanel();
+        FollowSize(maximizes, screen is not null);
 
         // A minimized window has no room for the game, which keeps the size it had, as it does while its panel is put away.
-        _pane = pane ?? _pane;
+        _pane = (Borderless ? screen : pane) ?? _pane;
         var bounds = new WindowBounds(Pixels(_pane.X), Pixels(_pane.Y), Pixels(_pane.Right), Pixels(_pane.Bottom));
         if (Host is null || bounds.Width < 1 || bounds.Height < 1)
         {
@@ -168,6 +192,24 @@ public sealed class GameView
             _takesKeys = shows;
             _byPlay &= shows;
         }
+    }
+
+    /// <summary>
+    /// Has the panel fill the window or the screen, or go back to its place. A game that gets more room gets the keyboard
+    /// again.
+    /// </summary>
+    private void FollowSize(bool maximizes, bool borderless)
+    {
+        if (Panels is null)
+        {
+            return;
+        }
+
+        bool plays = _embeds && _play.State != PlayState.Stopped && Showing;
+        var was = (Panels.Maximized, Borderless);
+        Panels.Maximize(maximizes && plays ? EditorPanel.Game : null);
+        Borderless = borderless && plays;
+        _takesKeys |= (was.Maximized is null && Panels.Maximized is not null) || (!was.Borderless && Borderless);
     }
 
     /// <summary>The window for a game that's about to start, or zero for one of its own.</summary>

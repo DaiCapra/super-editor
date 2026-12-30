@@ -13,12 +13,12 @@ Don't open the editor or a game in a window to check something, as that takes th
 dotnet run -c Release --project src/SuperEditor -- samples/crypt --select door/handle --ticks 30 --size 1600x900 --screenshot shots/handle.png
 ```
 
-The project to open comes first. These options say what the picture shows:
+The project to open comes first. Without one, the picture is of the projects window, which lists what `--user-data <folder>` has in its `KeptProjects.json`. These options say what the picture shows:
 
 | Option | What it shows |
 | --- | --- |
 | `--select door/handle` | That entity selected |
-| `--tab props/torch` | That scene too, in a tab of its own that's in front |
+| `--tab props/torch.prefab` | That scene or prefab too, in a tab of its own that's in front |
 | `--view top` | The scene from that side: `perspective`, `top`, `bottom`, `front`, `back`, `left` or `right` |
 | `--camera <entity>` | The scene through that entity's camera |
 | `--draw wireframe` | The scene drawn that way: `shaded`, `wireframe`, `shaded-wireframe` or `unlit` |
@@ -58,7 +58,7 @@ Write the message as one plain sentence that says what the change does, such as 
 
 # Pull requests
 
-Pull requests go to `master`. Title them as commits are written.
+Pull requests go to `main`. Title them as commits are written.
 
 Keep the description short: what changed and why, how it was tested, and what it still can't do, under "Not yet".
 Name the plan in `plans/` it's part of, and the pull request in `Artmann/super` it needs, when there is one.

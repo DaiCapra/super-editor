@@ -54,10 +54,14 @@ internal sealed record FolderRowView(ContentBrowser Files, FolderRow Row) : UiVi
 /// tiles, as big as the slider says. A click selects, and a double click or Enter opens. The buttons under the folder's
 /// name ask for one kind of file or several, and then those in the folders under it show too.
 /// </summary>
-public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnails) : UiView
+public sealed record ContentGridPanel(ContentBrowser Files, FileEdits Edits, Thumbnails Thumbnails) : UiView
 {
     public const string SizeId = "files-size";
     public const string CountId = "files-count";
+    public const string NewId = "files-new";
+
+    /// <summary>The id of the field that a file's name is typed in.</summary>
+    public const string NameId = "file-name-field";
 
     private const float Inset = 12f;
     private const float SliderWidth = 120f;
@@ -99,6 +103,7 @@ public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnail
             {
                 PathOf(folder, colors),
                 new Spacer(),
+                new Menu("New", Additions()).SmallControls(Environment.Theme, 22f, 12f).Id(NewId),
                 EditorLook.Note(items.Count == 1 ? "1 item" : $"{items.Count} items").LineLimit(1).Id(CountId),
                 new Slider(size, next => Files.Size = next) { Step = 0.1f, Label = "Size of the files" }.Frame(width: SliderWidth).Id(SizeId),
             }
@@ -116,6 +121,12 @@ public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnail
         .Background(colors.Background)
         .Id("files");
     }
+
+    private MenuItem[] Additions() =>
+    [
+        new MenuItem("New prefab", () => Edits.Add(prefab: true)) { Disabled = !Files.HasProject },
+        new MenuItem("New scene", () => Edits.Add(prefab: false)) { Disabled = !Files.HasProject },
+    ];
 
     /// <summary>The open folder's path, where a click on a part opens that folder.</summary>
     private UiView PathOf(string folder, ThemeColors colors)
@@ -170,8 +181,8 @@ public sealed record ContentGridPanel(ContentBrowser Files, Thumbnails Thumbnail
         // As with the rows of a list, the same place twice is asked for a hair further down the second time.
         float? offset = reveals == 0 || at < 0 ? null : MathF.Max(at / columns - 1, 0) * height + (reveals % 2) * 0.01f;
         UiView Line(string first) => list
-            ? new FileLine(Files, lines[first][0])
-            : new HStack(VerticalAlignment.Top, 0f) { lines[first].Select(item => new FileTile(Files, Thumbnails, item, tile, height)) };
+            ? new FileLine(Files, Edits, lines[first][0])
+            : new HStack(VerticalAlignment.Top, 0f) { lines[first].Select(item => new FileTile(Files, Edits, Thumbnails, item, tile, height)) };
         return new ScrollView(Offset: offset) { new LazyVStack<string>([.. lines.Values.Select(line => line[0].Path)], Line, height) }.Stretched();
     }
 }

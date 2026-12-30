@@ -20,7 +20,7 @@ public sealed class LiveView(LiveGame game, SceneSession session)
 
     /// <summary>The rows of the game's own entities, by the open scene's key of what they're under, or by nothing at the top.</summary>
     private Dictionary<string, List<LiveRow>> _rows = new(StringComparer.Ordinal);
-    private (int Shape, int Folds, int Scene) _rowsOf = (-1, 0, 0);
+    private (int Shape, int Folds, int Scene, bool Searching) _rowsOf = (-1, 0, 0, false);
     private bool _listed;
     private bool _sceneShows = true;
     private string? _inScene;
@@ -29,6 +29,9 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     private bool _arrives;
 
     public LiveGame Game => game;
+
+    /// <summary>Whether the hierarchy is filtered by a search, which opens every entity that has children.</summary>
+    private bool Searching => session.Filter.Length > 0;
 
     /// <summary>The game's entities as the scene view draws them. It keeps up while the game shows.</summary>
     public LiveScene Scene { get; } = new(game.World);
@@ -89,7 +92,7 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     /// </summary>
     public IReadOnlyList<LiveRow> RowsUnder(string key)
     {
-        var of = (game.World.Shape, Folds, session.Revision);
+        var of = (game.World.Shape, Folds, session.Revision, Searching);
         if (_rowsOf != of)
         {
             _rowsOf = of;
@@ -279,7 +282,7 @@ public sealed class LiveView(LiveGame game, SceneSession session)
             {
                 var (entity, depth) = next;
                 bool parent = own.Contains(entity.Id);
-                bool open = parent && !_folded.Contains(entity.Id);
+                bool open = parent && (Searching || !_folded.Contains(entity.Id));
                 there.Add(new LiveRow(entity.Id, entity.Name, depth, KindOf(entity), parent, open));
                 if (open)
                 {

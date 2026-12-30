@@ -157,7 +157,7 @@ public sealed class GamePlay : IDisposable
     public PlayState State { get; private set; }
 
     /// <summary>
-    /// What's going on, in a line. Empty until something has been asked for. The status bar shows it from the log.
+    /// What's going on, in a line. Empty until something has been asked for. It goes into the log too.
     /// </summary>
     public string Status { get; private set; } = "";
 
@@ -171,6 +171,9 @@ public sealed class GamePlay : IDisposable
     public bool CanPlay => Profile is not null && (State is PlayState.Stopped or PlayState.Stopping || (State == PlayState.Playing && !Replacing));
 
     public bool CanStop => State is PlayState.Building or PlayState.Playing;
+
+    /// <summary>Whether the Play button and its keys do anything now: they stop a game that plays, and play it otherwise.</summary>
+    public bool CanPlayOrStop => State == PlayState.Playing || CanPlay;
 
     /// <summary>Whether the game plays without sound, the one that runs now and those after it.</summary>
     public bool Muted { get; set; }
@@ -227,6 +230,19 @@ public sealed class GamePlay : IDisposable
 
         Set(Replacing ? PlayState.Playing : PlayState.Building, $"Looking for what changed in {profile.Name}…");
         Build();
+    }
+
+    /// <summary>What the Play button and its keys do: <see cref="Stop"/> while the game plays, and <see cref="Play"/> otherwise.</summary>
+    public void PlayOrStop()
+    {
+        if (State == PlayState.Playing)
+        {
+            Stop();
+        }
+        else
+        {
+            Play();
+        }
     }
 
     /// <summary>Ends the build or the game. A game that's recording gets to finish its video first.</summary>
@@ -503,6 +519,8 @@ public sealed class GamePlay : IDisposable
             ["DOTNET_TieredCompilation"] = "1",
             // Its saves stay where they were before it ran from a copy, which the launcher's games share.
             [profile.SavesVariable] = profile.SavesFolder(GameBuild.Configuration),
+            // Super's line about changed source files would lie over the game, and the editor says itself how a build went.
+            ["SUPER_RELOAD_LINE"] = "off",
         };
         if (_recording is not null)
         {

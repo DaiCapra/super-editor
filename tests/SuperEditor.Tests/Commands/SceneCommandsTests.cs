@@ -45,7 +45,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     [Theory]
     [InlineData("scene set crypt door/handle transform.position [1, 0, 2]", "crypt: door/handle transform.position is [1, 0, 2].")]
     [InlineData("scene set crypt rules music.track \"music/a b.ogg\"", "crypt: rules music.track is \"music/a b.ogg\".")]
-    [InlineData("scene set props/torch flame pointLight.range 8", "props/torch: flame pointLight.range is 8.")]
+    [InlineData("scene set props/torch.prefab torch/flame pointLight.range 8", "props/torch.prefab: torch/flame pointLight.range is 8.")]
     [InlineData("scene set crypt spawn spawnPoint {\"team\": 1}", "crypt: spawn spawnPoint is {\"team\": 1}.")]
     [InlineData("scene unset crypt door/handle transform.scale", "crypt: door/handle transform.scale is no longer set.")]
     [InlineData("scene unset crypt lever opens", "crypt: lever opens is no longer set.")]
@@ -65,12 +65,12 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     }
 
     [Theory]
-    [InlineData("scene set cript door model 1", "There's no scene cript. The project has crypt and props/torch.")]
-    [InlineData("scene set ../scenes/crypt door model 1", "There's no scene ../scenes/crypt. The project has crypt and props/torch.")]
+    [InlineData("scene set cript door model 1", "There's no scene cript. The project has crypt.")]
+    [InlineData("scene set ../scenes/crypt door model 1", "There's no scene ../scenes/crypt. The project has crypt.")]
     [InlineData("scene set crypt door/handel model 1", "crypt has no entity door/handel. Under door it has handle and leaf.")]
     [InlineData("scene set crypt floor/crack model 1", "crypt has no entity floor/crack. Under floor it has nothing.")]
-    [InlineData("scene set props/torch wick model 1", "props/torch has no entity wick. At its top it has bracket and flame.")]
-    [InlineData("scene set crypt torch-left/flame model 1", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
+    [InlineData("scene set props/torch.prefab torch/wick model 1", "props/torch.prefab has no entity torch/wick. Under torch it has bracket and flame.")]
+    [InlineData("scene set crypt torch-left/flame model 1", "crypt has no entity torch-left/flame. torch-left places the prefab props/torch.prefab, so what's under it is in that prefab. Name it there: props/torch.prefab torch/flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene set crypt \"door model 1", "\"door model 1 isn't a name in quotes. A name with a space in it is written like \"big door\".")]
     [InlineData("scene set crypt \"door\"s model 1", "\"door\"s isn't a name in quotes. A name with a space in it is written like \"big door\".")]
     [InlineData("scene set crypt door opensWith lever","lever isn't one JSON value. Text goes in double quotes, such as \"lever\", and three numbers are written [1, 0, 2].")]
@@ -82,7 +82,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     [InlineData("scene unset crypt torch-left scene", "scene isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform.")]
     [InlineData("scene set crypt torch-left flame/scene \"props/torch\"", "flame/scene isn't a component: it's how a scene file says which scene is placed there. Name a component, such as transform.")]
     [InlineData("scene set crypt torch-left flame/children {}", "flame/children isn't a component: it's where a scene file keeps the entities under another. Name one of those by its path, such as door/handle.")]
-    [InlineData("scene set crypt torch-left flam/pointLight.range 9", "crypt: torch-left places props/torch, which has no entity flam. From torch-left on it has bracket and flame.")]
+    [InlineData("scene set crypt torch-left flam/pointLight.range 9", "crypt: torch-left places props/torch.prefab, which has no entity flam. From torch-left on it has bracket and flame.")]
     [InlineData("scene set crypt door leaf/model \"models/door.glb\"", "crypt: door places no scene, so there's no leaf in it to change. An entity of crypt itself is named by its path.")]
     [InlineData("scene set crypt torch-left flame//pointLight.range 9", "flame//pointLight.range doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.")]
     [InlineData("scene set crypt door transform..x 1", "transform..x doesn't name a value. A component's name comes first and a dot goes before each name in it, such as transform.position.")]
@@ -226,8 +226,9 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
     {
         var before = Project.Files();
         var commands = Project.Commands();
-        foreach (string scene in new[] { "crypt", "props/torch" })
+        foreach (string scene in new[] { "crypt", "props/torch.prefab" })
         {
+            string file = Path.GetRelativePath(Project.Root, Project.FileOf(scene)).Replace('\\', '/');
             var open = SceneSession.Start(Project.FileOf(scene));
             foreach (var row in open.Rows)
             {
@@ -235,7 +236,7 @@ public class SceneCommandsTests() : ProjectTests(CommandProject.Sample())
                 {
                     commands.Does($"scene unset {scene} {row.Path} {component}");
                     commands.Does("undo");
-                    Assert.True(before[$"content/scenes/{scene}.scene"] == Project.Files()[$"content/scenes/{scene}.scene"], $"{scene} {row.Path} {component}");
+                    Assert.True(before[file] == Project.Files()[file], $"{scene} {row.Path} {component}");
                 }
             }
         }

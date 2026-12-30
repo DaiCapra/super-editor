@@ -1,6 +1,7 @@
 using Super;
 using Super.Ui;
 using SuperEditor.Hierarchy;
+using SuperEditor.Play;
 
 namespace SuperEditor.Tests.Hierarchy;
 
@@ -77,7 +78,7 @@ public class HierarchyEditingTests
     }
 
     [Fact]
-    public void A_name_that_is_refused_stays_to_be_changed_and_the_status_bar_says_why()
+    public void A_name_that_is_refused_stays_to_be_changed_and_the_log_says_why()
     {
         using var host = HierarchyHost.Start("door");
         host.Press(Key.F2);
@@ -85,7 +86,7 @@ public class HierarchyEditingTests
 
         Assert.True(host.Naming);
         Assert.Equal("zone", host.Run.Element(HierarchyPanel.NameId).Value);
-        Assert.Contains(host.Run.ShownText, shown => shown.Text.Contains("already", StringComparison.Ordinal));
+        Assert.Contains("already", host.Run.Service<GamePlay>().Log.Said?.Text);
         Assert.Equal(HierarchyHost.Yard, host.Text);
 
         host.Enter("gate");
@@ -193,10 +194,10 @@ public class HierarchyEditingTests
         host.Press(Key.Escape);
         Assert.Equal(["flame", "torch", "torch/entity-3"], host.Rows);
 
-        // What can't be put there stays where it is, and the status bar says why.
+        // What can't be put there stays where it is, and the log says why.
         host.Drag("flame", "torch");
         Assert.Equal(["flame", "torch", "torch/entity-3"], host.Rows);
-        Assert.Contains(host.Run.ShownText, shown => shown.Text.Contains("which has an entity flame there already", StringComparison.Ordinal));
+        Assert.Contains("which has an entity flame there already", host.Run.Service<GamePlay>().Log.Said?.Text);
     }
 
     [Theory]
@@ -385,7 +386,7 @@ public class HierarchyEditingTests
         using var host = HierarchyHost.Start();
 
         host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
-        Assert.Equal(["Add entity", "Place props/torch"], host.Run.Elements.Where(element => element.Role == UiRole.MenuItem).Select(item => item.Label));
+        Assert.Equal(["Add entity", "Place scene props/torch"], host.Run.Elements.Where(element => element.Role == UiRole.MenuItem).Select(item => item.Label));
         host.Run.PickItem("Add entity");
         Assert.True(host.Naming);
 
@@ -394,11 +395,11 @@ public class HierarchyEditingTests
         Assert.Equal("entity", host.Session.Selected);
 
         host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
-        host.Run.PickItem("Place props/torch");
+        host.Run.PickItem("Place scene props/torch");
         Assert.Equal("torch", host.Session.Selected);
         Assert.Equal("props/torch", host.Session.Scene!.Find("torch")!.PlacedScene);
         host.Run.Click(HierarchyPanel.EmptyId, MouseButton.Right);
-        host.Run.PickItem("Place props/torch");
+        host.Run.PickItem("Place scene props/torch");
         Assert.Equal("torch-2", host.Session.Selected);
     }
 

@@ -29,7 +29,8 @@ public readonly record struct HandlePlace(Vector3 Origin, Matrix4x4 Parent, Vect
 /// <param name="Lit">The part under the mouse or being dragged, or null when there's none.</param>
 /// <param name="Tool">Which of the handles it is.</param>
 /// <param name="Rotation">How far the entity it's on is turned, as <see cref="HandlePlace"/> has it.</param>
-public readonly record struct HandleLook(float ScreenHeight, int? Lit, HandleTool Tool = HandleTool.Move, Vector3 Rotation = default);
+/// <param name="Fling">How the entity would fly off if it was let go of now, or null when it would stay.</param>
+public readonly record struct HandleLook(float ScreenHeight, int? Lit, HandleTool Tool = HandleTool.Move, Vector3 Rotation = default, Fling? Fling = null);
 
 /// <summary>
 /// The three handles as one, for whoever only knows which is picked. A part of a handle is a number: the axis that an
@@ -63,6 +64,8 @@ public static class SceneHandle
                 MoveHandle.Draw(debug, camera, place, look);
                 break;
         }
+
+        look.Fling?.Draw(debug, camera, look.ScreenHeight, place.Origin);
     }
 
     /// <summary>The colour of an axis' part, which is lighter when it's lit.</summary>

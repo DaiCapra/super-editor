@@ -5,7 +5,8 @@ namespace SuperEditor.Live;
 
 /// <summary>
 /// The running game's entities whose file was changed and hasn't been taken in by the game yet. A game takes in all of a
-/// transform and not only what was changed, so once it has, this gives an entity back the rest of what it had.
+/// transform and not only what was changed, so once it has, this gives an entity back the rest of what it had. Something that
+/// falls gets back all of it: it has moved on from where it was let go, and would be back up there.
 /// </summary>
 internal sealed class AwaitedMoves(LiveView live)
 {
@@ -15,12 +16,22 @@ internal sealed class AwaitedMoves(LiveView live)
     /// <param name="change">What was changed on purpose.</param>
     /// <param name="before">The transform the file had.</param>
     /// <param name="after">The transform the file has now.</param>
-    public void Add(string id, TransformChange change, TransformValues? before, TransformValues? after)
+    /// <param name="falls">Whether physics moves it on from there. It's only looked at once <see cref="Told"/> says that it's there.</param>
+    public void Add(string id, TransformChange change, TransformValues? before, TransformValues? after, bool falls = false)
     {
         _awaited.Remove(id);
         if (after is { } file && after != before && live.Scene.ValuesOf(id) is { } now)
         {
-            _awaited[id] = new Awaited(file, change, now);
+            _awaited[id] = falls ? new Awaited(file, default, null, From: int.MaxValue) : new Awaited(file, change, now);
+        }
+    }
+
+    /// <summary>Notes that the game has put something that falls where it was told to, which it shows the next time it tells of anything.</summary>
+    public void Told(string id)
+    {
+        if (_awaited.TryGetValue(id, out var awaited) && awaited.From == int.MaxValue)
+        {
+            _awaited[id] = awaited with { From = live.Game.World.Revision + 1 };
         }
     }
 
@@ -36,10 +47,14 @@ internal sealed class AwaitedMoves(LiveView live)
             {
                 _awaited.Remove(id);
             }
-            else if (awaited.IsTakenIn(now))
+            else if (live.Game.World.Revision < awaited.From)
+            {
+                // The game may still tell of where it was before.
+            }
+            else if (awaited.Last is { } last && awaited.IsTakenIn(now, last))
             {
                 _awaited.Remove(id);
-                live.Game.Set(id, LiveWorld.Transform, awaited.Rest.Json, _ => { });
+                live.Game.Set(id, LiveWorld.Transform, awaited.Rest(last).Json, _ => { });
             }
             else
             {
@@ -51,23 +66,24 @@ internal sealed class AwaitedMoves(LiveView live)
     /// <summary>An entity whose file was changed, until the game takes that in.</summary>
     /// <param name="File">The transform the file has now.</param>
     /// <param name="Change">What of it was changed on purpose.</param>
-    /// <param name="Last">The transform it last had in the game.</param>
-    private sealed record Awaited(TransformValues File, TransformChange Change, TransformValues Last)
+    /// <param name="Last">The transform it last had in the game, or null when it hasn't been looked at.</param>
+    /// <param name="From">The world's revision that it's looked at from.</param>
+    private sealed record Awaited(TransformValues File, TransformChange Change, TransformValues? Last, int From = 0)
     {
         /// <summary>What wasn't changed, as the game last had it.</summary>
-        public TransformChange Rest => new(
-            Change.Position is null ? Last.Position : null,
-            Change.Rotation is null ? Last.Rotation : null,
-            Change.Scale is null ? Last.Scale : null);
+        public TransformChange Rest(TransformValues last) => new(
+            Change.Position is null ? last.Position : null,
+            Change.Rotation is null ? last.Rotation : null,
+            Change.Scale is null ? last.Scale : null);
 
         /// <summary>
         /// Whether something that wasn't changed is nearer to what the file has than to what it was a moment ago. What a
         /// game moves by itself goes in steps, so only a jump to the file's place does that. It may have walked on a step since.
         /// </summary>
-        public bool IsTakenIn(TransformValues now) =>
-            (Change.Position is null && Vector3.Distance(now.Position, File.Position) < Vector3.Distance(now.Position, Last.Position))
-            || (Change.Scale is null && Vector3.Distance(now.Scale, File.Scale) < Vector3.Distance(now.Scale, Last.Scale))
-            || (Change.Rotation is null && now.Rotation != Last.Rotation && Apart(now, File) < Apart(now, Last));
+        public bool IsTakenIn(TransformValues now, TransformValues last) =>
+            (Change.Position is null && Vector3.Distance(now.Position, File.Position) < Vector3.Distance(now.Position, last.Position))
+            || (Change.Scale is null && Vector3.Distance(now.Scale, File.Scale) < Vector3.Distance(now.Scale, last.Scale))
+            || (Change.Rotation is null && now.Rotation != last.Rotation && Apart(now, File) < Apart(now, last));
 
         /// <summary>How far one is turned from the other, as a number that's 0 for the same way and 1 for the furthest.</summary>
         private static float Apart(TransformValues one, TransformValues other) =>

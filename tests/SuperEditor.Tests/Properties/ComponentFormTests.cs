@@ -90,6 +90,7 @@ public class ComponentFormTests
         Assert.False(host.Has("remove-component:model"));
 
         host.Enter("flame/pointLight.range", "9");
+        host.ToEnd();
         host.Enter("model.value", "models/tall.glb");
         host.Run.Ticks(20);
 
@@ -331,6 +332,7 @@ public class ComponentFormTests
         host.Enter("bulb.001/pointLight.range", "7");
         host.Click("change-inside");
         host.Click("name:big bulb/model");
+        host.ToEnd();
         host.Enter("big bulb/model.opacity", "0.5");
 
         Assert.Equal(Yard("""

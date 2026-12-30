@@ -80,13 +80,19 @@ public class SceneArrangeTests() : ProjectTests(TempProject.With(("yard", Yard))
     }
 
     [Fact]
-    public void Refuses_an_entity_inside_a_placed_scene()
+    public void Changes_an_entity_inside_a_placed_scene_in_that_place_only()
     {
         using var project = TempProject.YardWithLamp("""{ "entities": { "left": { "scene": "props/lamp" } } }""");
 
-        project.ChangesNothing(commands => Assert.StartsWith(
-            "yard has no entity left/flame. left places the scene props/lamp,",
-            commands.Refuses("""scene arrange yard {"left/flame":{"position":[3,0,0]}}""")));
+        string lamp = project.Read("props/lamp");
+
+        project.Commands().Does("""scene arrange yard {"left/flame":{"position":[3,0,0]}}""");
+
+        Assert.Equal("""{ "entities": { "left": { "scene": "props/lamp", "flame/transform": { "position": [3, 0, 0] } } } }""", project.Read("yard"));
+        Assert.Equal(lamp, project.Read("props/lamp"));
+        Assert.Equal(
+            "yard has no entity left/smoke. left places the scene props/lamp, so what's under it is in that scene. Name it there: props/lamp post/smoke.",
+            project.Commands().Refuses("""scene arrange yard {"left/smoke":{"position":[3,0,0]}}"""));
     }
 
     [Fact]

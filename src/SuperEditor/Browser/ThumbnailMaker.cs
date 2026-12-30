@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -6,6 +7,7 @@ using Super;
 using SuperEditor.Commands;
 using SuperEditor.Files;
 using SuperEditor.Records;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Browser;
 
@@ -22,7 +24,8 @@ public sealed record MadeThumbnail(string? Key, ThumbnailPixels? Picture, bool T
 /// thread at a time: it has readers of its own that keep what they read.
 /// </summary>
 /// <param name="content">The folder with the content the project's game was last built with, or null when it has no game.</param>
-public sealed class ThumbnailMaker(ProjectFolder project, string? content)
+/// <param name="scenes">The project's scenes and prefabs, or null when it has none.</param>
+public sealed class ThumbnailMaker(ProjectFolder project, string? content, SceneFolder? scenes = null)
 {
     /// <summary>How wide or tall a picture is at most, which is enough for the biggest tile on a display with two pixels a unit.</summary>
     public const int Side = 256;
@@ -36,7 +39,7 @@ public sealed class ThumbnailMaker(ProjectFolder project, string? content)
     /// <summary>The file that lists what a build cooked. It's another one after a build that changed anything.</summary>
     public static string ManifestIn(string content) => Path.Combine(content, ContentManifest.FileName);
 
-    /// <summary>The picture of a texture, of a model, or of the model that a record names.</summary>
+    /// <summary>The picture of a texture, of a model, of the model that a record names, or of all the models in a prefab.</summary>
     public MadeThumbnail Make(ContentItem item)
     {
         try
@@ -46,6 +49,7 @@ public sealed class ThumbnailMaker(ProjectFolder project, string? content)
             {
                 FileKind.Texture => OfTexture(file),
                 FileKind.Model => OfModel(item.Path),
+                FileKind.Prefab => OfPrefab(item.Path),
                 FileKind.Record => ModelOf(item.Path, file) is { } model ? OfModel(model) : MadeThumbnail.None,
                 _ => MadeThumbnail.None,
             };
@@ -78,6 +82,58 @@ public sealed class ThumbnailMaker(ProjectFolder project, string? content)
         // A file that was cooked into several models is in there only as those, and the first stands for it.
         string? known = files.Parts(name).Select(part => $"{name}#{part}").Prepend(name).FirstOrDefault(each => files.KindOf(each) == ContentKind.Model);
         return known is null ? MadeThumbnail.None : Kept("model", files.HashOf(known), () => ThumbnailModel.Draw(ReadModel(files, known), Side));
+    }
+
+    /// <summary>The picture of everything in a prefab that has a model, where the prefab has it.</summary>
+    private MadeThumbnail OfPrefab(string path)
+    {
+        if (scenes is null || Built() is not { } files || ContentFiles.SceneIn(path) is not { } name)
+        {
+            return MadeThumbnail.None;
+        }
+
+        (string Model, Matrix4x4 World)[] placed =
+        [
+            .. new SceneFiles(scenes, name, null).Placed
+                .Where(one => one is { Look: PlacedLook.Model, Model: not null } && files.KindOf(one.Model) == ContentKind.Model)
+                .Select(one => (one.Model!, one.World)),
+        ];
+        return placed.Length == 0
+            ? MadeThumbnail.None
+            : Kept("prefab", string.Join(' ', placed.Select(one => $"{files.HashOf(one.Model)} {one.World}")), () => ThumbnailModel.Draw(Together(files, placed), Side));
+    }
+
+    /// <summary>Several models as one, each moved to where it's placed.</summary>
+    private static ModelData Together(CookedFolder files, IReadOnlyList<(string Model, Matrix4x4 World)> placed)
+    {
+        var vertices = new List<Vertex>();
+        var indices = new List<uint>();
+        var parts = new List<ModelPart>();
+        var materials = new List<ModelMaterial>();
+        var textures = new List<TextureData>();
+        foreach (var (name, world) in placed)
+        {
+            var model = ReadModel(files, name);
+            uint firstVertex = (uint)vertices.Count;
+            uint firstIndex = (uint)indices.Count;
+            int firstMaterial = materials.Count;
+            int firstTexture = textures.Count;
+            var turn = Matrix4x4.Invert(world, out var back) ? Matrix4x4.Transpose(back) : Matrix4x4.Identity;
+            vertices.AddRange(model.Vertices.Select(vertex => vertex with
+            {
+                Position = Vector3.Transform(vertex.Position, world),
+                Normal = Vector3.TransformNormal(vertex.Normal, turn),
+            }));
+            indices.AddRange(model.Indices.Select(index => index + firstVertex));
+            parts.AddRange(model.Parts.Select(part => part with { FirstIndex = part.FirstIndex + firstIndex, Material = part.Material + firstMaterial }));
+            materials.AddRange(model.Materials.Select(material => material with
+            {
+                BaseColorTexture = material.BaseColorTexture < 0 ? material.BaseColorTexture : material.BaseColorTexture + firstTexture,
+            }));
+            textures.AddRange(model.Textures);
+        }
+
+        return new ModelData { Vertices = [.. vertices], Indices = [.. indices], Parts = [.. parts], Materials = [.. materials], Textures = [.. textures] };
     }
 
     /// <summary>

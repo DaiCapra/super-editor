@@ -60,7 +60,7 @@ public sealed class SceneSession
     }
 
     private static string? First(IReadOnlyList<string> names) =>
-        names.FirstOrDefault(name => !name.Contains(ScenePath.Separator)) ?? names.FirstOrDefault();
+        names.FirstOrDefault(name => !name.Contains(ScenePath.Separator) && !SceneNames.IsPrefab(name)) ?? names.FirstOrDefault();
 
     /// <summary>
     /// The session for what the editor was started with: a project's folder, a folder of scenes or a scene file. With
@@ -145,7 +145,7 @@ public sealed class SceneSession
     /// </summary>
     public IReadOnlyList<string> SelectedTops => _tops ??=
     [
-        .. (Scene?.All ?? []).Select(entity => entity.Path).Where(path => _picked.Contains(path) && !Ancestors(path).Any(_picked.Contains)),
+        .. (Shown?.All ?? []).Select(entity => entity.Path).Where(path => _picked.Contains(path) && !Ancestors(path).Any(_picked.Contains)),
     ];
 
     /// <summary>Whether the entity at a path is one of the selected ones.</summary>
@@ -184,7 +184,35 @@ public sealed class SceneSession
     public SceneCamera Camera { get; } = new();
 
     /// <summary>The hierarchy's rows, as the scene and the folding stand.</summary>
-    public IReadOnlyList<HierarchyRow> Rows => _rows ??= Scene is null ? [] : HierarchyRows.Of(Shown!, IsCollapsed, Scene, Whole is { } whole ? whole.TakenOut : null);
+    public IReadOnlyList<HierarchyRow> Rows => _rows ??= Filter.Length == 0 ? ListRows(IsCollapsed) : HierarchyRows.Matching(UnfoldedRows, Filter);
+
+    /// <summary>A row for every entity, whatever is folded or searched for.</summary>
+    public IReadOnlyList<HierarchyRow> UnfoldedRows => ListRows(_ => false);
+
+    /// <summary>
+    /// What's searched for in the hierarchy, or nothing. While there's something, <see cref="Rows"/> has the entities with
+    /// that in their names and what they're under, and nothing is folded.
+    /// </summary>
+    public string Filter { get; private set; } = "";
+
+    /// <summary>Searches the hierarchy, or stops for an empty text, which shows where the selected entity is.</summary>
+    public void Search(string filter)
+    {
+        if (filter == Filter)
+        {
+            return;
+        }
+
+        Filter = filter;
+        Folded();
+        if (filter.Length == 0)
+        {
+            Reveal(true);
+        }
+    }
+
+    private IReadOnlyList<HierarchyRow> ListRows(Func<string, bool> isCollapsed) =>
+        Scene is null ? [] : HierarchyRows.Of(Shown!, isCollapsed, Scene, Whole is { } whole ? whole.TakenOut : null);
 
     /// <summary>The scene with what it places laid out in it, which is what the hierarchy lists, or the file alone.</summary>
     private Scene? Shown => Whole?.Scene ?? Scene;
@@ -501,7 +529,7 @@ public sealed class SceneSession
     /// </summary>
     public void Select(string? path, bool reveal = false)
     {
-        string? found = path is not null && Scene?.Find(path) is not null ? path : null;
+        string? found = Known(path);
         PickAs(found is null ? [] : [found], found, found, reveal);
     }
 
@@ -511,7 +539,7 @@ public sealed class SceneSession
     /// </summary>
     public void SelectSeveral(IReadOnlyList<string> paths, bool reveal = false)
     {
-        string[] found = [.. paths.Where(path => Scene?.Find(path) is not null).Distinct()];
+        string[] found = [.. paths.Select(Known).OfType<string>().Distinct()];
         if (found.Length > 0)
         {
             PickAs(found, found[^1], found[^1], reveal);
@@ -524,7 +552,7 @@ public sealed class SceneSession
     /// </summary>
     public void Pick(string path, bool reveal = false)
     {
-        if (Scene?.Find(path) is null)
+        if (Known(path) is null)
         {
             return;
         }
@@ -572,6 +600,12 @@ public sealed class SceneSession
         }
     }
 
+    /// <summary>
+    /// The path of an entity of the scene, or the key of one inside a scene it places, which can also be written as
+    /// <c>torch/flame</c>. Null when there's neither.
+    /// </summary>
+    private string? Known(string? path) => path is null ? null : Scene?.Find(path) is not null ? path : Whole?.KeyAt(path);
+
     /// <summary>Has the hierarchy open the selected entity's parents and scroll to it, with the selection as it is.</summary>
     public void RevealSelected()
     {
@@ -580,7 +614,7 @@ public sealed class SceneSession
     }
 
     /// <summary>The paths of the rows that are the scene's own, from the top down.</summary>
-    private string[] OwnRows() => [.. Rows.Where(row => !row.Placed).Select(row => row.Path)];
+    private string[] OwnRows() => [.. Rows.Where(row => !row.Placed && !row.Context).Select(row => row.Path)];
 
     /// <summary>The same as <see cref="SetSelection"/>, for a selection that someone makes.</summary>
     private void PickAs(IReadOnlyList<string> paths, string? selected, string? anchor, bool reveal = false)
@@ -671,7 +705,7 @@ public sealed class SceneSession
     /// </summary>
     public void FrameSelection()
     {
-        if (ScenePlacement.Bounds(Placed, placed => IsWithinSelection(placed.Owner)) is { } selected)
+        if (ScenePlacement.Bounds(Placed, placed => IsWithinSelection(placed.Key)) is { } selected)
         {
             Camera.Frame(selected.Center, selected.Radius);
         }
@@ -722,10 +756,11 @@ public sealed class SceneSession
     {
         _files = new SceneFiles(Folder!, Name!, Scene);
         LayOut();
-        if (Selection.Any(path => Scene?.Find(path) is null))
+        if (Selection.Any(path => Shown?.Find(path) is null))
         {
-            // What's left stays selected, and the last of it is the selected one when that one is gone.
-            string[] left = [.. Selection.Where(path => Scene?.Find(path) is not null)];
+            // What's left stays selected, and the last of it is the selected one when that one is gone. For something inside
+            // a placed scene, what places it is what's left.
+            string[] left = [.. Selection.Select(path => Known(path) ?? Known(WholeScene.OwnerOf(path))).OfType<string>().Distinct()];
             string? selected = left.Contains(Selected) ? Selected : left.LastOrDefault();
             SetSelection(left, selected, left.Contains(_anchor) ? _anchor : selected);
         }

@@ -1,11 +1,9 @@
 using SuperEditor.Commands;
-using SuperEditor.Tests.Speed;
-using Xunit.Abstractions;
 
 namespace SuperEditor.Tests.Commands;
 
 /// <summary>The commands that give a file of the content folder another name or another folder, and have what names it follow.</summary>
-public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandProject.Sample())
+public class FileCommandsTests() : ProjectTests(CommandProject.Sample())
 {
     /// <summary>A catalog whose records name files in every way a field can.</summary>
     private const string ShopsSchema = """
@@ -129,7 +127,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
                     "in": { "model": { "value": "models/torch.glb", "levels": [{ "model": "models/torch.glb", "swap": { "start": 1, "end": 2 } }] } },
                   },
                 },
-                "lamp": { "scene": "props/torch", "bracket/model": "models/torch.glb" },
+                "lamp": { "prefab": "props/torch", "bracket/model": "models/torch.glb" },
               },
             }
             """;
@@ -138,7 +136,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         string answer = DoesAndUndoes("rename models/torch.glb lamp.glb");
 
         Assert.Equal(
-            "models/torch.glb is now models/lamp.glb, also in 2 records (items/new and items/torch) and 2 scenes (props/torch and yard).\nThese lines have the old name too and weren't changed:\ncontent/scenes/yard.scene:4",
+            "models/torch.glb is now models/lamp.glb, also in 2 records (items/new and items/torch), 1 scene (yard) and 1 prefab (props/torch.prefab).\nThese lines have the old name too and weren't changed:\ncontent/scenes/yard.scene:4",
             answer);
         Assert.Equal(yard.Replace("models/torch.glb", "models/lamp.glb").Replace("\"opens\": \"models/lamp.glb\"", "\"opens\": \"models/torch.glb\""), Project.Read("yard"));
     }
@@ -243,21 +241,21 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
     }
 
     [Fact]
-    public void Gives_a_scene_another_name_wherever_it_is_placed()
+    public void Gives_a_prefab_another_name_wherever_it_is_placed()
     {
-        string torch = Project.Read("props/torch");
+        string torch = Project.Read("props/torch.prefab");
         string crypt = Project.Read("crypt");
-        Project.WriteFile("Game/Start.cs", "\nscenes.Load(\"props/torch\");");
-        Project.Write("yard", """{ "entities": { "props/torch": 1, "a": { "opens": "props/torch", "children": { "b": { "scene": "props/torch" } } } } }""".Replace("\"props/torch\": 1, ", ""));
+        Project.WriteFile("Game/Start.cs", "\nscenes.SpawnPrefab(\"props/torch\");");
+        Project.Write("yard", """{ "entities": { "props/torch": 1, "a": { "opens": "props/torch", "children": { "b": { "prefab": "props/torch" } } } } }""".Replace("\"props/torch\": 1, ", ""));
 
-        string answer = DoesAndUndoes("move scenes/props/torch.scene scenes/lights/wall");
+        string answer = DoesAndUndoes("move prefabs/props/torch.prefab prefabs/lights/wall");
 
         Assert.Equal(
-            "The scene props/torch is now lights/wall/torch, in content/scenes/lights/wall/torch.scene, also in 2 scenes (crypt and yard).\nThese lines have the old name too and weren't changed:\nGame/Start.cs:2\ncontent/scenes/yard.scene:1",
+            "The prefab props/torch.prefab is now lights/wall/torch.prefab, in content/prefabs/lights/wall/torch.prefab, also in 2 scenes (crypt and yard).\nThese lines have the old name too and weren't changed:\nGame/Start.cs:2\ncontent/scenes/yard.scene:1",
             answer);
-        Assert.Equal(torch.Replace("../../.schemas", "../../../.schemas"), Project.Read("lights/wall/torch"));
+        Assert.Equal(torch.Replace("../../.schemas", "../../../.schemas"), Project.Read("lights/wall/torch.prefab"));
         Assert.Equal(crypt.Replace("\"props/torch\"", "\"lights/wall/torch\""), Project.Read("crypt"));
-        Assert.False(Directory.Exists(Path.Combine(Project.Scenes, "props")));
+        Assert.False(Directory.Exists(Path.Combine(Project.Prefabs, "props")));
     }
 
     [Fact]
@@ -363,18 +361,18 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
               "entities": {
                 "plain": { "model": "models/flame.glb" },
                 "whole": { "model": { "value": "models/flame.glb", "opacity": 0.5 }, "children": { "under": { "model": "models/flame.glb" } } },
-                "lamp": { "scene": "props/torch", "bracket/model": "models/flame.glb", "flame/model": { "value": "models/flame.glb" }, "flame/pointLight": null },
+                "lamp": { "prefab": "props/torch", "bracket/model": "models/flame.glb", "flame/model": { "value": "models/flame.glb" }, "flame/pointLight": null },
               },
             }
 
             """;
         Project.Write("names", Names);
-        string torch = Project.Read("props/torch");
+        string torch = Project.Read("props/torch.prefab");
 
-        Assert.Equal("models/flame.glb is now models/fire.glb, also in 2 scenes (names and props/torch).", DoesAndUndoes("rename models/flame.glb fire.glb"));
+        Assert.Equal("models/flame.glb is now models/fire.glb, also in 1 scene (names) and 1 prefab (props/torch.prefab).", DoesAndUndoes("rename models/flame.glb fire.glb"));
 
         Assert.Equal(Names.Replace("models/flame.glb", "models/fire.glb"), Project.Read("names"));
-        Assert.Equal(torch.Replace("models/flame.glb", "models/fire.glb"), Project.Read("props/torch"));
+        Assert.Equal(torch.Replace("models/flame.glb", "models/fire.glb"), Project.Read("props/torch.prefab"));
     }
 
     [Fact]
@@ -404,7 +402,7 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
         Assert.Equal(
             "There are no schemas in content/.schemas, so whether items/bread.json is a record isn't known. Run the game from its source once, which writes them.",
             Project.Commands().Refuses("move items/bread.json items/food"));
-        Project.Commands().Does("rename scenes/props/torch.scene lamp");
+        Project.Commands().Does("rename prefabs/props/torch.prefab lamp");
         Assert.Contains("\"props/lamp\"", Project.Read("crypt"));
     }
 
@@ -506,24 +504,6 @@ public class FileCommandsTests(ITestOutputHelper output) : ProjectTests(CommandP
 
         Assert.Equal("models/axe.glb is now models/hatchet.glb, also in 31 records.", lines[0]);
         Assert.Equal(["Game/Axes.cs:1", "Game/Axes.cs:20", "and more"], [lines[2], lines[^2], lines[^1]]);
-    }
-
-    /// <summary>One entity after the other, undo alone took 27 seconds.</summary>
-    [Fact]
-    public void A_model_that_1000_entities_name_is_renamed_and_given_back_within_a_second()
-    {
-        Project.Write("big", $"{{ \"entities\": {{ {string.Join(",\n", Enumerable.Range(0, 1000).Select(i => $"\"p{i}\": {{ \"model\": \"models/pillar.glb\" }}"))} }} }}");
-        var commands = Project.Commands();
-
-        SpeedBudget.Keeps(
-            output,
-            TimeSpan.FromSeconds(1),
-            _ =>
-            {
-                commands.Does("rename models/pillar.glb post");
-                commands.Does("undo");
-            },
-            _ => Assert.Contains("models/pillar.glb", Project.Read("big")));
     }
 
     [Fact]

@@ -22,7 +22,7 @@ internal sealed class SceneFiles
         _folder = folder;
         _name = name;
         var problems = new List<string>();
-        var own = ReadFile(folder.FileOf(name));
+        var own = ReadFile(name);
         _read[name] = own;
         Scene = own.Reading.Scene ?? last;
         if (own.IsMissing)
@@ -73,7 +73,7 @@ internal sealed class SceneFiles
     {
         if (!_read.TryGetValue(name, out var read))
         {
-            read = ReadFile(_folder.FileOf(name));
+            read = ReadFile(name);
             if (!read.IsMissing && !_folder.IsNamed(name))
             {
                 read = new SceneFile(read.Stamp, new SceneReading(null, []), OtherCase: true);
@@ -85,13 +85,15 @@ internal sealed class SceneFiles
         return read.IsMissing || read.OtherCase ? null : read.Reading;
     }
 
-    private static SceneFile ReadFile(string file)
+    private SceneFile ReadFile(string name)
     {
+        string file = _folder.FileOf(name);
         try
         {
             // The stamp is taken first, so a change during the read shows as a newer stamp and is read again.
             var stamp = FileStamp.Of(file);
-            return new SceneFile(stamp, stamp == FileStamp.Missing ? new SceneReading(null, []) : SceneReader.Read(File.ReadAllBytes(file)));
+            var reading = stamp == FileStamp.Missing ? new SceneReading(null, []) : SceneReader.Read(File.ReadAllBytes(file));
+            return new SceneFile(stamp, reading.Scene is { } scene ? reading with { Problems = [.. reading.Problems, .. SceneNames.Problems(name, scene)] } : reading);
         }
         catch (Exception e) when (TextFiles.IsFailure(e))
         {
@@ -119,19 +121,19 @@ internal sealed class SceneFiles
 
     /// <summary>The same as a mistake of the entity in this file that leads there.</summary>
     private SceneProblem InThisFile(Unplaced unplaced) =>
-        new(Scene!.Find(unplaced.Owner)!.LineOf(SceneReader.SceneKey), Message(unplaced), unplaced.Owner);
+        new(Scene!.Find(unplaced.Owner)!.PlacedLine, Message(unplaced), unplaced.Owner);
 
     // An entity inside a placed scene is in another file, which its way says and a line of this file wouldn't.
     private string Describe(Unplaced unplaced) =>
-        $"{FileName(_name)}{(IsInThisFile(unplaced) ? $":{unplaced.Entity.LineOf(SceneReader.SceneKey)}" : "")}: {Message(unplaced)}";
+        $"{FileName(_name)}{(IsInThisFile(unplaced) ? $":{unplaced.Entity.PlacedLine}" : "")}: {Message(unplaced)}";
 
     private string Message(Unplaced unplaced)
     {
         string placed = unplaced.Entity.PlacedScene!;
-        string why = unplaced.Loops ? "is the scene it's in, so it would never end" : _read[placed] switch
+        string why = unplaced.Loops ? $"is the {SceneNames.WordFor(placed)} it's in, so it would never end" : _read[placed] switch
         {
-            { OtherCase: true } => "isn't among the scenes, as a name's case counts",
-            { IsMissing: true } => "isn't among the scenes",
+            { OtherCase: true } => $"isn't among the {SceneNames.WordFor(placed)}s, as a name's case counts",
+            { IsMissing: true } => $"isn't among the {SceneNames.WordFor(placed)}s",
             _ => "couldn't be read",
         };
         return $"\"{(IsInThisFile(unplaced) ? unplaced.Entity.Name : unplaced.Way)}\" places {placed}, which {why}.";
@@ -139,7 +141,7 @@ internal sealed class SceneFiles
 
     private static bool IsInThisFile(Unplaced unplaced) => unplaced.Way == unplaced.Entity.Path;
 
-    private static string FileName(string scene) => scene + SceneFolder.Extension;
+    private static string FileName(string scene) => SceneFolder.FileNameOf(scene);
 
     /// <summary>A scene's file as it was read.</summary>
     /// <param name="OtherCase">Whether the file that was found is called this in another case only, so it's another scene's.</param>

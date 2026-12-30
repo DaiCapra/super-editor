@@ -44,8 +44,8 @@ public class ContentBrowserTests
     {
         using var host = Start();
 
-        Assert.Equal(["", "fonts", "items", "models", "scenes", "sounds", "textures"], Tree(host));
-        Assert.Equal(["fonts", "items", "models", "scenes", "sounds", "textures", "notes.txt"], Names(host));
+        Assert.Equal(["", "fonts", "items", "models", "prefabs", "scenes", "sounds", "textures"], Tree(host));
+        Assert.Equal(["fonts", "items", "models", "prefabs", "scenes", "sounds", "textures", "notes.txt"], Names(host));
         Assert.True(host.Has("folders"));
         Assert.True(host.Has("files"));
         Assert.True(host.Has("hierarchy"));
@@ -82,7 +82,8 @@ public class ContentBrowserTests
         Is("textures/stone/floor.TGA", FileKind.Texture);
         Is("sounds/drip.ogg", FileKind.Sound);
         Is("fonts/title.ttf", FileKind.Font);
-        Is("scenes/props/torch.scene", FileKind.Scene);
+        Is("scenes/crypt.scene", FileKind.Scene);
+        Is("prefabs/props/torch.prefab", FileKind.Prefab);
         Is("items/axe.json", FileKind.Record);
         Is("loose.json", FileKind.Other);
         Is("notes.txt", FileKind.Other);
@@ -155,12 +156,12 @@ public class ContentBrowserTests
 
         host.Click(DockHeader.TabId(EditorPanel.Files));
         Assert.Equal("items", Files(host).Folder);
-        Files(host).Enter("scenes/props");
+        Files(host).Enter("prefabs/props");
         host.Run.Ticks(2);
-        host.Click(ContentGridPanel.ItemId("scenes/props/torch.scene"));
+        host.Click(ContentGridPanel.ItemId("prefabs/props/torch.prefab"));
         host.Click(FilePanel.OpenId);
         host.Run.Ticks(2);
-        Assert.Equal("props/torch", host.Session.Name);
+        Assert.Equal("props/torch.prefab", host.Session.Name);
         Assert.True(host.Has("scene-view"));
         Assert.False(host.Has("files"));
     }

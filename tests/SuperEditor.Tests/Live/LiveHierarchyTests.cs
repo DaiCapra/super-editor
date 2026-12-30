@@ -121,7 +121,7 @@ public class LiveHierarchyTests
         private IEnumerable<(string Text, float Y)> Names()
         {
             var tree = Run.FrameOf("hierarchy");
-            var names = Run.ShownText.Where(text => tree.Contains(text.Frame.Middle.X, text.Frame.Middle.Y) && text.Text != "props/lamp" && text.Text.Length > 1).ToList();
+            var names = Run.ShownText.Where(text => tree.Contains(text.Frame.Middle.X, text.Frame.Middle.Y) && text.Text is not ("props/lamp" or "Search") && text.Text.Length > 1).ToList();
             float left = names.Min(text => text.Frame.X);
             return names.Select(text => (new string(' ', (int)MathF.Round((text.Frame.X - left) / 7f)) + text.Text, text.Frame.Y));
         }

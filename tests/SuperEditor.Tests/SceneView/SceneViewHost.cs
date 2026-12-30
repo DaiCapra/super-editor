@@ -126,16 +126,11 @@ internal sealed class SceneViewHost<TGame>(TempProject project, HeadlessRun<TGam
     /// <summary>Drags from the middle of the view with a button.</summary>
     public void Drag(MouseButton button, Vector2 by) => Run.Drag(Middle, by, button);
 
-    /// <summary>
-    /// Scales the interface, which gives the view other pixels to fill, and waits until the picture has them.
-    /// </summary>
+    /// <summary>Scales the interface, which gives the view other pixels to fill, and the picture gets them.</summary>
     public void ScaleToNewSize()
     {
         Run.UiScale = 2f;
-        for (int i = 0; i < SceneViewport.ResizeEvery * 2 && viewport.Pictures == 1; i++)
-        {
-            Run.Ticks(1);
-        }
+        Run.Ticks(1);
     }
 
     /// <summary>Checks that the scene view isn't drawn however long nothing changes.</summary>

@@ -63,7 +63,7 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
     /// <summary>Another number each time the values or the fields may be others.</summary>
     public (int Scene, int Schemas) Revision => (session.Revision, components.Revision);
 
-    public object? Shown => _one.Shown is not { } one ? null : Several is { } several ? several : new Single(session.Name!, session.Selected!, one);
+    public object? Shown => _one.Shown is not { } one ? null : Several is { } several ? several : new Single(session.Name!, WholeScene.OwnerOf(session.Selected!), one);
 
     public string Kind => _one.Kind;
 

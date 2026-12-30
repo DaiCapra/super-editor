@@ -263,20 +263,32 @@ public sealed class MoveHandleDragTests : IDisposable
         Assert.Empty(_host.Commands.Lines);
     }
 
-    [Theory]
-    [InlineData("aside/note", 3f, 0f)]
-    [InlineData("torch//flame", 1f, 3f)]
-    public void Has_no_handle_for_an_entity_without_a_transform_or_one_inside_a_placed_scene(string path, float x, float y)
+    [Fact]
+    public void Has_no_handle_for_an_entity_without_a_transform()
     {
-        _host.Session.Select(path);
+        _host.Session.Select("aside/note");
 
         // Where its x arrow would be, beside the box that shows there.
-        _host.HoldAt(new Vector3(x + Grip, y, 0f));
-        _host.MoveTo(new Vector3(x + Grip + 1f, y, 0f));
+        _host.HoldAt(new Vector3(3f + Grip, 0f, 0f));
+        _host.MoveTo(new Vector3(3f + Grip + 1f, 0f, 0f));
 
         Assert.Null(_host.Session.Tried);
         _host.LetGo();
         Assert.Empty(_host.Commands.Lines);
+    }
+
+    [Fact]
+    public void Moves_what_is_inside_a_placed_scene_in_that_place_only()
+    {
+        _host.Session.Select("torch//flame");
+
+        _host.HoldAt(new Vector3(1f + Grip, 3f, 0f));
+        _host.MoveTo(new Vector3(1f + Grip + 1f, 3f, 0f));
+        var tried = Assert.Single(_host.Session.Tried!);
+        Assert.Equal("torch//flame", tried.Key);
+        _host.LetGo();
+
+        Assert.StartsWith("scene set yard torch flame/transform.position [", Assert.Single(_host.Commands.Lines));
     }
 
     [Fact]

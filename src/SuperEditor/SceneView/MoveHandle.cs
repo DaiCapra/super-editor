@@ -32,9 +32,8 @@ public static class MoveHandle
     private const int HeadLines = 16;
 
     /// <summary>
-    /// Where the handle of the entity at a path stands, whichever handle it is, or null when it has none. Only one of the scene's own entities
-    /// has one, as another scene's file says where the entities inside a placed scene are, and only with a transform,
-    /// which can be the one of the entity whose place it took. How far it's turned is as the files have it.
+    /// Where the handle of the entity at a path stands, whichever handle it is, or null when it has none. Only an entity with a
+    /// transform has one, which can be the one of the entity whose place it took. How far it's turned is as the files have it.
     /// A parent squashed flat gives no way to count a position from it.
     /// </summary>
     public static HandlePlace? Of(WholeScene? whole, IReadOnlyList<PlacedEntity> placed, string? path)
@@ -45,7 +44,7 @@ public static class MoveHandle
     /// <summary>The same for one of these entities whose transform is known.</summary>
     internal static HandlePlace? Of(IReadOnlyList<PlacedEntity> placed, string key, TransformValues values)
     {
-        if (ScenePlacement.Find(placed, key) is not { } found || found.Owner != key)
+        if (ScenePlacement.Find(placed, key) is not { } found)
         {
             return null;
         }

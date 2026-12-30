@@ -23,10 +23,10 @@ src/SuperEditor/bin/Release/net10.0/SuperEditor.exe samples/crypt \
 Each run prints how many validation messages it gave. Note the number for the PR.
 
 The before shot needs the editor as it was. The easiest is to take it before you change anything.
-Otherwise build `master` in a worktree of its own, and take the shot with that build and the same options:
+Otherwise build `main` in a worktree of its own, and take the shot with that build and the same options:
 
 ```bash
-git worktree add --detach ../super-editor-before master
+git worktree add --detach ../super-editor-before main
 cp Super.local.props ../super-editor-before/   # only if you have one
 dotnet build ../super-editor-before/src/SuperEditor -c Release --artifacts-path ../super-editor-before/artifacts
 ../super-editor-before/artifacts/bin/SuperEditor/release/SuperEditor.exe samples/crypt \

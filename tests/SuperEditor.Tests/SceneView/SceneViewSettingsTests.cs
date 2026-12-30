@@ -255,8 +255,8 @@ public class SceneViewSettingsTests
         Assert.Equal([true, true, true, true], EffectsOf(viewport));
         Assert.True(game.Graphics.Lighting.OcclusionHistory);
 
-        // Another size waits for the GPU, which would hold the whole window up at each change.
-        host.Run.Ticks(SceneViewport.ResizeEvery * 2);
+        // A setting takes effect on the picture there is, which keeps its size.
+        host.Run.Ticks(10);
         Assert.Equal(1, viewport.Pictures);
         Assert.Same(image, viewport.Image);
         Assert.Same(game, viewport.Game);
@@ -364,7 +364,7 @@ public class SceneViewSettingsTests
 
         run.Game.Steers = false;
         run.UiScale = 2f;
-        run.Ticks(SceneViewport.ResizeEvery * 2);
+        run.Ticks(10);
 
         // There's too little room for the panels at the sides to keep their width.
         Assert.InRange(viewport.Pane.Width, DockPlaces.SmallestPart, EditorLayout.HierarchyWidth);

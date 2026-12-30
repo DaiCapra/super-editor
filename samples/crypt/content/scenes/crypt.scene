@@ -63,11 +63,11 @@
       "opens": "door",
     },
     "torch-left": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [-5.6, 1.6, -1] },
     },
     "torch-right": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [5.6, 1.6, -1] },
     },
     // Where the player comes in: a place with nothing to show at it.

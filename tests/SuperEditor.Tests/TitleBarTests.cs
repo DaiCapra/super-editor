@@ -23,6 +23,12 @@ public class TitleBarTests
             Assert.Equal(part, TitleBar.PartAt(frame.Right - 1f, frame.Bottom - 1f, width));
             Assert.NotEqual(part, TitleBar.PartAt(frame.X - 1f, frame.Y + 1f, width));
         }
+
+        // This one is at the window's own edge, so it's the other side that has something beside it.
+        var projects = run.FrameOf("open-projects");
+        Assert.Equal(TitleBarPart.Projects, TitleBar.PartAt(projects.X + 1f, projects.Y + 1f, width));
+        Assert.Equal(TitleBarPart.Projects, TitleBar.PartAt(projects.Right - 1f, projects.Bottom - 1f, width));
+        Assert.Equal(TitleBarPart.Handle, TitleBar.PartAt(projects.Right + 1f, projects.Y + 1f, width));
     }
 
     [Fact]

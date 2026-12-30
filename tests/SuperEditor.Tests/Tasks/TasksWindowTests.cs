@@ -37,8 +37,9 @@ public class TasksWindowTests
         TempGame.Until(game.Play, () => game.Programs.Started.Count == 1, "the build", () => run.Ticks(1));
         run.Ticks(2);
 
-        // The status bar says it with the window put away.
-        Assert.Contains(run.ShownText, shown => shown.Text == "Building Demo…" && shown.Frame.X > run.ScreenSize.X / 2f);
+        // With the window put away, the status bar has only a ring for it.
+        Assert.True(run.Has(TasksToggle.RingId));
+        Assert.DoesNotContain(run.ShownText, shown => shown.Text.StartsWith("Building", StringComparison.Ordinal));
 
         run.Click(TasksToggle.ToggleId);
         Assert.Contains(run.ShownText, shown => shown.Text == "Building Demo");
@@ -49,7 +50,7 @@ public class TasksWindowTests
         Assert.True(game.Programs.Last.Killed);
         Assert.Contains(run.ShownText, shown => shown.Text == "Stopped");
         Assert.False(run.Has(TasksWindow.StopId(0)));
-        Assert.Contains(run.ShownText, shown => shown.Text == "Tasks");
+        Assert.False(run.Has(TasksToggle.RingId));
     }
 
     [Fact]

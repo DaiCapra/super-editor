@@ -32,6 +32,13 @@
             "kind": "scene"
           }
         },
+        "prefab": {
+          "type": "string",
+          "description": "A prefab to place here, by its name. The components beside it change only the values they write.",
+          "x-super": {
+            "kind": "prefab"
+          }
+        },
         "children": {
           "$ref": "#/$defs/entities"
         },
@@ -1041,10 +1048,25 @@
       "additionalProperties": {
         "type": "null"
       },
+      "not": {
+        "required": [
+          "scene",
+          "prefab"
+        ]
+      },
       "if": {
         "not": {
-          "required": [
-            "scene"
+          "anyOf": [
+            {
+              "required": [
+                "scene"
+              ]
+            },
+            {
+              "required": [
+                "prefab"
+              ]
+            }
           ]
         }
       },
@@ -2083,6 +2105,12 @@
               }
             },
             "additionalProperties": false
+          },
+          "noParticles": {
+            "type": "boolean"
+          },
+          "noDecals": {
+            "type": "boolean"
           },
           "every": {
             "type": "integer"
@@ -3774,6 +3802,9 @@
                   },
                   "volumetricDistance": {
                     "type": "number"
+                  },
+                  "scattering": {
+                    "type": "number"
                   }
                 },
                 "additionalProperties": false
@@ -5349,6 +5380,12 @@
             },
             "additionalProperties": false
           },
+          "noParticles": {
+            "type": "boolean"
+          },
+          "noDecals": {
+            "type": "boolean"
+          },
           "every": {
             "type": "integer"
           },
@@ -6842,6 +6879,9 @@
                     "type": "number"
                   },
                   "volumetricDistance": {
+                    "type": "number"
+                  },
+                  "scattering": {
                     "type": "number"
                   }
                 },

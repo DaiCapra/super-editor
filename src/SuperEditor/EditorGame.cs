@@ -14,6 +14,7 @@ using SuperEditor.Logging;
 using SuperEditor.Palette;
 using SuperEditor.Play;
 using SuperEditor.Plugins;
+using SuperEditor.Projects;
 using SuperEditor.Properties;
 using SuperEditor.Records;
 using SuperEditor.Remembering;
@@ -54,6 +55,8 @@ public sealed class EditorGame : IGame
     private readonly SettingsWindowRunner _settingsRunner;
     private readonly CommandPaletteKeys _paletteKeys;
     private readonly HierarchyEdits _hierarchyEdits;
+    private readonly PlacedIn _placedIn;
+    private readonly SceneDrop _sceneDrop;
     private readonly HierarchyTree _hierarchyRows;
     private readonly HierarchyKeys _hierarchyKeys;
     private readonly HierarchyClicks _hierarchyClicks;
@@ -77,7 +80,10 @@ public sealed class EditorGame : IGame
     private readonly SchemaWatch _schemas;
     private readonly SceneFileType? _sceneFiles = SceneFileType.OfThisProgram();
     private readonly WindowFrame _window;
+    private readonly WindowKeeper _windowKeeper;
     private readonly PopupWatch _popups = new();
+    private readonly EditorProgram _program;
+    private bool _noted;
 
     private readonly DockDrag _dock;
 
@@ -100,6 +106,7 @@ public sealed class EditorGame : IGame
     /// <param name="drawing">How the scene view draws as it starts. Without one, it's as the last run left it.</param>
     /// <param name="files">The content browser as it starts, such as open on a folder. Without one it looks as the last run left it, and the open scene shows.</param>
     /// <param name="gameView">The Game tab as it starts. Without one the game plays in the editor's window.</param>
+    /// <param name="program">What starts the editor again on the projects window. Without one, it's the program that runs.</param>
     public EditorGame(
         GameDisplay display,
         Input input,
@@ -118,8 +125,10 @@ public sealed class EditorGame : IGame
         ContentCheck? check = null,
         SceneDrawing? drawing = null,
         ContentBrowser? files = null,
-        GameView? gameView = null)
+        GameView? gameView = null,
+        EditorProgram? program = null)
     {
+        _program = program ?? new EditorProgram();
         _display = display;
         _input = input;
         _graphics = graphics;
@@ -147,6 +156,8 @@ public sealed class EditorGame : IGame
         LogText = new LogSelection(play.Log, CopyText);
         _paletteKeys = new CommandPaletteKeys(input, Palette, Settings.Values);
         _hierarchyEdits = new HierarchyEdits(session, Commands, Settings.Values);
+        FileNames = new FileEdits(Files, session, _hierarchyEdits, Commands);
+        _placedIn = new PlacedIn(session, Commands);
         _hierarchyRows = new HierarchyTree(session, Live);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyRows, _hierarchyEdits, Settings.Values);
         _hierarchyClicks = new HierarchyClicks(input, session);
@@ -172,6 +183,7 @@ public sealed class EditorGame : IGame
         _recordKeys = new RecordKeys(input, Records, _recordNames, _table, Settings.Values);
         _browserKeys = new BrowserKeys(input, Files, Preview, Settings.Values);
         _window = new WindowFrame(() => display.UiScale * display.PixelsPerPoint);
+        _windowKeeper = new WindowKeeper(Memory.Of<KeptWindow>("Where the window is"));
         GameView = gameView ?? new GameView(play);
         GameView.Host ??= new GameHost(() => _window.Handle);
         GameView.Panels = Panels;
@@ -181,6 +193,7 @@ public sealed class EditorGame : IGame
         drawing ??= new SceneDrawing(Memory.Of<KeptDrawing>("How the scene view draws"));
         Viewport = new SceneViewport(inner, input, display, session, Settings.Values, Commands, Panels, drawing, play, Settings.Change, Records.Folder,
             new SceneSources(session, Commands, Moves));
+        _sceneDrop = new SceneDrop(Files, _hierarchyEdits, Viewport);
 
         // Tab goes from one field of a form to the next, as anyone filling in three numbers expects.
         input.TabMovesFocus = true;
@@ -219,6 +232,9 @@ public sealed class EditorGame : IGame
 
     /// <summary>The project's files, for a test to look at.</summary>
     public ContentBrowser Files { get; }
+
+    /// <summary>What makes and renames the project's files, for a test to look at.</summary>
+    public FileEdits FileNames { get; }
 
     /// <summary>The small pictures of the project's files, for a test to look at.</summary>
     public Thumbnails Thumbnails { get; }
@@ -312,6 +328,23 @@ public sealed class EditorGame : IGame
         Live.List(Panels.IsVisible(EditorPanel.Hierarchy) || Panels.IsVisible(EditorPanel.Properties), Panels.IsVisible(EditorPanel.Scene));
     }
 
+    /// <summary>Takes over the window's frame, puts the window where it was last time and follows where it goes.</summary>
+    private void KeepWindow()
+    {
+        if (_window.Handle == 0)
+        {
+            _window.Attach();
+            if (_window.Handle != 0)
+            {
+                _window.Place(_windowKeeper.Bounds, _windowKeeper.Maximized);
+            }
+        }
+        else if (_window.Placement is var (bounds, maximized))
+        {
+            _windowKeeper.Follow(bounds, maximized);
+        }
+    }
+
     public void Update(GameTime time)
     {
         FollowPanels();
@@ -319,7 +352,8 @@ public sealed class EditorGame : IGame
         // Only a window someone sees has a size. A test or a screenshot has no frame to take over.
         if (_display.Size is not null)
         {
-            _window.Attach();
+            KeepWindow();
+            NoteProject();
         }
 
         if (time.IsEvery(RefreshEvery))
@@ -363,24 +397,31 @@ public sealed class EditorGame : IGame
         taken |= _settingsRunner.Update(hasKeys: !taken);
         taken |= _dock.Held is not null;
         _dock.Update();
-        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_componentEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
+        bool toScene = !taken && !_hierarchyEdits.TakesKeys(_input) && !_recordNames.TakesKeys(_input) && !FileNames.TakesKeys(_input) && !_recordEdits.TakesKeys(_input) && !_fileEdits.TakesKeys(_input) && !_componentEdits.TakesKeys(_input) && !_liveEdits.TakesKeys(_input);
         // The game has the keyboard while it's played in its tab, and none of its keys come here by themselves.
         if (GameView.Pressed(Keys(Shortcuts.Stop)) && _play.CanStop)
         {
             _play.Stop();
         }
 
+        if (GameView.Pressed(Keys(Shortcuts.Borderless)) && _play.CanStop)
+        {
+            ToggleBorderless();
+        }
+
         if (!taken)
         {
             // Stop comes before Play, so that with the same keys for both they stop a game that plays and start one that doesn't.
             _input.DoPressed(
+                (Keys(Shortcuts.Projects), true, ShowProjects),
                 (Keys(Shortcuts.SceneTab), true, () => Panels.Show(EditorPanel.Scene)),
                 (Keys(Shortcuts.GameTab), true, () => Panels.Show(EditorPanel.Game)),
                 (Keys(Shortcuts.NextScene), true, () => _session.StepTab(1)),
                 (Keys(Shortcuts.PreviousScene), true, () => _session.StepTab(-1)),
                 (Keys(Shortcuts.CloseScene), _session.Name is not null && Panels.IsVisible(EditorPanel.Scene), () => _session.Close(_session.Name!)),
                 (Keys(Shortcuts.Stop), _play.CanStop, _play.Stop),
-                (Keys(Shortcuts.Play), _play.CanPlay && !(GameView.HeldFromGame && Keys(Shortcuts.Play) == Keys(Shortcuts.Stop)), StartGame));
+                (Keys(Shortcuts.Borderless), _play.CanStop && !GameView.HeldFromGame(Keys(Shortcuts.Borderless)), ToggleBorderless),
+                (Keys(Shortcuts.Play), _play.CanPlayOrStop && !GameView.HeldFromGame(Keys(Shortcuts.Play)), StartGame));
         }
 
         bool sceneShows = Panels.IsVisible(EditorPanel.Scene);
@@ -430,11 +471,41 @@ public sealed class EditorGame : IGame
     /// <summary>The keys a shortcut has now.</summary>
     private KeyChord? Keys(Shortcut shortcut) => shortcut.In(Settings.Values);
 
-    /// <summary>Plays the game with what's being typed in a form in its files, as a click on Play does.</summary>
+    private void ToggleBorderless() => Settings.Change(settings => settings.BorderlessGame = !settings.BorderlessGame);
+
+    /// <summary>Does what a click on Play does: plays the game with what's being typed in a form in its files, or stops it.</summary>
     private void StartGame()
     {
         SettleEdits();
-        _play.Play();
+        _play.PlayOrStop();
+    }
+
+    /// <summary>
+    /// Has the projects window list this project as the last one opened, however it was opened. Only a window that someone
+    /// sees does, so a screenshot leaves the list alone.
+    /// </summary>
+    private void NoteProject()
+    {
+        if (!_noted && _session.Folder?.Project is { } project)
+        {
+            new ProjectList(Memory.Of<KeptProjects>("The list of projects")).Open(project);
+        }
+
+        _noted = true;
+    }
+
+    /// <summary>Goes back to the projects window, which is an editor of its own, and closes this one once that has started.</summary>
+    private void ShowProjects()
+    {
+        SettleEdits();
+        if (_program.Start() is { } problem)
+        {
+            _play.Log.Add(LogKind.Editor, problem, problem: true);
+        }
+        else
+        {
+            _display.Quit();
+        }
     }
 
     /// <summary>Finishes what's being typed or slid in the forms.</summary>
@@ -521,7 +592,7 @@ public sealed class EditorGame : IGame
 
     private WheelSpeed Window() => new(Settings, new VStack(HorizontalAlignment.Leading, 0f)
     {
-        _popups.Part("title bar", new TitleBar("Super Editor", _session, _window, _play, Panels, _display.Quit, SettingsWindow.Toggle, () => Settings.Change(settings => settings.MuteGame = !settings.MuteGame), Settings.Values)).EndsDrags(_dock),
+        _popups.Part("title bar", new TitleBar("Super Editor", _session, _window, _play, Panels, _display.Quit, ShowProjects, SettingsWindow.Toggle, () => Settings.Change(settings => settings.MuteGame = !settings.MuteGame), Settings.Values)).EndsDrags(_dock),
         new Divider(),
         new DockView(Panels, _dock, Content, Actions, _popups, Settings.Values)
             .Stretched()
@@ -533,7 +604,9 @@ public sealed class EditorGame : IGame
         _popups.Part("status bar", new StatusBar(_session, Records, Files, _window, _play.Log, Panels, Check, _play.Tasks)).EndsDrags(_dock),
     }
     .Stretched()
-    .Theme(Theme.Dark with { Motion = ThemeMotion.None })
+    // Over everything, so the panels under it are as they were when it goes.
+    .Overlay(new EitherPart(() => GameView.Borderless, new GameViewPane(GameView) { PaneId = GameViewPane.BorderlessId }, new Spacer().Frame(0f, 0f)))
+    .Theme(EditorLook.Theme)
     .Font(EditorFonts.Body)
     .Animations(false));
 
@@ -541,16 +614,16 @@ public sealed class EditorGame : IGame
     private UiView Content(EditorPanel panel) => panel switch
     {
         EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyRows, _hierarchyEdits, _hierarchyClicks),
-        EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources), ShowScene),
-        EditorPanel.Game => new GameViewPane(GameView, Settings.Values),
+        EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources), ShowScene, _sceneDrop),
+        EditorPanel.Game => new GameViewPane(GameView),
         EditorPanel.Records => new PanelPair(Panels, panel, new RecordListPanel(Records, _recordNames, _recordClicks), new CatalogPanel(Records, _table, _recordNames, _recordClicks)) { KeepsList = true },
-        EditorPanel.Files => new PanelPair(Panels, panel, new FolderTreePanel(Files), new ContentGridPanel(Files, Thumbnails)),
+        EditorPanel.Files => new PanelPair(Panels, panel, new FolderTreePanel(Files), new ContentGridPanel(Files, FileNames, Thumbnails)),
         EditorPanel.Properties => new EitherPart(() => Panels.Subject == PropertiesOf.Record, new RecordPanel(Records, _recordEdits, _recordNames, Check), new EitherPart(
             () => Panels.Subject == PropertiesOf.File,
             new EitherPart(
                 () => _fileForm.Shows,
                 new RecordPanel(_fileRecords, _fileEdits, _recordNames, Check) { OnOpen = record => Records.RevealFile(record.File) },
-                new FilePanel(Files, Preview)),
+                new FilePanel(Files, Preview, FileNames, _placedIn)),
             new EitherPart(() => Live.OnlyInGame, new LivePropertiesPanel(Live, _liveEdits, _liveComponents) { Moves = Moves }, new PropertiesPanel(_session, _selected, _componentEdits, _hierarchyEdits, Commands)))),
         EditorPanel.Log => new LogPanel(_play.Log, Panels, LogText, Settings.Values),
         _ => new ProblemsPanel(Check, _session, Records, Commands, Panels),
@@ -560,6 +633,7 @@ public sealed class EditorGame : IGame
     private UiView? Actions(EditorPanel panel) => panel switch
     {
         EditorPanel.Records => new AddRecord(Records, _recordNames),
+        EditorPanel.Game => new GameToggles(Settings),
         EditorPanel.Log => new ClearLog(_play.Log),
         EditorPanel.Problems => new CheckButton(Check, Commands),
         _ => null,
@@ -620,8 +694,17 @@ public sealed class EditorGame : IGame
 
         // The game's window is over everything the interface draws, so it makes way for what opens there.
         _popups.Update(_input, time.Scaled(PopupWatch.SureTicks));
-        bool covered = Palette.Open || SettingsWindow.Open || Preview.Large || _popups.Open;
-        GameView.Update(Settings.Values.PlayInside, Panels.InsideOf(EditorPanel.Game), _display.UiScale * _display.PixelsPerPoint, covered, Panels.IsCovered(EditorPanel.Game));
+        bool opened = Palette.Open || SettingsWindow.Open || Preview.Large;
+        float scale = _display.UiScale * _display.PixelsPerPoint;
+        var size = _input.ScreenSize / scale;
+
+        // What someone opens over the editor, such as the palette while the game still builds, brings the editor back.
+        UiRect? screen = Settings.Values.BorderlessGame && !opened ? new UiRect(0f, 0f, size.X, size.Y) : null;
+
+        // A game that covers the screen covers every tooltip too, such as the one of the Play that was just clicked.
+        bool covered = opened || (!GameView.Borderless && _popups.Open);
+        GameView.Update(Settings.Values.PlayInside, Panels.InsideOf(EditorPanel.Game), scale, covered, Panels.IsCovered(EditorPanel.Game), Settings.Values.MaximizeGame, screen);
+        _window.Cover(GameView.Borderless);
     }
 
     /// <summary>Has the records, the files and the running game keep up with the scene and the commands, whoever ran those.</summary>

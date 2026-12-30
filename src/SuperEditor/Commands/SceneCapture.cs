@@ -14,6 +14,11 @@ internal static class SceneCapture
     {
         string scene = call.Arguments.Next();
         call.Arguments.End();
+        if (SceneNames.IsPrefab(scene))
+        {
+            throw new CommandRefused($"A running game is a scene, and not a prefab. Name it {SceneNames.Plain(scene)}.");
+        }
+
         string file = NewScene.FileOf(call, scene);
         var game = call.Running ?? throw new CommandRefused("No game is running here. Play it in the editor, and run this there.");
         var captured = game.Capture();

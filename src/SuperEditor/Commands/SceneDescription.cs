@@ -30,7 +30,7 @@ public static class SceneDescription
     private static string Line(HierarchyRow row, SceneEntity entity)
     {
         var components = entity.Components.Select(component => $"{component.Key} {JsonValues.OneLine(component.Value)}");
-        string all = string.Join(", ", entity.PlacedScene is { } placed ? components.Prepend($"scene {JsonValues.Text(placed)}") : components);
+        string all = string.Join(", ", entity.PlacedScene is { } placed ? components.Prepend($"{SceneNames.WordFor(placed)} {JsonValues.Text(SceneNames.Plain(placed))}") : components);
         return $"{new string(' ', (row.Depth + 1) * Indent)}{row.Name}{(all.Length == 0 ? "" : ": ")}{all}";
     }
 }

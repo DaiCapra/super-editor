@@ -20,10 +20,13 @@ public static class Shortcuts
     private const KeyPlace SceneAndFlying = KeyPlace.Scene | KeyPlace.Flying;
 
     public static Shortcut Play { get; } = new("shortcuts.play", "Play",
-        "Starts the game or starts it again, or switches between Play and Stop when both have the same keys.", new(Key.F5), KeyPlace.Anywhere, "start", "run", "launch", "restart", "toggle");
+        "Starts the game, or stops it while it plays.", new(Key.F5), KeyPlace.Anywhere, "start", "run", "launch", "toggle");
 
     public static Shortcut Stop { get; } = new("shortcuts.stop", "Stop",
         "Stops the game or its build, also while the game in the Game tab has the keyboard.", new(Key.F6), KeyPlace.Anywhere, "end", "quit", "kill", "toggle");
+
+    public static Shortcut Borderless { get; } = new("shortcuts.borderless", "Borderless game",
+        "Turns Borderless on play on or off while a game is going, also while it has the keyboard.", new(Key.F11), KeyPlace.Anywhere, "fullscreen", "full screen", "toggle");
 
     public static Shortcut Palette { get; } = new("shortcuts.palette", "Command palette",
         "Opens the box that finds commands, files and records.", new(Key.P, Ctrl: true), KeyPlace.Anywhere, "search", "quick open", "find");
@@ -33,6 +36,9 @@ public static class Shortcuts
 
     public static Shortcut Settings { get; } = new("shortcuts.settings", "Settings",
         "Opens and closes this window.", new(Key.Comma, Ctrl: true), KeyPlace.Anywhere, "preferences", "options");
+
+    public static Shortcut Projects { get; } = new("shortcuts.projects", "Projects",
+        "Closes this project and shows the window with every project.", new(Key.O, Ctrl: true, Shift: true), KeyPlace.Anywhere, "open", "switch", "recent", "close project");
 
     public static Shortcut SceneTab { get; } = new("shortcuts.scene-tab", "Show the scene",
         "Brings the Scene tab to the front.", new(Key.D1, Ctrl: true), KeyPlace.Anywhere, "tab", "panel", "switch");
@@ -129,8 +135,8 @@ public static class Shortcuts
     /// <summary>The shortcuts in the groups the settings window has them in. It's the same list every time.</summary>
     public static IReadOnlyList<ShortcutGroup> Groups { get; } =
     [
-        new("Game", [Play, Stop]),
-        new("Window", [Palette, PaletteToo, Settings, SceneTab, GameTab, NextScene, PreviousScene, CloseScene]),
+        new("Game", [Play, Stop, Borderless]),
+        new("Window", [Palette, PaletteToo, Settings, Projects, SceneTab, GameTab, NextScene, PreviousScene, CloseScene]),
         new("Editing", [Undo, Redo, RedoToo, Rename, Duplicate, Delete, SelectAll, Copy]),
         new("Scene view", [Frame, AimCamera, Move, Rotate, Scale, Snap, Floor]),
         new("Sides of the scene", [Perspective, Top, Bottom, Front, Back, Right, Left]),

@@ -18,7 +18,7 @@ The editor's side is built, but for the small things listed as open in "The scen
 
 ## What to take from Godot
 
-- One idea for everything. A scene is a tree of things, and a prefab is just a small scene. There is no separate prefab system to learn.
+- One format for everything. A scene is a tree of things, and so is a prefab. They're kept apart by name, as [prefabs.md](prefabs.md) says, so a torch isn't mistaken for a level.
 - A scene can be placed inside another scene, to any depth: a torch in a room, the room in a level.
 - A placed scene stores only what differs from its source. Change the torch, and every torch in every room changes, except the values a room set for itself.
 - Any scene can be run on its own, so a torch or one room can be tested without the whole game.
@@ -60,7 +60,7 @@ One scene per file in `content/scenes`, with a name that ends in `.scene` so Win
       "static": {},
     },
     "torch-left": {
-      "scene": "props/torch",
+      "prefab": "props/torch",
       "transform": { "position": [-2, 1, 0] },
     },
   },
@@ -70,9 +70,9 @@ One scene per file in `content/scenes`, with a name that ends in `.scene` so Win
 - Entities are an object keyed by name, not a list, and so are children. Two entities side by side can't share a name, and two people who each add one don't conflict in git.
 - The order in the file means nothing. The editor puts a new entity at its place by name, with a trailing comma on every line, so adding one changes only its own lines. It never reorders the entities already in a file.
 - An entity has components and children.
-- `"scene"` places another scene there. A key beside it overrides values of that component on the placed scene's root. Only the values written are overridden: the example moves the torch and leaves its rotation and scale to the torch scene, so a later change to those still arrives. Overrides deeper inside are written by path.
+- `"prefab"` places a prefab there, and `"scene"` another scene. A key beside it overrides values of that component on the placed scene's root. Only the values written are overridden: the example moves the torch and leaves its rotation and scale to the torch's file, so a later change to those still arrives. Overrides deeper inside are written by path.
 - A component points at another entity by its path in the scene, such as `"opens": "hall/door"` on a switch. A rename fixes the path, and `check` reports one that leads nowhere.
-- `scene` and `children` are the format's own words, so a component can't have either name. `check` reports a clash.
+- `scene`, `prefab` and `children` are the format's own words, so a component can't have one of those names. `check` reports a clash.
 - The editor names a new entity after what it is, with the next free number, such as `tree-201`. Names stay short and readable, with no random part. Two people who each add a tree at the same time get the same name, which shows as a small conflict in git that one of them fixes by renaming.
 - A path set to `null` takes something out of the placed scene, there only: `"flame": null` takes out that entity with everything under it, and `"flame/pointLight": null` only the component. When both could be meant, it's the entity. Taking out what isn't there is a mistake.
 - A scene can't inherit from another scene. A variant places the original and changes values.
@@ -91,7 +91,6 @@ The game's models come from its last build, as Super draws what was cooked and n
 
 Still open:
 
-- Dragging a file from the content browser into the view to place it, as the two never show at once.
 - A double click in Explorer starts another editor, also when one has the project open already. It should open a tab there.
 - The open tabs aren't remembered between runs.
 
@@ -152,16 +151,16 @@ Still open:
 - Vectors that differ between several selected entities can't be edited together, but for the transform's.
 - What a game asks for with `world.Require` isn't known to the editor, so it doesn't show as added automatically.
 
-With several entities selected, the properties are of what they have in common, and an edit is one command for all of them. A component that Super adds by itself, such as the transform a model needs, shows as added automatically and is written once it's changed; `AddedComponents` lists them, as the schema doesn't say. What a check finds wrong shows at the field it's in. "Make scene" in the hierarchy's menu is `scene extract`: the place and the turn stay with the entity that places the new scene, the scale goes into it, and a component that names an entity outside it stays too. A running game takes in what's saved, within a second. `scene arrange` moves, turns and scales several entities at once.
+With several entities selected, the properties are of what they have in common, and an edit is one command for all of them. A component that Super adds by itself, such as the transform a model needs, shows as added automatically and is written once it's changed; `AddedComponents` lists them, as the schema doesn't say. What a check finds wrong shows at the field it's in. "Make prefab" in the hierarchy's menu is `scene extract`: the place and the turn stay with the entity that places the new scene, the scale goes into it, and a component that names an entity outside it stays too. A running game takes in what's saved, within a second. `scene arrange` moves, turns and scales several entities at once.
 
-The cross beside a value or a component that's written over a placed scene's takes the source's back, and the arrow beside a component applies it to the source with `scene apply`. The hierarchy lists what's inside a placed scene under the entity that places it, closed at first, as rows that can't be selected: a click selects the placing entity. A right click takes the entity on such a row out of this placing, with `scene take-out`, and its row stays, marked as taken out, to put it back with. The properties of the placing entity have the same for components too, under "Take out", and list what's taken out with a cross that puts it back. "Change inside" there picks a component of an entity inside, such as `flame/pointLight`, and gives it a form with the placed scene's values as the defaults. Taking an entity out also takes out what was changed in it there, as one undo step. Putting back is `scene unset`, and doesn't bring those changes back. A component that an entity inside doesn't have yet can only be added with `scene set`. Renaming or moving an entity inside a placed scene also changes the scenes that place it, and those that place them: the keys that change it there, such as `flame/pointLight`, and the values that name it. `scene rename` and `scene move` list the lines of C# code that still have the old path. A scene itself is renamed as any file is, with `rename`. `scene capture` is there.
+The cross beside a value or a component that's written over a placed scene's takes the source's back, and the arrow beside a component applies it to the source with `scene apply`. The hierarchy lists what's inside a placed scene under the entity that places it, closed at first. Each row can be selected, and what's changed on one is changed in that copy only. A right click takes the entity on such a row out of this placing, with `scene take-out`, and its row stays, marked as taken out, to put it back with. The properties of the placing entity have the same for components too, under "Take out", and list what's taken out with a cross that puts it back. "Change inside" there picks a component of an entity inside, such as `flame/pointLight`, and gives it a form with the placed scene's values as the defaults. Taking an entity out also takes out what was changed in it there, as one undo step. Putting back is `scene unset`, and doesn't bring those changes back. A component that an entity inside doesn't have yet can only be added with `scene set`. Renaming or moving an entity inside a placed scene also changes the scenes that place it, and those that place them: the keys that change it there, such as `flame/pointLight`, and the values that name it. `scene rename` and `scene move` list the lines of C# code that still have the old path. A scene itself is renamed as any file is, with `rename`. `scene capture` is there.
 
 - A scene tree panel, the viewport with picking and gizmos, and the form from [record-form.md](record-form.md) for the selected entity's components.
 - The main action on an entity is "add component", not "add child". A child is only for something with its own position.
 - An entity with no `Transform`, such as a score or a level's progress, shows in the scene tree but not in the viewport.
 - Components that Super adds by itself, such as the `Transform` a `Model` requires, show in the form as added automatically. They are saved only once they are changed.
 - The tree is the `Parent` component: `children` is how the file writes it, and dragging an entity in the tree gives it a new parent.
-- Commands that name their target by scene and path: `scene add crypt door/handle`, `scene set crypt door/handle transform.position [1,0,2]`, `scene place crypt props/torch torch-right`, `scene copy crypt door side-door`, `scene move`, `scene rename`, `scene remove`.
+- Commands that name their target by scene and path: `scene add crypt door/handle`, `scene set crypt door/handle transform.position [1,0,2]`, `scene place crypt props/torch.prefab torch-right`, `scene copy crypt door side-door`, `scene move`, `scene rename`, `scene remove`.
   - A new entity goes among its siblings by name, and nothing that is there is reordered. The comments written for an entity go where it goes.
   - Renaming or moving an entity also changes the components of its scene that name it by its path, and the answer lists them. Until the schemas say which values are such paths, a text that is exactly the path counts as one.
   - Moving an entity under another keeps the numbers of its transform, which then count from the new parent.
@@ -169,7 +168,7 @@ The cross beside a value or a component that's written over a placed scene's tak
   - A copy is given its path, so the command does the same every time. What in the copy names the first entity, or something under it, names the same thing in the copy.
 - The hierarchy is edited by hand through those commands. F2 renames in the row, Delete removes, Ctrl+D duplicates to the next free name (`pillar-5` after `pillar-4`), and a drag onto a row or onto the empty part under the rows moves. A right click has the same as a menu, and one on the empty part adds an entity or places a scene.
   - The answer of a rename or a move, and of its undo and redo, says which path became which, and the journal keeps it. So the entity stays selected, and folded as it was, whoever ran the command in this editor.
-- "Make scene": turn a selected part of a tree into its own scene file and place it back where it was.
+- "Make prefab": turn a selected part of a tree into its own prefab and place it back where it was.
 - Moving something in the viewport is a drag, so it is a preview and then one command, as [commands.md](commands.md) says. A running game shows the preview too, over its link, and puts the entity back when the drag is given up.
 - Edits made while the game runs are kept. An edit writes the scene file at once and the game takes it in, so a level can be tuned while it is played. Nothing is thrown away when the game stops, as it is in Unity.
 - The form shows where each value of a placed scene comes from: the source scene, or an override set here. "Reset" takes the source's value back, and "apply to source" moves the override into the source scene, so every place it is used gets it. Both are commands.

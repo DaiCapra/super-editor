@@ -1,3 +1,5 @@
+using System.Numerics;
+using SuperEditor.Browser;
 using SuperEditor.Commands;
 using SuperEditor.Scenes;
 using SuperEditor.SceneView;
@@ -7,8 +9,9 @@ namespace SuperEditor.Hierarchy;
 
 /// <summary>
 /// What the hierarchy changes in the open scene. Each change to an entity is one command, so undo takes it back and an
-/// agent can do the same. Several entities are removed with one command, and copied, moved and snapped with one each. A command that's refused changes nothing, and the status bar says why. It also keeps the name that's being
-/// typed for an entity.
+/// agent can do the same. Several entities are removed with one command, and copied, moved and snapped with one each.
+/// A command that's refused changes nothing, and the log says why. It also keeps the name that's being typed for an
+/// entity.
 /// </summary>
 /// <param name="settings">What says how far apart the places are that an entity is snapped to. Without any, it's the usual.</param>
 public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands, EditorSettings? settings = null) : NameEdits
@@ -19,8 +22,8 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     /// <summary>What a new entity is called until it's given a name.</summary>
     public const string NewName = "entity";
 
-    /// <summary>What a scene made of an entity is called when nothing of the entity's name can be a file's.</summary>
-    private const string NewSceneName = "scene";
+    /// <summary>What a prefab made of an entity is called when nothing of the entity's name can be a file's.</summary>
+    private const string NewPrefabName = "prefab";
 
     /// <summary>The scene the entity being renamed is in.</summary>
     private string? _scene;
@@ -32,6 +35,11 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     public void Rename(string path, bool empty = false)
     {
         Leave();
+        if (IsInside(path))
+        {
+            return;
+        }
+
         if (session.Selected != path)
         {
             session.Select(path);
@@ -80,20 +88,32 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     /// </summary>
     public IReadOnlyList<string> With(string path) => session.Selection.Count > 1 && session.IsSelected(path) ? session.SelectedTops : [path];
 
-    /// <summary>Removes entities with everything under them, as one command, so one undo brings them all back.</summary>
+    /// <summary>
+    /// Removes entities with everything under them, as one command, so one undo brings them all back. One inside a placed
+    /// scene is taken out of that place, with a command each.
+    /// </summary>
     public void Remove(IReadOnlyList<string> paths)
     {
-        if (paths.Count > 0 && session.Name is { } scene)
+        string[] own = [.. paths.Where(path => !IsInside(path))];
+        if (own.Length > 0 && session.Name is { } scene)
         {
-            commands.Run($"scene remove {CommandArguments.Written(scene)} {CommandArguments.Written(paths)}");
+            commands.Run($"scene remove {CommandArguments.Written(scene)} {CommandArguments.Written(own)}");
+        }
+
+        foreach (string path in paths.Where(IsInside))
+        {
+            TakeOut(WholeScene.OwnerOf(path), WholeScene.PathInside(path)!);
         }
     }
+
+    /// <summary>Whether a path is the key of an entity inside a placed scene, whose place in the tree is that scene's own.</summary>
+    private static bool IsInside(string path) => WholeScene.OwnerOf(path) != path;
 
     /// <summary>Copies each of these entities to a free name beside it, and selects the copies.</summary>
     public void Duplicate(IReadOnlyList<string> paths)
     {
         var copies = new List<string>();
-        foreach (string path in paths)
+        foreach (string path in paths.Where(path => !IsInside(path)))
         {
             string to = FreePath(ScenePath.ParentOf(path), ScenePath.NameOf(path));
             if (Run("scene copy", path, to))
@@ -106,10 +126,9 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     }
 
     /// <summary>
-    /// Whether an entity has a position to snap: one of the scene's own with a transform, which can be the one of the
-    /// scene it places.
+    /// Whether an entity has a position to snap: one with a transform, which can be the one of the scene it places.
     /// </summary>
-    public bool CanSnap(string path) => session.Scene?.Find(path) is not null && session.Whole?.Scene.Find(path) is { HasTransform: true };
+    public bool CanSnap(string path) => session.Whole?.Scene.Find(path) is { HasTransform: true };
 
     /// <summary>
     /// Puts an entity at the nearest place of the snap grid, on all three axes, and takes everything under it along.
@@ -152,7 +171,10 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     /// <summary>Adds an entity under another one, or at the top for null, and starts typing its name.</summary>
     public void Add(string? parent)
     {
-        string path = FreePath(parent, NewName);
+        string path = FreePath(parent ?? Top, NewName);
+
+        // A search would hide the new entity, and the field for its name with it.
+        session.Search("");
         if (Run("scene add", path))
         {
             session.Select(path, reveal: true);
@@ -160,39 +182,96 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
         }
     }
 
-    /// <summary>Places a scene at the top of the open one, on an entity that has the scene's name, and selects it.</summary>
-    public void Place(string scene)
+    /// <summary>What the open prefab has at its top, which everything in it goes under, or null in a scene.</summary>
+    private string? Top => session.Name is { } name && SceneNames.IsPrefab(name) ? session.Scene?.Entities.FirstOrDefault()?.Path : null;
+
+    /// <summary>
+    /// Places a scene or a prefab in the open one, on an entity that has its name, and selects it. It goes under an entity,
+    /// or at the top for null, and stands at a point of the world or else at its parent.
+    /// </summary>
+    public void Place(string placed, string? parent = null, Vector3? point = null)
     {
-        string path = FreePath(null, ScenePath.NameOf(scene));
-        if (Run("scene place", scene, path))
+        parent ??= Top;
+        string path = FreePath(parent, ScenePath.NameOf(SceneNames.Plain(placed)));
+        bool done = point is { } at && FromParent(parent, at) is { } position
+            ? Adds(path, $$"""{ {{SceneNames.Placing(placed)}}, "{{SceneTransform.Component}}": { "{{SceneTransform.Position}}": {{SceneTransform.Json(position)}} } }""")
+            : Run("scene place", placed, path);
+        if (done)
         {
+            session.Search("");
             session.Select(path, reveal: true);
         }
     }
 
-    /// <summary>
-    /// Makes a scene of its own out of an entity, called what the entity is or the next free name like that. The entity
-    /// places it and stays selected.
-    /// </summary>
-    public void MakeScene(string path)
+    /// <summary>The same for a file that's dragged here.</summary>
+    public void Place(CarriedFile file, string? parent = null, Vector3? point = null)
     {
-        if (Run("scene extract", path, SceneNameFor(ScenePath.NameOf(path))))
+        if (ContentFiles.SceneIn(file.Path) is { } placed)
+        {
+            Place(placed, parent, point);
+        }
+    }
+
+    /// <summary>Whether a scene or a prefab can go in the open one, which can't be itself, and only a prefab goes in a prefab.</summary>
+    public bool CanPlace(string placed) =>
+        session is { Name: { } open, Scene: not null } && placed != open && (SceneNames.IsPrefab(placed) || !SceneNames.IsPrefab(open));
+
+    /// <summary>The same for a file that's dragged here, which can be of any kind.</summary>
+    public bool CanPlace(CarriedFile file) => ContentFiles.SceneIn(file.Path) is { } placed && CanPlace(placed);
+
+    /// <summary>A point of the world counted from an entity, or null when that's squashed flat.</summary>
+    private Vector3? FromParent(string? parent, Vector3 point)
+    {
+        var world = parent is null ? Matrix4x4.Identity : ScenePlacement.Find(session.Placed, parent)?.World ?? Matrix4x4.Identity;
+        if (!Matrix4x4.Invert(world, out var inverse))
+        {
+            return null;
+        }
+
+        var from = Vector3.Transform(point, inverse);
+        return new Vector3(SnapGrid.Rounded(from.X), SnapGrid.Rounded(from.Y), SnapGrid.Rounded(from.Z));
+    }
+
+    /// <summary>
+    /// Makes a prefab of an entity, called what the entity is or the next free name like that. The entity places it and
+    /// stays selected.
+    /// </summary>
+    public void MakePrefab(string path)
+    {
+        if (Run("scene extract", path, SceneNames.Prefab(PrefabNameFor(ScenePath.NameOf(path)))))
         {
             session.Select(path);
         }
     }
 
+    /// <summary>Selects every entity of the open scene that places this.</summary>
+    public void SelectCopies(string placed) =>
+        session.SelectSeveral([.. (session.Scene?.All ?? []).Where(entity => entity.PlacedScene == placed).Select(entity => entity.Path)]);
+
+    /// <summary>Moves all that an entity changes of what it places into the file of that, for every place of it.</summary>
+    public void Apply(string path) => Run("scene apply", path);
+
+    /// <summary>Takes back all that entities change of what they place.</summary>
+    public void Revert(IReadOnlyList<string> paths) => RunOn("scene revert", paths);
+
+    /// <summary>Makes what an entity places the open scene's own.</summary>
+    public void Unpack(string path) => Run("scene unpack", path);
+
+    /// <summary>Has an entity place something else where it stands.</summary>
+    public void Replace(string path, string placed) => Run("scene replace", path, placed);
+
     /// <summary>
-    /// A free name for a scene made of an entity called this. A file's name can't have everything an entity's can, so what
+    /// A free name for a prefab made of an entity called this. A file's name can't have everything an entity's can, so what
     /// it can't is left out. Windows takes two names in another case for one, so any case counts as taken.
     /// </summary>
-    private string SceneNameFor(string entity)
+    private string PrefabNameFor(string entity)
     {
         string name = string.Concat(entity.Select(letter => NewRecord.CanBeFile($"a{letter}a") ? letter : '-')).Trim('-', '.', ' ');
-        name = NewRecord.CanBeFile(name) ? name : NewSceneName;
-        while (session.Names.Contains(name, StringComparer.OrdinalIgnoreCase))
+        name = NewRecord.CanBeFile(name) ? name : NewPrefabName;
+        string[] prefabs = [.. session.Names.Where(SceneNames.IsPrefab).Select(SceneNames.Plain)];
+        while (prefabs.Contains(name, StringComparer.OrdinalIgnoreCase))
         {
-            name = EntityNames.Free(name, [name, .. session.Names]);
+            name = EntityNames.Free(name, [name, .. prefabs]);
         }
 
         return name;
@@ -225,16 +304,20 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
 
     /// <summary>Whether putting an entity under another one, or at the top for null, would be a change that can be made.</summary>
     public static bool CanMove(string path, string? parent) =>
-        parent != ScenePath.ParentOf(path) && (parent is null || !ScenePath.IsWithin(parent, path));
+        !IsInside(path) && parent != ScenePath.ParentOf(path) && (parent is null || !ScenePath.IsWithin(parent, path));
 
     /// <summary>Whether any of these entities can be put under another one, or at the top for null.</summary>
     public static bool CanMove(IReadOnlyList<string> paths, string? parent) => paths.Any(path => CanMove(path, parent));
+
+    /// <summary>Whether any of these entities can go to the top of the open scene. A prefab has one entity there, so that's under it.</summary>
+    public bool CanMoveToTop(IReadOnlyList<string> paths) => CanMove(paths, Top);
 
     /// <summary>
     /// Puts each of these entities that can go there under another one, or at the top for null, and selects them there.
     /// </summary>
     public void Move(IReadOnlyList<string> paths, string? parent)
     {
+        parent ??= Top;
         var moved = new List<string>();
         foreach (string path in paths)
         {
@@ -251,6 +334,19 @@ public sealed class HierarchyEdits(SceneSession session, ICommandRunner commands
     private bool Run(string command, params IEnumerable<string> arguments) =>
         session.Name is { } scene
         && commands.Run($"{command} {string.Join(' ', arguments.Prepend(scene).Select(CommandArguments.Written))}").Ok;
+
+    /// <summary>Adds an entity with these components.</summary>
+    private bool Adds(string path, string json) =>
+        session.Name is { } scene && commands.Run($"scene add {CommandArguments.Written(scene)} {CommandArguments.Written(path)} {json}").Ok;
+
+    /// <summary>The same for a command that takes several entities at once.</summary>
+    private void RunOn(string command, IReadOnlyList<string> paths)
+    {
+        if (session.Name is { } scene)
+        {
+            commands.Run($"{command} {CommandArguments.Written(scene)} {CommandArguments.Written(paths)}");
+        }
+    }
 
     private string FreePath(string? parent, string name)
     {

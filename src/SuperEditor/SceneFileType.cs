@@ -6,7 +6,7 @@ using SuperEditor.Scenes;
 namespace SuperEditor;
 
 /// <summary>
-/// Has Windows open a scene file with the editor on a double click, for the person who's signed in alone. Another program
+/// Has Windows open a scene or a prefab file with the editor on a double click, for the person who's signed in alone. Another program
 /// that has the files keeps them, and so does another copy of the editor for as long as it's there.
 /// </summary>
 /// <param name="classes">Where Windows keeps what opens a file, which is <c>Software\Classes</c>.</param>
@@ -15,6 +15,8 @@ public sealed class SceneFileType(RegistryKey classes, string program)
 {
     /// <summary>What Windows knows the kind of file by.</summary>
     private const string Kind = "SuperEditor.Scene";
+
+    private static readonly string[] Extensions = [SceneFolder.Extension, SceneNames.PrefabExtension];
 
     private const string Command = Kind + @"\shell\open\command";
     private const string Icon = Kind + @"\DefaultIcon";
@@ -51,24 +53,28 @@ public sealed class SceneFileType(RegistryKey classes, string program)
         }
     }
 
-    /// <summary>Has scene files open with this program, unless another has them. It's false when nothing changed.</summary>
+    /// <summary>Has scene and prefab files open with this program, but for a kind that another has. It's false when nothing changed.</summary>
     [SupportedOSPlatform("windows")]
     public bool Take()
     {
         string line = $"\"{program}\" \"%1\"";
-        string? kind = Read(SceneFolder.Extension);
-        if (kind is { Length: > 0 } and not Kind)
+        string[] free = [.. Extensions.Where(extension => Read(extension) is null or "" or Kind)];
+        if (free.Length == 0)
         {
             return false;
         }
 
         string? had = Read(Command);
-        if ((kind == Kind && had == line) || (had is not null && had != line && File.Exists(ProgramOf(had))))
+        if ((free.All(extension => Read(extension) == Kind) && had == line) || (had is not null && had != line && File.Exists(ProgramOf(had))))
         {
             return false;
         }
 
-        Write(SceneFolder.Extension, Kind);
+        foreach (string extension in free)
+        {
+            Write(extension, Kind);
+        }
+
         Write(Kind, "Super scene");
         Write(Icon, $"\"{program}\",0");
         Write(Command, line);
@@ -85,10 +91,10 @@ public sealed class SceneFileType(RegistryKey classes, string program)
         }
 
         classes.DeleteSubKeyTree(Kind);
-        if (Read(SceneFolder.Extension) == Kind)
+        foreach (string extension in Extensions.Where(extension => Read(extension) == Kind))
         {
             // Only what this wrote goes, as Windows keeps things of its own there.
-            using var key = classes.OpenSubKey(SceneFolder.Extension, writable: true);
+            using var key = classes.OpenSubKey(extension, writable: true);
             key!.DeleteValue("");
         }
 

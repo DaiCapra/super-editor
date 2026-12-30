@@ -9,6 +9,16 @@ namespace SuperEditor;
 /// <summary>What several of the editor's views look like, written down once so that they stay alike.</summary>
 internal static class EditorLook
 {
+    /// <summary>
+    /// The theme of the editor's windows: Super's dark one, with nothing animated, a quiet edge round what's typed in and
+    /// blue round what has the keyboard. Super draws a wide band round a field in the same colour, so it's see-through.
+    /// </summary>
+    public static readonly Theme Theme = Super.Ui.Theme.Dark with
+    {
+        Motion = ThemeMotion.None,
+        Colors = Super.Ui.Theme.Dark.Colors with { Input = Color.Hex("#303036"), Ring = Color.Hex("#5B9BFF", 0.55f) },
+    };
+
     /// <summary>The quiet blue that marks what's selected in a list, and the badge over the scene view.</summary>
     public static readonly Color Accent = Color.Hex("#2D3B4F");
 

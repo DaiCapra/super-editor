@@ -207,7 +207,8 @@ internal sealed class SceneControls(
                     }
                     else
                     {
-                        sources.Now.Click(ScenePlacement.Pick(sources.Now.Placed, camera.Current, Handle.Screen, point), Adds);
+                        var hit = ScenePlacement.Hit(sources.Now.Placed, camera.Current, Handle.Screen, point);
+                        sources.Now.Click(hit?.Owner, Adds, hit?.Key);
                     }
                 }
 

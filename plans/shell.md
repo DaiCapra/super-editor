@@ -11,7 +11,7 @@ The project's files are a panel too, as [content-browser.md](content-browser.md)
 - A test runs every registered command that changes something, undoes it and checks the project's bytes are back as they were.
 - The layout to start with: project tree on the left, document in the middle, properties on the right, log at the bottom.
 - Needs in `Super.Ui`: tree view, menu bar with submenus.
-- Open a project folder from a command-line argument. No file dialog yet.
+- Open a project folder from a command-line argument. Without one, the editor starts with the projects window: the projects opened before, a search field, and a button that adds one with Windows' folder dialog. Opening one starts an editor of its own on it. The folder in the title bar and Ctrl+Shift+O go back there. Still open: making a new project, and a folder dialog on a Mac.
 - A command palette: press a key, type a few letters and pick any command from the list. It is built from the command registry, so a new command shows up in it with no extra work. It finds the project's files and records too.
 - A `check` command that scans the whole project and prints every problem as `file:line: problem`: a reference to a record that doesn't exist, a missing model, a value its schema doesn't allow. It exits with an error code when it finds any, so CI can run it and an agent can run it after its edits.
 - `check` uses Super's own validator, the one the game uses when it loads content, so the editor and the game never disagree about a file. The editor has no second validator.

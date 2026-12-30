@@ -29,7 +29,7 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
     /// <summary>What found mistakes in the scenes, or null where nothing looks for them.</summary>
     public ContentCheck? Check { get; } = check;
 
-    public object? Shown => names.Renaming is null && session is { Name: { } scene, Selected: { } entity } ? new Place(scene, entity) : null;
+    public object? Shown => names.Renaming is null && session is { Name: { } scene, Selected: { } selected } ? new Place(scene, WholeScene.OwnerOf(selected), selected) : null;
 
     public string Kind => _schemas.File;
 
@@ -46,9 +46,10 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
     /// A component of an entity as a field with others in it, or null when what it can have isn't known. One that the
     /// entity's file doesn't write is unset, and what it has from the scene that the entity places are the defaults.
     /// </summary>
-    public FormField? Field(SceneEntity entity, string component)
+    /// <param name="bare">Whether what it's over is left out, as to begin a change with nothing in it.</param>
+    public FormField? Field(SceneEntity entity, string component, bool bare = false)
     {
-        var under = session.Whole!.Under(entity.Path, component);
+        var under = bare ? null : session.Whole!.Under(entity.Path, component);
         if (IsTransform(component))
         {
             var given = under is { } known ? SceneTransform.Values(known) : TransformValues.Unchanged;
@@ -86,6 +87,11 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
            where !entity.Has(path) && Field(entity, path) is { Schema.Names.Count: > 0 }
            select path,
     ];
+
+    /// <summary>The components that something inside a placed scene can be given in that place: all there are but those it has, and the transform.</summary>
+    /// <param name="key">Its key in the <see cref="WholeScene"/>.</param>
+    public IReadOnlyList<string> AddableInside(string key) =>
+        session.Whole!.Scene.Find(key) is { } inside ? [.. _schemas.Names.Where(name => !IsTransform(name) && !inside.Has(name))] : [];
 
     /// <summary>
     /// What an entity can take out of the scene it places: the entities inside, and the components that scene gives them and
@@ -142,10 +148,12 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
     public void Try(object shown, string path, string? json)
     {
         if (json is not null && shown is Place place && place.Scene == session.Name
-            && path.Split('.') is [SceneTransform.Component, var name] && SceneTransform.Order.Contains(name)
+            && Find(shown) is { } entity && ComponentOf(entity, path) is var component && IsTransform(component) && path != component
+            && path[(component.Length + 1)..] is var name && SceneTransform.Order.Contains(name)
+            && (ScenePath.ParentOf(component) is { } inside ? session.Whole!.KeyOf(place.Entity, inside) : place.Entity) is { } key
             && SceneTransform.Vector(JsonFiles.Parse($$"""{ "{{name}}": {{json}} }"""), name) is { } value)
         {
-            session.Try(place.Entity, name, value);
+            session.Try(key, name, value);
         }
         else
         {
@@ -159,7 +167,7 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
     /// </summary>
     public string Command(object shown, string path, string? json)
     {
-        var (scene, name) = (Place)shown;
+        var (scene, name, _) = (Place)shown;
         if (Find(shown) is { } entity && ComponentOf(entity, path) is var component && path != component && !IsTransform(component))
         {
             string field = path[(component.Length + 1)..];
@@ -183,9 +191,14 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
 
     public IReadOnlyList<string> Names(FieldSchema schema)
     {
-        if (schema.Kind is FieldSchema.EntityKind or FieldSchema.SceneKind)
+        if (schema.AmongScenes(session.Names) is { } scenes)
         {
-            return schema.Kind == FieldSchema.SceneKind ? session.Names : [.. session.Scene?.All.Select(entity => entity.Path) ?? []];
+            return scenes;
+        }
+
+        if (schema.Kind == FieldSchema.EntityKind)
+        {
+            return [.. session.Scene?.All.Select(entity => entity.Path) ?? []];
         }
 
         // A folder can go away while it's looked through. The next look finds what's there then.
@@ -244,5 +257,6 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
         }
         """);
 
-    private sealed record Place(string Scene, string Entity);
+    /// <summary>What shows: the entity that's edited, and what's selected, which can be something inside what it places.</summary>
+    private sealed record Place(string Scene, string Entity, string Selected);
 }

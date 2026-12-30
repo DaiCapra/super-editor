@@ -31,9 +31,9 @@ public static class FloorDrop
         var own = moving.Select(entity => entity.Path).ToHashSet(StringComparer.Ordinal);
         return Of(placed, moving, MovingOver);
 
-        string? MovingOver(string owner)
+        string? MovingOver(string key)
         {
-            for (string? at = owner; at is not null; at = ScenePath.ParentOf(at))
+            for (string? at = key; at is not null; at = ScenePath.ParentOf(at))
             {
                 if (own.Contains(at))
                 {
@@ -46,7 +46,7 @@ public static class FloorDrop
     }
 
     /// <summary>The same for entities that are known as they are now, in the order the answer is to have.</summary>
-    /// <param name="movingOver">Which of them an entity is or is under, or null for none, by the entity's owner.</param>
+    /// <param name="movingOver">Which of them an entity is or is under, or null for none, by the entity's key.</param>
     internal static IReadOnlyDictionary<string, TransformValues> Of(
         IReadOnlyList<PlacedEntity> placed, IReadOnlyList<HandledEntity> entities, Func<string, string?> movingOver)
     {
@@ -57,7 +57,7 @@ public static class FloorDrop
         {
             if (FloorBox.Of(one) is { } box)
             {
-                (movingOver(one.Owner) is { } path ? boxes[path] : rest).Add(box);
+                (movingOver(one.Key) is { } path ? boxes[path] : rest).Add(box);
             }
         }
 

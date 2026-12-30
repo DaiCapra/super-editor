@@ -211,13 +211,13 @@ public sealed class SceneViewGame(
                 view.Debug.Axes(placed.World, PlacedEntity.MarkerSize);
             }
 
-            if (placed.Look is not (PlacedLook.Icon or PlacedLook.None) && _source.IsWithinSelection(placed.Owner) && placed.Box is { } box)
+            if (placed.Look is not (PlacedLook.Icon or PlacedLook.None) && _source.IsWithinSelection(placed.Key) && placed.Box is { } box)
             {
-                view.Debug.Box(box, _source.IsSelected(placed.Owner) ? Selection : SelectionInside, Outline);
+                view.Debug.Box(box, IsSelected(placed) ? Selection : SelectionInside, Outline);
             }
         }
 
-        CameraAim.Draw(view.Debug, _placed, one => _source.IsWithinSelection(one.Owner));
+        CameraAim.Draw(view.Debug, _placed, one => _source.IsWithinSelection(one.Key));
         ShapeDrag.Draw(view.Debug, camera, _screen, _shapes);
 
         // Last, so it's over the outlines. An entity that's being turned is turned as the drag has it and not its files.
@@ -229,7 +229,10 @@ public sealed class SceneViewGame(
 
     /// <summary>The colour that says an icon is of something selected, or under it, as an outline does for a box. Else it's null.</summary>
     private Color? IconColor(PlacedEntity placed) =>
-        !_source.IsWithinSelection(placed.Owner) ? null : _source.IsSelected(placed.Owner) ? Selection : SelectionInside;
+        !_source.IsWithinSelection(placed.Key) ? null : IsSelected(placed) ? Selection : SelectionInside;
+
+    /// <summary>Whether something is selected, by itself or as a part of what places it.</summary>
+    private bool IsSelected(PlacedEntity placed) => _source.IsSelected(placed.Owner) || _source.IsSelected(placed.Key);
 
     /// <summary>
     /// Makes the world hold what there is to show: an entity for each, counting its place from its parent's as the

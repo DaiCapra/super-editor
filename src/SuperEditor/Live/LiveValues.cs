@@ -58,7 +58,7 @@ public sealed class LiveValues(LiveView live, SceneSession session)
     /// <summary>A component of the selected entity in the game, or of one inside the scene it places, such as <c>flame/pointLight</c>.</summary>
     private JsonElement? Of(string component)
     {
-        string owner = session.Selected!;
+        string owner = WholeScene.OwnerOf(session.Selected!);
         var ids = ScenePath.ParentOf(component) is { } inside ? live.Origins.IdsInside(owner, inside) : live.Origins.IdsOf(owner);
         string? id = live.Selected is { } selected && ids.Contains(selected) ? selected : ids.FirstOrDefault();
         return id is not null && live.Game.World.Entities.TryGetValue(id, out var entity)

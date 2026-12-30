@@ -16,10 +16,13 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
 {
     private const string SchemaKey = "$schema";
 
-    /// <summary>What the game and the content call the file: a scene by its name, and any other file by its path.</summary>
-    private readonly string _name = ContentFiles.SceneIn(from) ?? from;
+    /// <summary>What the game and the content call the file: a scene or a prefab by its name, and any other file by its path.</summary>
+    private readonly string _name = ContentFiles.SceneIn(from) is { } scene ? Scenes.SceneNames.Plain(scene) : from;
 
-    private readonly string _newName = ContentFiles.SceneIn(to) ?? to;
+    private readonly string _newName = ContentFiles.SceneIn(to) is { } scene ? Scenes.SceneNames.Plain(scene) : to;
+
+    /// <summary>The key that places the scene or the prefab in the file, which is also what a schema calls the kind of its name.</summary>
+    private readonly string _placing = Scenes.SceneNames.WordFor(ContentFiles.SceneIn(from) ?? "");
 
     private readonly bool _isScene = ContentFiles.SceneIn(from) is not null;
 
@@ -85,7 +88,7 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
         var data = DataFiles().SelectMany(path =>
         {
             string file = ContentFolder.InProject(path);
-            return FileLines.In(NowIn(file), LinesOf(file), line => Says(line) && !(_isScene && IsKey(line)));
+            return FileLines.In(NowIn(file), LinesOf(file), line => Says(line) && !(_isScene && (IsKey(line) || PlacesOther(line))));
         });
         var models = _isScene ? [] : ContentWith(".gltf").Where(path => path != from).SelectMany(path =>
             FileLines.In(ContentFolder.InProject(path), File.ReadLines(call.Project.FileOf(ContentFolder.InProject(path))), line => LeadsHere(path, line)));
@@ -126,7 +129,7 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
     private string? Follow(string text, FieldSchema schema) => schema.Kind switch
     {
         null or "ref" or "entity" => null,
-        "scene" => _isScene && text == _name ? _newName : null,
+        SceneReader.SceneKey or SceneReader.PrefabKey => _isScene && schema.Kind == _placing && text == _name ? _newName : null,
         _ when _isScene => null,
         _ => text == from ? to : text.StartsWith(from + "#", StringComparison.Ordinal) ? to + text[from.Length..] : null,
     };
@@ -164,9 +167,9 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
 
             foreach (var entity in entities.EnumerateObject().Where(entity => entity.Value.ValueKind == JsonValueKind.Object))
             {
-                if (entity.Value.TryGetProperty(SceneReader.SceneKey, out var placed) && JsonValues.TextOf(placed) == _name)
+                if (entity.Value.TryGetProperty(_placing, out var placed) && JsonValues.TextOf(placed) == _name)
                 {
-                    placings.Add(([.. at, entity.Name, SceneReader.SceneKey], JsonValues.Text(_newName)));
+                    placings.Add(([.. at, entity.Name, _placing], JsonValues.Text(_newName)));
                 }
 
                 Look([.. at, entity.Name, SceneReader.ChildrenKey], entity.Value);
@@ -267,6 +270,10 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
     /// <summary>Whether the old name is only a key on a line, as an entity can be called what a scene is.</summary>
     private bool IsKey(string line) => line.TrimStart().StartsWith(JsonValues.Text(_name) + ":", StringComparison.Ordinal);
 
+    /// <summary>Whether a line places a scene that's called what the prefab is, or the other way round.</summary>
+    private bool PlacesOther(string line) =>
+        line.Contains($"\"{(_placing == SceneReader.SceneKey ? SceneReader.PrefabKey : SceneReader.SceneKey)}\": {JsonValues.Text(_name)}", StringComparison.Ordinal);
+
     /// <summary>Whether a line has a path in quotes that leads to the file from the folder of the file the line is in.</summary>
     private bool LeadsHere(string path, string line) => (line.Contains(ContentFiles.NameOf(from), StringComparison.Ordinal) || line.Contains('%'))
         && ContentFiles.Quoted(line).Any(text => RelativePaths.To(ContentFolder.Above(path), Uri.UnescapeDataString(text)) == from);
@@ -279,7 +286,7 @@ internal sealed class FileReferences(CommandCall call, string from, string to)
         ContentFolder.IsIn(file, RecordFolder.ContentFolder) ? ContentFolder.InProject(NowAt(ContentFiles.InContent(file))) : file;
 
     /// <summary>Every file of the content folder that has JSON in it, scenes among them.</summary>
-    private IEnumerable<string> DataFiles() => ContentWith(".json").Concat(ContentWith(SceneFolder.Extension)).Order(StringComparer.Ordinal);
+    private IEnumerable<string> DataFiles() => ContentWith(".json").Concat(ContentWith(SceneFolder.Extension)).Concat(ContentWith(Scenes.SceneNames.PrefabExtension)).Order(StringComparer.Ordinal);
 
     /// <summary>The files in the content folder that end like this, by their paths in ordinal order.</summary>
     private IEnumerable<string> ContentWith(string extension) => RecordFolder.FoldersFrom(call.Project.FileOf(RecordFolder.ContentFolder))

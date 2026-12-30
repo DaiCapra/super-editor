@@ -68,10 +68,10 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     {
         using var project = CommandProject.Sample();
 
-        Assert.Equal("crypt: walls/lamp is added and places props/torch.", project.Commands().Does("scene place crypt props/torch walls/lamp").Text);
+        Assert.Equal("crypt: walls/lamp is added and places props/torch.prefab.", project.Commands().Does("scene place crypt props/torch.prefab walls/lamp").Text);
 
         var lamp = project.Open().Scene!.Find("walls/lamp")!;
-        Assert.Equal("props/torch", lamp.PlacedScene);
+        Assert.Equal("props/torch.prefab", lamp.PlacedScene);
         Assert.Equal("{}", lamp.Components["transform"].GetRawText());
     }
 
@@ -229,27 +229,29 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     [Theory]
     [InlineData("scene add crypt door", "crypt has an entity door already. Give this one another name.")]
     [InlineData("scene add crypt gate/handle", "crypt has no entity gate. At its top it has Camera, door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
-    [InlineData("scene add crypt torch-left/smoke/puff", "crypt has no entity torch-left/smoke. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch smoke.")]
+    [InlineData("scene add crypt torch-left/smoke/puff", "crypt has no entity torch-left/smoke. torch-left places the prefab props/torch.prefab, so what's under it is in that prefab. Name it there: props/torch.prefab torch/smoke.")]
     [InlineData("scene add crypt door/", "door/ isn't an entity's path, which is names with a slash between them, such as door/handle.")]
     [InlineData("scene add crypt /door", "/door isn't an entity's path, which is names with a slash between them, such as door/handle.")]
     [InlineData("scene add crypt gate [1]", "[1] isn't an entity's components, which are one JSON object, such as { \"transform\": {} }.")]
     [InlineData("scene add crypt gate {} {}", "{} {} isn't an entity's components, which are one JSON object, such as { \"transform\": {} }.")]
     [InlineData("scene add crypt gate {\"children\": 3}", "Entities are written as an object, with each entity under its name.")]
-    [InlineData("scene add crypt gate {\"children\": {\"lamp\": {\"scene\": \"props/lamp\"}}}", "There's no scene props/lamp. The project has crypt and props/torch.")]
-    [InlineData("scene add props/torch room {\"scene\": \"crypt\"}", "crypt has props/torch placed in it, straight away or through another scene, so placing it in props/torch would never end.")]
-    [InlineData("scene add crypt gate {\"scene\": \"props/torch\", \"flam/pointLight\": {}}", "\"flam/pointLight\" changes \"flam\" in props/torch, which has no entity there.")]
+    [InlineData("scene add crypt gate {\"children\": {\"lamp\": {\"scene\": \"props/lamp\"}}}", "There's no scene props/lamp. The project has crypt.")]
+    [InlineData("scene add props/torch.prefab torch/room {\"scene\": \"crypt\"}", "props/torch.prefab is a prefab, which can only have other prefabs placed in it, and crypt is a scene. prefab convert makes it one.")]
+    [InlineData("scene add crypt gate {\"prefab\": \"props/torch\", \"flam/pointLight\": {}}", "\"flam/pointLight\" changes \"flam\" in props/torch.prefab, which has no entity there.")]
     [InlineData("scene add crypt gate {\"leaf/model\": \"models/door.glb\", \"children\": {\"leaf\": {}}}", "\"leaf/model\" changes \"leaf\" in a placed scene, and this entity places none.")]
-    [InlineData("scene add crypt gate {\"scene\": \"props/torch\", \"children\": {\"flame\": {}}}", "\"flame\" is in props/torch already. To change it here, write its path before the component, as in \"flame/transform\".")]
-    [InlineData("scene add crypt torch-left/flame", "crypt: torch-left places props/torch, which has an entity flame there already. Give this one another name.")]
-    [InlineData("scene copy crypt door torch-left/bracket", "crypt: torch-left places props/torch, which has an entity bracket there already. Give this one another name.")]
-    [InlineData("scene place crypt props/torch torch-left/bracket", "crypt: torch-left places props/torch, which has an entity bracket there already. Give this one another name.")]
+    [InlineData("scene add crypt gate {\"prefab\": \"props/torch\", \"children\": {\"flame\": {}}}", "\"flame\" is in props/torch.prefab already. To change it here, write its path before the component, as in \"flame/transform\".")]
+    [InlineData("scene add crypt torch-left/flame", "crypt: torch-left places props/torch.prefab, which has an entity flame there already. Give this one another name.")]
+    [InlineData("scene copy crypt door torch-left/bracket", "crypt: torch-left places props/torch.prefab, which has an entity bracket there already. Give this one another name.")]
+    [InlineData("scene place crypt props/torch.prefab torch-left/bracket", "crypt: torch-left places props/torch.prefab, which has an entity bracket there already. Give this one another name.")]
     [InlineData("scene remove crypt \"\"", "\"\" isn't an entity's path, which is names with a slash between them, such as door/handle.")]
-    [InlineData("scene place crypt props/lamp lamp", "There's no scene props/lamp. The project has crypt and props/torch.")]
+    [InlineData("scene place crypt props/lamp lamp", "There's no scene props/lamp. The project has crypt.")]
     [InlineData("scene place crypt crypt again", "crypt can't be placed in itself, as that would never end.")]
-    [InlineData("scene place props/torch crypt room", "crypt has props/torch placed in it, straight away or through another scene, so placing it in props/torch would never end.")]
-    [InlineData("scene place crypt props/torch door", "crypt has an entity door already. Give this one another name.")]
+    [InlineData("scene place props/torch.prefab crypt torch/room", "props/torch.prefab is a prefab, which can only have other prefabs placed in it, and crypt is a scene. prefab convert makes it one.")]
+    [InlineData("scene place props/torch.prefab props/torch.prefab torch/room", "props/torch.prefab can't be placed in itself, as that would never end.")]
+    [InlineData("scene place crypt crypt room", "crypt can't be placed in itself, as that would never end.")]
+    [InlineData("scene place crypt props/torch.prefab door", "crypt has an entity door already. Give this one another name.")]
     [InlineData("scene remove crypt gate", "crypt has no entity gate. At its top it has Camera, door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
-    [InlineData("scene remove crypt torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
+    [InlineData("scene remove crypt torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the prefab props/torch.prefab, so what's under it is in that prefab. Name it there: props/torch.prefab torch/flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
     [InlineData("scene rename crypt door lever", "crypt has an entity lever already. Give this one another name.")]
     [InlineData("scene rename crypt door door", "crypt has an entity door already. Give this one another name.")]
     [InlineData("scene rename crypt door walls/door", "walls/door can't be a name, as a slash goes between the names in a path. scene move puts an entity under another one.")]
@@ -259,8 +261,8 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
     [InlineData("scene move crypt door door", "door can't go under itself.")]
     [InlineData("scene move crypt door door/handle", "door can't go under door/handle, which is under it.")]
     [InlineData("scene move crypt door gate", "crypt has no entity gate. At its top it has Camera, door, floor, lever, pillars, rules, sarcophagus, spawn, torch-left, torch-right and walls.")]
-    [InlineData("scene move crypt door torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the scene props/torch, so what's under it is in that scene. Name it there: props/torch flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
-    [InlineData("scene describe cript", "There's no scene cript. The project has crypt and props/torch.")]
+    [InlineData("scene move crypt door torch-left/flame", "crypt has no entity torch-left/flame. torch-left places the prefab props/torch.prefab, so what's under it is in that prefab. Name it there: props/torch.prefab torch/flame. To change it only here, write flame/ before its component on torch-left, such as flame/transform.")]
+    [InlineData("scene describe cript", "There's no scene cript. The project has crypt.")]
     public void Refuses_with_why_and_what_would_work_and_changes_nothing(string command, string why)
     {
         using var project = CommandProject.Sample();
@@ -329,12 +331,18 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         var before = project.Files();
         var commands = project.Commands();
         int ran = 0;
-        foreach (string scene in new[] { "crypt", "props/torch", "yard", "tight" })
+        foreach (string scene in new[] { "crypt", "props/torch.prefab", "yard", "tight" })
         {
             var open = SceneSession.Start(project.FileOf(scene));
             string[] entities = [.. open.Rows.Select(row => row.Path)];
             foreach (string entity in entities)
             {
+                if (command.Contains("remove") && scene.EndsWith(".prefab", StringComparison.Ordinal) && !entity.Contains('/'))
+                {
+                    // A prefab always has the one at its top.
+                    continue;
+                }
+
                 string[] parents = command.Contains("{2}") ? ["/", ran % 4 < 2 ? entities[0] : entities[^1]] : [""];
                 foreach (string parent in parents)
                 {
@@ -349,9 +357,9 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
                     var after = project.Files();
                     Assert.True(IsWhole(project, scene, entities.Length + (command.Contains("add") ? 1 : 0), whole: !command.Contains("remove")), line);
                     commands.Does("undo");
-                    Assert.True(before[$"content/scenes/{scene}.scene"] == project.Files()[$"content/scenes/{scene}.scene"], line);
+                    Assert.True(before[NameOf(scene)] == project.Files()[NameOf(scene)], line);
                     commands.Does("redo");
-                    Assert.True(after[$"content/scenes/{scene}.scene"] == project.Files()[$"content/scenes/{scene}.scene"], line);
+                    Assert.True(after[NameOf(scene)] == project.Files()[NameOf(scene)], line);
                     commands.Does("undo");
                     ran++;
                 }
@@ -429,4 +437,7 @@ public class SceneTreeCommandsTests() : ProjectTests(TempProject.With(("yard", Y
         var open = SceneSession.Start(project.FileOf(scene));
         return JsonText.Get(project.Read(scene), []) is not null && open.Scene is { } read && open.Problems.Count == 0 && (!whole || read.All.Count == entities);
     }
+
+    /// <summary>What a scene's or a prefab's file is called among those of the project.</summary>
+    private static string NameOf(string scene) => scene.EndsWith(".prefab", StringComparison.Ordinal) ? $"content/prefabs/{scene}" : $"content/scenes/{scene}.scene";
 }

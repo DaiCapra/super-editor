@@ -47,8 +47,12 @@ internal sealed class TempProject : TempFolder
         return project;
     }
 
-    /// <summary>The file a scene of this name is kept in.</summary>
-    public string FileOf(string scene) => Path.Combine(Scenes, scene.Replace('/', Path.DirectorySeparatorChar) + ".scene");
+    public string Prefabs => Path.Combine(Root, "content", "prefabs");
+
+    /// <summary>The file a scene of this name is kept in, or a prefab's for a name that ends in <c>.prefab</c>.</summary>
+    public string FileOf(string scene) => scene.EndsWith(".prefab", StringComparison.Ordinal)
+        ? Path.Combine(Prefabs, scene.Replace('/', Path.DirectorySeparatorChar))
+        : Path.Combine(Scenes, scene.Replace('/', Path.DirectorySeparatorChar) + ".scene");
 
     /// <summary>Writes a scene's file and gives its path back.</summary>
     public string Write(string scene, string json) => WriteFile(FileOf(scene), json);

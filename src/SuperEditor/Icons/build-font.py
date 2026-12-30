@@ -36,6 +36,7 @@ ICONS = [
     ("scaling", False),
     ("volume-2", False),
     ("volume-x", False),
+    ("component", False),
 ]
 
 

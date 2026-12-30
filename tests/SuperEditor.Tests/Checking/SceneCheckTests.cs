@@ -44,7 +44,7 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
     [InlineData("""{ "entities": { "door": { "light": { "range": 1, "range": 2 } } } }""", """The entity "door" has "range" twice in "light". Only the last is read.""", "door")]
     [InlineData("""{ "entities": { "door": { "sign": "\ud800" } } }""", "A name or a text here has a \\u escape for half a letter, with the other half missing.", "door")]
     [InlineData("""{ "entities": { "hall": { "children": { "door": { "leaf/model": "a.glb" } } } } }""", "\"leaf/model\" changes \"leaf\" in a placed scene, and this entity places none.", "hall/door")]
-    [InlineData("""{ "entities": { "door": { "children": { "leaf": {} }, "scene": 4 } } }""", "\"scene\" names the scene placed here, such as \"props/torch\".", "door")]
+    [InlineData("""{ "entities": { "door": { "children": { "leaf": {} }, "scene": 4 } } }""", "\"scene\" names the scene placed here, such as \"rooms/hall\".", "door")]
     [InlineData("""{ "entities": { "hall": { "children": { "ghost": { "scene": "props/ghost" } } } } }""", "\"ghost\" places props/ghost, which isn't among the scenes.", "hall/ghost")]
     [InlineData("""{ "entities": { "mirror": { "scene": "halls/one" } } }""", "\"mirror\" places halls/one, which is the scene it's in, so it would never end.", "mirror")]
     public void Finds_each_mistake_with_its_file_line_and_entity(string json, string text, string? entity)
@@ -55,6 +55,22 @@ public class SceneCheckTests() : ProjectTests(new TempProject())
         var problem = Assert.Single(Check(Project));
 
         Assert.Equal($"content/scenes/halls/one.scene:2: {text}", problem.ToString());
+        Assert.Equal(entity, problem.Entity);
+    }
+
+    [Theory]
+    [InlineData("""{ "entities": { "post": {}, "glass": {}, "hook": {} } }""", "A prefab has one entity at its top, and this one has 3. Put them under one, as its children.", "glass")]
+    [InlineData("""{ "entities": { "post": { "scene": "hall" } } }""", "\"post\" places the scene hall, and a prefab can only place prefabs.", "post")]
+    [InlineData("""{ "entities": { "post": { "prefab": "props/ghost" } } }""", "\"post\" places props/ghost.prefab, which isn't among the prefabs.", "post")]
+    [InlineData("""{ "entities": { "post": { "prefab": "props/lamp" } } }""", "\"post\" places props/lamp.prefab, which is the prefab it's in, so it would never end.", "post")]
+    public void Finds_each_mistake_of_a_prefab_in_its_own_file(string json, string text, string entity)
+    {
+        Project.Write("hall", """{ "entities": {} }""");
+        Project.Write("props/lamp.prefab", "// A lamp.\n" + json);
+
+        var problem = Assert.Single(Check(Project));
+
+        Assert.Equal($"content/prefabs/props/lamp.prefab:2: {text}", problem.ToString());
         Assert.Equal(entity, problem.Entity);
     }
 

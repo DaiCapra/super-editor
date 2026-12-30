@@ -57,7 +57,7 @@ internal static class SceneExtract
 
         string left = staying.Count == 0 ? ""
             : $" {Wording.Listed([.. staying.Select(one => $"{one.Holder} {one.Component}")])} {(staying.Count == 1 ? "names an entity that isn't" : "name entities that aren't")} in it, and stayed in {tree.Name}.";
-        return new CommandResult(true, $"{tree.Name}: {entity} is a scene of its own now, {scene} in {file}, and places that where it was.{left}");
+        return new CommandResult(true, $"{tree.Name}: {entity} is a {SceneNames.WordFor(scene)} of its own now, {scene} in {file}, and places that where it was.{left}");
     }
 
     /// <summary>Refuses an entity that couldn't be taken over as it is, or that would end up in itself.</summary>
@@ -66,6 +66,16 @@ internal static class SceneExtract
         if (tree.Problems.FirstOrDefault(problem => problem.Entity is { } wrong && ScenePath.IsWithin(wrong, entity)) is { } found)
         {
             throw new CommandRefused($"{tree.File} has a mistake in {found.Entity}, on line {found.Line}, that has to be fixed first. {found.Message}");
+        }
+
+        if (SceneNames.IsPrefab(tree.Name) && !SceneNames.IsPrefab(scene))
+        {
+            throw new CommandRefused($"{tree.Name} is a prefab, which can only have other prefabs placed in it. Name the new one {SceneNames.Prefab(scene)}.");
+        }
+
+        if (SceneNames.IsPrefab(scene) && tree.Read()?.All.FirstOrDefault(one => ScenePath.IsWithin(one.Path, entity) && SceneNames.PlacesScene(one)) is { } scenic)
+        {
+            throw new CommandRefused($"{scenic.Path} places the scene {scenic.PlacedScene}, and a prefab can only have other prefabs placed in it. prefab convert makes one of it.");
         }
 
         if (tree.Whole()?.Unplaced.FirstOrDefault(one => one.Entity.PlacedScene == scene && ScenePath.IsWithin(one.Owner, entity)) is { } itself)
@@ -111,7 +121,7 @@ internal static class SceneExtract
     /// <summary>The object that places the scene, over several lines when the entity was, and with a comma after its last member if that had one.</summary>
     private static string Placing(string before, string scene)
     {
-        string placed = $"\"{SceneReader.SceneKey}\": {JsonValues.Text(scene)}";
+        string placed = SceneNames.Placing(scene);
         var outline = JsonOutline.Read(before);
         if (outline.Members is not [var first, ..] || JsonSpace.Breaks(before, outline.Start, first.Start) == 0)
         {

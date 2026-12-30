@@ -1,4 +1,6 @@
 using Super.Ui;
+using SuperEditor.Browser;
+using SuperEditor.Icons;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.SceneView;
@@ -32,8 +34,9 @@ public sealed record SceneTabs(SceneSession Session, Action ShowScene) : UiView
     /// <summary>What a tab says: the last part of the scene's name, or all of it when another open scene ends the same.</summary>
     internal static string TitleOf(string scene, IReadOnlyList<string> tabs)
     {
-        string last = ScenePath.NameOf(scene);
-        return tabs.Count(tab => ScenePath.NameOf(tab) == last) > 1 ? scene : last;
+        string plain = SceneNames.Plain(scene);
+        string last = ScenePath.NameOf(plain);
+        return tabs.Count(tab => ScenePath.NameOf(SceneNames.Plain(tab)) == last) > 1 ? plain : last;
     }
 
     protected override UiView Build()
@@ -54,9 +57,13 @@ public sealed record SceneTabs(SceneSession Session, Action ShowScene) : UiView
     private UiView Tab(string scene, bool shown, IReadOnlyList<string> tabs, ThemeColors colors)
     {
         var title = EditorLook.Clickable(
-            look => new Text(TitleOf(scene, tabs)).FontSize(12f)
-                .Foreground(shown || look.Hovered ? colors.Foreground : colors.MutedForeground)
-                .LineLimit(1)
+            look => new HStack(VerticalAlignment.Center, 5f)
+            {
+                SceneNames.IsPrefab(scene) ? EditorIcons.View(EditorIcon.Prefab, 12f, FileLook.Ink(FileKind.Prefab)) : null,
+                new Text(TitleOf(scene, tabs)).FontSize(12f)
+                    .Foreground(shown || look.Hovered ? colors.Foreground : colors.MutedForeground)
+                    .LineLimit(1),
+            }
                 .Padding(0f, 4f, 0f, 12f)
                 .Frame(height: Height - EditorLayout.Line),
             () =>

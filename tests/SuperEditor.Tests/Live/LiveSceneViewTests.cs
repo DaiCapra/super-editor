@@ -4,15 +4,13 @@ using SuperEditor.Live;
 using SuperEditor.Scenes;
 using SuperEditor.SceneView;
 using SuperEditor.Tests.SceneView;
-using SuperEditor.Tests.Speed;
-using Xunit.Abstractions;
 using static SuperEditor.Tests.Vectors;
 using SuperEditor.Docking;
 
 namespace SuperEditor.Tests.Live;
 
 /// <summary>The scene view of the whole editor while the running game shows in it.</summary>
-public class LiveSceneViewTests(ITestOutputHelper output)
+public class LiveSceneViewTests
 {
     private const string Yard = """
         {
@@ -35,13 +33,13 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         "spawn #4.0", At("#4.0", "[0,3,0]"), """set #4.0 pointLight {"color":[1,1,1],"range":2,"position":[0,0,0]}""",
     ];
 
-    private static string At(string id, string position, string rotation = "[0,0,0]") =>
+    internal static string At(string id, string position, string rotation = "[0,0,0]") =>
         $$"""set {{id}} transform {"position":{{position}},"rotation":{{rotation}},"scale":1}""";
 
-    private static string Cube(string id) => $$"""set {{id}} model {"value":"cube"}""";
+    internal static string Cube(string id) => $$"""set {{id}} model {"value":"cube"}""";
 
     /// <summary>The editor on a yard beside its running game, seen level from ten units in front of the middle.</summary>
-    private sealed class Editing : IDisposable
+    internal sealed class Editing : IDisposable
     {
         private int _tick = 10;
 
@@ -568,30 +566,5 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         Assert.False(editing.Live.Showing);
         Assert.Equal("post", editing.Host.Session.Selected);
         Assert.True(editing.Host.Shows("Scene"));
-    }
-
-    [Fact]
-    public void Follows_5000_moving_entities_in_the_whole_editor()
-    {
-        const int count = 5000;
-        using var editing = new Editing([.. Enumerable.Range(0, count).SelectMany(i => (string[])[$"spawn #{i}.0", At($"#{i}.0", $"[{i % 100},0,{-i / 100}]"), Cube($"#{i}.0")])]);
-        Assert.Equal(count, editing.Solids().Length);
-        int builds = editing.Picture.Builds;
-        int tick = 100;
-
-        SpeedBudget.Keeps(
-            output,
-            TimeSpan.FromMilliseconds(100),
-            _ => editing.Step(2),
-            round => Assert.Equal(round + 0.5f, editing.PlaceOf("#7.0").Y),
-            before: round =>
-            {
-                tick++;
-                foreach (string line in Enumerable.Range(0, count).Select(i => At($"#{i}.0", $"[{i % 100},{round}.5,{-i / 100}]")).Append($"tick {tick}"))
-                {
-                    editing.Live.Game.World.Read(new LinkWords(line));
-                }
-            });
-        Assert.Equal(builds, editing.Picture.Builds);
     }
 }

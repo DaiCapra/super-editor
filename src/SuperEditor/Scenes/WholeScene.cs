@@ -44,6 +44,9 @@ public sealed class WholeScene
     /// <summary>What a component written with a path, such as <c>flame/pointLight</c>, goes over, by the entity that writes it.</summary>
     private readonly Dictionary<(string Key, string Component), JsonElement> _under = [];
 
+    /// <summary>The components written with a path that go over nothing, as the entity inside has none of that name.</summary>
+    private readonly HashSet<(string Key, string Component)> _overNothing = [];
+
     /// <summary>The entities the scene's own file takes out of the scenes it places, by the key of the one each was under.</summary>
     private readonly Dictionary<string, List<SceneEntity>> _takenOut = new(StringComparer.Ordinal);
 
@@ -94,7 +97,40 @@ public sealed class WholeScene
     public JsonElement? Under(string key, string component) =>
         ScenePath.ParentOf(component) is null
             ? Given(key).TryGetValue(component, out var given) ? given : null
-            : _under.TryGetValue((key, component), out var under) ? under : null;
+            : _under.TryGetValue((key, component), out var under) ? under
+            : !_overNothing.Contains((key, component)) && KeyOf(key, ScenePath.ParentOf(component)!) is { } inside
+                && Scene.Find(inside)!.Components.TryGetValue(ScenePath.NameOf(component), out var unwritten) ? unwritten
+            : null;
+
+    /// <summary>The key of the entity that's inside what one of the scene's own places, by its path from that one, or null when there's none.</summary>
+    public string? KeyOf(string owner, string inside) =>
+        Scene.All.FirstOrDefault(entity => OwnerOf(entity.Path) == owner && PathInside(entity.Path) == inside)?.Path;
+
+    /// <summary>
+    /// The key of the entity with this path, which for one inside a placed scene is that of the entity that places it with
+    /// the way on from there, such as <c>torch-left/flame</c>. A key is taken as it is. Null when there's no such entity.
+    /// </summary>
+    public string? KeyAt(string path)
+    {
+        if (Scene.Find(path) is not null)
+        {
+            return path;
+        }
+
+        for (string? above = ScenePath.ParentOf(path); above is not null; above = ScenePath.ParentOf(above))
+        {
+            if (Scene.Find(above) is not null)
+            {
+                string owner = OwnerOf(above);
+                return KeyOf(owner, path[(owner.Length + 1)..]);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The path of the entity with this key as a person and a command write it, such as <c>torch-left/flame</c>.</summary>
+    public static string PathOf(string key) => PathInside(key) is { } inside ? ScenePath.Join(OwnerOf(key), inside) : key;
 
     /// <summary>The path of the scene's own entity that the one with this key is in, or that it is.</summary>
     public static string OwnerOf(string key) => key.IndexOf(InnerSeparator, StringComparison.Ordinal) is >= 0 and var inside ? key[..inside] : key;
@@ -253,6 +289,10 @@ public sealed class WholeScene
             if (over && inside is not null)
             {
                 _under[(laid.Key, component)] = under;
+            }
+            else if (inside is not null)
+            {
+                _overNothing.Add((laid.Key, component));
             }
         }
         else if (changed is not null || !laid.Unsure)

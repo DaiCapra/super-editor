@@ -1,5 +1,7 @@
 using Super.Ui;
+using SuperEditor.Browser;
 using SuperEditor.Keyboard;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Hierarchy;
 
@@ -35,6 +37,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
         return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row.Path))
             .Semantics(UiRole.Option, Row.Name, Row.Note, selected)
             .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(all.Count > 1 ? $"{all.Count} entities" : Row.Name, colors))
+            .DropTarget<CarriedFile>(dropped => Edits.Place(dropped, Row.Path), dropped => Edits.CanPlace(dropped))
             .DropTarget<CarriedEntity>(dropped => Edits.Move(Edits.With(dropped.Path), Row.Path), dropped => HierarchyEdits.CanMove(Edits.With(dropped.Path), Row.Path))
             .ContextMenu(Actions(all, selected ? Session.Selection : all))
             .Id(HierarchyPanel.RowId(Row.Path));
@@ -50,18 +53,18 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
             .Id(HierarchyPanel.RowId(Row.Path));
     }
 
-    /// <summary>The row of an entity inside a placed scene. It's that scene's own, so a click selects the entity of this scene that brought it here.</summary>
+    /// <summary>The row of an entity inside a placed scene. What's changed of it is changed in this place only. One that's taken out is gone, so a click selects what brought it here.</summary>
     private UiView Placed(ThemeColors colors)
     {
-        string owner = Scenes.WholeScene.OwnerOf(Row.Path);
-        string inside = Scenes.WholeScene.PathInside(Row.Path)!;
+        string owner = WholeScene.OwnerOf(Row.Path);
+        string inside = WholeScene.PathInside(Row.Path)!;
         bool selected = Use(() => Rows.IsSelected(Row));
         var name = TreeRow.Name(Row.Name, selected ? colors.Foreground : Row.TakenOut ? colors.MutedForeground with { A = 0.5f } : colors.MutedForeground);
         var action = Row.TakenOut
             ? new MenuItem($"Put back in {owner}", () => Edits.PutBack(owner, inside))
             : new MenuItem($"Take out of {owner}", () => Edits.TakeOut(owner, inside));
-        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(owner, Row.Path))
-            .Semantics(UiRole.Option, Row.Name, Row.TakenOut ? "Taken out of a placed scene" : "In a placed scene", selected)
+        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row.TakenOut ? owner : Row.Path, Row.Path))
+            .Semantics(UiRole.Option, Row.Name, Row.TakenOut ? "Taken out of a placed scene" : Row.Changed ? "In a placed scene, and changed here" : "In a placed scene", selected)
             .ContextMenu([action])
             .Id(HierarchyPanel.RowId(Row.Path));
     }
@@ -75,15 +78,26 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
         new MenuItem("Duplicate", () => Edits.Duplicate(all)) { Shortcut = Shortcuts.Duplicate.Shown(Edits.Settings) },
         new MenuItem("Snap to grid", () => Edits.Snap(each)) { Shortcut = Shortcuts.Snap.Shown(Edits.Settings), Disabled = !each.Any(Edits.CanSnap) },
         new MenuItem("Add child", () => Edits.Add(Row.Path)),
-        .. Edits.OpensOn(Row.Path) is { } placed ? [new MenuItem($"Open {placed}", () => Session.Open(placed))] : Array.Empty<MenuItem>(),
-        new MenuItem("Make scene", () => Edits.MakeScene(Row.Path)),
-        new MenuItem("Move to top level", () => Edits.Move(all, null)) { Disabled = !HierarchyEdits.CanMove(all, null) },
+        new MenuItem("Make prefab", () => Edits.MakePrefab(Row.Path)),
+        new MenuItem("Move to top level", () => Edits.Move(all, null)) { Disabled = !Edits.CanMoveToTop(all) },
+        .. Edits.OpensOn(Row.Path) is { } placed ? OfPlaced(placed) : [],
         MenuItem.Divider,
         new MenuItem(all.Count == 1 ? "Delete" : $"Delete {all.Count} entities", () => Edits.Remove(all)) { Shortcut = Shortcuts.Delete.Shown(Edits.Settings), Destructive = true },
+    ];
+
+    /// <summary>What can be done with an entity that places a scene or a prefab.</summary>
+    private MenuItem[] OfPlaced(string placed) =>
+    [
+        MenuItem.Divider,
+        new MenuItem($"Open {SceneNames.Plain(placed)}", () => Session.Open(placed)),
+        new MenuItem("Select all copies", () => Edits.SelectCopies(placed)),
+        new MenuItem($"Apply changes to {SceneNames.Plain(placed)}", () => Edits.Apply(Row.Path)) { Disabled = !Row.Changed },
+        new MenuItem("Revert changes", () => Edits.Revert([Row.Path])) { Disabled = !Row.Changed },
+        new MenuItem("Unpack", () => Edits.Unpack(Row.Path)),
     ];
 
     /// <summary>The row: the arrow, the icon of what the entity is, its name or the field for that, and its note.</summary>
     private UiView Line(UiView name, bool selected, bool hovered, ThemeColors colors) =>
         TreeRow.Line(Row.HasChildren ? TreeRow.Arrow(Row.Name, Row.Open, selected, () => Rows.Toggle(Row), colors).Id(HierarchyPanel.ArrowId(Row.Path)) : null,
-            Row.Kind, name, Row.Note, Row.Depth, selected, hovered, colors);
+            Row.Kind, name, Row.Note, Row.Depth, selected, hovered, colors, Row.Changed ? HierarchyPanel.ChangedId(Row.Path) : null);
 }

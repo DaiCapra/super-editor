@@ -31,7 +31,11 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
         var scenes = call.Scenes.Names();
         if (!scenes.Contains(scene))
         {
-            throw new CommandRefused($"There's no scene {scene}. {(scenes.Count == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(scenes)}.")}");
+            string word = SceneNames.WordFor(scene);
+            string other = SceneNames.IsPrefab(scene) ? SceneNames.Plain(scene) : SceneNames.Prefab(scene);
+            string[] alike = [.. scenes.Where(name => SceneNames.IsPrefab(name) == SceneNames.IsPrefab(scene))];
+            throw new CommandRefused($"There's no {word} {scene}. "
+                + (scenes.Contains(other) ? $"There's a {SceneNames.WordFor(other)} {other}." : alike.Length == 0 ? "The project has none yet." : $"The project has {Wording.Sorted(alike)}."));
         }
 
         return new SceneTree(call.Values, scene, FileOf(call, scene), name => scenes.Contains(name) ? Read(call.Values, FileOf(call, name)) : null, TextsOf(call.Records));
@@ -48,7 +52,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
     {
         foreach (string name in call.Scenes.Names())
         {
-            if (call.Values.Text(FileOf(call, name)) is { } text && RecordReferences.MayHave(text, [scene]))
+            if (call.Values.Text(FileOf(call, name)) is { } text && RecordReferences.MayHave(text, [SceneNames.Plain(scene)]))
             {
                 var tree = Of(call, name);
                 string[] placings = [.. (tree.Read()?.All ?? []).Where(entity => entity.PlacedScene == scene).Select(entity => entity.Path)];
@@ -83,7 +87,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
 
     /// <summary>The path of every entity that a value in the scene can name, those inside the scenes it places too.</summary>
     public HashSet<string> Paths() =>
-        [.. (Whole()?.Scene.All ?? []).Select(entity => WholeScene.PathInside(entity.Path) is { } inside ? ScenePath.Join(WholeScene.OwnerOf(entity.Path), inside) : entity.Path)];
+        [.. (Whole()?.Scene.All ?? []).Select(entity => WholeScene.PathOf(entity.Path))];
 
     /// <summary>The names of the values that say an entity's path, or the path of one under it.</summary>
     public IReadOnlyList<string> Naming(string entity) => Texts.Naming(Read(), entity);
@@ -172,7 +176,20 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
     }
 
     /// <summary>The scene that the entity at these keys places, or null when it places none.</summary>
-    private string? PlacedBy(string[] at) => JsonValues.TextOf(values.Get(File, [.. at, SceneReader.SceneKey]));
+    private string? PlacedBy(string[] at) =>
+        JsonValues.TextOf(values.Get(File, [.. at, SceneReader.SceneKey]))
+        ?? (JsonValues.TextOf(values.Get(File, [.. at, SceneReader.PrefabKey])) is { } prefab ? SceneNames.Prefab(prefab) : null);
+
+    /// <summary>
+    /// Refuses to have anything but one entity at the top of a prefab, as the entity that places it is that one.
+    /// </summary>
+    private void CheckOneTop(string entity)
+    {
+        if (SceneNames.IsPrefab(Name) && ScenePath.ParentOf(entity) is null && Read()?.Entities is [var top, ..])
+        {
+            throw new CommandRefused($"{Name} is a prefab, which has one entity at its top, and that's {top.Path}. Put {entity} under it, as {ScenePath.Join(top.Path, entity)}.");
+        }
+    }
 
     /// <summary>A scene of the project with all it places, or null for one that can't be read.</summary>
     private WholeScene? Placed(string scene) => find(scene)?.Scene is { } read ? new WholeScene(scene, read, find) : null;
@@ -202,6 +219,30 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
         return [.. at];
     }
 
+    /// <summary>
+    /// The scene's own entity that a path is of, or that brings what the path leads to, such as <c>torch-left</c> for
+    /// <c>torch-left/flame</c>, and the way on from there or null. A path that leads nowhere is refused.
+    /// </summary>
+    public (string Entity, string? Inside) Reach(string path)
+    {
+        var scene = Read();
+        if (scene?.Find(path) is null)
+        {
+            for (string? above = ScenePath.ParentOf(path); above is not null; above = ScenePath.ParentOf(above))
+            {
+                string inside = path[(above.Length + 1)..];
+                if (scene?.Find(above) is { PlacedScene: not null } && HasInside(above, inside))
+                {
+                    return (above, inside);
+                }
+            }
+
+            At(path);
+        }
+
+        return (path, null);
+    }
+
     /// <summary>The refusal for an entity that isn't there.</summary>
     /// <param name="parent">How far its path does lead, or nothing when it's not at the top either.</param>
     /// <param name="placed">The scene that the parent places, or null when it places none.</param>
@@ -219,7 +260,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
         string inside = entity[(parent.Length + 1)..];
         string there = find(placed)?.Scene is { Entities: [var top] } ? ScenePath.Join(top.Path, inside) : inside;
         string here = Placed(placed)?.FindInside(inside) is null ? "" : $" To change it only here, write {inside}/ before its component on {parent}, such as {inside}/{SceneTransform.Component}.";
-        return new CommandRefused($"{Name} has no entity {entity}. {parent} places the scene {placed}, so what's under it is in that scene. Name it there: {placed} {there}.{here}");
+        return new CommandRefused($"{Name} has no entity {entity}. {parent} places the {SceneNames.WordFor(placed)} {placed}, so what's under it is in that {SceneNames.WordFor(placed)}. Name it there: {placed} {there}.{here}");
     }
 
     /// <summary>
@@ -231,6 +272,7 @@ public sealed class SceneTree(RecordedValues values, string name, string file, F
     public void Add(string entity, string json, JsonNotes? notes = null)
     {
         string name = Names(entity)[^1];
+        CheckOneTop(entity);
         string[] holder = ScenePath.ParentOf(entity) is { } parent ? [.. At(parent), SceneReader.ChildrenKey] : [SceneReader.EntitiesKey];
         CheckFree(holder, entity, name);
         var after = JsonValues.Keys(values.Get(File, holder)).Where(sibling => EntityNames.Compare(sibling, name) > 0);

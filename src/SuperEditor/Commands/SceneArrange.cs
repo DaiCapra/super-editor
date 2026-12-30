@@ -11,7 +11,7 @@ internal static class SceneArrange
 
     /// <summary>
     /// Writes the values of the transforms of several entities, so that one undo takes a drag of them all back. One with no
-    /// transform gets one. Everything is checked before anything is changed.
+    /// transform gets one. One inside a placed scene is changed in that place only. Everything is checked before anything is changed.
     /// </summary>
     public static CommandResult Run(CommandCall call)
     {
@@ -23,12 +23,14 @@ internal static class SceneArrange
         }
 
         var scene = tree.Read();
-        var written = new List<(string Entity, string Name, string[] At, string Json)>();
+        var written = new List<(string Own, string Component, string Entity, string Name, string[] At, string Json)>();
         foreach (var entity in entities)
         {
             // Looking a path up in the scene is much quicker than going down the file for it, and going down says what's wrong.
-            string[] at = scene?.Find(entity.Name) is null ? tree.At(entity.Name) : [SceneReader.EntitiesKey, .. SceneTree.KeysTo(entity.Name)];
-            written.AddRange(Values(tree, entity).Select(value => (entity.Name, value.Name, (string[])[.. at, SceneTransform.Component, value.Name], JsonValues.Spaced(value.Value))));
+            var (own, inside) = scene?.Find(entity.Name) is null ? tree.Reach(entity.Name) : (entity.Name, null);
+            string component = ScenePath.Join(inside ?? "", SceneTransform.Component);
+            string[] at = [SceneReader.EntitiesKey, .. SceneTree.KeysTo(own), component];
+            written.AddRange(Values(tree, entity).Select(value => (own, component, entity.Name, value.Name, (string[])[.. at, value.Name], JsonValues.Spaced(value.Value))));
         }
 
         // What's there already is changed in one reading of the file, however many entities there are.
@@ -37,7 +39,7 @@ internal static class SceneArrange
         call.Values.SetEach(tree.File, [.. other.Where(value => value.Was is not null).Select(value => ((IReadOnlyList<string>)value.Value.At, value.Value.Json))]);
         foreach (var (value, _) in other.Where(value => value.Was is null))
         {
-            SceneValue.Of(call.Values, tree, value.Entity, $"{SceneTransform.Component}.{value.Name}").Set(value.Json);
+            SceneValue.Of(call.Values, tree, value.Own, $"{value.Component}.{value.Name}").Set(value.Json);
         }
 
         string[] names = [.. (other.Count == 0 ? written : other.Select(value => value.Value)).Select(value => value.Entity).Distinct()];

@@ -40,15 +40,15 @@ public sealed class GameViewTests : IDisposable
 
         _run.Click(DockHeader.TabId(EditorPanel.Game));
         Assert.False(_run.Has("scene-view"));
-        Assert.Equal(pane, _run.FrameOf(GameViewPane.PaneId));
+        Assert.Equal(pane, _run.FrameOf(GameViewPane.DockedId));
         Assert.True(_run.Element(DockHeader.TabId(EditorPanel.Game)).Checked);
-        Assert.True(_run.Shows("Demo isn't playing."));
+        Assert.False(_run.Has(GameViewPane.NoteId));
         Assert.True(_run.Has("hierarchy"));
 
         _run.PressWith(Key.LeftControl, Key.D1);
         Assert.True(_run.Has("scene-view"));
         _run.PressWith(Key.LeftControl, Key.D2);
-        Assert.True(_run.Has(GameViewPane.PaneId));
+        Assert.True(_run.Has(GameViewPane.DockedId));
         _run.Click(DockHeader.TabId(EditorPanel.Scene));
         Assert.True(_run.Has("scene-view"));
     }
@@ -58,16 +58,17 @@ public sealed class GameViewTests : IDisposable
     {
         var build = StartBuild();
         Assert.True(View.Showing);
-        Assert.True(_run.Shows("Building Demo…"));
+        ShowsOnlyTheRing();
 
         var game = Finish(build);
         Assert.Equal(["--parent-window", FakeHost.Handle.ToString()], game.Command.Arguments.TakeLast(2));
-        Assert.True(_run.Shows("Starting Demo…"));
+        ShowsOnlyTheRing();
         Assert.False(_host.Shown);
 
         _host.HasGame = true;
         _run.Ticks(2);
         Assert.True(_host.Shown);
+        Assert.False(_run.Has(GameViewPane.RingId));
         Assert.Equal(1, _host.Focused);
         var pane = WithTabs(_run.Game.Viewport.Pane);
         Assert.Equal(new WindowBounds((int)pane.X, (int)pane.Y, (int)pane.Right, (int)pane.Bottom), _host.Bounds);
@@ -93,7 +94,7 @@ public sealed class GameViewTests : IDisposable
         game.Exit(0);
         _run.Ticks(3);
         Assert.True(View.Showing);
-        Assert.True(_run.Shows("Demo isn't playing."));
+        Assert.False(_run.Has(GameViewPane.NoteId));
     }
 
     [Fact]
@@ -112,16 +113,6 @@ public sealed class GameViewTests : IDisposable
     }
 
     [Fact]
-    public void Starts_the_game_from_the_tab()
-    {
-        _run.Click(DockHeader.TabId(EditorPanel.Game));
-        _run.Click(GameViewPane.StartId);
-        Assert.Equal(PlayState.Building, _game.Play.State);
-        _run.Ticks(1);
-        Assert.False(_run.Has(GameViewPane.StartId));
-    }
-
-    [Fact]
     public void Starts_and_stops_the_game_with_F5_and_F6()
     {
         _run.Press(Key.F6);
@@ -132,6 +123,19 @@ public sealed class GameViewTests : IDisposable
 
         _run.Press(Key.F6);
         TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Stopped, "the build to stop", () => _run.Ticks(1));
+    }
+
+    [Fact]
+    public void Stops_the_game_that_plays_with_F5_from_the_editor()
+    {
+        var game = PlayInside();
+        int started = _game.Programs.Started.Count;
+
+        _run.Press(Key.F5);
+        UntilStopped();
+
+        Assert.True(game.Killed);
+        Assert.Equal(started, _game.Programs.Started.Count);
     }
 
     [Fact]
@@ -234,6 +238,7 @@ public sealed class GameViewTests : IDisposable
         Assert.True(_run.Has("scene-view"));
         _run.Click(DockHeader.TabId(EditorPanel.Game));
         Assert.True(_run.Shows("Demo plays in a window of its own."));
+        Assert.False(_run.Has(GameViewPane.RingId));
         Assert.False(_host.Shown);
     }
 
@@ -282,7 +287,7 @@ public sealed class GameViewTests : IDisposable
         PlayInside();
         _run.Game.Panels.ShowLog(true);
         _run.Ticks(3);
-        foreach (string part in new[] { "title-bar", "hierarchy", DockHeader.HeaderId(EditorPanel.Hierarchy), DockHeader.HeaderId(EditorPanel.Scene), GameViewPane.PaneId, "properties", "log", "status-bar" })
+        foreach (string part in new[] { "title-bar", "hierarchy", DockHeader.HeaderId(EditorPanel.Hierarchy), DockHeader.HeaderId(EditorPanel.Scene), GameViewPane.DockedId, "properties", "log", "status-bar" })
         {
             _run.MoveTo(_run.FrameOf(part).Middle, ticks: 20);
             Assert.True(_host.Shown, $"The game went away with the mouse over {part}.");
@@ -317,11 +322,134 @@ public sealed class GameViewTests : IDisposable
         var camera = _run.Service<SceneSession>().Camera;
         _run.Click(DockHeader.TabId(EditorPanel.Game));
         var before = camera.Current;
-        _run.Wheel(_run.FrameOf(GameViewPane.PaneId).Middle, 3f);
+        _run.Wheel(_run.FrameOf(GameViewPane.DockedId).Middle, 3f);
         Assert.Equal(before, camera.Current);
         Assert.True(Assert.Single(_run.Service<InnerGames>().Running).Hidden);
         _run.Click(DockHeader.TabId(EditorPanel.Scene));
         Assert.False(Assert.Single(_run.Service<InnerGames>().Running).Hidden);
+    }
+
+    [Fact]
+    public void Gives_the_game_the_whole_window_while_it_plays_when_that_is_turned_on()
+    {
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        var pane = _run.FrameOf(GameViewPane.DockedId);
+        _run.Click("maximize-game");
+        Assert.True(_run.Element("maximize-game").Checked);
+        Assert.Equal(pane, _run.FrameOf(GameViewPane.DockedId));
+        Assert.True(_run.Has("hierarchy"));
+
+        var game = PlayInside();
+        _run.Ticks(2);
+        Assert.False(_run.Has("hierarchy"));
+        var full = _run.FrameOf(GameViewPane.DockedId);
+        Assert.Equal(0f, full.X);
+        Assert.Equal(1280f, full.Width);
+        Assert.Equal(new WindowBounds((int)full.X, (int)full.Y, (int)full.Right, (int)full.Bottom), _host.Bounds);
+
+        _host.HasGame = false;
+        game.Exit(0);
+        _run.Ticks(3);
+        Assert.True(_run.Has("hierarchy"));
+        Assert.Equal(pane, _run.FrameOf(GameViewPane.DockedId));
+    }
+
+    [Fact]
+    public void Turns_the_whole_window_on_and_off_during_the_game_and_gives_it_the_keyboard_with_more_room()
+    {
+        PlayInside();
+        var pane = _run.FrameOf(GameViewPane.DockedId);
+        int focused = _host.Focused;
+
+        _run.Click("maximize-game");
+        _run.Ticks(2);
+        Assert.False(_run.Has("hierarchy"));
+        Assert.Equal(focused + 1, _host.Focused);
+
+        _run.Click("maximize-game");
+        _run.Ticks(2);
+        Assert.True(_run.Has("hierarchy"));
+        Assert.Equal(pane, _run.FrameOf(GameViewPane.DockedId));
+        Assert.Equal(focused + 1, _host.Focused);
+    }
+
+    [Fact]
+    public void Puts_the_panels_back_when_one_of_them_is_asked_for_during_the_game()
+    {
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        _run.Click("maximize-game");
+        PlayInside();
+        _run.Ticks(2);
+        Assert.False(_run.Has("hierarchy"));
+
+        _run.Click("toggle-log");
+        _run.Ticks(2);
+        Assert.True(_run.Has("hierarchy"));
+        Assert.True(_run.Game.Panels.LogOpen);
+    }
+
+    [Fact]
+    public void Covers_the_whole_window_with_the_game_alone_while_it_plays_borderless()
+    {
+        _run.Click(DockHeader.TabId(EditorPanel.Game));
+        var pane = _run.FrameOf(GameViewPane.DockedId);
+        _run.Click("borderless-game");
+        Assert.True(_run.Element("borderless-game").Checked);
+        Assert.False(View.Borderless);
+
+        var game = PlayInside();
+        _run.Ticks(2);
+        Assert.True(View.Borderless);
+        Assert.Equal(new UiRect(0f, 0f, 1280f, 720f), _run.FrameOf(GameViewPane.BorderlessId));
+        Assert.Equal(new WindowBounds(0, 0, 1280, 720), _host.Bounds);
+
+        _host.HasGame = false;
+        game.Exit(0);
+        _run.Ticks(3);
+        Assert.False(View.Borderless);
+        Assert.False(_run.Has(GameViewPane.BorderlessId));
+        Assert.Equal(pane, _run.FrameOf(GameViewPane.DockedId));
+    }
+
+    [Fact]
+    public void Turns_borderless_on_and_off_with_F11_that_only_the_game_gets()
+    {
+        PlayInside();
+        var pane = _host.Bounds;
+        int focused = _host.Focused;
+        _host.HasKeyboard = true;
+
+        _host.Held = new KeyChord(Key.F11);
+        _run.Ticks(5);
+        Assert.True(_run.Game.Settings.Values.BorderlessGame);
+        Assert.Equal(new WindowBounds(0, 0, 1280, 720), _host.Bounds);
+        Assert.Equal(focused + 1, _host.Focused);
+
+        _host.Held = null;
+        _run.Ticks(2);
+        _host.Held = new KeyChord(Key.F11);
+        _run.Ticks(5);
+        Assert.False(_run.Game.Settings.Values.BorderlessGame);
+        Assert.Equal(pane, _host.Bounds);
+    }
+
+    [Fact]
+    public void Leaves_F11_alone_while_no_game_is_going()
+    {
+        _run.Press(Key.F11);
+        Assert.False(_run.Game.Settings.Values.BorderlessGame);
+
+        _run.Press(Key.F5);
+        _run.Press(Key.F11);
+        Assert.True(_run.Game.Settings.Values.BorderlessGame);
+    }
+
+    /// <summary>Checks that a ring turns while the game loads, and that nothing in the window says in words what it's doing.</summary>
+    private void ShowsOnlyTheRing()
+    {
+        Assert.True(_run.Has(GameViewPane.RingId));
+        Assert.False(_run.Has(GameViewPane.NoteId));
+        Assert.DoesNotContain(_run.ShownText, shown => shown.Text.EndsWith('…'));
     }
 
     private FakeProgram PlayInside()

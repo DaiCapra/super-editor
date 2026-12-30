@@ -90,7 +90,7 @@ public sealed record SettingsWindow(SettingsStore Store, SettingsWindowState Sta
     /// </summary>
     private UiView Sidebar(string query, SettingsPage? picked, ILookup<SettingsPage, Setting> found) => new VStack(HorizontalAlignment.Leading, 0f)
     {
-        new SettingsWindowSearch(State, query).Padding(12f, 12f, 8f, 12f),
+        new SearchBox("Search settings", query, State.Search, "settings-search", "settings-clear").Padding(12f, 12f, 8f, 12f),
         new ScrollView
         {
             from page in Pages

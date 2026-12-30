@@ -38,19 +38,41 @@ public sealed class SceneFileTypeTests : IDisposable
 
         type.Update(awake: true, wanted: true);
         Assert.Equal(Kind, Value(".scene"));
+        Assert.Equal(Kind, Value(".prefab"));
         Assert.Equal($"\"{_editor}\" \"%1\"", Value(Command));
         Assert.Equal($"\"{_editor}\",0", Value(Kind + @"\DefaultIcon"));
 
         type.Update(awake: true, wanted: false);
         Assert.Null(Value(".scene"));
+        Assert.Null(Value(".prefab"));
         Assert.Null(Value(Command));
+    }
+
+    [Fact]
+    public void Takes_the_kind_of_file_that_no_other_program_has_and_gives_only_that_back()
+    {
+        using (var key = _classes.CreateSubKey(".prefab"))
+        {
+            key.SetValue("", "Other.Prefab");
+        }
+
+        var type = new SceneFileType(_classes, _editor);
+
+        Assert.True(type.Take());
+        Assert.Equal(Kind, Value(".scene"));
+        Assert.Equal("Other.Prefab", Value(".prefab"));
+        Assert.False(type.Take());
+        Assert.True(type.Leave());
+        Assert.Null(Value(".scene"));
+        Assert.Equal("Other.Prefab", Value(".prefab"));
     }
 
     [Fact]
     public void Leaves_the_files_to_another_program_that_has_them()
     {
-        using (var key = _classes.CreateSubKey(".scene"))
+        foreach (string extension in new[] { ".scene", ".prefab" })
         {
+            using var key = _classes.CreateSubKey(extension);
             key.SetValue("", "Other.Scene");
         }
 

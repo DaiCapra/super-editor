@@ -15,9 +15,46 @@ internal static class SceneApply
     {
         var tree = SceneTree.Next(call);
         string entity = call.Arguments.Next();
-        var here = SceneValue.Of(call.Values, tree, entity, call.Arguments.Next());
-        call.Arguments.End();
+        if (!call.Arguments.Any)
+        {
+            return All(call, tree, entity);
+        }
 
+        string value = call.Arguments.Next();
+        call.Arguments.End();
+        return One(call, tree, entity, value);
+    }
+
+    /// <summary>
+    /// Moves everything an entity changes of what it places. What can't go there stays where it is, and the answer says why.
+    /// </summary>
+    private static CommandResult All(CommandCall call, SceneTree tree, string entity)
+    {
+        string placed = tree.PlacedBy(entity)
+            ?? throw new CommandRefused($"{tree.Name}: {entity} places no scene, so what it has is its own already.");
+        var applied = new List<string>();
+        var left = new List<string>();
+        foreach (string change in PlacedChanges.Of(tree.Read()!.Find(entity)!))
+        {
+            try
+            {
+                One(call, tree, entity, change);
+                applied.Add(change);
+            }
+            catch (CommandRefused refused)
+            {
+                left.Add(refused.Message);
+            }
+        }
+
+        return applied.Count == 0
+            ? throw new CommandRefused(left.Count == 0 ? $"{tree.Name}: {entity} changes nothing of {placed}, so there's nothing to apply." : string.Join(' ', left))
+            : new CommandResult(true, $"{placed} has {Wording.Listed(applied)} of {tree.Name} {entity} now, everywhere it's placed.{Wording.Lines("This stayed where it is:", left)}");
+    }
+
+    private static CommandResult One(CommandCall call, SceneTree tree, string entity, string value)
+    {
+        var here = SceneValue.Of(call.Values, tree, entity, value);
         string placed = tree.PlacedBy(entity)
             ?? throw new CommandRefused($"{tree.Name}: {entity} places no scene, so what it has is its own already.");
         var source = SceneTree.Of(call, placed);
@@ -152,7 +189,7 @@ internal static class SceneApply
     }
 
     /// <summary>Lays the value over what the source has, so that what it doesn't write stays there as it is.</summary>
-    private static void Write(RecordedValues values, SceneTree source, SceneValue there, string json)
+    internal static void Write(RecordedValues values, SceneTree source, SceneValue there, string json)
     {
         var schema = source.Texts.FieldsOf(there.Component);
         string? was = there.ComponentJson;

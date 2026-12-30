@@ -42,6 +42,21 @@ internal static class SceneCommands
             : $"{values[0].Scene}: {values[0].Value} is no longer set in {removed} {(removed == 1 ? "entity" : "entities")}.");
     }
 
+    /// <summary>Makes a scene with nothing in it.</summary>
+    public static CommandResult New(CommandCall call)
+    {
+        string scene = call.Arguments.Next();
+        call.Arguments.End();
+        if (SceneNames.IsPrefab(scene))
+        {
+            throw new CommandRefused($"{scene} is a prefab's name. Use prefab new {CommandArguments.Written(SceneNames.Plain(scene))}, or leave out {SceneNames.PrefabExtension}.");
+        }
+
+        string file = NewScene.FileOf(call, scene);
+        call.Values.SetText(file, NewScene.Text(call, scene, "{}"));
+        return new CommandResult(true, $"{scene} is a new scene, in {file}.");
+    }
+
     /// <summary>
     /// Adds an entity to a scene file. It gets a place in the world unless it's told what to have, so that it shows in the
     /// scene view and can be moved there.
@@ -91,16 +106,21 @@ internal static class SceneCommands
         CheckPlaced(call, placed, tree.Name);
 
         // The transform is empty, so it changes nothing of the placed scene's, and it's what makes the entity one that can be moved.
-        tree.Add(entity, $$"""{ "{{SceneReader.SceneKey}}": {{JsonValues.Text(placed)}}, "{{SceneTransform.Component}}": {} }""");
+        tree.Add(entity, $$"""{ {{SceneNames.Placing(placed)}}, "{{SceneTransform.Component}}": {} }""");
         return new CommandResult(true, $"{tree.Name}: {entity} is added and places {placed}.");
     }
 
     /// <summary>
     /// Refuses a placed scene that isn't there, and one that has the scene it would go in inside it, as that would never end.
     /// </summary>
-    private static void CheckPlaced(CommandCall call, string placed, string scene)
+    internal static void CheckPlaced(CommandCall call, string placed, string scene)
     {
         var first = SceneTree.Of(call, placed);
+        if (SceneNames.IsPrefab(scene) && !SceneNames.IsPrefab(placed))
+        {
+            throw new CommandRefused($"{scene} is a prefab, which can only have other prefabs placed in it, and {placed} is a scene. prefab convert makes it one.");
+        }
+
         if (placed == scene)
         {
             throw new CommandRefused($"{scene} can't be placed in itself, as that would never end.");
@@ -269,6 +289,10 @@ internal static class SceneCommands
         foreach (string entity in asked)
         {
             tree.At(entity);
+            if (SceneNames.IsPrefab(tree.Name) && ScenePath.ParentOf(entity) is null)
+            {
+                throw new CommandRefused($"{entity} is the one entity at the top of the prefab {tree.Name}, which can't be without it.");
+            }
         }
 
         string[] entities = [.. asked.Where(entity => !asked.Any(other => ScenePath.IsUnder(entity, other)))];

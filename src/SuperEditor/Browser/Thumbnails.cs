@@ -45,7 +45,7 @@ public sealed class Thumbnails
         if (records.HasProject)
         {
             string? built = play.Profile?.ContentFolder(GameBuild.Configuration);
-            _maker = new ThumbnailMaker(ProjectFolder.Of(session.Folder!), built);
+            _maker = new ThumbnailMaker(ProjectFolder.Of(session.Folder!), built, session.Folder);
             _manifest = built is null ? null : ThumbnailMaker.ManifestIn(built);
             LookAtBuild();
         }
@@ -63,7 +63,7 @@ public sealed class Thumbnails
     /// </summary>
     public GameImage? Of(ContentItem item)
     {
-        if (_maker is null || item.Kind is not (FileKind.Texture or FileKind.Model or FileKind.Record))
+        if (_maker is null || item.Kind is not (FileKind.Texture or FileKind.Model or FileKind.Record or FileKind.Prefab))
         {
             return null;
         }
@@ -109,7 +109,8 @@ public sealed class Thumbnails
         if (_tick % LookEvery == 0)
         {
             LookAtBuild();
-            foreach (var entry in _entries.Values.Where(entry => entry.TryAgain))
+            // A prefab can look otherwise after a change to another one that it places, which its own file doesn't tell.
+            foreach (var entry in _entries.Values.Where(entry => entry.TryAgain || (entry.Source?.Item.Kind == FileKind.Prefab && IsNear(entry) && !_waiting.Contains(entry))))
             {
                 entry.TryAgain = false;
                 entry.Source = null;

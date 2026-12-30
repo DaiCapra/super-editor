@@ -32,12 +32,13 @@ internal static class NewPlace
     {
         if (ContentFiles.SceneIn(from) is { } scene && ContentFiles.SceneIn(to) is null)
         {
-            throw new CommandRefused($"{from} is the scene {scene}, and scenes have to be in {ContentFiles.Scenes}. Name a folder there, such as {ContentFiles.Scenes}/props.");
+            string folder = SceneNames.IsPrefab(scene) ? ContentFiles.Prefabs : ContentFiles.Scenes;
+            throw new CommandRefused($"{from} is the {SceneNames.WordFor(scene)} {scene}, and {SceneNames.WordFor(scene)}s have to be in {folder}. Name a folder there, such as {folder}/props.");
         }
 
-        if (ContentFiles.SceneIn(from) is null && ContentFiles.SceneIn(to) is not null)
+        if (ContentFiles.SceneIn(from) is null && ContentFiles.SceneIn(to) is { } made)
         {
-            throw new CommandRefused($"{from} would be a scene in {ContentFolder.Above(to)}, as every {SceneFolder.Extension} file there is one. Name another folder.");
+            throw new CommandRefused($"{from} would be a {SceneNames.WordFor(made)} in {ContentFolder.Above(to)}, as every {Path.GetExtension(to)} file there is one. Name another folder.");
         }
     }
 

@@ -59,13 +59,15 @@ internal sealed class FileSceneSource(SceneSession session, ICommandRunner comma
 
     /// <summary>
     /// With <paramref name="more"/> it's added to the selected ones, or taken out when it's one of them, and a click on
-    /// nothing leaves them as they are.
+    /// nothing leaves them as they are. The first click on something inside a placed scene selects what places that, and
+    /// from then on a click selects the thing itself.
     /// </summary>
-    public void Click(string? key, bool more)
+    public void Click(string? key, bool more, string? inside = null)
     {
         if (!more)
         {
-            session.Select(key, reveal: true);
+            bool entered = key is not null && session is { Selection.Count: 1, Selected: { } selected } && WholeScene.OwnerOf(selected) == key;
+            session.Select(entered ? inside ?? key : key, reveal: true);
         }
         else if (key is not null)
         {

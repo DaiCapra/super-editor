@@ -54,7 +54,7 @@ public class QuickOpenInEditorTests(ITestOutputHelper output)
 
         Open(host, "props/tor");
 
-        Assert.Equal("props/torch", host.Session.Name);
+        Assert.Equal("props/torch.prefab", host.Session.Name);
         Assert.True(host.Has("scene-view"));
         Assert.True(host.Has("hierarchy"));
     }

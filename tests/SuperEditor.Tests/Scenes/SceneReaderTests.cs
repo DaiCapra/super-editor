@@ -207,4 +207,13 @@ public class SceneReaderTests
         Assert.Equal("\"models/do\\ud800or.glb\"", reading.Scene!.Find("door")!.Model);
         Assert.Equal("door", Assert.Single(reading.Problems).Entity);
     }
+
+    [Fact]
+    public void Refuses_a_prefab_that_is_named_with_its_extension()
+    {
+        var read = SceneReader.Read("""{ "entities": { "torch": { "prefab": "props/torch.prefab" } } }""");
+
+        Assert.Equal("\"prefab\" names the prefab placed here with no extension.", Assert.Single(read.Problems).Message);
+        Assert.Null(read.Scene!.Find("torch")!.PlacedScene);
+    }
 }

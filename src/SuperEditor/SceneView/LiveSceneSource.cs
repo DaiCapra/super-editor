@@ -92,7 +92,7 @@ public sealed class LiveSceneSource(LiveMoves moves, SceneCamera camera) : IScen
         return true;
     }
 
-    public void Click(string? key, bool more)
+    public void Click(string? key, bool more, string? inside = null)
     {
         if (key is not null || !more)
         {

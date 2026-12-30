@@ -17,7 +17,7 @@ public sealed record FileMatch(ContentItem Item) : PaletteMatch(CommandPalette.F
     private readonly string _barePath = Path.ChangeExtension(Item.Path, null);
 
     /// <summary>Whether it's a scene or a record, which has a place in the editor where it's edited.</summary>
-    public bool IsEdited => Item.Kind is FileKind.Scene or FileKind.Record;
+    public bool IsEdited => Item.Kind is FileKind.Scene or FileKind.Prefab or FileKind.Record;
 
     /// <summary>What it's called: a record or a scene as commands name it, and any other file with its extension.</summary>
     public string Name => IsEdited ? _bareName : Item.Name;

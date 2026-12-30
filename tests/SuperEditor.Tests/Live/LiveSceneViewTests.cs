@@ -56,7 +56,12 @@ public class LiveSceneViewTests(ITestOutputHelper output)
             Step(2);
             if (shows)
             {
-                Show(told ?? Told);
+                Tell(told ?? Told);
+            }
+            else
+            {
+                Host.Click("scene-badge");
+                Step(2);
             }
         }
 
@@ -71,6 +76,11 @@ public class LiveSceneViewTests(ITestOutputHelper output)
         public void Show(string[] told)
         {
             Host.Click("scene-badge");
+            Tell(told);
+        }
+
+        private void Tell(string[] told)
+        {
             Game.Tell(1, Step, told);
             Step(3);
         }
@@ -141,6 +151,28 @@ public class LiveSceneViewTests(ITestOutputHelper output)
     {
         var badge = host.Run.FrameOf("scene-badge");
         return Assert.Single(host.Run.ShownText, text => badge.Contains(text.Frame.Middle.X, text.Frame.Middle.Y)).Text;
+    }
+
+    [Fact]
+    public void Shows_the_game_as_soon_as_it_plays_and_keeps_to_it_when_an_entity_of_the_scene_is_picked()
+    {
+        using var editing = new Editing();
+        var host = editing.Host;
+        Assert.Equal("Live", Badge(host));
+
+        host.Session.Select("post");
+        editing.Step(3);
+        Assert.Equal("#2.0", editing.Live.Selected);
+        Assert.Equal("Live", Badge(host));
+
+        host.Session.Select("enemy");
+        editing.Step(3);
+        Assert.Equal("#1.0", editing.Live.Selected);
+
+        host.Session.Select(null);
+        editing.Step(3);
+        Assert.Null(editing.Live.Selected);
+        Assert.Equal("Live", Badge(host));
     }
 
     [Fact]

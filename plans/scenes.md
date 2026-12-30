@@ -104,12 +104,12 @@ Still open:
 
 ### While the game plays
 
-This is built, over the [game link](game-link.md). The scene view is of the running game after a click on its badge or on one of the game's own entities, and of the scene again after a click on the badge or on one of the scene's: its entities with their models, icons and shapes, picked and moved as in the scene, one at a time. The badge says "Live" then, and a note under the toolbar says whether a move is saved.
+This is built, over the [game link](game-link.md). The scene view is of the running game as soon as one plays, and of the scene again after a click on its badge, after another scene is opened and once the game ends: its entities with their models, icons and shapes, picked and moved as in the scene, one at a time. The badge says "Live" then, and a note under the toolbar says whether a move is saved.
 
 - A move, turn or scale of something from the open scene is written to its file, and the game gets it at once, also while it's paused. A number typed in the properties is the file's own, which the game takes in as any change of a file.
 - Ctrl+Z takes such a move back in the game too, as long as nothing else was changed after it. It puts the entity where the file has it, not where it had walked.
 - What the game's code made, what's from another scene, and what the game or its code has put somewhere else than the file says, is changed in the game alone.
-- A shape's points can't be dragged there. `select` and `camera frame` mean the scene's file, so they leave the running game; `camera view` and `camera place` don't.
+- A shape's points can't be dragged there. An entity picked in the hierarchy is selected in the game too. `select` and `camera frame` mean the scene's file, so they leave the running game; `camera view` and `camera place` don't.
 - A place in the file counts from the parent. What's dropped on a cart that has driven off starts on the cart, where that starts.
 
 A file edit takes about 0.6 s to reach a real game. Because of how the engine follows a file, something that was only turned stands at its start for a moment before the editor puts it back where it had walked to. An undo from outside this view, or a second quick edit before the game has read the first, can lose where it had walked to.

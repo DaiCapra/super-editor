@@ -143,12 +143,12 @@ public class LiveHierarchyTests
     }
 
     [Fact]
-    public void Shows_the_game_for_one_of_its_own_entities_and_the_scene_for_one_of_that()
+    public void Keeps_the_game_in_view_for_its_own_entities_and_for_the_scenes()
     {
         using var host = new Host();
         host.Session.Select("lamp");
         host.Run.Ticks(2);
-        Assert.Equal("Scene", host.Badge);
+        Assert.Equal(("Live", "#3.0"), (host.Badge, host.Run.Game.Live.Selected));
 
         host.Click("#8.0");
         Assert.Equal("Live", host.Badge);
@@ -158,8 +158,7 @@ public class LiveHierarchyTests
         Assert.False(host.Run.Element(HierarchyPanel.RowId("lamp")).Checked);
 
         host.Click("lamp");
-        Assert.Equal("Scene", host.Badge);
-        Assert.Null(host.Run.Game.Live.Selected);
+        Assert.Equal(("Live", "#3.0"), (host.Badge, host.Run.Game.Live.Selected));
         Assert.Equal("10", host.Run.Element("edit:pointLight.range").Value);
         Assert.False(host.Run.Element(HierarchyPanel.RowId("#8.0")).Checked);
     }
@@ -176,7 +175,7 @@ public class LiveHierarchyTests
         host.Press(Key.Down);
         Assert.Equal("#7.0", live.Selected);
         host.Press(Key.Down);
-        Assert.Equal(("lamp", null), (host.Session.Selected, live.Selected));
+        Assert.Equal(("lamp", "#3.0"), (host.Session.Selected, live.Selected));
 
         // The lamp has nothing under it but what the game made.
         host.Press(Key.Left);
@@ -262,8 +261,6 @@ public class LiveHierarchyTests
     {
         using var host = new Host();
         host.Click("lamp");
-        host.Run.Click("scene-badge");
-        host.Run.Ticks(2);
         Assert.Equal(("Live", "#3.0"), (host.Badge, host.Run.Game.Live.Selected));
 
         host.Say("destroy #3.0", "spawn #3.1 yard lamp", At("#3.1", "[5,0,0]"), Light("#3.1", 2));

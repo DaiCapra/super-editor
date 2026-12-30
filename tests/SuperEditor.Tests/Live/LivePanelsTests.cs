@@ -283,6 +283,9 @@ public class LivePanelsTests
         run.Ticks(3);
         game.Play.Live.Pause();
         run.Game.Panels.Close(EditorPanel.Properties);
+
+        // The scene view is of the game too, so they're asked for until that's out of sight as well.
+        run.Game.Panels.Close(EditorPanel.Scene);
         var asked = new List<string>();
         game.Until(() => { asked.AddRange(game.TakeAsked()); return asked.Count == 2; }, "the editor to stop asking", () => run.Ticks(1));
         Assert.Equal(["pause", "unwatch entities"], asked);
@@ -306,7 +309,7 @@ public class LivePanelsTests
 
         session.Select("post");
         run.Ticks(2);
-        Assert.False(run.Game.Live.Showing);
+        Assert.True(run.Game.Live.Showing);
 
         run.Input.Press(Key.Delete);
         run.Ticks(3);

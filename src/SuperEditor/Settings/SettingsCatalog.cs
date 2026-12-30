@@ -68,6 +68,13 @@ public static class SettingsCatalog
                 ["background", "compile", "automatic", "faster", "cook", "wait"],
                 settings => settings.BuildAhead,
                 (settings, value) => settings.BuildAhead = value),
+            new ToggleSetting(
+                "interface.keep-game-ready",
+                "Keep the game loaded",
+                "Loads it after each build, so Play is instant.",
+                ["background", "instant", "faster", "standby", "preload", "memory", "wait"],
+                settings => settings.KeepGameReady,
+                (settings, value) => settings.KeepGameReady = value),
         ]),
         new SettingsSection("Scenes",
         [

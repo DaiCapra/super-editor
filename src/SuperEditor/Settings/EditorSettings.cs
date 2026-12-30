@@ -26,6 +26,9 @@ public sealed class EditorSettings
     /// <summary>Whether the game is built a moment after it changed, and not only when Play is pressed.</summary>
     public bool BuildAhead { get; set; } = true;
 
+    /// <summary>Whether the game is loaded out of sight once it's built, so that Play only has to show it.</summary>
+    public bool KeepGameReady { get; set; } = true;
+
     /// <summary>Whether the game plays in the editor's Game tab, and not in a window of its own.</summary>
     public bool PlayInside { get; set; } = true;
 

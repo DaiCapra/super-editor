@@ -29,8 +29,17 @@ public sealed class BuildAhead(GamePlay play, TimeSpan? quiet = null) : IDisposa
     private bool _on;
     private bool _failed;
 
+    /// <summary>The change that was built and works.</summary>
+    private long _built;
+
     /// <summary>Whether the game is about to be built here, or didn't build and nothing has changed since.</summary>
     internal bool HoldsBack => _on && (_failed || _builder is { Going: true } || Volatile.Read(ref _changedAt) != _handled);
+
+    /// <summary>When something last changed, which tells one state of the sources from another.</summary>
+    internal long Change => Volatile.Read(ref _changedAt);
+
+    /// <summary>Whether the build is as the sources are now, with nothing to look for.</summary>
+    internal bool IsBuilt => _built != 0 && _built == Change;
 
     /// <summary>Moves on, and builds when it's time.</summary>
     /// <param name="awake">
@@ -89,6 +98,9 @@ public sealed class BuildAhead(GamePlay play, TimeSpan? quiet = null) : IDisposa
         _builder!.Release();
         switch (outcome)
         {
+            case BuildOutcome.Built:
+                _built = _handled;
+                break;
             case BuildOutcome.Left:
                 (_left, _handled) = (_handled, 0);
                 break;

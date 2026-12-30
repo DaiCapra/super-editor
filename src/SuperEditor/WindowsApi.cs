@@ -11,6 +11,7 @@ namespace SuperEditor;
 internal static class WindowsApi
 {
     public const uint WmNull = 0x0000;
+    public const uint WmClose = 0x0010;
     public const uint WmNcCalcSize = 0x0083;
     public const uint WmNcHitTest = 0x0084;
     public const uint WmNcPaint = 0x0085;
@@ -132,6 +133,34 @@ internal static class WindowsApi
         public nint Window;
         public uint HoverTime;
     }
+
+    /// <summary>A message as a thread takes it in.</summary>
+    public struct ThreadMessage
+    {
+        public nint Window;
+        public uint Kind;
+        public nint WParam;
+        public nint LParam;
+        public uint Time;
+        public Point At;
+        public uint Private;
+    }
+
+    [DllImport("user32.dll")]
+    public static extern int GetMessageW(out ThreadMessage message, nint window, uint first, uint last);
+
+    [DllImport("user32.dll")]
+    public static extern nint DispatchMessageW(ref ThreadMessage message);
+
+    [DllImport("user32.dll")]
+    public static extern nint SetParent(nint window, nint parent);
+
+    /// <summary>Stops every thread of a program. It isn't in Windows' documentation, but has been there unchanged since Windows XP.</summary>
+    [DllImport("ntdll.dll")]
+    public static extern int NtSuspendProcess(nint process);
+
+    [DllImport("ntdll.dll")]
+    public static extern int NtResumeProcess(nint process);
 
     [DllImport("user32.dll")]
     public static extern nint GetWindowLongPtrW(nint window, int index);

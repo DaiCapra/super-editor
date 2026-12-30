@@ -17,6 +17,11 @@ public static class RunCopy
     /// </summary>
     private const string Content = "content";
 
+    /// <summary>Makes the copy a game is played from hold its last build.</summary>
+    /// <exception cref="IOException">A file can't be written, such as while a game still runs from there.</exception>
+    public static void Update(GameProfile profile) =>
+        Update(Path.GetDirectoryName(profile.Exe(GameBuild.Configuration))!, Path.GetDirectoryName(profile.PlayedExe)!);
+
     /// <summary>
     /// Makes the copy hold what the build does, and copies only what's other than it was. What the game wrote there itself,
     /// such as its saves, stays.

@@ -197,6 +197,11 @@ public sealed class EditorGame : IGame
     /// <summary>The Game tab, for a test to look at.</summary>
     public GameView GameView { get; }
 
+    /// <summary>
+    /// Whether someone is at the editor, or plays the game in it. The window has no focus while they do, as the game's own has.
+    /// </summary>
+    public bool Attended { get; private set; }
+
     /// <summary>What the editor remembers between runs, such as the settings and what was open, for a test to look at.</summary>
     public EditorMemory Memory { get; }
 
@@ -338,7 +343,10 @@ public sealed class EditorGame : IGame
         _play.Update();
         BuildFieldEditors();
         bool awake = _display.Size is not null && _input.Window.HasFocus;
-        _play.Ahead.Update(awake && Settings.Values.BuildAhead);
+        Attended = _input.Window.HasFocus || GameView.Host is { IsSupported: true, HasKeyboard: true };
+        bool attended = _display.Size is not null && Attended;
+        _play.Ahead.Update(attended && Settings.Values.BuildAhead);
+        _play.Standby.Update(Settings.Values is { KeepGameReady: true, BuildAhead: true, PlayInside: true }, attended);
         _sceneFiles?.Update(awake, Settings.Values.OpenSceneFiles);
         _schemas.Update(awake && Settings.Values.RefreshSchemas);
         if (Check.Update() && Check.Problems.Count > 0 && !Check.ByItself)

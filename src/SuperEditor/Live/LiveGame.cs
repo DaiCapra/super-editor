@@ -82,18 +82,53 @@ public sealed class LiveGame : IRunningGame, IDisposable
     public IReadOnlyList<string> Open(string exe)
     {
         Close();
-        string path = Path.Combine(Path.GetTempPath(), $"super-{Environment.ProcessId}-{Interlocked.Increment(ref _opened)}");
-        if (!File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, DevFile)) || Encoding.UTF8.GetByteCount(path) > LongestPath)
+        if (!HasLink(exe))
         {
             return [];
         }
 
-        // One left by another editor with this process's id, which can't be running any more.
-        TextFiles.Try(() => File.Delete(path));
-        _path = path;
-        _line = new LiveLine(path);
-        return ["--link", path];
+        _path = NewPath();
+        _line = new LiveLine(_path);
+        return ["--link", _path];
     }
+
+    /// <summary>Whether a game has a link, by its program.</summary>
+    internal static bool HasLink(string exe) =>
+        File.Exists(Path.Combine(Path.GetDirectoryName(exe)!, DevFile)) && Encoding.UTF8.GetByteCount(PathOf(int.MaxValue)) <= LongestPath;
+
+    /// <summary>A place for one more game to listen at.</summary>
+    internal static string NewPath()
+    {
+        string path = PathOf(Interlocked.Increment(ref _opened));
+
+        // One left by another editor with this process's id, which can't be running any more.
+        Forget(path);
+        return path;
+    }
+
+    /// <summary>Takes away the file of a game that's gone. One that was stopped had no chance to.</summary>
+    internal static void Forget(string path) => TextFiles.Try(() => File.Delete(path));
+
+    /// <summary>
+    /// Goes on with a game that was started and paused before, and has it play. A frozen one has to run again already.
+    /// </summary>
+    /// <param name="line">The line to it.</param>
+    /// <param name="said">What it has said on that so far.</param>
+    /// <param name="requests">How many requests it was sent, of which the last may not be answered yet.</param>
+    internal void Take(string path, LiveLine line, IReadOnlyList<string> said, int requests)
+    {
+        Close();
+        (_path, _line, _sent) = (path, line, requests);
+
+        // It's asked to stand still once more: it answers in a frame, and so doesn't make up for the time it was frozen.
+        _waiting[requests] = _ => Ask("pause", _ => Resume());
+        foreach (string told in said)
+        {
+            Read(told);
+        }
+    }
+
+    private static string PathOf(int number) => Path.Combine(Path.GetTempPath(), $"super-{Environment.ProcessId}-{number}");
 
     /// <summary>Lets go of the game, which has ended or is about to.</summary>
     public void Close()
@@ -104,8 +139,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
         _sent = 0;
         if (_path is { } path)
         {
-            // A game that was stopped had no chance to.
-            TextFiles.Try(() => File.Delete(path));
+            Forget(path);
             _path = null;
         }
 

@@ -39,6 +39,10 @@ public sealed class GameView
         _was = play.State;
         play.Window = Open;
         play.WindowShows = () => _opened;
+        play.WaitingWindow = () => _embeds ? Host!.OpenWaiting() : 0;
+        play.TakeWaiting = Take;
+        play.CloseWaiting = () => Host?.CloseWaiting() == true;
+        play.CloseGame = () => Host?.CloseGame() == true;
     }
 
     public GamePlay Play => _play;
@@ -173,5 +177,13 @@ public sealed class GameView
         _inside = window != 0;
         _opened = false;
         return window;
+    }
+
+    /// <summary>Brings in the game that waited for Play. Returns whether there's a place for it.</summary>
+    private bool Take()
+    {
+        _inside = _embeds && Host!.TakeWaiting();
+        _opened = false;
+        return _inside;
     }
 }

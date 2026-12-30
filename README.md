@@ -1,5 +1,7 @@
 # Super Editor
 
+[![CI](https://github.com/DaiCapra/super-editor/actions/workflows/ci.yml/badge.svg)](https://github.com/DaiCapra/super-editor/actions/workflows/ci.yml)
+
 An editor for games made with [Super](https://github.com/Artmann/super).
 
 ```

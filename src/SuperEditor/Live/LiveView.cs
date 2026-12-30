@@ -22,8 +22,11 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     private Dictionary<string, List<LiveRow>> _rows = new(StringComparer.Ordinal);
     private (int Shape, int Folds, int Scene) _rowsOf = (-1, 0, 0);
     private bool _listed;
+    private bool _sceneShows = true;
     private string? _inScene;
     private string? _scene = session.Name;
+    private bool _linked;
+    private bool _arrives;
 
     public LiveGame Game => game;
 
@@ -111,10 +114,14 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         Watch();
     }
 
-    /// <summary>Says whether the game's entities are in sight while the scene view is of the open scene, such as in the hierarchy.</summary>
-    public void List(bool listed)
+    /// <summary>
+    /// Says whether the game's entities are listed, such as in the hierarchy, and whether the scene view is in sight, which
+    /// needs them while it's of the game.
+    /// </summary>
+    public void List(bool listed, bool sceneShows)
     {
         _listed = listed;
+        _sceneShows = sceneShows;
         Watch();
     }
 
@@ -149,8 +156,8 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     }
 
     /// <summary>
-    /// Goes back to the open scene once there's no game, when another scene is opened, and when an entity of the open one is
-    /// picked, such as in the hierarchy or by a command.
+    /// Has the scene view show a game as soon as there is one, and the open scene again once there's none or another scene is
+    /// opened. An entity of the open scene that's picked, such as in the hierarchy, is selected in the game too.
     /// </summary>
     public void Follow()
     {
@@ -161,10 +168,23 @@ public sealed class LiveView(LiveGame game, SceneSession session)
             Scene.StopTrying();
         }
 
-        bool picked = session.Selected is { } now && now != _inScene;
-        if (!game.Linked || picked || session.Name != _scene)
+        if (!game.Linked || session.Name != _scene)
         {
             Show(false);
+        }
+
+        if (Showing && session.Selected != _inScene)
+        {
+            Put(null);
+        }
+
+        // Not under a drag of the open scene, which would be left with another picture than it began in.
+        _arrives = game.Linked && (_arrives || !_linked);
+        _linked = game.Linked;
+        if (_arrives && session.Tried is null)
+        {
+            _arrives = false;
+            Show(true);
         }
 
         _scene = session.Name;
@@ -178,7 +198,7 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         }
     }
 
-    private void Watch() => game.Watch(Showing || _listed || Drags);
+    private void Watch() => game.Watch((Showing && _sceneShows) || _listed || Drags);
 
     /// <summary>
     /// Has the game's entity selected that the open scene's selected one is. A game that takes in a changed file can make

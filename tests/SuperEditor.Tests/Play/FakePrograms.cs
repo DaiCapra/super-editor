@@ -94,6 +94,10 @@ internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine,
     public void Kill()
     {
         Killed = true;
-        Exit(-1);
+        // As with a real program, one that already ended by itself keeps the code it ended with.
+        if (!HasExited)
+        {
+            Exit(-1);
+        }
     }
 }

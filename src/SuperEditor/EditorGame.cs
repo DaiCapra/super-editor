@@ -135,7 +135,7 @@ public sealed class EditorGame : IGame
         Files = files ?? new ContentBrowser(session, Records, Memory.Of<KeptBrowser>("How the files show"));
         Live = new LiveView(play.Live, session);
         Commands = commands ?? new EditorCommands(session, play.Log, game: Check, records: Records.Folder, running: play.Live,
-            view: new EditorView(session, ShowScene, () => Panels.Show(EditorPanel.Scene)));
+            view: new EditorView(session, ShowFile, () => Panels.Show(EditorPanel.Scene)));
         Moves = new LiveMoves(Live, session, Commands);
         Settings = new SettingsStore(Memory.Of<EditorSettings>("The settings"));
         SettingsWindow = settingsWindow ?? new SettingsWindowState();
@@ -309,7 +309,7 @@ public sealed class EditorGame : IGame
             Files.Show(files);
         }
 
-        Live.List(Panels.IsVisible(EditorPanel.Hierarchy) || Panels.IsVisible(EditorPanel.Properties));
+        Live.List(Panels.IsVisible(EditorPanel.Hierarchy) || Panels.IsVisible(EditorPanel.Properties), Panels.IsVisible(EditorPanel.Scene));
     }
 
     public void Update(GameTime time)
@@ -589,6 +589,13 @@ public sealed class EditorGame : IGame
     {
         Panels.Show(EditorPanel.Hierarchy);
         Panels.Show(EditorPanel.Scene);
+    }
+
+    /// <summary>The same for a command that names a scene, which means the one in the file and not the running game.</summary>
+    private void ShowFile()
+    {
+        ShowScene();
+        Live.Show(false);
     }
 
     /// <summary>Whether a button of the mouse went down on the scene view itself. The interface keeps every other press from here.</summary>

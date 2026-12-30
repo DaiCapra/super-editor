@@ -20,13 +20,17 @@ internal sealed class LiveLine : IDisposable
     private static readonly TimeSpan CallAgain = TimeSpan.FromMilliseconds(50);
 
     private readonly string _path;
+    private readonly string _opening;
     private readonly BlockingCollection<string> _lines = new(MostLines);
     private readonly CancellationTokenSource _ended = new();
     private volatile Socket? _socket;
 
-    public LiveLine(string path)
+    /// <param name="path">Where the game listens.</param>
+    /// <param name="opening">What's said the moment the game answers, which is before it plays its first tick.</param>
+    public LiveLine(string path, string opening = "")
     {
         _path = path;
+        _opening = opening;
         new Thread(Run) { IsBackground = true, Name = "Game link" }.Start();
     }
 
@@ -84,6 +88,11 @@ internal sealed class LiveLine : IDisposable
             try
             {
                 socket.ConnectAsync(new UnixDomainSocketEndPoint(_path), _ended.Token).AsTask().GetAwaiter().GetResult();
+                if (_opening.Length > 0)
+                {
+                    socket.Send(Encoding.UTF8.GetBytes(_opening));
+                }
+
                 _socket = socket;
                 if (_ended.IsCancellationRequested)
                 {

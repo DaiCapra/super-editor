@@ -13,6 +13,9 @@ public sealed record ProgramCommand(
 {
     /// <summary>A file it reads that's written just before it starts, or null for none.</summary>
     public (string File, string Text)? Writes { get; init; }
+
+    /// <summary>Whether it ends with the editor even when that's killed, on Windows.</summary>
+    public bool EndsWithEditor { get; init; }
 }
 
 /// <summary>A program that was started.</summary>
@@ -28,6 +31,12 @@ public interface IRunningProgram
 
     /// <summary>Turns its sound off or on. Returns whether it has any yet.</summary>
     bool Mute(bool muted);
+
+    /// <summary>Asks its own window to close, as its close button does. Returns whether it has one. One inside another program's window doesn't count.</summary>
+    bool AskToClose();
+
+    /// <summary>Has it stand still or go on. A program that stands still keeps its memory and uses nothing else.</summary>
+    void Freeze(bool frozen);
 
     /// <summary>Ends it and everything it started, and waits a moment for them to be gone.</summary>
     void Kill();
@@ -79,6 +88,11 @@ public sealed class SystemPrograms : IPrograms
         {
             process.Dispose();
             throw new ProgramNotStarted(exception.Message, exception);
+        }
+
+        if (command.EndsWithEditor && OperatingSystem.IsWindows())
+        {
+            EditorJob.Add(process);
         }
 
         process.BeginOutputReadLine();
@@ -164,6 +178,35 @@ public sealed class SystemPrograms : IPrograms
         }
 
         public bool Mute(bool muted) => OperatingSystem.IsWindows() && ProgramSound.Mute(process.Id, muted);
+
+        public bool AskToClose()
+        {
+            try
+            {
+                return HasWindow && process.CloseMainWindow();
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        public void Freeze(bool frozen)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                return;
+            }
+
+            try
+            {
+                _ = frozen ? WindowsApi.NtSuspendProcess(process.Handle) : WindowsApi.NtResumeProcess(process.Handle);
+            }
+            catch (InvalidOperationException)
+            {
+                // It's gone.
+            }
+        }
 
         public void Kill()
         {

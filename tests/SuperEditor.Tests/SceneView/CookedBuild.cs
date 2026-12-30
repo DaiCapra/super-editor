@@ -37,7 +37,15 @@ internal static class CookedBuild
         }
 
         Directory.CreateDirectory(content);
-        File.WriteAllBytes(Path.Combine(content, ContentManifest.FileName), new ContentManifest("desktop", assets, objects).Serialize());
+        string manifest = Path.Combine(content, ContentManifest.FileName);
+        var last = File.Exists(manifest) ? File.GetLastWriteTimeUtc(manifest) : DateTime.MinValue;
+        File.WriteAllBytes(manifest, new ContentManifest("desktop", assets, objects).Serialize());
+
+        // Two builds in a test can come within one tick of the system's clock, and would look like the same one.
+        if (File.GetLastWriteTimeUtc(manifest) <= last)
+        {
+            File.SetLastWriteTimeUtc(manifest, last.AddSeconds(1));
+        }
 
         string Shared(byte[] bytes)
         {

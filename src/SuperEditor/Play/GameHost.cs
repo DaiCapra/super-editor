@@ -16,6 +16,18 @@ public interface IGameHost
     /// <summary>The window to give the game to open inside, or zero when there's none, such as in a screenshot.</summary>
     nint Open();
 
+    /// <summary>A window no one sees, for a game that's loaded before it's played to open inside, or zero when there's none.</summary>
+    nint OpenWaiting();
+
+    /// <summary>Has the game that waits come into the place, as soon as it answers. Returns whether there's a place for it.</summary>
+    bool TakeWaiting();
+
+    /// <summary>Asks the game that waits to close. Returns whether that can be asked at all. It may have no window yet. Any thread can call it.</summary>
+    bool CloseWaiting();
+
+    /// <summary>Asks the game in the place to close. Returns whether there's one.</summary>
+    bool CloseGame();
+
     /// <summary>
     /// Keeps the place, and the game in it, at these bounds in pixels from the corner of the editor's inside, and shows
     /// or hides it. While it's hidden the game plays on. It's called every tick.
@@ -67,6 +79,9 @@ public sealed class GameHost : IGameHost
     /// <summary>The game's window and the size it was last given.</summary>
     private (nint Window, int Width, int Height) _fitted;
 
+    /// <summary>Whether the game that waits is to come in here.</summary>
+    private bool _taking;
+
     // Whether the editor was in front at the last tick, and whether the game had the keyboard when it last was.
     private bool _inFront;
     private bool _played;
@@ -91,6 +106,7 @@ public sealed class GameHost : IGameHost
             return 0;
         }
 
+        _taking = false;
         if (_place == 0 || !IsWindow(_place))
         {
             Register();
@@ -101,6 +117,31 @@ public sealed class GameHost : IGameHost
 
         return _place;
     }
+
+    public nint OpenWaiting()
+    {
+        if (!IsSupported || _owner() == 0)
+        {
+            return 0;
+        }
+
+        Register();
+        return _bounds is { Width: > 0, Height: > 0 } ? WaitingRoom.Open(KindName, _bounds.Width, _bounds.Height) : WaitingRoom.Open(KindName, 1280, 720);
+    }
+
+    public bool TakeWaiting() => _taking = Open() != 0;
+
+    public bool CloseWaiting()
+    {
+        if (WaitingRoom.Game is var game and not 0)
+        {
+            PostMessageW(game, WmClose, 0, 0);
+        }
+
+        return IsSupported;
+    }
+
+    public bool CloseGame() => Game is var game and not 0 && PostMessageW(game, WmClose, 0, 0);
 
     public void Place(WindowBounds bounds, bool shown)
     {
@@ -117,8 +158,14 @@ public sealed class GameHost : IGameHost
         }
 
         // A game opens its window before it loads, and answers nothing meanwhile. Showing it then would hold up the
-        // editor too until it's done, so it's asked for a sign of life first.
-        if (Game is var game and not 0 && game != _asked)
+        // editor too until it's done, so it's asked for a sign of life first. Moving it here would as well.
+        if (_taking && WaitingRoom.Game is var waiting and not 0 && waiting == _answered)
+        {
+            _taking = false;
+            SetParent(waiting, _place);
+        }
+
+        if ((_taking ? WaitingRoom.Game : Game) is var game and not 0 && game != _asked)
         {
             _asked = game;
             _answered = 0;

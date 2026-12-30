@@ -61,6 +61,24 @@ internal sealed class FakeProgram(ProgramCommand command, Action<string> onLine,
         return HasSound;
     }
 
+    /// <summary>Whether it closes its own window when asked, which ends it.</summary>
+    public bool Closes { get; set; }
+
+    public bool AskToClose()
+    {
+        if (Closes)
+        {
+            Exit(0);
+        }
+
+        return Closes;
+    }
+
+    /// <summary>Whether it stands still.</summary>
+    public bool Frozen { get; private set; }
+
+    public void Freeze(bool frozen) => Frozen = frozen;
+
     /// <summary>Writes a line, as the program would to its output.</summary>
     public void Say(string line) => onLine(line);
 

@@ -97,6 +97,21 @@ public sealed class GameViewTests : IDisposable
     }
 
     [Fact]
+    public void Counts_someone_who_plays_the_game_in_its_tab_as_being_at_the_editor()
+    {
+        PlayInside();
+        Assert.True(_run.Game.Attended);
+
+        // Windows takes the focus from the editor's window when the game inside it gets the keyboard.
+        _run.Input.LoseFocus();
+        _run.Ticks(2);
+        Assert.False(_run.Game.Attended);
+        _host.HasKeyboard = true;
+        _run.Ticks(1);
+        Assert.True(_run.Game.Attended);
+    }
+
+    [Fact]
     public void Starts_the_game_from_the_tab()
     {
         _run.Click(DockHeader.TabId(EditorPanel.Game));
@@ -136,9 +151,11 @@ public sealed class GameViewTests : IDisposable
 
         // Still held, it doesn't stop the next one too.
         _run.Press(Key.F5);
-        Assert.Equal(PlayState.Building, _game.Play.State);
+        TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Playing, "the next game to start", () => _run.Ticks(1));
         _run.Ticks(5);
-        Assert.Equal(PlayState.Building, _game.Play.State);
+        Assert.Equal(PlayState.Playing, _game.Play.State);
+        Assert.NotSame(game, _game.Programs.Last);
+        Assert.False(_game.Programs.Last.Killed);
     }
 
     [Fact]
@@ -353,6 +370,14 @@ public sealed class GameViewTests : IDisposable
         public int Focused { get; private set; }
 
         public nint Open() => Opens ? Handle : 0;
+
+        public nint OpenWaiting() => 0;
+
+        public bool TakeWaiting() => false;
+
+        public bool CloseWaiting() => false;
+
+        public bool CloseGame() => false;
 
         public void Place(WindowBounds bounds, bool shown) => (Bounds, Shown) = (bounds, shown);
 

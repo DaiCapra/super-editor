@@ -87,6 +87,7 @@ dotnet test tests/SuperEditor.Tests -c Release
 Build and test by project, not with `SuperEditor.slnx`: when `Super.local.props` links the engine's source, the solution builds the engine in Debug.
 
 Tests that keep a time budget, such as those in `Speed/`, can fail when the machine is busy. Run a failing one alone before believing it, and don't raise its budget to make it pass.
+CI runs them without holding them to their time, so run them here when a change could make something slower.
 
 # Writing tests
 

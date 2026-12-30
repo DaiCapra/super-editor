@@ -28,6 +28,9 @@ public sealed class LiveEntity(string id, string? scene, string? path)
 
     internal string? ModelText { get; private set; }
 
+    /// <summary>Whether physics moves it: it falls, and keeps its speed when it's put elsewhere.</summary>
+    public bool IsDynamic { get; private set; }
+
     /// <summary>The id of the entity it's under, or null at the top.</summary>
     public string? Parent { get; private set; }
 
@@ -74,6 +77,10 @@ public sealed class LiveEntity(string id, string? scene, string? path)
             case LiveWorld.Model:
                 ModelText = value;
                 break;
+            case LiveWorld.Body:
+                IsDynamic = value is not null && JsonFiles.Parse(value) is { ValueKind: JsonValueKind.Object } body
+                    && body.TryGetProperty("kind", out var kind) && JsonValues.TextOf(kind) == "dynamic";
+                break;
         }
 
         return component is LiveWorld.Parent or LiveWorld.Model || cameOrWent;
@@ -96,6 +103,7 @@ public sealed class LiveWorld
     public const string Parent = "parent";
     public const string Model = "model";
     public const string Transform = "transform";
+    public const string Body = "body";
 
     private readonly Dictionary<string, LiveEntity> _entities = new(StringComparer.Ordinal);
 

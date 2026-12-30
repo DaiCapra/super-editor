@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Numerics;
 using System.Text;
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Live;
 
@@ -48,6 +50,12 @@ public sealed class LiveGame : IRunningGame, IDisposable
 
     /// <summary>Whether the game stands still.</summary>
     public bool Paused { get; private set; }
+
+    /// <summary>
+    /// Whether the game can hold an entity still, as far as is known. One made with an older Super refuses the first time
+    /// it's asked, and isn't asked again.
+    /// </summary>
+    public bool CanHold { get; private set; } = true;
 
     /// <summary>Its entities, while <see cref="Watch"/> asked for them.</summary>
     public LiveWorld World { get; } = new();
@@ -137,6 +145,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
         _line = null;
         _broken = null;
         _sent = 0;
+        CanHold = true;
         if (_path is { } path)
         {
             Forget(path);
@@ -162,6 +171,30 @@ public sealed class LiveGame : IRunningGame, IDisposable
     /// <param name="fields">The fields that change, as a JSON object.</param>
     /// <param name="answered">Told why the game refused, or null when it did it, once it has answered. It isn't when the game ends first.</param>
     public void Set(string entity, string component, string fields, Action<string?> answered) => Ask($"set {entity} {component} {fields}", answered);
+
+    /// <summary>
+    /// Has physics leave an entity where it's put, until <see cref="Release"/>. The game lets go by itself when the editor
+    /// is gone.
+    /// </summary>
+    public void Hold(string entity) => Ask($"hold {entity}", why =>
+    {
+        if (why?.StartsWith("There's no request", StringComparison.Ordinal) == true)
+        {
+            CanHold = false;
+            Revision++;
+        }
+    });
+
+    /// <summary>Lets go of an entity that's held, with this speed in metres and radians per second along the world's axes.</summary>
+    public void Release(string entity, Vector3 velocity = default, Vector3 spin = default)
+    {
+        if (CanHold)
+        {
+            Ask(velocity == default && spin == default
+                ? $"release {entity}"
+                : $"release {entity} {JsonValues.Object([("velocity", SceneTransform.Json(velocity)), ("spin", SceneTransform.Json(spin))])}");
+        }
+    }
 
     /// <summary>The running game's entities as they are now, as a scene file. It waits for the game's answer.</summary>
     /// <exception cref="CommandRefused">There's no game to ask, or it can't.</exception>

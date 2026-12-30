@@ -17,6 +17,7 @@ namespace SuperEditor.SceneView;
 /// <param name="records">What has the schema that says which of a game's own components have a shape. Without one, none has.</param>
 public sealed class MoveDrag(SceneSources sources, SceneSession session, ICommandRunner commands, SceneDrawing drawing, RecordFolder? records = null)
 {
+    private readonly DragPath _path = new();
     private HandleHold? _hold;
     private int? _over;
 
@@ -35,8 +36,15 @@ public sealed class MoveDrag(SceneSources sources, SceneSession session, IComman
     /// <summary>Which handle it is. One that's held stays what it was, whatever is picked meanwhile.</summary>
     public HandleTool Tool => _hold?.Tool ?? drawing.Tool;
 
+    /// <summary>Whether what's dragged is to fly off when it's let go, where it can.</summary>
+    public bool Flings { get; set; }
+
+    /// <summary>How what's dragged would fly off if it was let go of now, or null when it would stay where it is.</summary>
+    private Fling? Fling => Flings && _hold is { } hold && sources.Live is { CanFling: true } && _path.Last is var (from, to, seconds)
+        ? hold.Speed(Screen, from, to, seconds) : null;
+
     /// <summary>How the handle shows, on an entity that can be changed.</summary>
-    public HandleLook Look => new(Screen.Y, _hold?.Part ?? _over, Tool, Rotation);
+    public HandleLook Look => new(Screen.Y, _hold?.Part ?? _over, Tool, Rotation, Fling);
 
     /// <summary>How far the entity with the handle is turned, as it shows.</summary>
     private Vector3 Rotation => sources.Now is { Selected: { } key } now && now.ValuesOf(key) is { } values ? values.Rotation : Vector3.Zero;
@@ -54,7 +62,14 @@ public sealed class MoveDrag(SceneSources sources, SceneSession session, IComman
     /// Takes hold of the part of the handle at a point, if there is one. A shape's point goes first where the two meet, as
     /// it's the smaller.
     /// </summary>
-    public void Take(Vector2 at) => _hold = Shapes.Take(sources.Now.Placed, Screen, at) ? null : HandleHold.Take(sources.Now, session.Camera, Tool, Screen, at);
+    public void Take(Vector2 at)
+    {
+        _hold = Shapes.Take(sources.Now.Placed, Screen, at) ? null : HandleHold.Take(sources.Now, session.Camera, Tool, Screen, at);
+        _path.Start(at);
+    }
+
+    /// <summary>Notes where the mouse is this much later, for how fast the drag goes.</summary>
+    public void Follow(Vector2 at, float seconds) => _path.Add(at, seconds);
 
     /// <summary>
     /// Shows the entities as a drag to this point has them, in their own numbers: freely, or a whole number of
@@ -91,7 +106,7 @@ public sealed class MoveDrag(SceneSources sources, SceneSession session, IComman
 
     /// <summary>
     /// Lets go of the handle, which makes the entities what they show as, and says whether that was any change: ones that are
-    /// as they were need none.
+    /// as they were need none. With <see cref="Flings"/>, what's still moving flies off in the running game instead.
     /// </summary>
     public bool Drop()
     {
@@ -100,7 +115,14 @@ public sealed class MoveDrag(SceneSources sources, SceneSession session, IComman
             return Shapes.Drop();
         }
 
+        var fling = Fling;
         _hold = null;
+        if (fling is { } flies)
+        {
+            sources.Live!.Fling(flies);
+            return true;
+        }
+
         return sources.Now.Drop();
     }
 

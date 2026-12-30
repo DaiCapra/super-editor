@@ -107,6 +107,29 @@ internal sealed class HandleHold
         };
     }
 
+    /// <summary>
+    /// How fast a drag from one point of the screen to another in this time takes the entity along, or null when it doesn't
+    /// or that says nothing useful. It counts every bit of the way, also for a drag that goes in steps.
+    /// </summary>
+    public Fling? Speed(Vector2 screen, Vector2 from, Vector2 to, float seconds)
+    {
+        if (seconds <= 0f)
+        {
+            return null;
+        }
+
+        var camera = _camera.Current;
+        var (before, now) = (camera.Ray(from, screen), camera.Ray(to, screen));
+        var way = Vector3.Normalize(Place.Unit(Part % 3));
+        return Tool switch
+        {
+            HandleTool.Move when MoveHandle.Along(Place.Origin, way, before, now) is { } along => Fling.Of(way * (along / seconds), Vector3.Zero),
+            HandleTool.Rotate when RotateHandle.Turned(camera, screen.Y, Place, Part, before, now) is { } degrees =>
+                Fling.Of(Vector3.Zero, RotateHandle.Ring(Place, Part).Axis * (float.DegreesToRadians(degrees) / seconds)),
+            _ => null,
+        };
+    }
+
     private static HandledEntity? LeadOf(ISceneSource source) => source.Selected is { } key ? source.Handled([key]).FirstOrDefault() : null;
 
     private IReadOnlyDictionary<string, TransformValues>? Moved(Ray sight, float? step)

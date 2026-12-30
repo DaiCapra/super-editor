@@ -151,9 +151,11 @@ public sealed class GameViewTests : IDisposable
 
         // Still held, it doesn't stop the next one too.
         _run.Press(Key.F5);
-        Assert.Equal(PlayState.Building, _game.Play.State);
+        TempGame.Until(_game.Play, () => _game.Play.State == PlayState.Playing, "the next game to start", () => _run.Ticks(1));
         _run.Ticks(5);
-        Assert.Equal(PlayState.Building, _game.Play.State);
+        Assert.Equal(PlayState.Playing, _game.Play.State);
+        Assert.NotSame(game, _game.Programs.Last);
+        Assert.False(_game.Programs.Last.Killed);
     }
 
     [Fact]

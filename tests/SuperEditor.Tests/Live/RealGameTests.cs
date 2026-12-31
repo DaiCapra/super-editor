@@ -4,7 +4,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using SuperEditor.Commands;
+using SuperEditor.Hierarchy;
 using SuperEditor.Live;
+using SuperEditor.Properties;
+using SuperEditor.Records;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Tests.Live;
@@ -104,6 +107,52 @@ public class RealGameTests
             moves.Update();
             return done();
         }, what);
+    }
+
+    [RealGameFact]
+    public void Keeps_only_what_the_game_changed()
+    {
+        using var crypt = new Crypt();
+        var live = new LiveView(crypt.Game, crypt.Session);
+        var components = new ComponentSubject(crypt.Session, new HierarchyEdits(crypt.Session, crypt.Commands), new RecordFolder(ProjectFolder.Of(crypt.Session.Folder!)));
+        var keep = new LiveKeep(live, new LiveValues(live, crypt.Session), crypt.Session, components, crypt.Commands);
+        string[] all = [.. crypt.Session.Whole!.Scene.All.Select(entity => entity.Path)];
+        Assert.True(all.Count(keep.Has) > 10, "The game has what the scene has.");
+        Assert.Null(components.Problem);
+        var before = all.SelectMany(Differing).ToList();
+        Assert.True(before.Count == 0, string.Join('\n', before));
+
+        string id = crypt.Find("sarcophagus").Id;
+        crypt.Game.Set(id, "transform", """{ "position": [1, 0, 2] }""", why => Assert.Null(why));
+        crypt.Until(() => Place(crypt.Find("sarcophagus")) == new Vector3(1f, 0f, 2f), "the sarcophagus to move");
+        Assert.Equal(["sarcophagus transform.position"], Differing("sarcophagus").Select(line => line.Split(':')[0]));
+        keep.Ask("sarcophagus");
+        keep.Keep();
+
+        Assert.True(crypt.Commands.Last is { Ok: true });
+        Assert.Equal(new Vector3(1f, 0f, 2f), SceneTransform.Values(crypt.Session.Scene!.Find("sarcophagus")!)!.Value.Position);
+
+        List<string> Differing(string key)
+        {
+            keep.Ask(key);
+            return [.. keep.Differences.Select(one => $"{key} {one.Field}: {one.Saved} is {one.Now}")];
+        }
+    }
+
+    [RealGameFact]
+    public void Brings_one_entity_of_the_game_into_the_scene()
+    {
+        using var crypt = new Crypt();
+        string id = crypt.Find("sarcophagus").Id;
+        crypt.Game.Set(id, "transform", """{ "position": [1, 0, 2] }""", why => Assert.Null(why));
+        crypt.Until(() => Place(crypt.Find("sarcophagus")) == new Vector3(1f, 0f, 2f), "the sarcophagus to move");
+
+        crypt.Run($"scene bring crypt {id} coffin", () => crypt.Has("coffin"));
+
+        Assert.Equal(new Vector3(1f, 0f, 2f), Place(crypt.Find("coffin")));
+        Assert.Equal(
+            crypt.Session.Scene!.Find("sarcophagus")!.Children.Select(child => child.Name),
+            crypt.Session.Scene.Find("coffin")!.Children.Select(child => child.Name));
     }
 
     private static TransformValues Values(LiveEntity entity) => SceneTransform.Values(JsonDocument.Parse(entity.Components["transform"]).RootElement);

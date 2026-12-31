@@ -71,7 +71,7 @@ internal static class SceneCommands
         return new CommandResult(true, $"{tree.Name}: {entity} is added.");
     }
 
-    private static void CheckEntity(CommandCall call, SceneTree tree, string json)
+    internal static void CheckEntity(CommandCall call, SceneTree tree, string json)
     {
         if (!JsonValues.IsValue(json) || !JsonValues.IsObject(json))
         {

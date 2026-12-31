@@ -13,6 +13,15 @@ internal sealed class FakeRunningGame(string scene, params LeftOut[] leftOut) : 
 
     public void Wrote(ProjectFolder project, IEnumerable<string> names) => Written.Add(string.Join(' ', names.Order(StringComparer.Ordinal)));
 
+    /// <summary>The entity it was last asked for alone.</summary>
+    public string? Asked { get; private set; }
+
+    public GameCapture Capture(string entity)
+    {
+        Asked = entity;
+        return Capture();
+    }
+
     public GameCapture Capture()
     {
         Captures++;

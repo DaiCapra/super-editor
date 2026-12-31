@@ -1,5 +1,6 @@
 using Super.Ui;
 using SuperEditor.Browser;
+using SuperEditor.Live;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Hierarchy;
@@ -18,6 +19,9 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
 {
     public const float RowHeight = 24f;
     public const float HeaderHeight = 36f;
+
+    /// <summary>How many of the values that would be kept are listed.</summary>
+    private const int MostShown = 15;
 
     /// <summary>The id of the field an entity's name is typed in.</summary>
     public const string NameId = "hierarchy-name";
@@ -38,6 +42,9 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
     /// <summary>The id of the dot on the row of an entity that's changed here from what a placed scene or a prefab has.</summary>
     public static string ChangedId(string path) => "changed:" + path;
 
+    /// <summary>What keeps the running game's values of an entity in the scene, or null where no game runs.</summary>
+    public LiveKeep? Keeps { get; init; }
+
     protected override UiView Build()
     {
         // The rows are other rows after the files are read again and after something is folded.
@@ -45,6 +52,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
         var rows = Use(() => Rows.Rows);
         int reveals = Use(() => Rows.Reveals);
         var names = Use(() => Session.Names);
+        string? asked = Use(() => Keeps?.Asked);
         string filter = Use(() => Session.Filter);
         bool searches = Use(() => Session.Scene is not null) || filter.Length > 0;
         var content = new VStack(HorizontalAlignment.Leading, 0f)
@@ -53,7 +61,30 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
             Tree(rows, names, reveals).Stretched(),
         }
         .Stretched();
-        return EditorLook.Panel(content, Environment.Theme.Colors).Id("hierarchy");
+        return EditorLook.Panel(content, Environment.Theme.Colors).Id("hierarchy").Alert(asked is not null, () => Keeps?.GiveUp(), Question(asked));
+    }
+
+    /// <summary>Says which values of an entity would be kept, and asks whether to.</summary>
+    private Dialog Question(string? asked)
+    {
+        if (Keeps is null || asked is null)
+        {
+            return new Dialog("");
+        }
+
+        string name = ScenePath.NameOf(WholeScene.PathOf(asked));
+        var all = Keeps.Differences;
+        if (all.Count == 0)
+        {
+            return new Dialog($"Nothing to keep for {name}", "The game has nothing for it that the scene can take and hasn't already.");
+        }
+
+        var lines = all.Take(MostShown).Select(one => $"{one.Field}: {one.Saved} \u2192 {one.Now}");
+        string[] more = all.Count > MostShown ? [$"And {all.Count - MostShown} more."] : [];
+        return new Dialog($"Keep these from the game for {name}?", string.Join('\n', lines.Concat(more)))
+        {
+            Buttons = [new DialogButton("Cancel", Role: DialogRole.Cancel), new DialogButton("Keep", Keeps.Keep)],
+        };
     }
 
     /// <summary>What can be added at the top of the scene: an entity, or one that places a prefab or another scene.</summary>
@@ -87,7 +118,7 @@ public sealed record HierarchyPanel(SceneSession Session, HierarchyTree Rows, Hi
 
         return new VStack(HorizontalAlignment.Leading, 0f)
         {
-            EditorLook.Rows(rows, row => new HierarchyRowView(Session, Rows, Edits, Clicks, row), row => row.Path == Rows.Revealed, reveals)
+            EditorLook.Rows(rows, row => new HierarchyRowView(Session, Rows, Edits, Clicks, row) { Keeps = Keeps }, row => row.Path == Rows.Revealed, reveals)
                 .Frame(maxWidth: UiExtensions.Infinity, maxHeight: rows.Count * RowHeight, alignment: Alignment.TopLeading)
                 .LayoutPriority(1f),
             Empty(names),

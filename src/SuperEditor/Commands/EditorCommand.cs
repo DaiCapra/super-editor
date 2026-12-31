@@ -26,7 +26,7 @@ public enum CommandEffect
 /// One of the editor's commands. A new one is a row in <see cref="CommandList"/>. It names what it acts on in its
 /// arguments, and never means "the selected one". The same command on the same files has to give the same bytes on every
 /// machine, so nothing from a clock, a random number or a machine's paths goes into what it writes. Only
-/// <c>scene capture</c> can't promise that, as it's for keeping what the running game has at that moment.
+/// <c>scene capture</c> and <c>scene bring</c> can't promise that, as they're for keeping what the running game has at that moment.
 /// </summary>
 /// <param name="Name">What it's run by: one or two words, such as <c>scene set</c>.</param>
 /// <param name="Arguments">What comes after the name, such as <c>&lt;scene&gt; &lt;entity&gt;</c>. Empty when nothing does.</param>

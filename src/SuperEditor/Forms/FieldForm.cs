@@ -46,6 +46,14 @@ internal sealed record FieldForm(FieldEdits Edits, FieldSchema Schema, JsonEleme
         return (field, row, applies, isSet);
     }
 
+    /// <summary>A field of an object that a command can name the fields of.</summary>
+    /// <param name="values">What the file has in that object.</param>
+    internal static FormField FieldOf(FormField holder, JsonElement values, string name)
+    {
+        var schema = holder.Schema.Field(name)!;
+        return new FormField($"{holder.Path}.{name}", LabelOf(name, schema), schema, values.TryGetProperty(name, out var value) ? value : null, holder.Schema.Requires(name));
+    }
+
     private FormField FieldOf(string name)
     {
         // No command names a field inside an item of a list, so that's a part as the item is.
@@ -153,11 +161,11 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
             : editor.Beside(field).Opacity(opacity);
 
         // Only a thing's own fields have one, so it's no part of a table.
-        string? inGame = Use(() => Edits.InGame?.Invoke(Field));
-        var now = inGame is null ? null : FieldLook.Line($"now {inGame}").Id(InGameId(Field.Path));
+        var inGame = Use(() => Edits.InGame?.Invoke(Field));
+        var now = inGame is null ? null : InGame(inGame).Id(InGameId(Field.Path));
 
         // It goes away while a slider is dragged, which mustn't make that wider under the mouse.
-        bool beside = inGame?.Length <= LongestBeside && !Field.Schema.IsVector && !NumberEditor.HasSlider(Field.Schema);
+        bool beside = inGame?.Text.Length <= LongestBeside && !Field.Schema.IsVector && !NumberEditor.HasSlider(Field.Schema);
         var line = new HStack(VerticalAlignment.Center, 6f)
         {
             // An item with nothing under it has the whole line, as its place in the list says which it is.
@@ -178,6 +186,17 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
                 fix,
                 Edits),
         };
+    }
+
+    /// <summary>What the running game has, which a click has the file have too when it can.</summary>
+    private UiView InGame(InGameValue value)
+    {
+        string text = $"now {value.Text}";
+        var colors = Environment.Theme.Colors;
+        return value.Json is null ? FieldLook.Line(text)
+            : EditorLook.Clickable(look => FieldLook.Line(text).Foreground(look.Hovered ? colors.Foreground : colors.MutedForeground), () => Edits.Keep(Field))
+                .Semantics(UiRole.Button, $"Keep {value.Text}")
+                .Tooltip(EditorLook.Tip("Keep this in the scene", colors));
     }
 
     /// <summary>

@@ -3,6 +3,7 @@ using Super.Ui;
 using SuperEditor.Files;
 using SuperEditor.Forms;
 using SuperEditor.Properties;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Live;
 
@@ -24,10 +25,14 @@ public sealed record LivePropertiesPanel(LiveView Live, FieldEdits Edits, LiveEd
         Use(() => Live.Entity?.Revision);
         var place = Use(() => selected is null ? null : Moves?.PlaceOf(selected));
         string? refused = Use(() => Moves?.Refused);
-        return PropertiesPanel.Framed(Content(selected, entity, place, refused), Environment.Theme.Colors);
+        int count = Use(() => Live.Selection.Count);
+        string? other = Use(() => Live.OtherScene);
+        return PropertiesPanel.Framed(Content(selected, entity, place, refused, count, other), Environment.Theme.Colors);
     }
 
-    private UiView Content(string? selected, LiveEntity? entity, LivePlace? place, string? refused)
+    /// <param name="count">How many are selected. The fields are of the last one.</param>
+    /// <param name="other">The scene to open for it, or null when it's from none or that's open.</param>
+    private UiView Content(string? selected, LiveEntity? entity, LivePlace? place, string? refused, int count, string? other)
     {
         if (entity is null)
         {
@@ -38,7 +43,9 @@ public sealed record LivePropertiesPanel(LiveView Live, FieldEdits Edits, LiveEd
 
         UiView?[] notes =
         [
+            count > 1 ? EditorLook.Note($"{count} selected. These are the values of {entity.Name}.").LineLimit(2).Id("live-several") : null,
             EditorLook.Note(entity.Path is null ? "Made by the game." : $"From {entity.Scene}.").LineLimit(2).Id("live-origin"),
+            other is null ? null : new Button($"Open {SceneNames.Plain(other)}", Live.OpenOtherScene) { Style = ButtonStyle.Secondary }.ControlSize(ControlSize.Small).Id("live-open"),
             EditorLook.Note(place is { Saved: true } ? "Only its place is saved." : "Changes aren't saved.").LineLimit(2).Id("live-unsaved"),
             refused is null ? null : new Text($"The game refused: {refused}").FontSize(12f).Foreground(Environment.Theme.Colors.Warning).LineLimit(6).Id("live-refused"),
         ];

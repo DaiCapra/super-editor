@@ -46,8 +46,7 @@ internal sealed class LivePlaces(LiveView live, SceneSession session)
             return Unsaved("The game has put it under another entity than the file has it under, so moving it isn't saved.");
         }
 
-        // At its top the file's place counts from the one the code gave, which the game doesn't say.
-        if (entity.Placed && ScenePath.ParentOf(path) is null)
+        if (IsPutByCode(entity))
         {
             return Unsaved($"The game's code placed this {scene}, and the file doesn't say where, so moving it isn't saved.");
         }
@@ -58,6 +57,16 @@ internal sealed class LivePlaces(LiveView live, SceneSession session)
             ? new LivePlace(owner, $"{inside}{ScenePath.Separator}{SceneTransform.Component}", $"Moving it is saved in {scene}, for what {owner} places alone{copies}.")
             : new LivePlace(owner, SceneTransform.Component, $"Moving it is saved in {scene}, as where it starts{copies}.");
     }
+
+    /// <summary>
+    /// Whether an entity of the game counts its place from what its scene's file does, so that a place from there means the same in
+    /// the game. That's asked of what's in any scene, open or not.
+    /// </summary>
+    public bool CountsAsInFile(string id) =>
+        live.Game.World.Entities.GetValueOrDefault(id) is { Path: not null } entity && IsWhereTheFileHasIt(entity) && !IsPutByCode(entity);
+
+    /// <summary>Whether code gave an entity its place. At the top of what it placed the file's counts from that one, which the game doesn't say.</summary>
+    private static bool IsPutByCode(LiveEntity entity) => entity.Placed && ScenePath.ParentOf(entity.Path!) is null;
 
     private static LivePlace Unsaved(string note) => new(null, SceneTransform.Component, note);
 

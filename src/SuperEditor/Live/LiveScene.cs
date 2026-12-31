@@ -34,8 +34,11 @@ public sealed class LiveScene(LiveWorld world)
     /// </summary>
     public int Shape { get; private set; }
 
-    /// <summary>What's being tried on an entity, such as while it's dragged, which the game may not have yet. Null when nothing is.</summary>
-    public (string Id, TransformChange Change)? Tried { get; private set; }
+    /// <summary>
+    /// What's being tried on entities, by their ids, such as while they're dragged, which the game may not have yet. Null when nothing is.
+    /// It's another one whenever something else is tried.
+    /// </summary>
+    public IReadOnlyDictionary<string, TransformChange>? Tried { get; private set; }
 
     /// <summary>How many times a transform or a model was read, for a test to look at.</summary>
     public int Reads { get; private set; }
@@ -64,11 +67,14 @@ public sealed class LiveScene(LiveWorld world)
     public TransformValues? ValuesOf(string id) => _byId.GetValueOrDefault(id) is { } node ? Tries(node) : null;
 
     /// <summary>Whether an entity is another one or anywhere under it.</summary>
-    public bool IsWithin(string id, string top)
+    public bool IsWithin(string id, string top) => IsWithin(id, above => above == top);
+
+    /// <summary>Whether an entity is one of those that are asked for or anywhere under one.</summary>
+    public bool IsWithin(string id, Func<string, bool> isTop)
     {
         for (var node = _byId.GetValueOrDefault(id); node is not null; node = node.Above)
         {
-            if (node.Id == top)
+            if (isTop(node.Id))
             {
                 return true;
             }
@@ -101,12 +107,15 @@ public sealed class LiveScene(LiveWorld world)
     /// Shows an entity with these values of its transform until something else is tried or <see cref="StopTrying"/>. Those
     /// that aren't among them go on as the game has them. It's false, and nothing is tried, when it has no transform.
     /// </summary>
-    public bool Try(string id, TransformChange change)
+    public bool Try(string id, TransformChange change) => Try(new Dictionary<string, TransformChange> { [id] = change });
+
+    /// <summary>The same for several entities. Those with no transform are left out.</summary>
+    public bool Try(IReadOnlyDictionary<string, TransformChange> changes)
     {
         _letsGo = false;
-        bool can = _byId.GetValueOrDefault(id) is { Values: not null };
-        Show(can ? (id, change) : null);
-        return can;
+        var tried = changes.Where(one => _byId.GetValueOrDefault(one.Key) is { Values: not null }).ToDictionary(StringComparer.Ordinal);
+        Show(tried.Count > 0 ? tried : null);
+        return tried.Count > 0;
     }
 
     /// <summary>Shows everything where the game has it again.</summary>
@@ -132,9 +141,9 @@ public sealed class LiveScene(LiveWorld world)
         LayOut();
     }
 
-    private void Show((string Id, TransformChange Change)? tried)
+    private void Show(IReadOnlyDictionary<string, TransformChange>? tried)
     {
-        if (tried != Tried)
+        if (tried?.Count != Tried?.Count || tried?.Any(one => !Tried!.TryGetValue(one.Key, out var last) || last != one.Value) == true)
         {
             Tried = tried;
             LayOut();
@@ -201,7 +210,7 @@ public sealed class LiveScene(LiveWorld world)
     }
 
     private TransformValues? Tries(LiveNode node) =>
-        node.Values is { } values && Tried is { } tried && tried.Id == node.Id ? tried.Change.Over(values) : node.Values;
+        node.Values is { } values && Tried is { } tried && tried.TryGetValue(node.Id, out var change) ? change.Over(values) : node.Values;
 
     /// <summary>
     /// Puts the entities in an order that has parents before their children, whichever the game told of first, and says

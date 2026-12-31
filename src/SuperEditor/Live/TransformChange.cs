@@ -43,6 +43,12 @@ public readonly record struct TransformChange(Vector3? Position = null, Vector3?
         }
     }
 
+    /// <summary>What of this has a name that's wanted.</summary>
+    public TransformChange Only(Func<string, bool> wanted) => new(
+        wanted(SceneTransform.Position) ? Position : null,
+        wanted(SceneTransform.Rotation) ? Rotation : null,
+        wanted(SceneTransform.Scale) ? Scale : null);
+
     /// <summary>The change as a JSON object, such as <c>{ "position": [0, 1, 0] }</c>.</summary>
     public string Json => JsonValues.Object(Values.Select(value => (value.Name, SceneTransform.Json(value.Value))));
 

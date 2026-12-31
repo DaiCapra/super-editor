@@ -1,4 +1,5 @@
 using Super;
+using SuperEditor.Scenes;
 
 namespace SuperEditor.Hierarchy;
 
@@ -7,7 +8,7 @@ namespace SuperEditor.Hierarchy;
 /// out, and with Shift it selects every row from the last one clicked to this one. A second click soon after the first points the
 /// scene view's camera at it.
 /// </summary>
-public sealed class HierarchyClicks(Input input, SceneSession session)
+public sealed class HierarchyClicks(Input input, SceneSession session, HierarchyTree rows)
 {
     /// <summary>How long after a click another one makes it a double click, in ticks at 60 a second.</summary>
     private const int DoubleClick = 24;
@@ -23,31 +24,35 @@ public sealed class HierarchyClicks(Input input, SceneSession session)
         _doubleClick = time.Scaled(DoubleClick);
     }
 
-    /// <param name="path">The entity the click selects.</param>
-    /// <param name="inside">The row that was clicked, when that's of something inside the placed scene the entity brought.</param>
-    public void Click(string path, string? inside = null)
+    public void Click(HierarchyRow row)
     {
-        string row = inside ?? path;
+        // What's taken out of a placed scene is gone, so the click is for what brought it here.
+        var clicked = row.TakenOut && rows.Rows.FirstOrDefault(one => one.Path == WholeScene.OwnerOf(row.Path)) is { } owner ? owner : row;
         var last = _clicked;
         _clicked = null;
         if (input.Shift())
         {
-            session.SelectTo(path);
+            rows.SelectTo(clicked);
         }
         else if (input.Ctrl())
         {
-            session.Pick(path);
+            rows.Pick(clicked);
         }
         else
         {
-            session.Select(path);
-            if (last is { } first && first.Row == row && _tick - first.Tick <= _doubleClick)
+            rows.Select(clicked);
+            if (row.InGame)
             {
-                session.Frame(row);
+                return;
+            }
+
+            if (last is { } first && first.Row == row.Path && _tick - first.Tick <= _doubleClick)
+            {
+                session.Frame(row.Path);
             }
             else
             {
-                _clicked = (row, _tick);
+                _clicked = (row.Path, _tick);
             }
         }
     }

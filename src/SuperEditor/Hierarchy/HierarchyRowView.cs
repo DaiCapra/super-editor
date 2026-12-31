@@ -19,6 +19,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
     {
         // What the menu and a drag are of is other entities when others are selected along with this one.
         bool selected = Use(() => Session.IsSelected(Row.Path) ? Session.Selection : null) is not null;
+        bool shown = Use(() => Rows.IsSelected(Row));
         bool inGame = Use(() => Keeps?.Has(Row.Path) == true);
         var colors = Environment.Theme.Colors;
         if (Row.InGame)
@@ -37,10 +38,10 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
         }
 
         Use(() => (Shortcuts.Rename.In(Edits.Settings), Shortcuts.Duplicate.In(Edits.Settings), Shortcuts.Snap.In(Edits.Settings), Shortcuts.Delete.In(Edits.Settings)));
-        var name = TreeRow.Name(Row.Name, EditorLook.RowInk(selected, colors));
+        var name = TreeRow.Name(Row.Name, EditorLook.RowInk(shown, colors));
         var all = Edits.With(Row.Path);
-        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row.Path))
-            .Semantics(UiRole.Option, Row.Name, Row.Note, selected)
+        return EditorLook.Clickable(look => Line(name, shown, look.Hovered, colors), () => Clicks.Click(Row))
+            .Semantics(UiRole.Option, Row.Name, Row.Note, shown)
             .Draggable(new CarriedEntity(Row.Path), EditorLook.Tip(all.Count > 1 ? $"{all.Count} entities" : Row.Name, colors))
             .DropTarget<CarriedFile>(dropped => Edits.Place(dropped, Row.Path), dropped => Edits.CanPlace(dropped))
             .DropTarget<CarriedEntity>(dropped => Edits.Move(Edits.With(dropped.Path), Row.Path), dropped => HierarchyEdits.CanMove(Edits.With(dropped.Path), Row.Path))
@@ -54,7 +55,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
         bool selected = Use(() => Rows.IsSelected(Row));
         bool canAdd = Use(() => Keeps?.CanAdd(Row.Path) == true);
         var name = TreeRow.Name(Row.Name, selected ? colors.Foreground : colors.MutedForeground);
-        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Rows.Select(Row))
+        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row))
             .Semantics(UiRole.Option, Row.Name, "Only in the running game", selected)
             .ContextMenu([new MenuItem("Add to scene", () => Keeps?.Add(Row.Path)) { Disabled = !canAdd }])
             .Id(HierarchyPanel.RowId(Row.Path));
@@ -70,7 +71,7 @@ internal sealed record HierarchyRowView(SceneSession Session, HierarchyTree Rows
         var action = Row.TakenOut
             ? new MenuItem($"Put back in {owner}", () => Edits.PutBack(owner, inside))
             : new MenuItem($"Take out of {owner}", () => Edits.TakeOut(owner, inside));
-        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row.TakenOut ? owner : Row.Path, Row.Path))
+        return EditorLook.Clickable(look => Line(name, selected, look.Hovered, colors), () => Clicks.Click(Row))
             .Semantics(UiRole.Option, Row.Name, Row.TakenOut ? "Taken out of a placed scene" : Row.Changed ? "In a placed scene, and changed here" : "In a placed scene", selected)
             .ContextMenu([action, .. Kept(inGame)])
             .Id(HierarchyPanel.RowId(Row.Path));

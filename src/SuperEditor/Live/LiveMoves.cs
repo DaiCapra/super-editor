@@ -25,13 +25,16 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     private readonly LiveFieldDrags _fields = new(live, session);
 
     /// <summary>What was changed in the file from here and still stands, the last one last, for as long as nothing else was changed after it.</summary>
-    private readonly List<Made> _done = [];
+    private readonly List<List<MadeOne>> _done = [];
 
     /// <summary>What was taken back from here, the last one last.</summary>
-    private readonly List<Made> _undone = [];
+    private readonly List<List<MadeOne>> _undone = [];
 
     /// <summary>What the commands' revision was after the last one from here.</summary>
     private int _ran = -1;
+
+    /// <summary>Whether something of the open scene was dragged at the last tick.</summary>
+    private bool _tried;
 
     /// <summary>Why the game refused the last change, or null when it took it or hasn't answered.</summary>
     public string? Refused { get; private set; }
@@ -54,15 +57,36 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     /// <summary>Where a change to an entity's place goes, or null when the game has no such entity or it has no place.</summary>
     public LivePlace? PlaceOf(string id) => _places.Of(id);
 
+    /// <summary>The same for several that are changed together. It only counts as saved when all of it is.</summary>
+    public LivePlace? PlaceOf(IReadOnlyList<string> ids)
+    {
+        var all = ids.Select(PlaceOf).OfType<LivePlace>().ToList();
+        if (all.Count < 2)
+        {
+            return all.FirstOrDefault();
+        }
+
+        int saved = all.Count(place => place.Saved);
+        string note = saved == all.Count ? $"Moving these {all.Count} is saved in {session.Name}, as where they start."
+            : saved == 0 ? $"Moving these {all.Count} isn't saved."
+            : $"Moving {saved} of these {all.Count} is saved in {session.Name}, and the rest only moves in the game.";
+        return all[0] with { Entity = saved == all.Count ? all[0].Entity : null, Note = note };
+    }
+
     /// <summary>
     /// Gives an entity other values of its transform, and shows them until the game has them. The answer says whether they're kept.
     /// </summary>
     /// <param name="change">What changes, counted from the entity's parent as it stands in the game.</param>
     /// <param name="instead">Whether it comes in the place of the last one, such as for each letter of a number, so that one undo takes back all of them.</param>
-    public CommandResult Set(string id, TransformChange change, bool instead = false)
+    public CommandResult Set(string id, TransformChange change, bool instead = false) =>
+        Set(new Dictionary<string, TransformChange> { [id] = change }, instead);
+
+    /// <summary>
+    /// The same for several entities at once, as one step for an undo. Those that no file has a place for go back with the rest then.
+    /// </summary>
+    public CommandResult Set(IReadOnlyDictionary<string, TransformChange> changes, bool instead = false)
     {
-        var values = change.Values;
-        if (values.Count == 0 || values.Any(value => !IsFinite(value.Value)))
+        if (changes.Count == 0 || changes.Values.Any(change => change.Values.Count == 0 || change.Values.Any(value => !IsFinite(value.Value))))
         {
             return Fail("That isn't a place.");
         }
@@ -72,16 +96,17 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
             return Fail("The game isn't running any more.");
         }
 
-        if (PlaceOf(id) is not { } place)
+        var there = changes.Where(one => PlaceOf(one.Key) is not null).ToDictionary(StringComparer.Ordinal);
+        if (there.Count == 0)
         {
-            return Fail($"{id} has no place in the game any more.");
+            return Fail($"{changes.First().Key} has no place in the game any more.");
         }
 
-        var answer = new CommandResult(true, place.Note);
-        if (place.Saved)
+        var answer = new CommandResult(true, PlaceOf([.. there.Keys])!.Note);
+        var made = there.Select(one => new MadeOne(PlaceOf(one.Key)!.Saved ? live.Origins.KeyOf(one.Key) : null, one.Key, null, one.Value)).ToList();
+        if (made.Any(one => one.Key is not null))
         {
-            string key = live.Origins.KeyOf(id)!;
-            answer = Save(key, CommandFor(key, place, change), change, instead);
+            answer = Save(made, instead);
             if (!answer.Ok)
             {
                 live.Scene.StopTrying();
@@ -93,7 +118,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
             Forget();
         }
 
-        Put(id, change);
+        Put(there);
         return answer;
     }
 
@@ -101,28 +126,37 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     public bool CanFling(string id) => live.Falls(id);
 
     /// <summary>
-    /// Puts an entity that <see cref="CanFling"/> somewhere and has it fly off from there, in metres and radians per second
+    /// Puts entities that <see cref="CanFling"/> somewhere and has them fly off from there, in metres and radians per second
     /// along the world's axes. That's only in the game: no file is changed, so there's nothing to take back.
     /// </summary>
-    public void Fling(string id, TransformChange change, Vector3 velocity, Vector3 spin)
+    /// <param name="flights">Where each one is let go of, by its id, and how it flies off from there.</param>
+    public void Fling(IReadOnlyDictionary<string, (TransformChange Change, Vector3 Velocity, Vector3 Spin)> flights)
     {
         Forget();
-        Put(id, change, velocity, spin);
+        Put(flights.ToDictionary(one => one.Key, one => one.Value.Change), flights);
     }
 
-    /// <summary>Has the game put an entity somewhere, and shows it there until it has.</summary>
-    private void Put(string id, TransformChange change, Vector3 velocity = default, Vector3 spin = default)
+    /// <summary>Has the game put entities somewhere, and shows them there until it has.</summary>
+    private void Put(
+        IReadOnlyDictionary<string, TransformChange> changes, IReadOnlyDictionary<string, (TransformChange Change, Vector3 Velocity, Vector3 Spin)>? flights = null)
     {
-        live.Scene.Try(id, change);
-        bool held = _drags.End(id, change);
-        Tell(id, change, held, () =>
+        live.Scene.Try(changes);
+        var shown = live.Scene.Tried;
+        var held = changes.Keys.Where(_drags.End).ToHashSet(StringComparer.Ordinal);
+        _drags.Made();
+        int waiting = changes.Count;
+        foreach (var (id, change) in changes)
         {
-            // Something else may be held by now.
-            if (live.Scene.Tried == (id, change))
+            var (_, velocity, spin) = flights?.GetValueOrDefault(id) ?? default;
+            Tell(id, change, held.Contains(id), () =>
             {
-                live.Scene.StopTryingWhenTold();
-            }
-        }, velocity, spin);
+                // Something else may be held by now.
+                if (--waiting == 0 && ReferenceEquals(live.Scene.Tried, shown))
+                {
+                    live.Scene.StopTryingWhenTold();
+                }
+            }, velocity, spin);
+        }
     }
 
     /// <summary>
@@ -181,12 +215,12 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         }
     }
 
-    private bool Go(string command, List<Made> from, List<Made> to)
+    private bool Go(string command, List<List<MadeOne>> from, List<List<MadeOne>> to)
     {
         var made = from[^1];
         bool ok = commands.Run(command).Ok;
         _ran = commands.Revision;
-        if (!ok || InFile(made.Key) is not { } file)
+        if (!ok || made.Any(one => one.Key is { } key && InFile(key) is null))
         {
             Forget();
             return false;
@@ -195,25 +229,40 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         from.RemoveAt(from.Count - 1);
         to.Add(made);
         live.Scene.StopTrying();
-        var change = made.Change.Of(file);
-        foreach (string id in live.Origins.IdsOf(made.Key))
+        foreach (var one in made)
         {
-            Tell(id, change, _drags.End(id));
+            var change = one.Key is { } key ? one.Change.Of(InFile(key)!.Value)
+                : from == _done && one.Before is { } before ? one.Change.Of(before)
+                : one.Change;
+            foreach (string id in one.Key is null ? [one.Id] : live.Origins.IdsOf(one.Key))
+            {
+                if (live.Game.World.Entities.ContainsKey(id))
+                {
+                    Tell(id, change, _drags.End(id));
+                }
+            }
         }
 
         return true;
     }
 
     /// <summary>Runs the command that changes the file, and notes what an undo would take back.</summary>
-    private CommandResult Save(string key, string command, TransformChange change, bool instead)
+    private CommandResult Save(List<MadeOne> made, bool instead)
     {
+        // Several of the game's can be one of the file's, where code placed the scene more than once.
+        var saved = made.Where(one => one.Key is not null).GroupBy(one => one.Key!).Select(same => same.Last()).ToList();
+        string command = CommandFor(saved);
         if (commands.Revision != _ran)
         {
             Forget();
         }
 
-        var before = InFile(key);
-        var last = instead && _done.Count > 0 && _done[^1].Key == key ? _done[^1] : null;
+        List<MadeOne> now =
+        [
+            .. saved.Select(one => one with { Before = InFile(one.Key!) }),
+            .. made.Where(one => one.Key is null).Select(one => one with { Before = _drags.Was(one.Id) ?? InGame(one.Id) }),
+        ];
+        var last = instead && now.Count == 1 && _done.Count > 0 && _done[^1] is [var only] && only.Key == now[0].Key ? only : null;
         var answer = last is null ? commands.Run(command) : commands.Instead(command);
         _ran = commands.Revision;
         if (!answer.Ok)
@@ -227,11 +276,19 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         }
 
         // A command that leaves the file as it was has no place in the history, and there's nothing to take back.
-        var from = last?.Before ?? before;
-        if (InFile(key) != from)
+        if (last is not null)
         {
-            _done.Add(new Made(key, from, change));
+            now[0] = now[0] with { Before = last.Before };
+        }
+
+        if (now.Any(one => one.Key is { } key && InFile(key) != one.Before))
+        {
+            _done.Add(now);
             _undone.Clear();
+        }
+        else if (now.Count > saved.Count)
+        {
+            Forget();
         }
 
         return answer;
@@ -255,7 +312,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
 
         live.Game.Set(id, LiveWorld.Transform, change.Json, why =>
         {
-            Refused = why;
+            Refused = why ?? Refused;
             answered?.Invoke();
         });
         if (held)
@@ -274,6 +331,12 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     public void Update()
     {
         live.Drags = live.Game.Linked && (_drags.Follows || _fields.Follows);
+        if (session.Tries && !_tried)
+        {
+            live.Origins.Refresh();
+        }
+
+        _tried = session.Tries;
         _drags.Update();
         _fields.Update();
     }
@@ -281,15 +344,24 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     /// <summary>The transform the open scene's files give the entity with this key.</summary>
     private TransformValues? InFile(string key) => session.Whole?.Scene.Find(key) is { } entity ? SceneTransform.Values(entity) : null;
 
+    /// <summary>The transform an entity has in the game now.</summary>
+    private TransformValues? InGame(string id) => live.Game.World.Entities.GetValueOrDefault(id)?.TransformText is { } text ? LinkTransform.Read(text) : null;
+
     private CommandResult Fail(string why)
     {
         live.Scene.StopTrying();
         return new CommandResult(false, why);
     }
 
-    private string CommandFor(string key, LivePlace place, TransformChange change)
+    private string CommandFor(List<MadeOne> saved)
     {
-        var written = change.Written(threeScales: session.Whole?.Scene.Find(key) is { } entity && SceneTransform.HasThreeScales(entity));
+        if (saved is not [var one])
+        {
+            return $"scene arrange {CommandArguments.Written(session.Name!)} {JsonValues.Object(saved.Select(each => (WholeScene.PathOf(each.Key!), JsonValues.Object(Written(each)))))}";
+        }
+
+        var place = PlaceOf(one.Id)!;
+        var written = Written(one);
         if (written is [var (name, value)])
         {
             return SceneValue.Command(session.Name!, place.Entity!, $"{place.Component}.{name}", value);
@@ -308,10 +380,15 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         return SceneValue.Command(session.Name!, place.Entity!, place.Component, all);
     }
 
+    /// <summary>The values that change, as the file has each.</summary>
+    private IReadOnlyList<(string Name, string Json)> Written(MadeOne one) =>
+        one.Change.Written(threeScales: session.Whole?.Scene.Find(one.Key!) is { } entity && SceneTransform.HasThreeScales(entity));
+
     private static bool IsFinite(Vector3 value) => float.IsFinite(value.X) && float.IsFinite(value.Y) && float.IsFinite(value.Z);
 
-    /// <summary>A change to the file.</summary>
-    /// <param name="Key">The open scene's key of what it's of.</param>
-    /// <param name="Before">The transform the file had.</param>
-    private sealed record Made(string Key, TransformValues? Before, TransformChange Change);
+    /// <summary>What was changed of one entity. All that was changed together is one step.</summary>
+    /// <param name="Key">The open scene's key of what it's of, or null for one that was only changed in the game.</param>
+    /// <param name="Id">Its id in the game.</param>
+    /// <param name="Before">The transform the file had, or the game for one that's only changed there.</param>
+    private sealed record MadeOne(string? Key, string Id, TransformValues? Before, TransformChange Change);
 }

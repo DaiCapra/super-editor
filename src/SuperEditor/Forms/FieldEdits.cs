@@ -132,7 +132,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
     public (int Set, int Failures) EditorsStamp => (_editorsSet, Editors.Failures);
 
     /// <summary>Says what the running game has now for a field, when that's something else than the field shows, or null.</summary>
-    public Func<FormField, string?>? InGame { get; init; }
+    public Func<FormField, InGameValue?>? InGame { get; init; }
 
     /// <summary>What shows a model that can be picked, or null for names alone.</summary>
     public ModelPreview? Preview { get; init; }
@@ -529,6 +529,22 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
 
         Set(field, null);
+    }
+
+    /// <summary>Has the file have what the running game has now for a field, in place of what was typed there.</summary>
+    public void Keep(FormField field)
+    {
+        if (InGame?.Invoke(field)?.Json is not { } json)
+        {
+            return;
+        }
+
+        if (_edit?.Field.Path == field.Path)
+        {
+            GiveUp();
+        }
+
+        Set(field, json);
     }
 
     /// <summary>

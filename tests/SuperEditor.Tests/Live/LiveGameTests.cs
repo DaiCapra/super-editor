@@ -152,6 +152,18 @@ public class LiveGameTests
     }
 
     [Fact]
+    public void Captures_one_entity_and_not_the_whole_game_that_an_older_one_sends()
+    {
+        using var game = new FakeLinkedGame();
+        game.Answer("capture #6.0", "scene #6.0 {\"entities\":{\"goblin\":{}}}", "ok 1");
+        game.Start();
+        Assert.Equal("{\"entities\":{\"goblin\":{}}}", game.Play.Live.Capture("#6.0").Scene);
+
+        game.Answer("capture #6.0", "scene {\"entities\":{\"goblin\":{}}}", "ok 2");
+        Assert.Equal("The game is made with an older Super, which can't send one entity alone.", Assert.Throws<CommandRefused>(() => game.Play.Live.Capture("#6.0")).Message);
+    }
+
+    [Fact]
     public void Says_why_it_captures_nothing()
     {
         using var game = new FakeLinkedGame();

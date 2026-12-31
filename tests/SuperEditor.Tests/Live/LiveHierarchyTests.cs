@@ -1,5 +1,6 @@
 using Super;
 using Super.Testing;
+using Super.Ui;
 using SuperEditor.Forms;
 using SuperEditor.Hierarchy;
 using SuperEditor.Tests.Properties;
@@ -48,7 +49,7 @@ public class LiveHierarchyTests
         public Host()
         {
             Project = TempProject.YardWithLamp(Yard);
-            Project.WriteFile(PropertiesHost.SchemaFile, PropertiesHost.Schema);
+            Project.WriteFile(PropertiesHost.SchemaFile, PropertiesHost.Schema.Replace("\"range\": { \"type\": \"number\" }", "\"range\": { \"type\": \"number\", \"maximum\": 20 }"));
             Session = Project.Open();
             Run = Editor.Start(Session, Game.Play);
             Game.Start(Step);
@@ -85,6 +86,20 @@ public class LiveHierarchyTests
         public void Press(Key key)
         {
             Run.Press(key);
+            Run.Ticks(2);
+        }
+
+        /// <summary>Picks "Keep from game" in the menu of an entity.</summary>
+        public void Ask(string key)
+        {
+            Run.Click(HierarchyPanel.RowId(key), MouseButton.Right);
+            Run.PickItem("Keep from game");
+            Run.Ticks(2);
+        }
+
+        public void Answer(string button)
+        {
+            Run.ClickAt(Run.Elements.Single(element => element.Role == UiRole.Button && element.Label == button).Frame.Middle);
             Run.Ticks(2);
         }
 
@@ -253,6 +268,167 @@ public class LiveHierarchyTests
         host.Say(Light("#5.0", 3));
 
         Assert.Equal("now 3", host.Now("flame/pointLight.range"));
+    }
+
+    [Fact]
+    public void A_click_on_what_the_game_has_now_keeps_that_in_the_file_as_one_step()
+    {
+        using var host = new Host();
+        host.Click("lamp");
+        host.Say(Light("#3.0", 4), """set #3.0 transform {"position":[5.1260004,0,-2],"rotation":[0,0,0],"scale":3}""");
+        string before = host.Project.Read("yard");
+
+        host.Run.Click(FieldRow.InGameId("pointLight.range"));
+        host.Run.Ticks(2);
+        Assert.Equal(before.Replace("\"range\": 10", "\"range\": 4"), host.Project.Read("yard"));
+        Assert.Equal("4", host.Run.Element("edit:pointLight.range").Value);
+        Assert.Null(host.Now("pointLight.range"));
+
+        host.Run.PressWith(Key.LeftControl, Key.Z);
+        host.Run.Ticks(2);
+        Assert.Equal(before, host.Project.Read("yard"));
+
+        // A place loses the digits that are only there because the game counts in floats.
+        host.Run.Click(FieldRow.InGameId("transform.position"));
+        host.Run.Click(FieldRow.InGameId("transform.scale"));
+        host.Run.Ticks(2);
+        Assert.Equal(before.Replace("[5, 0, 0], \"scale\": 2", "[5.126, 0, -2], \"scale\": 3"), host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void What_is_typed_in_a_field_is_given_up_when_what_the_game_has_is_kept()
+    {
+        using var host = new Host();
+        host.Click("lamp");
+        host.Say(Light("#3.0", 4));
+        string before = host.Project.Read("yard");
+        host.Run.Click("edit:pointLight.range");
+        host.Run.PressWith(Key.LeftControl, Key.A);
+        host.Run.Type("6");
+
+        host.Run.Click(FieldRow.InGameId("pointLight.range"));
+        host.Run.Ticks(2);
+        Assert.Contains("\"range\": 4", host.Project.Read("yard"));
+
+        host.Run.PressWith(Key.LeftControl, Key.Z);
+        host.Run.Ticks(2);
+        Assert.Equal(before, host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Only_says_what_the_game_has_when_the_file_can_not_have_it()
+    {
+        using var host = new Host();
+        host.Click("lamp");
+        host.Say(Light("#3.0", 4), At("#3.0", "[6,0,0]"));
+        Assert.Equal(["Keep 1, 1, 1", "Keep 4", "Keep 6, 0, 0"], Kept());
+
+        // The field takes 20 at most, and the place counts from the cart now.
+        host.Say(Light("#3.0", 50), Under("#3.0", "#1.0"));
+        Assert.Equal(("now 50", "now 6, 0, 0"), (host.Now("pointLight.range"), host.Now("transform.position")));
+        Assert.Empty(Kept());
+
+        string[] Kept() => [.. host.Run.Elements.Where(element => element.Role == UiRole.Button && element.Label.StartsWith("Keep ", StringComparison.Ordinal)).Select(element => element.Label).Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
+    public void Keeps_all_that_the_game_has_for_an_entity_after_showing_it()
+    {
+        using var host = new Host();
+        string before = host.Project.Read("yard");
+        host.Say(Light("#3.0", 4), """set #3.0 transform {"position":[6,0,0],"rotation":[0,0,0],"scale":2}""");
+
+        host.Ask("lamp");
+        var dialog = Assert.Single(host.Run.Elements, element => element.Role == UiRole.Dialog);
+        Assert.Equal("Keep these from the game for lamp?", dialog.Label);
+        Assert.Equal(["pointLight.range: 10 \u2192 4", "transform.position: 5, 0, 0 \u2192 6, 0, 0"], dialog.Value!.Split('\n').Order(StringComparer.Ordinal));
+        Assert.Equal(before, host.Project.Read("yard"));
+
+        // The game goes on, and what was shown is what's kept.
+        host.Say(Light("#3.0", 3));
+        host.Answer("Keep");
+        Assert.Equal(before.Replace("[5, 0, 0]", "[6, 0, 0]").Replace("\"range\": 10", "\"range\": 4"), host.Project.Read("yard"));
+        Assert.DoesNotContain(host.Run.Elements, element => element.Role == UiRole.Dialog);
+
+        host.Run.PressWith(Key.LeftControl, Key.Z);
+        host.Run.Ticks(2);
+        Assert.Equal(before, host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Escape_keeps_nothing_and_leaves_the_entity_selected()
+    {
+        using var host = new Host();
+        host.Click("lamp");
+        host.Say(Light("#3.0", 4));
+        string before = host.Project.Read("yard");
+
+        host.Ask("lamp");
+        host.Press(Key.Escape);
+
+        Assert.DoesNotContain(host.Run.Elements, element => element.Role == UiRole.Dialog);
+        Assert.Equal((before, "lamp"), (host.Project.Read("yard"), host.Session.Selected));
+    }
+
+    [Fact]
+    public void Keeps_what_the_game_has_inside_a_placed_scene_for_that_place()
+    {
+        using var host = new Host();
+        string before = host.Project.Read("yard");
+        host.Session.Toggle("torch");
+        host.Say(Light("#5.0", 3), At("#5.0", "[0,1,0]"));
+
+        host.Ask("torch//flame");
+        host.Answer("Keep");
+
+        Assert.Equal(before.Replace("\"range\": 7", "\"range\": 3, \"color\": [1, 1, 1]"), host.Project.Read("yard"));
+    }
+
+    [Fact]
+    public void Says_when_there_is_nothing_to_keep_and_does_not_offer_it_for_what_the_game_has_not()
+    {
+        using var host = new Host();
+        host.Ask("lamp");
+        Assert.Equal("Nothing to keep for lamp", Assert.Single(host.Run.Elements, element => element.Role == UiRole.Dialog).Label);
+        host.Answer("OK");
+
+        host.Say("destroy #3.0");
+        host.Run.Click(HierarchyPanel.RowId("lamp"), MouseButton.Right);
+        string[] items = [.. host.Run.Elements.Where(element => element.Role == UiRole.MenuItem).Select(element => element.Label)];
+        Assert.Contains("Rename", items);
+        Assert.DoesNotContain("Keep from game", items);
+    }
+
+    [Fact]
+    public void Adds_what_the_game_made_to_the_scene_under_the_same_parent_and_selects_it()
+    {
+        using var host = new Host();
+        host.Game.Answer("capture #6.0", """scene #6.0 {"entities":{"goblin":{"transform":{"position":[0,1,0]},"model":"models/goblin.glb"}}}""", "ok 2");
+
+        host.Run.Click(HierarchyPanel.RowId("#6.0"), MouseButton.Right);
+        host.Run.PickItem("Add to scene");
+        host.Run.Ticks(2);
+
+        Assert.Equal("cart/goblin", host.Session.Selected);
+        var goblin = host.Session.Scene!.Find("cart/goblin")!;
+        Assert.Equal(["model", "transform"], goblin.Components.Keys.Order(StringComparer.Ordinal));
+
+        // The game sent it once and has another request behind it: the file it's in now. The next of that name gets another.
+        host.Game.Answer("capture #6.0", """scene #6.0 {"entities":{"goblin":{}}}""", "ok 4");
+        host.Run.Click(HierarchyPanel.RowId("#6.0"), MouseButton.Right);
+        host.Run.PickItem("Add to scene");
+        host.Run.Ticks(2);
+        Assert.Equal("cart/goblin-2", host.Session.Selected);
+    }
+
+    [Fact]
+    public void Does_not_add_what_is_under_another_of_the_games_own()
+    {
+        using var host = new Host();
+
+        host.Run.Click(HierarchyPanel.RowId("#7.0"), MouseButton.Right);
+
+        Assert.True(host.Run.Elements.Single(element => element.Role == UiRole.MenuItem && element.Label == "Add to scene").Disabled);
     }
 
     /// <summary>The game makes an entity anew when it takes in a changed file.</summary>

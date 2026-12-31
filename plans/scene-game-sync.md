@@ -1,6 +1,6 @@
 # Scene and game in step
 
-Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built and merged in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 is built and merged here. Step 5 is built here. Steps 6 and 7 aren't started.
+Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built and merged in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 is built and merged here. Step 5 is built and merged here. Step 6 is built here, and needs [Artmann/super#608](https://github.com/Artmann/super/pull/608). Step 7 isn't started.
 
 The aim: any edit of the open scene is in the running game within a frame or two, also while it's paused, and never loses what the game has done since. What was tuned in the game can be kept in the scene.
 
@@ -106,8 +106,11 @@ Only dynamic bodies are held. What the game's own code moves, such as a walking 
 ## Step 6: keep what the game has (editor)
 
 - A click on "now 4" writes that value to the scene, as one command that can be undone. It isn't offered where the value is refused by the field or can't be written in a file.
-- "Keep from game" in the menu of an entity does it for all its fields that differ, after showing which.
-- An entity the game made gets "Add to scene", for one that `scene capture` could write. It lands under the same parent when that's in the scene.
+- A place is only offered when the entity is where the file has it, as `LivePlaces` tells. Numbers lose the digits that are only there because the game counts in floats.
+- "Keep from game" in the menu of an entity does it for all its fields that differ, after showing which. What was shown is what's kept, though the game goes on. It's one command, `scene change`, which sets several values of an entity.
+- An entity the game made gets "Add to scene", for one that `scene capture` could write. It lands under the same parent when that's in the scene, and can't be added when it's under another of the game's own.
+- It's one command, `scene bring`, which asks the game for that entity alone with `capture #12.0`. What it has that names an entity outside it is left out and said in the log.
+- The game goes on with the one it made, and gets a second from the file. Code that makes it does so again on the next Play, so that code has to go once the scene has it.
 
 ## Step 7: tie more of the game to what's open (editor)
 

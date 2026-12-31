@@ -60,6 +60,7 @@ public sealed class EditorGame : IGame
     private readonly HierarchyTree _hierarchyRows;
     private readonly HierarchyKeys _hierarchyKeys;
     private readonly HierarchyClicks _hierarchyClicks;
+    private readonly LiveKeep _keeps;
     private readonly ComponentSubject _components;
     private readonly SelectionSubject _selected;
     private readonly FieldEdits _componentEdits;
@@ -174,7 +175,9 @@ public sealed class EditorGame : IGame
         _fileEdits = new FieldEdits(_fileRecords, Commands, folds) { Editors = editors, Preview = models };
         _components = new ComponentSubject(session, _hierarchyEdits, Records.Folder, Check);
         _selected = new SelectionSubject(session, _components);
-        _componentEdits = new FieldEdits(_selected, Commands, folds) { Editors = editors, Preview = models, InGame = new LiveValues(Live, session).Now };
+        var values = new LiveValues(Live, session);
+        _keeps = new LiveKeep(Live, values, session, _components, Commands);
+        _componentEdits = new FieldEdits(_selected, Commands, folds) { Editors = editors, Preview = models, InGame = values.Now };
         _liveComponents = new LiveEdits(Live, Moves);
         _liveEdits = new FieldEdits(_liveComponents, _liveComponents);
         _table = new CatalogTable(Records, _recordEdits);
@@ -613,7 +616,7 @@ public sealed class EditorGame : IGame
     /// <summary>What a panel has under its tab.</summary>
     private UiView Content(EditorPanel panel) => panel switch
     {
-        EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyRows, _hierarchyEdits, _hierarchyClicks),
+        EditorPanel.Hierarchy => new HierarchyPanel(_session, _hierarchyRows, _hierarchyEdits, _hierarchyClicks) { Keeps = _keeps },
         EditorPanel.Scene => new SceneViewPane(Viewport, _session, _play, new SceneToolContext(_session, Settings, _hierarchyEdits, Viewport.Drawing, Viewport.Sources), ShowScene, _sceneDrop),
         EditorPanel.Game => new GameViewPane(GameView),
         EditorPanel.Records => new PanelPair(Panels, panel, new RecordListPanel(Records, _recordNames, _recordClicks), new CatalogPanel(Records, _table, _recordNames, _recordClicks)) { KeepsList = true },

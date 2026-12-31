@@ -10,7 +10,7 @@ namespace SuperEditor.Live;
 
 /// <summary>
 /// The inside of the game that's playing, over the link Super games have with <c>--link</c>: whether it's paused, and
-/// its entities while something shows them. Only <see cref="Capture"/> waits for the game. What it says is taken in by
+/// its entities while something shows them. Only <see cref="Capture()"/> waits for the game. What it says is taken in by
 /// <see cref="Update"/>, and a game without a link, such as one on an older Super, just never answers.
 /// </summary>
 public sealed class LiveGame : IRunningGame, IDisposable
@@ -29,7 +29,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
     /// <summary>The most lines taken in at once, so a busy game doesn't hold up the editor's own frame.</summary>
     private const int MostAtOnce = 20_000;
 
-    /// <summary>How long <see cref="Capture"/> waits. The window stands still meanwhile, and a game answers in a frame or two unless it's stuck.</summary>
+    /// <summary>How long <see cref="Capture()"/> waits. The window stands still meanwhile, and a game answers in a frame or two unless it's stuck.</summary>
     private static readonly TimeSpan CaptureLimit = TimeSpan.FromSeconds(5);
 
     private static int _opened;
@@ -222,7 +222,13 @@ public sealed class LiveGame : IRunningGame, IDisposable
 
     /// <summary>The running game's entities as they are now, as a scene file. It waits for the game's answer.</summary>
     /// <exception cref="CommandRefused">There's no game to ask, or it can't.</exception>
-    public GameCapture Capture()
+    public GameCapture Capture() => Captured("capture", "");
+
+    /// <inheritdoc cref="IRunningGame.Capture(string)"/>
+    public GameCapture Capture(string entity) => Captured($"capture {entity}", entity + " ");
+
+    /// <param name="before">What comes before the scene in the answer.</param>
+    private GameCapture Captured(string wanted, string before)
     {
         if (!Linked)
         {
@@ -231,10 +237,11 @@ public sealed class LiveGame : IRunningGame, IDisposable
 
         GameCapture? captured = null;
         string? refused = null;
-        Ask("capture", why =>
+        Ask(wanted, why =>
         {
-            refused = why;
-            captured = why is null && _scene is { } scene ? new GameCapture(scene, [.. _leftOut]) : null;
+            // A game that only knows to send all of its entities does that, whatever is asked for.
+            refused = why ?? (_scene?.StartsWith(before, StringComparison.Ordinal) == false ? "The game is made with an older Super, which can't send one entity alone." : null);
+            captured = refused is null && _scene is { } scene ? new GameCapture(scene[before.Length..], [.. _leftOut]) : null;
         });
 
         long request = _sent;

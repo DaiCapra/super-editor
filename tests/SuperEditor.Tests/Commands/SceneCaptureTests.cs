@@ -96,5 +96,63 @@ public class SceneCaptureTests
         Assert.Equal(before, project.Files());
     }
 
+    [Fact]
+    public void Brings_one_entity_into_a_scene_with_what_is_under_it_and_what_that_names()
+    {
+        const string Before = """
+            {
+              "entities": {
+                "cart": { "transform": {} }, // Drives.
+                "yard-gate": {},
+              },
+            }
+            """;
+        using var project = TempProject.Yard(Before);
+        var game = new FakeRunningGame(
+            """{"entities":{"goblin":{"transform":{"position":[0,1,0]},"children":{"club":{"heldBy":{"value":"goblin"},"model":"models/goblin.glb"}}}}}""",
+            new LeftOut("brain", 1, "is not a component scene files can write"));
+        var commands = With(project, game);
+
+        string answer = commands.Does("scene bring yard #6.0 cart/goblin-2").Text;
+
+        Assert.Equal("#6.0", game.Asked);
+        Assert.Equal("yard: cart/goblin-2 is added, as #6.0 is in the running game.\nIt doesn't have these, as no scene file can:\nbrain of one entity: it is not a component scene files can write.", answer);
+        string after = project.Read("yard").ReplaceLineEndings("\n");
+        Assert.Equal("""
+            {
+              "entities": {
+                "cart": { "transform": {}, "children": {
+                  "goblin-2": {
+                    "transform": { "position": [0, 1, 0] },
+                    "children": {
+                      "club": {
+                        "heldBy": { "value": "cart/goblin-2" },
+                        "model": "models/goblin.glb"
+                      }
+                    }
+                  },
+                } }, // Drives.
+                "yard-gate": {},
+              },
+            }
+            """.ReplaceLineEndings("\n"), after);
+
+        commands.Does("undo");
+        Assert.Equal(Before, project.Read("yard"));
+    }
+
+    [Theory]
+    [InlineData("""{"entities":{"one":{},"two":{}}}""", "scene bring yard #6.0 goblin", "The game answered with something that isn't a scene.")]
+    [InlineData("""{"entities":{"one":{}}}""", "scene bring yard #6.0 gate", "yard has an entity gate already. Give this one another name.")]
+    [InlineData("""{"entities":{"one":{}}}""", "scene bring yard #6.0 fence/goblin", "yard has no entity fence. At its top it has gate.")]
+    public void Brings_nothing_when_that_can_not_be(string sent, string command, string why)
+    {
+        using var project = TempProject.Yard("""{ "entities": { "gate": {} } }""");
+        var before = project.Files();
+
+        Assert.Equal(why, With(project, new FakeRunningGame(sent)).Refuses(command));
+        Assert.Equal(before, project.Files());
+    }
+
     private static EditorCommands With(TempProject project, IRunningGame game) => new(project.Open(), author: "daniel", running: game);
 }

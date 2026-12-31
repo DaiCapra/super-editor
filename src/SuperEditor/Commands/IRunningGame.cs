@@ -7,6 +7,11 @@ public interface IRunningGame
     /// <exception cref="CommandRefused">No game is running, or it can't.</exception>
     GameCapture Capture();
 
+    /// <summary>The same for one entity and what's under it. It's the only one at the top of the file, and has its place there from what it's under in the game.</summary>
+    /// <param name="entity">Its id, such as <c>#12.0</c>.</param>
+    /// <exception cref="CommandRefused">No game is running, it has no such entity, or it can't.</exception>
+    GameCapture Capture(string entity);
+
     /// <summary>Tells the game that a command has changed these files, so it can have what's in them now. It doesn't wait.</summary>
     /// <param name="names">What they're called in the project. Some may be gone.</param>
     void Wrote(ProjectFolder project, IEnumerable<string> names);

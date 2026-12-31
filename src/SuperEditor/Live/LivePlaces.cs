@@ -46,9 +46,10 @@ internal sealed class LivePlaces(LiveView live, SceneSession session)
             return Unsaved("The game has put it under another entity than the file has it under, so moving it isn't saved.");
         }
 
-        if (IsPlacedByCode(entity))
+        // At its top the file's place counts from the one the code gave, which the game doesn't say.
+        if (entity.Placed && ScenePath.ParentOf(path) is null)
         {
-            return Unsaved($"The game's code may have placed this {scene}, and the file doesn't say where, so moving it isn't saved.");
+            return Unsaved($"The game's code placed this {scene}, and the file doesn't say where, so moving it isn't saved.");
         }
 
         string owner = WholeScene.OwnerOf(key);
@@ -69,14 +70,4 @@ internal sealed class LivePlaces(LiveView live, SceneSession session)
         var above = entity.Parent is { } parent ? live.Game.World.Entities.GetValueOrDefault(parent) : null;
         return ScenePath.ParentOf(entity.Path!) is { } path ? above?.Scene == entity.Scene && above?.Path == path : entity.Parent is null;
     }
-
-    /// <summary>
-    /// Whether an entity at the top of its scene may stand where code put it. The game doesn't say which scenes it opened
-    /// and which its code placed, such as a torch, and there the file's place counts from the one the code gave. A scene
-    /// that's there several times was placed, and so, most likely, was one with a single entity at its top beside others.
-    /// </summary>
-    private bool IsPlacedByCode(LiveEntity entity) =>
-        ScenePath.ParentOf(entity.Path!) is null
-        && (live.Origins.IdsOf(entity.Path!).Count > 1
-            || (session.Whole!.Scene.Entities.Count == 1 && live.Game.World.Entities.Values.Any(other => other.Scene is { } scene && scene != entity.Scene)));
 }

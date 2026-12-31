@@ -84,6 +84,7 @@ public sealed class GamePlay : IDisposable
     {
         Profile = profile;
         Log = log ?? new EditorLog();
+        Live = new LiveGame(Log);
         _output = new ProgramOutput(Log, profile?.Root);
         Unavailable = profile is null ? unavailable ?? "Open a project to play its game." : null;
         Programs = programs ?? new SystemPrograms();
@@ -107,7 +108,7 @@ public sealed class GamePlay : IDisposable
     public EditorLog Log { get; }
 
     /// <summary>The inside of the game while it plays: whether it's paused, and its entities.</summary>
-    public LiveGame Live { get; } = new();
+    public LiveGame Live { get; }
 
     /// <summary>What starts the build and the game.</summary>
     internal IPrograms Programs { get; }

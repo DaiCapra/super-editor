@@ -1,6 +1,6 @@
 # Scene and game in step
 
-Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built: the `super` half is merged in [Artmann/super#604](https://github.com/Artmann/super/pull/604), and the editor's half is on the branch `fling-physics-bodies`. Nothing else is started.
+Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 here. Steps 5, 6 and 7 aren't started.
 
 The aim: any edit of the open scene is in the running game within a frame or two, also while it's paused, and never loses what the game has done since. What was tuned in the game can be kept in the scene.
 
@@ -44,6 +44,7 @@ files {"scenes/crypt.scene":"{ \"entities\": … }","prefabs/props/torch.prefab"
 - All or nothing: with a mistake in one, the game keeps what it had and answers `refused` with why.
 - A sent file must not be undone by an older cook that lands after it. The cook keeps a scene's bytes as they are, so each sent file remembers the cooked text it replaced and the texts sent since. A cooked text that's one of the older ones is ignored, the newest one ends the override, and any other is an edit from elsewhere, which wins.
 - Only scenes and prefabs are taken. Anything else is refused.
+- A file that was deleted can't be sent, and goes the slow way.
 - `spawn` gets a last word, `opened` or `placed`. Programs already have to skip words they don't know, so the link's version stays 1.
 - Tests: while playing and while paused, two sends with the first one's cook landing in between, an edit from outside after a send, a prefab and its scene together, a mistake, a missing model.
 - Update `docs/game-link.md`. The PR describes it for any tool and doesn't mention the editor.
@@ -52,11 +53,11 @@ files {"scenes/crypt.scene":"{ \"entities\": … }","prefabs/props/torch.prefab"
 
 - A new `Live/LiveFiles.cs`. `EditorCommands.Refresh` has every change a command, an undo or a redo made, so it's told there, and it sends the new text of the scenes and prefabs among them.
 - Edits that come quickly after each other are sent as the latest text only, with one request waiting at most.
-- When the game refuses, such as for a model that isn't cooked yet, the cook still brings the edit as it does today. The refusal goes to the log only if the game doesn't have it after the next cook. A game with an older link says it doesn't know `files`, and then nothing more is sent to it.
-- File deletions and renames go the slow way. The scenes changed by a rename are sent.
-- `AwaitedMoves` goes away. `LiveMoves` still sends its own `set`, as the file may already have the place something is dropped at.
+- When the game refuses, such as for a model that isn't cooked yet, the cook still brings the edit as it does today, and a game that plays then says itself in the log when it can't take it from there either. A paused game takes in no cook, so there the refusal goes to the log at once. A game with an older link says it doesn't know `files`, and then nothing more is sent to it.
+- A file that's gone goes the slow way. A renamed one is sent by its new name, with the scenes that the rename changed.
+- `AwaitedMoves` goes away, so in a game with an older Super an enemy that's only turned jumps to where it starts once the cook lands. `LiveMoves` still sends its own `set`, as the file may already have the place something is dropped at. The file goes first, also when the game still has another to answer for, or it would put a dropped ball back up.
 - `LivePlaces` uses `opened` and `placed` instead of `IsPlacedByCode`.
-- Tests: `FakeLinkedGame` for what's sent and when. One test plays the real crypt out of sight with `--link`, edits, adds, removes and undoes, paused and playing, and checks the entities the game tells of. That was never tried with a real game (see [hand-off.md](hand-off.md)).
+- Tests: `FakeLinkedGame` for what's sent and when. `RealGameTests` plays the real crypt in a window no one sees, edits, adds, moves, removes and undoes, paused and playing, and checks the entities the game tells of. It needs a graphics card, so it only runs with `SUPER_EDITOR_CRYPT` set to a built `Crypt.exe`, and CI skips it.
 
 ## Step 4: hold what's dragged (`super`, then editor)
 
@@ -88,7 +89,7 @@ Flinging, in the editor's live view:
 - The drag ends there: `LiveDrags` sends the release with the speed and must not put the entity back, and the live view shows where the game has it from then on.
 - While Shift is held during a drag of a dynamic body, a line shows which way and how fast it would go.
 - Something that isn't a dynamic body can't be flung, and Shift does nothing there.
-- A ball that's dropped and saved has fallen on by the time the game takes in the file, which puts it back up. `AwaitedMoves` then gives it back where it was, which can show for a frame or two. Step 2 makes that unneeded. It only does so while the game shows in the scene view.
+- A ball that's dropped and saved has fallen on by the time the game takes in the file, which puts it back up. `AwaitedMoves` then gives it back where it was, which can show for a frame or two. Steps 1 to 3 together make that unneeded. It only does so while the game shows in the scene view.
 - Tests: with and without Shift, a mouse that rested, a turned parent, snapping on, the file unchanged after a fling, and one with a real game where the ball lands away from where it was let go.
 
 Only dynamic bodies are held. What the game's own code moves, such as a walking enemy or a tween, goes on moving during a drag, and so do ragdolls and characters.
@@ -117,8 +118,8 @@ Each step is a pull request of its own, but for step 4. 1 and 2 go to `Artmann/s
 
 ## How to tell it works
 
-- From a command to the entity's new value coming back over the link: under 50 ms in the crypt, playing and paused. Measure today's number the same way first, as 0.6 s is an older one.
-- A scene of 5,000 entities: measure what one edit costs the game's frame. All of the scene is read again, so if that's more than a frame, reading moves to another thread and only following stays on the game's.
+- From a command to the entity's new value coming back over the link: under 50 ms in the crypt, playing and paused. Measured in `RealGameTests`: 14 to 45 ms, and about 0.1 s for the first edit on a busy machine.
+- A scene of 5,000 entities: measure what one edit costs the game's frame. All of the scene is read again, so if that's more than a frame, reading moves to another thread and only following stays on the game's. Measured in step 2: 1,000 entities take about 6 ms, and 5,000 take 25 to 170 ms, and more for the first few edits. Nothing was moved to another thread yet.
 - The existing speed tests (`LinkSpeedTests` in `super`, `LiveSceneSpeedTests` here) stay within their budgets.
 
 ## Not in this plan

@@ -9,20 +9,18 @@ namespace SuperEditor.Live;
 /// <summary>
 /// Moves, turns and scales the running game's entities. One that's from the open scene's file is changed there, with a
 /// command that can be undone, so where an enemy that has walked is dropped becomes where it starts. The change goes to
-/// the game over the link as well: a paused game takes in no file, and a file that already had the value tells it
-/// nothing. One the file has no place for is changed in the game alone, and that isn't saved.
+/// the game over the link as well, as a file that already had the value tells it nothing. One the file has no place for is
+/// changed in the game alone, and that isn't saved.
 /// </summary>
 /// <remarks>
 /// A place is always counted from the parent as it stands in the game. The file then has the same place beside the parent, so
 /// what's dropped on a cart that has driven off starts on the cart, where that starts, and not where it was dropped in
-/// the world. A game that follows a changed file takes the whole transform from it, so an enemy that was only turned would
-/// be back where it starts. <see cref="Update"/> sees that happen and gives it back what wasn't changed.
+/// the world.
 /// </remarks>
 /// <param name="commands">What changes the scene's file.</param>
 public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunner commands)
 {
     private readonly LivePlaces _places = new(live, session);
-    private readonly AwaitedMoves _awaited = new(live);
     private readonly LiveDrags _drags = new(live, session, new LivePlaces(live, session));
 
     /// <summary>What was changed in the file from here and still stands, the last one last, for as long as nothing else was changed after it.</summary>
@@ -82,14 +80,12 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         if (place.Saved)
         {
             string key = live.Origins.KeyOf(id)!;
-            answer = Save(key, CommandFor(key, place, change), change, instead, out var before);
+            answer = Save(key, CommandFor(key, place, change), change, instead);
             if (!answer.Ok)
             {
                 live.Scene.StopTrying();
                 return answer;
             }
-
-            _awaited.Add(id, change, before, InFile(key), live.Falls(id));
         }
         else
         {
@@ -146,7 +142,6 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
             }
         }
 
-        _awaited.Remove(id);
         live.Scene.StopTrying();
         Tell(id, was, _drags.End(id));
         return answer;
@@ -188,7 +183,6 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     private bool Go(string command, List<Made> from, List<Made> to)
     {
         var made = from[^1];
-        var before = InFile(made.Key);
         bool ok = commands.Run(command).Ok;
         _ran = commands.Revision;
         if (!ok || InFile(made.Key) is not { } file)
@@ -203,7 +197,6 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         var change = made.Change.Of(file);
         foreach (string id in live.Origins.IdsOf(made.Key))
         {
-            _awaited.Add(id, change, before, file, live.Falls(id));
             Tell(id, change, _drags.End(id));
         }
 
@@ -211,14 +204,14 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     }
 
     /// <summary>Runs the command that changes the file, and notes what an undo would take back.</summary>
-    private CommandResult Save(string key, string command, TransformChange change, bool instead, out TransformValues? before)
+    private CommandResult Save(string key, string command, TransformChange change, bool instead)
     {
         if (commands.Revision != _ran)
         {
             Forget();
         }
 
-        before = InFile(key);
+        var before = InFile(key);
         var last = instead && _done.Count > 0 && _done[^1].Key == key ? _done[^1] : null;
         var answer = last is null ? commands.Run(command) : commands.Instead(command);
         _ran = commands.Revision;
@@ -251,6 +244,8 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     private void Tell(string id, TransformChange change, bool held, Action? answered = null, Vector3 velocity = default, Vector3 spin = default)
     {
         Refused = null;
+        // The file goes first: one that came after this would put a ball that has fallen on back up.
+        live.Game.Files.Send();
         if (!held && live.Falls(id))
         {
             live.Game.Hold(id);
@@ -260,7 +255,6 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
         live.Game.Set(id, LiveWorld.Transform, change.Json, why =>
         {
             Refused = why;
-            _awaited.Told(id);
             answered?.Invoke();
         });
         if (held)
@@ -273,15 +267,10 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     internal JsonElement? BeforeDrag(string id, string name) => _drags.Before(id, name);
 
     /// <summary>
-    /// Keeps up with the game, once a tick and after <see cref="LiveScene.Update"/>. An entity that the game has just put
-    /// where its file has it gets back what nobody changed, such as where it had walked to. What's dragged, in the open
-    /// scene too, goes along in the game.
+    /// Keeps up with the game, once a tick and after <see cref="LiveScene.Update"/>. What's dragged, in the open scene too,
+    /// goes along in the game.
     /// </summary>
-    public void Update()
-    {
-        _awaited.Update();
-        _drags.Update();
-    }
+    public void Update() => _drags.Update();
 
     /// <summary>The transform the open scene's files give the entity with this key.</summary>
     private TransformValues? InFile(string key) => session.Whole?.Scene.Find(key) is { } entity ? SceneTransform.Values(entity) : null;

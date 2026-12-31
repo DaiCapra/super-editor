@@ -6,6 +6,10 @@ public interface IRunningGame
     /// <summary>The game's entities as they are now, as a scene file. It waits for the game, which answers within a frame or two.</summary>
     /// <exception cref="CommandRefused">No game is running, or it can't.</exception>
     GameCapture Capture();
+
+    /// <summary>Tells the game that a command has changed these files, so it can have what's in them now. It doesn't wait.</summary>
+    /// <param name="names">What they're called in the project. Some may be gone.</param>
+    void Wrote(ProjectFolder project, IEnumerable<string> names);
 }
 
 /// <summary>A running game's entities as a scene file.</summary>

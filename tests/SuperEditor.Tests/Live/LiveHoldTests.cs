@@ -287,31 +287,23 @@ public class LiveHoldTests
         AssertNear(new Vector3(0f, 0f, 1f), Speed(release, "#1.0", "spin"), within: 0.05f);
     }
 
-    /// <summary>
-    /// The game takes the file in about half a second after it was saved, and by then the ball is somewhere else. It has to
-    /// go on from there.
-    /// </summary>
+    /// <summary>The ball falls on from the moment it's let go, so a file that comes after that would put it back up.</summary>
     [Fact]
-    public void Leaves_a_ball_where_it_has_fallen_to_when_the_game_takes_in_the_file_it_was_saved_in()
+    public void Sends_the_file_before_it_lets_go_also_while_the_game_still_has_one_to_answer_for()
     {
         using var editing = Select(0f);
+        editing.Host.Game.Commands.Run("scene set yard post transform.position [-3, 0, 1]");
         editing.Pull("#1.0", 1f);
         editing.Host.LetGo();
-        Asked(editing, 4);
-        var dropped = editing.InFile("enemy");
-        string x = dropped.X.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        // It still tells of where it was before, and then of the drop and the fall.
-        editing.Say(At("#1.0", "[0,0,0]"));
-        editing.Say("ok 2", "ok 3", "ok 4", "ok 5", At("#1.0", $"[{x},0,0]"));
-        editing.Say(At("#1.0", $"[{x},-0.5,0]", "[0,0,20]"));
-        editing.Say(At("#1.0", $"[{x},-1.5,0]", "[0,0,40]"));
-        editing.AsksNothing();
+        var asked = new List<string>();
+        editing.Game.Until(() =>
+        {
+            asked.AddRange(editing.Game.TakeAll());
+            return asked.Contains("release #1.0");
+        }, "the editor to let go", editing.Step);
 
-        editing.Say(At("#1.0", $"[{x},0,0]"));
-
-        string given = editing.Asked();
-        Assert.StartsWith($$"""set #1.0 transform { "position": [{{x}}, -1.5, 0], "rotation": [0, 0, 40]""", given);
+        Assert.Equal(["files", "hold", "set", "files", "set", "release"], asked.Select(line => line.Split(' ')[0]));
     }
 
     [Fact]

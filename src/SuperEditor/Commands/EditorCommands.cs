@@ -170,6 +170,7 @@ public sealed class EditorCommands(
             Forget(files);
             session.RefreshNames();
             session.Reload();
+            running?.Wrote(project, files);
             return new CommandResult(true, "Taken back.");
         }
     }
@@ -250,8 +251,10 @@ public sealed class EditorCommands(
                 }
             });
             _number = entry?.Number;
-            Forget(values.Changes.SelectMany(change => new[] { change.File, change.MovedTo }).OfType<string>().Concat(without?.Files ?? []));
+            string[] files = [.. values.Changes.SelectMany(change => new[] { change.File, change.MovedTo }).OfType<string>(), .. without?.Files ?? []];
+            Forget(files);
             Refresh(scenes, project, values.Changes, result.Moved);
+            running?.Wrote(project, files);
             return result;
         }
     }

@@ -36,7 +36,8 @@ internal sealed class LiveFieldDrags(LiveView live, SceneSession session)
         var wanted = new HashSet<(string, string, string)>();
         foreach (var tried in session.TriedFields)
         {
-            foreach (string id in live.Origins.IdsOf(tried.Key))
+            var copies = live.Origins.CopiesOf(tried.Key).Where(copy => copy.Follows(tried.Component, tried.Field)).Select(copy => copy.Id);
+            foreach (string id in live.Origins.IdsOf(tried.Key).Concat(copies))
             {
                 var at = (id, tried.Component, tried.Field);
                 if (!_held.TryGetValue(at, out var held))

@@ -9,8 +9,9 @@ public sealed record LiveRow(string Id, string Name, int Depth, EntityKind Kind,
 
 /// <summary>
 /// What the window shows of the running game: whether the scene view is of its entities and not of the open scene's, which
-/// one is selected there and what's folded. One that's an entity of the open scene's file is selected in the
-/// <see cref="SceneSession"/> along with it, so the hierarchy and the properties are of that. Any other is the game's own.
+/// ones are selected there and what's folded. Ones that are all entities of the open scene's file are selected in the
+/// <see cref="SceneSession"/> along with it, so the hierarchy and the properties are of those. Any other is the game's own, and with
+/// one of those among them nothing is selected in the session, so that no key or menu changes a part of what's selected.
 /// </summary>
 public sealed class LiveView(LiveGame game, SceneSession session)
 {
@@ -23,7 +24,11 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     private (int Shape, int Folds, int Scene, bool Searching) _rowsOf = (-1, 0, 0, false);
     private bool _listed;
     private bool _sceneShows = true;
-    private string? _inScene;
+    private (string? Selected, IReadOnlyList<string> Selection) _inScene = (null, []);
+    private readonly HashSet<string> _picked = new(StringComparer.Ordinal);
+
+    /// <summary>The entity a click with Shift selects from.</summary>
+    private string? _anchor;
     private string? _scene = session.Name;
     private bool _linked;
     private bool _arrives;
@@ -62,20 +67,25 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         }
     }
 
-    /// <summary>The id of the selected entity, or null. There's none while the open scene shows.</summary>
+    /// <summary>The id of the selected entity, or null. With several it's the one that was picked last. There's none while the open scene shows.</summary>
     public string? Selected { get; private set; }
 
-    /// <summary>The selected entity as a list of one, or of none. It's another list whenever that changes.</summary>
+    /// <summary>The id of every selected entity, in the order they were picked. It's another list whenever that changes.</summary>
     public IReadOnlyList<string> Selection { get; private set; } = [];
+
+    /// <summary>What a click with Shift selects from: the last one that was picked by itself or added.</summary>
+    public string? Anchor => _anchor is { } anchor && _picked.Contains(anchor) ? anchor : Selected;
+
+    public bool IsSelected(string id) => _picked.Contains(id);
 
     /// <summary>Whether physics moves an entity and the game can hold that still, so it doesn't fall while it's dragged.</summary>
     internal bool Falls(string id) => game.CanHold && game.World.Entities.GetValueOrDefault(id) is { IsDynamic: true };
 
     /// <summary>
-    /// Whether the selected entity is the game's own: one its code made, one from another scene or from inside a placed one, or
+    /// Whether something selected is the game's own: one its code made, one from another scene or from inside a placed one, or
     /// one that's gone. The open scene's file has nothing to edit for it, so what it has now is what shows.
     /// </summary>
-    public bool OnlyInGame => Selected is { } id && OwnKey(id) is null;
+    public bool OnlyInGame => Selected is not null && session.Selected is null;
 
     /// <summary>The selected entity when it was selected somewhere other than the hierarchy, which then scrolls to it.</summary>
     public string? Revealed { get; private set; }
@@ -114,8 +124,8 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         }
 
         Showing = on;
-        _inScene = session.Selected;
-        Put(null);
+        Note();
+        Put([]);
         Adopt();
         Watch();
     }
@@ -137,11 +147,27 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     /// </summary>
     public void Select(string? id, bool reveal = false)
     {
-        string? key = id is null ? null : OwnKey(id);
-        session.Select(key, reveal);
-        _inScene = session.Selected;
-        Put(id);
-        if (id is null)
+        _anchor = id;
+        SelectSeveral(id is null ? [] : [id], reveal);
+    }
+
+    /// <summary>Selects these entities, of which the last is the selected one, or nothing when there are none.</summary>
+    public void SelectSeveral(IReadOnlyList<string> ids, bool reveal = false)
+    {
+        string[] picked = [.. ids.Distinct()];
+        var keys = picked.Select(OwnKey).OfType<string>().ToList();
+        if (picked.Length > 0 && keys.Count == picked.Length)
+        {
+            session.SelectSeveral(keys, reveal);
+        }
+        else
+        {
+            session.Select(null);
+        }
+
+        Note();
+        Put(picked);
+        if (picked.Length == 0)
         {
             return;
         }
@@ -149,10 +175,20 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         Showing = true;
         Watch();
         Chosen?.Invoke();
-        if (reveal && key is null)
+        if (reveal && OnlyInGame)
         {
-            Reveal(id);
+            Reveal(picked[^1]);
         }
+    }
+
+    /// <summary>Adds an entity to the selected ones, or takes it out when it's one of them, as a click with Ctrl does.</summary>
+    public void Pick(string id, bool reveal = false)
+    {
+        // What's selected in the open scene is what it's added to.
+        Show(true);
+        bool taken = _picked.Contains(id);
+        SelectSeveral(taken ? [.. Selection.Where(other => other != id)] : [.. Selection, id], reveal && !taken);
+        _anchor = taken ? Selected : id;
     }
 
     public void Toggle(string id)
@@ -179,9 +215,9 @@ public sealed class LiveView(LiveGame game, SceneSession session)
             Show(false);
         }
 
-        if (Showing && session.Selected != _inScene)
+        if (Showing && (session.Selected != _inScene.Selected || !ReferenceEquals(session.Selection, _inScene.Selection)))
         {
-            Put(null);
+            Put([]);
         }
 
         // Not under a drag of the open scene, which would be left with another picture than it began in.
@@ -194,7 +230,7 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         }
 
         _scene = session.Name;
-        _inScene = session.Selected;
+        Note();
         Adopt();
 
         // Until a game that was looked at before tells anew, what it last told stays in view.
@@ -207,35 +243,66 @@ public sealed class LiveView(LiveGame game, SceneSession session)
     private void Watch() => game.Watch((Showing && _sceneShows) || _listed || Drags);
 
     /// <summary>
-    /// Has the game's entity selected that the open scene's selected one is. A game that takes in a changed file can make
-    /// that anew, with another id.
+    /// Has the game's entities selected that the open scene's selected ones are. A game that takes in a changed file can make
+    /// those anew, with other ids. Of several that are the game's own, those that are gone are left out.
     /// </summary>
     private void Adopt()
     {
-        if (Showing && session.Selected is { } key && (Selected is null || Entity is null))
+        bool Gone(string id) => !game.World.Entities.ContainsKey(id);
+        if (!Showing || (Selected is not null && !Selection.Any(Gone)))
         {
-            Put(Origins.IdsOf(key).FirstOrDefault());
+            return;
+        }
+
+        if (session.Selected is { } selected)
+        {
+            // Code can place a scene several times, and then it's the one that was picked.
+            Put([.. session.Selection.OrderBy(key => key == selected)
+                .Select(key => Origins.IdsOf(key) is var ids ? ids.FirstOrDefault(_picked.Contains) ?? ids.FirstOrDefault() : null).OfType<string>()]);
+        }
+        else if (Selection.Count > 1 && Selection.Where(id => !Gone(id)).ToArray() is { Length: > 0 } left)
+        {
+            Put(left);
+        }
+    }
+
+    /// <summary>Notes what's selected in the open scene, to see when something else is.</summary>
+    private void Note() => _inScene = (session.Selected, session.Selection);
+
+    /// <summary>The scene that the selected entity is from, when that's another than the open one and there's a file to open for it.</summary>
+    public string? OtherScene => Entity is { Path: not null, Scene: { } scene } && scene != session.Name && session.Names.Contains(scene) ? scene : null;
+
+    /// <summary>Opens the scene that the selected entity is from, with it selected there.</summary>
+    public void OpenOtherScene()
+    {
+        if (OtherScene is { } scene && Entity?.Path is { } path)
+        {
+            session.Open(scene);
+            session.Select(path, reveal: true);
         }
     }
 
     /// <summary>The path of the open scene's own entity that one of the game's is, or null when it's none of those.</summary>
     private string? OwnKey(string id) => Origins.KeyOf(id) is { } key && session.Scene?.Find(key) is not null ? key : null;
 
-    private void Put(string? id)
+    /// <summary>Makes these the selected entities, the last of them the one that was picked last.</summary>
+    private void Put(IReadOnlyList<string> ids)
     {
-        if (Selected != id)
+        if (!Selection.SequenceEqual(ids))
         {
-            Selection = id is null ? [] : [id];
+            Selection = ids;
+            _picked.Clear();
+            _picked.UnionWith(ids);
         }
 
-        Selected = id;
+        Selected = ids.LastOrDefault();
         Revealed = null;
     }
 
     /// <summary>Has the hierarchy open the parents of one of the game's own entities and scroll to it.</summary>
     private void Reveal(string id)
     {
-        Revealed = id;
+        Revealed = Origins.KeyOf(id) ?? id;
         Reveals++;
         bool opened = false;
         var seen = new HashSet<string>(StringComparer.Ordinal) { id };

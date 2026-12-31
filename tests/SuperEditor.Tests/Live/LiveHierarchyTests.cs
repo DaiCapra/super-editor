@@ -422,6 +422,28 @@ public class LiveHierarchyTests
     }
 
     [Fact]
+    public void Opens_the_scene_that_an_entity_is_from_with_it_selected()
+    {
+        using var host = new Host();
+        host.Project.Write("cellar", """{ "entities": { "shelf": { "scene": "props/lamp" }, "box": { "transform": {} } } }""");
+        host.Session.RefreshNames();
+        host.Say("spawn #20.0 cellar shelf", At("#20.0", "[0,0,0]"), "spawn #21.0 cellar shelf/flame", At("#21.0", "[0,0,0]"), Under("#21.0", "#20.0"), "spawn #22.0 attic beam");
+        host.Click("#22.0");
+        Assert.False(host.Run.Has("live-open"));
+        host.Click("#8.0");
+        Assert.False(host.Run.Has("live-open"));
+
+        host.Click("#21.0");
+        host.Run.Click("live-open");
+        host.Run.Ticks(2);
+
+        Assert.Equal("cellar", host.Session.Name);
+        Assert.Equal("shelf//flame", host.Session.Selected);
+        Assert.False(host.Run.Has("live-open"));
+        Assert.True(host.Run.Element(HierarchyPanel.RowId("shelf//flame")).Checked);
+    }
+
+    [Fact]
     public void Does_not_add_what_is_under_another_of_the_games_own()
     {
         using var host = new Host();

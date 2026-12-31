@@ -21,7 +21,7 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
     private readonly Dictionary<string, Held> _held = new(StringComparer.Ordinal);
 
     /// <summary>What was made so last and still shows as tried until the game has it, which is no drag any more.</summary>
-    private (string Id, TransformChange Change)? _made;
+    private IReadOnlyDictionary<string, TransformChange>? _made;
 
     /// <summary>A value of an entity's transform as the game had it before the drag, or null when no drag changed that.</summary>
     public JsonElement? Before(string id, string name) =>
@@ -29,12 +29,17 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
             && JsonFiles.Parse(held.Text).TryGetProperty(name, out var before) ? before : null;
 
     /// <summary>Ends the drag of an entity whose new place is sent by someone else, and says whether the game still holds it.</summary>
-    /// <param name="made">What goes on showing as tried until the game has it, or null when nothing does.</param>
-    public bool End(string id, TransformChange? made = null)
+    public bool End(string id)
     {
-        _made = made is { } change ? (id, change) : null;
+        _made = null;
         return _held.Remove(id, out var held) && held.Still;
     }
+
+    /// <summary>Says that what shows as tried was made so, and goes on showing until the game has it.</summary>
+    public void Made() => _made = live.Scene.Tried;
+
+    /// <summary>The transform an entity had in the game before the drag that's going on, or null when none is.</summary>
+    public TransformValues? Was(string id) => _held.GetValueOrDefault(id)?.Was;
 
     /// <summary>Whether the game's entities are needed for a drag, whether they show or not.</summary>
     public bool Follows => session.Tried is not null || _held.Count > 0;
@@ -98,9 +103,12 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
     private Dictionary<string, (string? Key, TransformChange Change)> Wanted(bool ofScene)
     {
         var wanted = new Dictionary<string, (string?, TransformChange)>(StringComparer.Ordinal);
-        if (live.Showing && live.Scene.Tried is var (dragged, moved) && _made is null && moved.Values.Count > 0)
+        if (live.Showing && live.Scene.Tried is { } tried && _made is null)
         {
-            wanted.Add(dragged, (null, moved));
+            foreach (var (id, change) in tried.Where(one => one.Value.Values.Count > 0))
+            {
+                wanted.Add(id, (null, change));
+            }
         }
         else if (ofScene)
         {
@@ -111,6 +119,14 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
                     foreach (string id in live.Origins.IdsOf(key))
                     {
                         wanted.Add(id, (key, change));
+                    }
+
+                    foreach (var copy in live.Origins.CopiesOf(key))
+                    {
+                        if (change.Only(name => copy.Follows(SceneTransform.Component, name)) is { Values.Count: > 0 } followed)
+                        {
+                            wanted.Add(copy.Id, (key, followed));
+                        }
                     }
                 }
             }
@@ -123,7 +139,7 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
     private Held? Hold(string id, string? key) =>
         live.Game.World.Entities.GetValueOrDefault(id)?.TransformText is { } text
         && LinkTransform.Read(text) is { } was
-        && (key is null || places.Of(id) is { Saved: true })
+        && (key is null || places.CountsAsInFile(id))
             ? new Held(key, text) { Was = was, File = key is null ? null : InFile(key) }
             : null;
 

@@ -161,7 +161,7 @@ public sealed class EditorGame : IGame
         _placedIn = new PlacedIn(session, Commands);
         _hierarchyRows = new HierarchyTree(session, Live);
         _hierarchyKeys = new HierarchyKeys(input, session, _hierarchyRows, _hierarchyEdits, Settings.Values);
-        _hierarchyClicks = new HierarchyClicks(input, session);
+        _hierarchyClicks = new HierarchyClicks(input, session, _hierarchyRows);
         // Field editors that were never built are loaded once they are, or in the first tick when nothing builds them.
         _pluginBuild = new FieldPluginBuild(play);
         _pluginsWait = FieldPluginBuild.IsStale(play.Profile);

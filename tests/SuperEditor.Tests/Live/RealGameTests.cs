@@ -110,6 +110,32 @@ public class RealGameTests
     }
 
     [RealGameFact]
+    public void Shows_a_part_of_an_open_prefab_in_every_copy_while_it_is_dragged()
+    {
+        using var crypt = new Crypt();
+        crypt.Session.Open("props/torch.prefab");
+        var live = new LiveView(crypt.Game, crypt.Session);
+        var moves = new LiveMoves(live, crypt.Session, crypt.Commands);
+        int copies = live.Origins.CopiesOf("torch/flame").Count;
+        Assert.Equal(crypt.Flames(6f), copies);
+        Assert.True(copies > 1, $"The crypt has {copies} torches.");
+
+        crypt.Session.Try("torch/flame", new Vector3(0f, 0.9f, 0f));
+        Reaches(() => At(0.9f) == copies, "every flame to go up");
+        crypt.Session.StopTrying();
+        Reaches(() => At(0.481f) == copies, "every flame to be back");
+
+        int At(float height) => live.Origins.CopiesOf("torch/flame").Count(copy => MathF.Abs(Place(crypt.Game.World.Entities[copy.Id]).Y - height) < 1e-3f);
+
+        void Reaches(Func<bool> done, string what) => crypt.Until(() =>
+        {
+            live.Follow();
+            moves.Update();
+            return done();
+        }, what);
+    }
+
+    [RealGameFact]
     public void Keeps_only_what_the_game_changed()
     {
         using var crypt = new Crypt();

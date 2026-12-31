@@ -42,11 +42,20 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
     public int Reveals => session.Reveals + (live?.Reveals ?? 0);
 
     /// <summary>Whether a row is of something that's selected.</summary>
-    public bool IsSelected(HierarchyRow row) => row.InGame ? live!.Selected == row.Path
+    public bool IsSelected(HierarchyRow row) => row.InGame ? live!.IsSelected(row.Path)
         : session.IsSelected(row.Path) || IsShown(row);
 
-    /// <summary>Whether a row is of something inside a placed scene that's selected in the running game.</summary>
-    private bool IsShown(HierarchyRow row) => row.Placed && live is { OnlyInGame: true, Selected: { } id } && live.Origins.KeyOf(id) == row.Path;
+    /// <summary>
+    /// Whether a row is of something that's only selected in the running game: inside a placed scene, or together with one of the
+    /// game's own.
+    /// </summary>
+    private bool IsShown(HierarchyRow row) => live is { OnlyInGame: true } && live.Origins.IdsOf(row.Path).Any(live.IsSelected);
+
+    /// <summary>Whether a click that selects a row along with others is for the running game, as one of the game's own is among them.</summary>
+    private bool IsForGame(HierarchyRow row) => row.InGame || live is { OnlyInGame: true };
+
+    /// <summary>The game's id for what a row is of, or null when it has none.</summary>
+    private string? IdOf(HierarchyRow row) => row.InGame ? row.Path : live?.Origins.IdsOf(row.Path) is { } ids ? ids.FirstOrDefault(live.IsSelected) ?? ids.FirstOrDefault() : null;
 
     public void Select(HierarchyRow row, bool reveal = false)
     {
@@ -58,6 +67,48 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
         {
             session.Select(row.Path, reveal);
         }
+    }
+
+    /// <summary>Adds what a row is of to what's selected, or takes it out, as a click with Ctrl does.</summary>
+    public void Pick(HierarchyRow row)
+    {
+        if (!IsForGame(row))
+        {
+            session.Pick(row.Path);
+        }
+        else if (IdOf(row) is { } id)
+        {
+            live!.Pick(id);
+        }
+    }
+
+    /// <summary>Selects every row from the last one that was picked to this one, as a click with Shift does.</summary>
+    public void SelectTo(HierarchyRow row, bool reveal = false)
+    {
+        if (!IsForGame(row))
+        {
+            session.SelectTo(row.Path, reveal);
+            return;
+        }
+
+        // What's selected in the open scene is what it goes from.
+        live!.Show(true);
+        var rows = Rows.Where(one => one is { TakenOut: false, Placed: false, Context: false } || one == row).ToList();
+        int from = live.Anchor is { } anchor ? rows.FindIndex(one => IdOf(one) == anchor) : -1;
+        int to = rows.IndexOf(row);
+        if (from < 0 || to < 0)
+        {
+            Select(row, reveal);
+            return;
+        }
+
+        var between = rows[Math.Min(from, to)..(Math.Max(from, to) + 1)];
+        if (from > to)
+        {
+            between.Reverse();
+        }
+
+        live.SelectSeveral([.. between.Select(IdOf).OfType<string>()], reveal);
     }
 
     public void SelectNone()
@@ -92,7 +143,7 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
 
     /// <summary>
     /// Selects the row this many below the selected one, or above it for a negative number, stopping at the ends. With
-    /// <paramref name="extend"/> it's every row in between, of which only the scene's own can be selected together.
+    /// <paramref name="extend"/> it's every row in between.
     /// </summary>
     public void Step(int step, bool extend = false)
     {
@@ -111,7 +162,14 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
         int to = at < 0 ? (step > 0 ? 0 : rows.Count - 1) : Math.Clamp(at + step, 0, rows.Count - 1);
         if (rows.ElementAtOrDefault(to) is { } row)
         {
-            Select(row, reveal: true);
+            if (extend)
+            {
+                SelectTo(row, reveal: true);
+            }
+            else
+            {
+                Select(row, reveal: true);
+            }
         }
     }
 
@@ -162,7 +220,8 @@ public sealed class HierarchyTree(SceneSession session, LiveView? live = null)
     private HierarchyRow? Current => Rows.FirstOrDefault(IsCurrent);
 
     /// <summary>Of several that are selected, it's the one that was picked last.</summary>
-    private bool IsCurrent(HierarchyRow row) => row.InGame ? IsSelected(row) : row.Path == session.Selected || IsShown(row);
+    private bool IsCurrent(HierarchyRow row) => row.InGame ? live!.Selected == row.Path
+        : row.Path == session.Selected || (live is { OnlyInGame: true, Selected: { } id } && live.Origins.KeyOf(id) == row.Path);
 
     private IEnumerable<HierarchyRow> Under(HierarchyRow row) => Rows.SkipWhile(other => other != row).Skip(1).TakeWhile(under => under.Depth > row.Depth);
 

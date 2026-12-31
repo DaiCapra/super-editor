@@ -1,6 +1,6 @@
 # Scene and game in step
 
-Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built and merged in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 is built and merged here. Step 5 is built and merged here. Step 6 is built here, and needs [Artmann/super#608](https://github.com/Artmann/super/pull/608). Step 7 isn't started.
+Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built and merged in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 is built and merged here. Step 5 is built and merged here. Step 6 is built and merged here, with [Artmann/super#608](https://github.com/Artmann/super/pull/608). Step 7 is built here.
 
 The aim: any edit of the open scene is in the running game within a frame or two, also while it's paused, and never loses what the game has done since. What was tuned in the game can be kept in the scene.
 
@@ -114,9 +114,10 @@ Only dynamic bodies are held. What the game's own code moves, such as a walking 
 
 ## Step 7: tie more of the game to what's open (editor)
 
-- With a prefab open, `LiveOrigins` also matches its copies inside the scene the game runs, through the scenes' own `prefab` keys. Moving the prefab's parts then shows in every copy during the drag.
+- With a prefab open, `LiveOrigins` also matches its copies inside the scene the game runs, through the scenes' own `prefab` keys. Moving the prefab's parts then shows in every copy during the drag. A copy that writes a value of its own keeps that, as it does in the file.
+- That goes from the prefab to its copies only. A copy that's moved in the game isn't saved in the prefab, as the scene it's in is the one to have that.
 - An entity from a scene that isn't open gets a button in the properties that opens that scene with it selected.
-- Several of the game's entities can be selected and moved at once, as in the scene.
+- Several of the game's entities can be selected and moved at once, as in the scene. Those that the file has are saved with one command, and an undo puts the others back too. With one of the game's own among them nothing is selected in the scene, so that no key or menu changes only a part of them. The fields are then of the one that was picked last.
 
 ## Order and size
 

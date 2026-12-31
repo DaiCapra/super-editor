@@ -27,8 +27,13 @@ internal sealed class FakeLinkedGame : IDisposable
     /// <summary>Where the game was told to listen.</summary>
     public string Path { get; private set; } = "";
 
+    /// <summary>
+    /// What the editor asked since the last look, without the files it sent. Those have a number as any request has.
+    /// </summary>
+    public string[] TakeAsked() => [.. TakeAll().Where(line => !line.StartsWith("files ", StringComparison.Ordinal))];
+
     /// <summary>Everything the editor asked since the last look.</summary>
-    public string[] TakeAsked()
+    public string[] TakeAll()
     {
         var asked = new List<string>();
         while (_asked.TryDequeue(out string? line))

@@ -272,7 +272,7 @@ public class LiveMovesTests
     [InlineData("spawn #1.0 yard gone", "yard has no gone any more")]
     [InlineData("spawn #1.0 yard cart/crate", "under another entity than the file")]
     [InlineData("spawn #1.0 yard enemy\nset #1.0 parent {\"value\":\"#2.0\"}\nspawn #2.0", "under another entity than the file")]
-    [InlineData("spawn #1.0 yard enemy\nspawn #2.0 yard enemy", "code may have placed this yard")]
+    [InlineData("spawn #1.0 yard enemy placed", "code placed this yard")]
     public void Leaves_the_file_alone_when_the_games_place_means_nothing_there(string told, string why)
     {
         using var host = Start(told: [.. told.Split('\n'), At("#1.0", "[0,0,0]")], notes: true);
@@ -287,15 +287,17 @@ public class LiveMovesTests
 
     /// <summary>The lamp's own file says nothing of where a level's code puts it, but it does say where its flame is.</summary>
     [Fact]
-    public void Takes_a_scene_with_one_top_among_others_for_one_that_code_placed()
+    public void Saves_what_is_inside_a_copy_that_code_placed_and_not_where_the_copy_is()
     {
-        using var host = Start("props/lamp", ["spawn #1.0 props/lamp post", At("#1.0", "[4,0,0]"), "spawn #2.0 props/lamp post/flame", At("#2.0", "[0,1,0]"), Under("#2.0", "#1.0"), "spawn #3.0 yard cart"]);
+        using var host = Start("props/lamp",
+        [
+            "spawn #1.0 props/lamp post placed", At("#1.0", "[4,0,0]"), "spawn #2.0 props/lamp post/flame placed", At("#2.0", "[0,1,0]"), Under("#2.0", "#1.0"),
+            "spawn #3.0 props/lamp post opened", At("#3.0", "[0,2,0]"), "spawn #4.0 yard cart opened",
+        ]);
 
         Assert.False(host.Moves.PlaceOf("#1.0")!.Saved);
         Assert.Equal(new LivePlace("post/flame", "transform", "Moving it is saved in props/lamp, as where it starts."), host.Moves.PlaceOf("#2.0"));
-
-        host.Say("destroy #3.0");
-        Assert.True(host.Moves.PlaceOf("#1.0")!.Saved);
+        Assert.True(host.Moves.PlaceOf("#3.0")!.Saved);
     }
 
     [Fact]
@@ -313,38 +315,5 @@ public class LiveMovesTests
         Assert.Equal("The file can't be written.", host.Moves.Set("#3.0", To(0f, 0f, 0f)).Text);
         Assert.Null(host.Live.Scene.Tried);
         Assert.Empty(host.Game.TakeAsked());
-    }
-
-    /// <summary>A game that follows its file takes the whole transform from it, and with that where the enemy starts.</summary>
-    [Fact]
-    public void Gives_an_enemy_that_was_only_turned_back_where_it_had_walked_to()
-    {
-        using var host = Start();
-        host.Moves.Set("#3.0", new TransformChange(Rotation: new Vector3(0f, 90f, 0f)));
-        Assert.Equal("""set #3.0 transform { "rotation": [0, 90, 0] }""", host.Asked());
-
-        host.Say("ok 2", """set #3.0 transform {"position":[8,0,2.1],"rotation":[0,90,0],"scale":1}""");
-        host.Say("""set #3.0 transform {"position":[8,0,2.2],"rotation":[0,90,0],"scale":1}""");
-        Assert.Empty(host.Game.TakeAsked());
-
-        // It takes the file in, and walks on a step.
-        host.Say("""set #3.0 transform {"position":[5,0,0.1],"rotation":[0,90,0],"scale":1}""");
-        Assert.Equal("""set #3.0 transform { "position": [8, 0, 2.2], "scale": [1, 1, 1] }""", host.Asked());
-
-        host.Say("ok 3", """set #3.0 transform {"position":[5,0,0.2],"rotation":[0,90,0],"scale":1}""");
-        Assert.Empty(host.Game.TakeAsked());
-    }
-
-    [Fact]
-    public void Gives_an_enemy_that_was_only_moved_back_the_way_it_looked()
-    {
-        using var host = Start();
-        host.Moves.Set("#3.0", To(8f, 0f, 6f));
-        host.Asked();
-
-        host.Say("ok 2", """set #3.0 transform {"position":[8,0,6],"rotation":[0,30,0],"scale":1}""");
-        host.Say("""set #3.0 transform {"position":[8,0,6],"rotation":[0,0,0],"scale":1}""");
-
-        Assert.Equal("""set #3.0 transform { "rotation": [0, 30, 0], "scale": [1, 1, 1] }""", host.Asked());
     }
 }

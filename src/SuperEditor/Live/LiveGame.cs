@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text;
 using SuperEditor.Commands;
 using SuperEditor.Files;
+using SuperEditor.Logging;
 using SuperEditor.Scenes;
 
 namespace SuperEditor.Live;
@@ -14,6 +15,8 @@ namespace SuperEditor.Live;
 /// </summary>
 public sealed class LiveGame : IRunningGame, IDisposable
 {
+    public LiveGame(EditorLog? log = null) => Files = new LiveFiles(this, log);
+
     /// <summary>The version of the link this reads. A game says a higher one when this couldn't follow it.</summary>
     private const int Version = 1;
 
@@ -56,6 +59,12 @@ public sealed class LiveGame : IRunningGame, IDisposable
     /// it's asked, and isn't asked again.
     /// </summary>
     public bool CanHold { get; private set; } = true;
+
+    /// <summary>The same for whether it takes files, which it's also asked once.</summary>
+    public bool CanTakeFiles { get; private set; } = true;
+
+    /// <summary>What brings it the scenes that commands change.</summary>
+    public LiveFiles Files { get; }
 
     /// <summary>Its entities, while <see cref="Watch"/> asked for them.</summary>
     public LiveWorld World { get; } = new();
@@ -146,6 +155,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
         _broken = null;
         _sent = 0;
         CanHold = true;
+        CanTakeFiles = true;
         if (_path is { } path)
         {
             Forget(path);
@@ -178,11 +188,25 @@ public sealed class LiveGame : IRunningGame, IDisposable
     /// </summary>
     public void Hold(string entity) => Ask($"hold {entity}", why =>
     {
-        if (why?.StartsWith("There's no request", StringComparison.Ordinal) == true)
+        if (IsUnknown(why))
         {
             CanHold = false;
             Revision++;
         }
+    });
+
+    /// <summary>Whether the game refused as it's made with a Super that doesn't know the request.</summary>
+    private static bool IsUnknown(string? refused) => refused?.StartsWith("There's no request", StringComparison.Ordinal) == true;
+
+    public void Wrote(ProjectFolder project, IEnumerable<string> names) => Files.Wrote(project, names);
+
+    /// <summary>Gives the game the text of scenes and prefabs that were saved. It takes in all of them or none.</summary>
+    /// <param name="files">A JSON object with each file's text by its path in the content folder.</param>
+    /// <param name="answered">Told why the game refused, or null when it has them.</param>
+    internal void SendFiles(string files, Action<string?> answered) => Ask($"files {files}", why =>
+    {
+        CanTakeFiles &= !IsUnknown(why);
+        answered(why);
     });
 
     /// <summary>Lets go of an entity that's held, with this speed in metres and radians per second along the world's axes.</summary>
@@ -376,6 +400,7 @@ public sealed class LiveGame : IRunningGame, IDisposable
         Linked = false;
         Paused = false;
         _waiting.Clear();
+        Files.Clear();
         ForgetTold();
         World.Clear();
         Revision++;

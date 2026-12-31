@@ -7,7 +7,8 @@ namespace SuperEditor.Live;
 /// <param name="id">What the game's link calls it, such as <c>#12.0</c>.</param>
 /// <param name="scene">The scene file it's from, or null for one the game made itself.</param>
 /// <param name="path">Its path in that scene.</param>
-public sealed class LiveEntity(string id, string? scene, string? path)
+/// <param name="placed">Whether the game's code placed that scene, and didn't just go to it.</param>
+public sealed class LiveEntity(string id, string? scene, string? path, bool placed = false)
 {
     private readonly SortedDictionary<string, string> _components = new(StringComparer.Ordinal);
 
@@ -16,6 +17,12 @@ public sealed class LiveEntity(string id, string? scene, string? path)
     public string? Scene { get; } = scene;
 
     public string? Path { get; } = path;
+
+    /// <summary>
+    /// Whether it's from a copy of its scene that the game's code placed. A game made with an older Super doesn't say, and
+    /// then it's false.
+    /// </summary>
+    public bool Placed { get; } = placed;
 
     /// <summary>The first number of its id, which later entities have a higher one of, unless they took over a free one.</summary>
     public int Number { get; } = int.TryParse(id.AsSpan(1, Math.Max(id.IndexOf('.') - 1, 0)), out int number) ? number : 0;
@@ -172,7 +179,7 @@ public sealed class LiveWorld
         switch (line.Take())
         {
             case "spawn" when line.Take() is { } id:
-                _entities[id] = new LiveEntity(id, line.Take(), line.Take());
+                _entities[id] = new LiveEntity(id, line.Take(), line.Take(), line.Take() == "placed");
                 _reshaped = true;
                 break;
             case "destroy" when line.Take() is { } id:

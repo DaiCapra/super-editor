@@ -8,6 +8,11 @@ internal sealed class FakeRunningGame(string scene, params LeftOut[] leftOut) : 
     /// <summary>How often it was asked for them.</summary>
     public int Captures { get; private set; }
 
+    /// <summary>What it was told of files that commands changed, with the names of each command on a line.</summary>
+    public List<string> Written { get; } = [];
+
+    public void Wrote(ProjectFolder project, IEnumerable<string> names) => Written.Add(string.Join(' ', names.Order(StringComparer.Ordinal)));
+
     public GameCapture Capture()
     {
         Captures++;

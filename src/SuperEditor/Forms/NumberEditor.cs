@@ -70,13 +70,16 @@ public sealed record NumberEditor(FormField Field, FieldEdits Edits, bool InCell
     internal static double Kept(double number, FieldSchema schema) =>
         Math.Min(Math.Max(number, schema.Minimum ?? number), schema.Maximum ?? number);
 
+    /// <summary>Whether a number has a slider, which takes a least and a most that aren't too far apart.</summary>
+    internal static bool HasSlider(FieldSchema schema) => schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider;
+
     private static bool IsWhole(FieldSchema schema) => schema.IsOnly("integer");
 
     protected override UiView Build()
     {
         var input = new FieldText(Field, Edits, Field.IsNull ? "" : Field.Value!.Value.GetRawText(), Read) { Live = !Waits };
-        var slider = !InCell && Field.Schema is { Minimum: { } low, Maximum: { } high } && high > low && high - low <= WidestSlider
-            ? Slider(low, high)
+        var slider = !InCell && HasSlider(Field.Schema)
+            ? Slider(Field.Schema.Minimum!.Value, Field.Schema.Maximum!.Value)
             : null;
         return new HStack(VerticalAlignment.Center, 6f)
         {

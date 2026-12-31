@@ -155,7 +155,9 @@ public sealed record FieldRow(FieldEdits Edits, FormField Field, FormLook Look, 
         // Only a thing's own fields have one, so it's no part of a table.
         string? inGame = Use(() => Edits.InGame?.Invoke(Field));
         var now = inGame is null ? null : FieldLook.Line($"now {inGame}").Id(InGameId(Field.Path));
-        bool beside = inGame?.Length <= LongestBeside && !Field.Schema.IsVector;
+
+        // It goes away while a slider is dragged, which mustn't make that wider under the mouse.
+        bool beside = inGame?.Length <= LongestBeside && !Field.Schema.IsVector && !NumberEditor.HasSlider(Field.Schema);
         var line = new HStack(VerticalAlignment.Center, 6f)
         {
             // An item with nothing under it has the whole line, as its place in the list says which it is.

@@ -8,9 +8,6 @@ namespace SuperEditor.SceneView;
 /// <summary>A shape of a placed entity, and the component it's of.</summary>
 public sealed record PlacedShape(string Key, string Component, SceneShape Shape);
 
-/// <summary>A field of a component with another value than the file has, while a point on its shape is dragged.</summary>
-public sealed record TriedField(string Key, string Component, string Field, string Json);
-
 /// <summary>
 /// The shapes that show: those of the selected entities, and of what's inside the scenes they place. They're only worked
 /// out again when something they're made from is another, so a picture that rests costs nothing.

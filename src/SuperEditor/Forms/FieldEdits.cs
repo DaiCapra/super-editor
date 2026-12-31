@@ -195,8 +195,27 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
     }
 
-    /// <summary>Takes the number a slider is at. It becomes a command once it rests, so one drag is one undo.</summary>
-    public void Slide(FormField field, string json) => Type(field, json, (_, text) => new TypedValue(text), slid: true);
+    /// <summary>
+    /// Takes the number a slider is at. It becomes a command once it rests, so one drag is one undo, and until then the
+    /// subject shows it.
+    /// </summary>
+    public void Slide(FormField field, string json)
+    {
+        Type(field, json, (_, text) => new TypedValue(text), slid: true);
+        if (_edit is { } edit)
+        {
+            Try(edit.Shown, field, json);
+        }
+    }
+
+    /// <summary>Has the subject show what it has again, once a slider's number was sent or given up.</summary>
+    private void StopSliding(Edit edit)
+    {
+        if (edit.Slid)
+        {
+            subject.Try(edit.Shown, edit.Field.Named, null);
+        }
+    }
 
     /// <summary>Finishes what's being typed or slid now, such as before an undo, which is to take that back first.</summary>
     public void Settle()
@@ -215,6 +234,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         }
 
         var typed = Put(edit).Typed;
+        StopSliding(edit);
         if (typed.Problem is { } problem)
         {
             _refused = new Refusal(edit.Shown, edit.Field.Row, problem, commands.Revision);
@@ -293,6 +313,7 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
         {
             _edit = null;
             TakenBack(edit);
+            StopSliding(edit);
         }
     }
 
@@ -362,10 +383,16 @@ public sealed class FieldEdits(IFormSubject subject, ICommandRunner commands, Fo
             Type(drag.Field, text, drag.Read, live: each);
             if (!each)
             {
-                var (whole, json) = Whole(drag.Shown, drag.Field, drag.Read(drag.Field with { Set = Now(drag.Shown, drag.Field) }, text).Json);
-                subject.Try(On(drag.Shown, whole), whole.Named, json);
+                Try(drag.Shown, drag.Field, drag.Read(drag.Field with { Set = Now(drag.Shown, drag.Field) }, text).Json);
             }
         }
+    }
+
+    /// <summary>Has the subject show what a field would be, with no file changed.</summary>
+    private void Try(object shown, FormField field, string? json)
+    {
+        var (whole, value) = Whole(shown, field, json);
+        subject.Try(On(shown, whole), whole.Named, value);
     }
 
     private void LetGoOfNumber(Input input, NumberDrag drag)

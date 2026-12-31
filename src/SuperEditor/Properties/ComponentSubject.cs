@@ -144,14 +144,18 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
     public bool Stays(object shown, string path) =>
         Find(shown) is { } entity && ComponentOf(entity, path) is var component && (component == SceneTransform.Component || Written(entity, component) is not null);
 
-    /// <summary>The scene view shows a transform while it's tried. It has nothing to show of any other component.</summary>
+    /// <summary>The scene view shows a transform and a light's range while they're tried, and a running game shows any value.</summary>
     public void Try(object shown, string path, string? json)
     {
-        if (json is not null && shown is Place place && place.Scene == session.Name
-            && Find(shown) is { } entity && ComponentOf(entity, path) is var component && IsTransform(component) && path != component
-            && path[(component.Length + 1)..] is var name && SceneTransform.Order.Contains(name)
-            && (ScenePath.ParentOf(component) is { } inside ? session.Whole!.KeyOf(place.Entity, inside) : place.Entity) is { } key
-            && SceneTransform.Vector(JsonFiles.Parse($$"""{ "{{name}}": {{json}} }"""), name) is { } value)
+        if (json is null || Find(shown) is not { } entity || Tried(entity, path, json) is not { } tried)
+        {
+            session.StopTrying();
+        }
+        else if (tried.Component != SceneTransform.Component)
+        {
+            session.Try([tried]);
+        }
+        else if (tried is var (key, _, name, _) && SceneTransform.Order.Contains(name) && SceneTransform.Vector(JsonFiles.Parse($$"""{ "{{name}}": {{json}} }"""), name) is { } value)
         {
             session.Try(key, name, value);
         }
@@ -160,6 +164,16 @@ public sealed class ComponentSubject(SceneSession session, HierarchyEdits names,
             session.StopTrying();
         }
     }
+
+    /// <summary>
+    /// A value that's tried for an entity of the scene, by the entity it's of, which can be one inside the scene that this one
+    /// places. Null for a component as a whole, and when there's no such entity.
+    /// </summary>
+    public TriedField? Tried(SceneEntity entity, string path, string json) =>
+        ComponentOf(entity, path) is var component && path != component
+        && (ScenePath.ParentOf(component) is { } inside ? session.Whole!.KeyOf(entity.Path, inside) : entity.Path) is { } key
+            ? new TriedField(key, ScenePath.NameOf(component), path[(component.Length + 1)..], json)
+            : null;
 
     /// <summary>
     /// What sets a value. A component whose file has only its main value is written as an object once it gets another

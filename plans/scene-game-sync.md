@@ -1,6 +1,6 @@
 # Scene and game in step
 
-Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 here. Steps 5, 6 and 7 aren't started.
+Part of the [Super Editor plan](editor.md), after [live-game.md](live-game.md) and [game-link.md](game-link.md). Step 4 is built and merged, in `super` as [Artmann/super#604](https://github.com/Artmann/super/pull/604). Step 2 is built and merged in `super` as [Artmann/super#606](https://github.com/Artmann/super/pull/606). Step 1 is built and merged in `super` as [Artmann/super#607](https://github.com/Artmann/super/pull/607), and step 3 is built and merged here. Step 5 is built here. Steps 6 and 7 aren't started.
 
 The aim: any edit of the open scene is in the running game within a frame or two, also while it's paused, and never loses what the game has done since. What was tuned in the game can be kept in the scene.
 
@@ -96,9 +96,12 @@ Only dynamic bodies are held. What the game's own code moves, such as a walking 
 
 ## Step 5: drags of any value (editor)
 
-- `ComponentSubject.Try` passes on every component's value, not only the transform's, and `LiveDrags` sends it with `set`, at most three waiting as now.
-- Giving up a drag puts back what the game had. Letting go writes the file, which goes over by step 3.
-- What a `set` can't say, such as a field that names another entity, waits for the end of the drag.
+- `ComponentSubject.Try` passes on every component's value, not only the transform's, and `LiveFieldDrags` sends it with `set`, at most three waiting as `LiveDrags` does. Several selected entities, a point on a shape and a slider do the same.
+- A slider still becomes a command once it rests, so one drag is one undo.
+- Giving up a drag puts back what the game had. Letting go writes the file, which goes over by step 3. When the game hadn't taken the last step, it gets that too.
+- A field the game has no value for, or whose component it took off, isn't dragged there, as nothing could be put back. It waits for the end of the drag.
+- The light's ball in the scene view follows its range while that's slid.
+- "now 4" goes under a number with a slider, not beside it. It goes away during a drag, which made the slider wider under the mouse.
 
 ## Step 6: keep what the game has (editor)
 

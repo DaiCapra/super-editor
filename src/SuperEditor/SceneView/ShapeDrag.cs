@@ -65,7 +65,7 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
     private IReadOnlyList<PlacedShape> ShapesOf(IReadOnlyList<PlacedEntity> placed)
     {
         _selected ??= new SelectedShapes(_hints);
-        _selected.Update(placed, sources.Now.Selection, _hold?.Tried, sources.Now.Components);
+        _selected.Update(placed, sources.Now.Selection, session.TriedFields.Count == 1 ? session.TriedFields[0] : null, sources.Now.Components);
         return _selected.Shown;
     }
 
@@ -113,6 +113,8 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
             hold.Tried = number == grip.Number ? null : new TriedField(hold.Shape.Key, hold.Shape.Component, grip.Field, grip.Json(number));
         }
 
+        session.Try(hold.Tried is { } tried ? [tried] : []);
+
         return true;
     }
 
@@ -127,11 +129,19 @@ public sealed class ShapeDrag(SceneSources sources, SceneSession session, IComma
         }
 
         commands.Run(SceneValue.Command(scene, tried.Key, $"{tried.Component}.{tried.Field}", tried.Json));
+        session.Try([]);
         return true;
     }
 
     /// <summary>Lets go with the shape back as it was and nothing sent.</summary>
-    public void GiveUp() => _hold = null;
+    public void GiveUp()
+    {
+        if (_hold is not null)
+        {
+            _hold = null;
+            session.Try([]);
+        }
+    }
 
     /// <summary>
     /// Whether it's still the same scene and selection, and the entity still has the component where the files were read

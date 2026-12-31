@@ -23,9 +23,9 @@ public sealed class LiveValues(LiveView live, SceneSession session)
     public string? Now(FormField field)
     {
         // Another entity goes by its id in the game, which says nothing beside a path.
-        // What a place is dragged to is in the game a moment later, and that's no difference.
+        // What a value is dragged to is in the game a moment later, and that's no difference.
         if (field is { Part: not null } or { Target: not null } or { Mixed: true } or { Schema.Kind: "entity" } || field.Value is not { } saved
-            || !live.Game.Linked || session.Selection.Count != 1 || session.Tried is not null)
+            || !live.Game.Linked || session.Selection.Count != 1 || session.Tries)
         {
             return null;
         }

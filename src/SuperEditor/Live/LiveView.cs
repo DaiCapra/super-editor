@@ -187,7 +187,7 @@ public sealed class LiveView(LiveGame game, SceneSession session)
         // Not under a drag of the open scene, which would be left with another picture than it began in.
         _arrives = game.Linked && (_arrives || !_linked);
         _linked = game.Linked;
-        if (_arrives && session.Tried is null)
+        if (_arrives && !session.Tries)
         {
             _arrives = false;
             Show(true);

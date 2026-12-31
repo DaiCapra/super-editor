@@ -198,20 +198,24 @@ public sealed class SelectionSubject(SceneSession session, ComponentSubject comp
         ? IsIn(path, SceneTransform.Component) || (In(several) is var entities && ComponentOf(entities, path) is var component && entities.Any(entity => Written(entity, component) is not null))
         : shown is Single one && _one.Stays(one.One, path);
 
-    /// <summary>The scene view shows the transforms of several while a number of all of them is tried.</summary>
+    /// <summary>The scene view shows the transforms of several while a number of all of them is tried, and a running game shows any value.</summary>
     public void Try(object shown, string path, string? json)
     {
         if (shown is Single one)
         {
             _one.Try(one.One, path, json);
         }
-        else if (json is not null && shown is SelectedEntities several && several.Scene == session.Name && AxisOf(path) is var (name, axis))
+        else if (json is null || shown is not SelectedEntities several)
+        {
+            session.StopTrying();
+        }
+        else if (AxisOf(path) is var (name, axis))
         {
             session.Try(In(several).ToDictionary(entity => entity.Path, entity => With(entity, name, axis, json)));
         }
         else
         {
-            session.StopTrying();
+            session.Try([.. In(several).Select(entity => components.Tried(entity, path, json)).OfType<TriedField>()]);
         }
     }
 

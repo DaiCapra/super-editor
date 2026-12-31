@@ -22,6 +22,7 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
 {
     private readonly LivePlaces _places = new(live, session);
     private readonly LiveDrags _drags = new(live, session, new LivePlaces(live, session));
+    private readonly LiveFieldDrags _fields = new(live, session);
 
     /// <summary>What was changed in the file from here and still stands, the last one last, for as long as nothing else was changed after it.</summary>
     private readonly List<Made> _done = [];
@@ -270,7 +271,12 @@ public sealed class LiveMoves(LiveView live, SceneSession session, ICommandRunne
     /// Keeps up with the game, once a tick and after <see cref="LiveScene.Update"/>. What's dragged, in the open scene too,
     /// goes along in the game.
     /// </summary>
-    public void Update() => _drags.Update();
+    public void Update()
+    {
+        live.Drags = live.Game.Linked && (_drags.Follows || _fields.Follows);
+        _drags.Update();
+        _fields.Update();
+    }
 
     /// <summary>The transform the open scene's files give the entity with this key.</summary>
     private TransformValues? InFile(string key) => session.Whole?.Scene.Find(key) is { } entity ? SceneTransform.Values(entity) : null;

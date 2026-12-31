@@ -118,6 +118,12 @@ public sealed class SceneSession
     /// </summary>
     public IReadOnlyDictionary<string, TransformValues>? Tried { get; private set; }
 
+    /// <summary>The fields of other components that are dragged now, each with the value the drag has it at.</summary>
+    public IReadOnlyList<TriedField> TriedFields { get; private set; } = [];
+
+    /// <summary>Whether anything is dragged that the files don't have yet.</summary>
+    public bool Tries => Tried is not null || TriedFields.Count > 0;
+
     /// <summary>What's wrong with the files that were read, each as <c>file:line: problem</c>.</summary>
     public IReadOnlyList<string> Problems => _files?.Problems ?? [];
 
@@ -446,10 +452,14 @@ public sealed class SceneSession
     /// <summary>The transform an entity has by the files, whether its own or from the scene it places, or null when it has none.</summary>
     private TransformValues? ValuesOf(string path) => Whole?.Scene.Find(path) is { } entity ? SceneTransform.Values(entity) : null;
 
-    /// <summary>Shows everything where the files have it again.</summary>
+    /// <summary>Tries fields of components with other values, in place of any that were tried before. No file is touched.</summary>
+    public void Try(IReadOnlyList<TriedField> fields) => TriedFields = fields;
+
+    /// <summary>Shows everything as the files have it again.</summary>
     public void StopTrying()
     {
         Tried = null;
+        TriedFields = [];
         Placed = _laidOut;
     }
 
@@ -483,8 +493,9 @@ public sealed class SceneSession
     private void LayOut()
     {
         _laidOut = ScenePlacement.Sized(_files?.Placed ?? [], _boxes);
-        var tried = Tried;
+        var (tried, fields) = (Tried, TriedFields);
         StopTrying();
+        Try(fields);
         if (tried is not null)
         {
             Try(tried);

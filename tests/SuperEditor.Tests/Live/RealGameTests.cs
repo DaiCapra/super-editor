@@ -79,6 +79,33 @@ public class RealGameTests
         Assert.Equal(new Vector3(1f, 0f, 2f), Place(crypt.Find("sarcophagus")));
     }
 
+    [RealGameFact]
+    public void Shows_a_lights_range_while_it_is_dragged_and_puts_it_back_while_it_is_paused_too()
+    {
+        using var crypt = new Crypt();
+        var live = new LiveView(crypt.Game, crypt.Session);
+        var moves = new LiveMoves(live, crypt.Session, crypt.Commands);
+        string flame = crypt.Session.Whole!.Scene.All.First(entity => entity.Components.ContainsKey("pointLight")).Path;
+        int flames = crypt.Flames(6f);
+
+        for (int i = 0; i < 2; i++)
+        {
+            crypt.Session.Try([new TriedField(flame, "pointLight", "range", "9")]);
+            Reaches(() => crypt.Flames(9f) == 1 && crypt.Flames(6f) == flames - 1, "one light to reach further");
+            crypt.Session.StopTrying();
+            Reaches(() => crypt.Flames(9f) == 0 && crypt.Flames(6f) == flames, "the light to be as it was");
+            crypt.Game.Pause();
+            crypt.Until(() => crypt.Game.Paused, "the pause");
+        }
+
+        void Reaches(Func<bool> done, string what) => crypt.Until(() =>
+        {
+            live.Follow();
+            moves.Update();
+            return done();
+        }, what);
+    }
+
     private static TransformValues Values(LiveEntity entity) => SceneTransform.Values(JsonDocument.Parse(entity.Components["transform"]).RootElement);
 
     private static Vector3 Place(LiveEntity entity) => Values(entity).Position;
@@ -89,7 +116,6 @@ public class RealGameTests
         private readonly TempFolder _folder = new();
         private readonly HiddenWindow _window = new();
         private readonly StringBuilder _said = new();
-        private readonly EditorCommands _commands;
         private readonly Process _process;
 
         public Crypt()
@@ -101,7 +127,8 @@ public class RealGameTests
                 File.Copy(file, copy);
             }
 
-            _commands = new EditorCommands(SceneSession.Start(_folder.Root), author: "daniel", running: Game);
+            Session = SceneSession.Start(_folder.Root);
+            Commands = new EditorCommands(Session, author: "daniel", running: Game);
             string exe = Environment.GetEnvironmentVariable(RealGameFactAttribute.Variable)!;
             var link = Game.Open(exe);
             Assert.NotEmpty(link);
@@ -123,6 +150,10 @@ public class RealGameTests
 
         public LiveGame Game { get; } = new();
 
+        public SceneSession Session { get; }
+
+        public EditorCommands Commands { get; }
+
         public LiveEntity Find(string path) => Game.World.Entities.Values.Single(entity => entity.Scene == "crypt" && entity.Path == path);
 
         public bool Has(string path) => Game.World.Entities.Values.Any(entity => entity.Scene == "crypt" && entity.Path == path);
@@ -136,7 +167,7 @@ public class RealGameTests
         {
             Assert.False(done(), $"The game has it before: {command}");
             long from = Stopwatch.GetTimestamp();
-            var result = _commands.Run(command);
+            var result = Commands.Run(command);
             Assert.True(result.Ok, result.Text);
             Until(done, command);
             return Stopwatch.GetElapsedTime(from).TotalMilliseconds;

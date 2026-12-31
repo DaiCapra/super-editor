@@ -36,6 +36,9 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
         return _held.Remove(id, out var held) && held.Still;
     }
 
+    /// <summary>Whether the game's entities are needed for a drag, whether they show or not.</summary>
+    public bool Follows => session.Tried is not null || _held.Count > 0;
+
     /// <summary>Sends the game what changed since the last tick.</summary>
     public void Update()
     {
@@ -50,7 +53,6 @@ internal sealed class LiveDrags(LiveView live, SceneSession session, LivePlaces 
         }
 
         bool ofScene = session.Tried is not null;
-        live.Drags = live.Game.Linked && (ofScene || _held.Count > 0);
         if (!live.Game.Knows || (_held.Count == 0 && !ofScene && live.Scene.Tried is null))
         {
             return;
